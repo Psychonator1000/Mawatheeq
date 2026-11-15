@@ -10,7 +10,7 @@ import http from 'node:http';
 import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { createFilesServer, CHUNK } from '../public/helper/mawatheeq-files.mjs';
-import { remoteStore, filesIn, folderSummaries, dailyCounts } from '../lib/file-room.ts';
+import { remoteStore, filesIn, folderSummaries, dailyCounts, autoDaily, dayParts } from '../lib/file-room.ts';
 
 const db = new PGlite({ extensions: { pgcrypto } });
 await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
@@ -45,7 +45,8 @@ const dir = (...p) => { const d = path.join(tmp, ...p); fs.mkdirSync(d, { recurs
 const roots = { inbox: dir('share', 'inbox'), daily: dir('share', 'daily'), cases: dir('share', 'cases'), orders: dir('share', 'orders') };
 fs.writeFileSync(path.join(roots.inbox, 'scan-0001.pdf'), '%PDF-1.4 inbox one');
 fs.writeFileSync(path.join(dir('share', 'daily', '2026', '11', '15'), 'scan-0001.pdf'), '%PDF-1.4 inbox one');
-fs.writeFileSync(path.join(dir('share', 'daily', '2026', '11', '14'), 'scan-0000.pdf'), '%PDF-1.4 older');
+// The office's own day folders («14-11-2026») and the first year/month/day ones are both read.
+fs.writeFileSync(path.join(dir('share', 'daily', '14-11-2026'), 'scan-0000.pdf'), '%PDF-1.4 older');
 fs.writeFileSync(path.join(dir('share', 'cases', 'WS-1'), 'حكم أول درجة WS-1.pdf'), '%PDF-1.4 judgment');
 fs.writeFileSync(path.join(dir('share', 'orders', 'شركة الاختبار'), '250000001.pdf'), '%PDF-1.4 order');
 const big = Buffer.alloc(CHUNK * 2 + 1234, 7); big.write('%PDF-1.4', 0);
@@ -140,6 +141,20 @@ try {
   st = await local('PUT', '/bridge', { key: '' });
   assert.equal(st.data.bridge.on, false);
   assert.equal(JSON.parse(fs.readFileSync(path.join(tmp, 'mawatheeq-files.json'), 'utf8')).bridge, undefined);
+  // The day's folder is named as the office names its own (owner, 15 November 2026): a scan placed only in the first
+  // year/month/day folders gets its copy there as well, once.
+  {const when = new Date(2026, 10, 15, 11, 30).getTime(), copies = [];
+   const mem = { kind: 'browser', label: () => '', list: async () => [], read: async () => new Blob(['{}']), note: async () => {},
+     copy: async (item, root, dir, name) => { copies.push([root, dir.join('/'), name]); return { name, copied: true }; } };
+   assert.deepEqual(dayParts(when), ['15-11-2026']);
+   const scan = { name: 'scan-9.pdf', size: 9, modified: when, root: 'inbox', dir: [] };
+   const old = { 'scan-9.pdf': { size: 9, to: [{ where: 'daily', path: '2026/11/15/scan-9.pdf', at: when }] } };
+   const r = await autoDaily(mem, [scan], old);
+   assert.deepEqual(copies, [['daily', '15-11-2026', 'scan-9.pdf']]);
+   assert.equal(r.copied, 1);
+   copies.length = 0;
+   await autoDaily(mem, [scan], { 'scan-9.pdf': { size: 9, to: [{ where: 'daily', path: '15-11-2026/scan-9.pdf', at: when }] } });
+   assert.deepEqual(copies, [], 'Already in its day folder: not copied again');}
   console.log('Passed remote files: an office computer allowed by the owner answers colleagues with «الملفات» elsewhere (others refused), whole tabs in one question, files in pieces put back whole and cleared from the server, read-only inside its four folders, a record of who opened what, unanswered questions closed, stopped keys refused.');
 } finally {
   helper.stop(); helper.server.close(); fs.rmSync(tmp, { recursive: true, force: true });

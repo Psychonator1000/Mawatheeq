@@ -83,7 +83,10 @@ for(const name of ['jbig2.wasm','jbig2_nowasm_fallback.js','openjpeg.wasm'])asse
  const table=['الصفحة 4','كشف حساب لمشترك خارج الخدمة','رقم الاشتراك المبالغ المستحقة تاريخ الفاتورة المبالغ المسددة الرصيد','50000001 100.250 2025/2/2 0 100.250','50000002 0.250 2025/3/2 0 0.250','50000001 1 2025/4/2 0 1','0','اجمالى المستحق 101.5 0 101.5'];
  assert.equal(extractFields(order('')+'\n'+table.join('\n'),'x.pdf').phone,'50000001، 50000002','Each line of the table once');
  const column=['الصفحة 4','كشف حساب لمشترك خارج الخدمة','رقم العقد','رقم الاشتراك','','50000003','','51000004','','290010100123','اجمالى المستحق'];
- assert.equal(extractFields(order('')+'\n'+column.join('\n'),'x.pdf').phone,'50000003، 51000004','The table read as a column');}
+ assert.equal(extractFields(order('')+'\n'+column.join('\n'),'x.pdf').phone,'50000003، 51000004','The table read as a column');
+ // A row read the other way round, its line number last (15 November 2026); the address's unit number above the table is not taken.
+ const reversed=['الصفحة 4','كشف حساب لمشترك خارج الخدمة','90000001 الرقم الآلي للوحدة 12000000','رقم الاشتراك المبالغ المستحقة تاريخ الفاتورة المبالغ المسددة الرصيد','B 852.6 [ 0 202/1 852.6 51000005','0','i; - -','اجمالى المستحق 852.6 0 | 852.6','290010100123'];
+ assert.equal(extractFields(order('')+'\n'+reversed.join('\n'),'x.pdf').phone,'51000005','The line number at the end of its row');}
 // The receipt number underlined (stuck «_», a space, E for F) and the debtor's name cut short on the order but whole on the receipt.
 for(const [receiptNo,want] of [['F0939577_','F0939577'],['F 0939577','F0939577'],['E0939577','F0939577'],['FO939577','F0939577']]){
  const f=extractFields(['الصفحة 1','طلب استصدار أمر أداء','مقدمه: شركة الاتصالات الكويتية','ضد: ابراهيم محمد عبدالقادر الحاج','الجنسية: الكويت الرقم المدني: 273122700105','مبلغ: 911.170 د.ك',

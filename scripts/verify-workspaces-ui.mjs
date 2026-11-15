@@ -454,7 +454,8 @@ try{
  await otherTab.evaluate(token=>localStorage.setItem('mawatheeq.local-session.v1',token),login.token);
  await staff.getByRole('heading',{name:'اختر مساحة عملك',exact:true}).waitFor();assert.equal(await staff.locator('.workspace-option').count(),8);
  await staff.getByRole('button',{name:/^حساب /}).click();await staff.getByRole('button',{name:'تغيير كلمة المرور',exact:true}).click();assert.equal(await staff.getByLabel('كلمة المرور الحالية',{exact:true}).inputValue(),'','Cross-tab session replacement clears old password inputs');
- // «الملفات»: the share's folders (here made in the browser's own storage). Every scan is copied by day by itself, one is
+ // «الملفات»: the share's folders (here made in the browser's own storage). Every scan is copied by itself into its day's
+ // folder, named as the office names its own («15-11-2026»), one is
  // copied into its case's folder as «name code», and nothing ever leaves the inbox; the cases folder tells which
  // folders match the register and which names lack the code.
  {const makeRoots=async()=>{const root=await navigator.storage.getDirectory(),roots={};window.__mawatheeqFileRoots=roots;
@@ -473,7 +474,7 @@ try{
   // Filed scans leave the list of what waits, not the inbox.
   await inbox.getByText('scan-0002.pdf').waitFor({state:'detached'});await page.getByRole('button',{name:/^في ملف قضية/}).click();await inbox.getByText('scan-0002.pdf').waitFor();await inbox.getByText('في القضية TEST-2').waitFor();
   const placed=await page.evaluate(async()=>{const root=await navigator.storage.getDirectory(),names=async d=>{const o=[];for await(const [n] of d.entries())o.push(n);return o.sort()};
-   const day=new Date(),parts=[String(day.getFullYear()),String(day.getMonth()+1).padStart(2,'0'),String(day.getDate()).padStart(2,'0')];
+   const day=new Date(),parts=[`${day.getDate()}-${day.getMonth()+1}-${day.getFullYear()}`];
    let d=await root.getDirectoryHandle('daily');for(const p of parts)d=await d.getDirectoryHandle(p);
    const inbox=await root.getDirectoryHandle('inbox'),note=JSON.parse(await (await (await inbox.getFileHandle('.mawatheeq-placed.json')).getFile()).text());
    return {inbox:await names(inbox),daily:await names(d),caseFiles:await names(await (await root.getDirectoryHandle('cases')).getDirectoryHandle('TEST-2')),note:Object.fromEntries(Object.entries(note).map(([k,v])=>[k,v.to.map(t=>t.where).sort()]))}});
@@ -514,7 +515,7 @@ try{
    const inbox=zen.getByRole('list',{name:'ملفات الوارد'});await inbox.getByText('scan-0102.pdf').click();await zen.locator('iframe.file-preview').waitFor();
    await zen.getByLabel('اسم المستند',{exact:true}).fill('صحيفة الدعوى');await zen.getByLabel('كود القضية',{exact:true}).selectOption('TEST-3');
    await zen.getByRole('button',{name:'حفظ في ملف القضية'}).click();await zen.getByText('حُفظ في ملف القضية TEST-3.').first().waitFor();await zen.screenshot({path:artifacts+'/file-room-helper.png',fullPage:true});
-   const day=new Date(fs.statSync(path.join(dirs.inbox,'scan-0101.pdf')).mtimeMs),parts=[String(day.getFullYear()),String(day.getMonth()+1).padStart(2,'0'),String(day.getDate()).padStart(2,'0')];
+   const day=new Date(fs.statSync(path.join(dirs.inbox,'scan-0101.pdf')).mtimeMs),parts=[`${day.getDate()}-${day.getMonth()+1}-${day.getFullYear()}`];
    assert.deepEqual(fs.readdirSync(dirs.inbox).sort(),['.mawatheeq-placed.json','scan-0101.pdf','scan-0102.pdf'],'Nothing leaves the inbox');
    assert.deepEqual(fs.readdirSync(path.join(dirs.daily,...parts)).sort(),['scan-0101.pdf','scan-0102.pdf']);
    assert.deepEqual(fs.readdirSync(path.join(dirs.cases,'TEST-3')),['صحيفة الدعوى TEST-3.pdf']);

@@ -236,19 +236,19 @@ export function nationalityPhrase(raw:string):string{
 }
 /**
  * The subscription numbers of a statement whose table reads «رقم الاشتراك | المبالغ المستحقة | …» with a row per line
- * (owner, 14 November 2026: «subscription number is a must to have»): the eight-digit number each row starts with,
- * down to the first row that does not, every line once («50388990، 50591736»).
+ * (owner, 14 November 2026: «subscription number is a must to have»): the eight-digit number of each row, down to the
+ * total, every line once («50388990، 50591736»). Amounts, dates and longer numbers (civil IDs) are never taken.
  */
 export function subscriptionLines(text:string):string{
   const lines=String(text||'').split('\n').map(l=>l.trim());
   for(let i=0;i<lines.length;i++){
     if(!/رقم\s*الاشتراك/.test(lines[i]))continue;
+    // Each row's line number, wherever the scan put it in the row: first, or last when it read the row the other way
+    // round («B 852.6 [ 0 202/1 852.6 51132430», owner, 15 November 2026), down to the total.
     const found:string[]=[];
-    for(const l of lines.slice(i+1,i+16)){
-      if(!l)continue;
-      const n=l.match(/^([4569]\d{7})(?!\d)/)?.[1];
-      if(!n)break;
-      if(!found.includes(n))found.push(n);
+    for(const l of lines.slice(i+1,i+20)){
+      if(/اجمال[يى]|إجمال[يى]/.test(l))break;
+      for(const n of l.match(/(?<![\d.\/,-])[4569]\d{7}(?![\d.\/,])/g)||[])if(!found.includes(n))found.push(n);
     }
     if(found.length)return found.join('، ');
   }

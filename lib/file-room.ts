@@ -3,7 +3,7 @@
 //   • «برنامج الملفات» (public/helper/mawatheeq-files.mjs), a small program on the office computer: any browser
 //     (Zen, Firefox, Chrome…), owner: «make me use zen as well»;
 //   • the browser's own folder access (Chrome or Edge only), given the four folders once.
-//   الوارد (where the scanner puts its files) → المسح اليومي/سنة/شهر/يوم → ملفات القضايا/<الكود>/«الاسم الكود.pdf»
+//   الوارد (where the scanner puts its files) → المسح اليومي/«15-11-2026» → ملفات القضايا/<الكود>/«الاسم الكود.pdf»
 //   and أوامر الأداء/<الشركة>/… for the payment orders of each company.
 // Nothing is ever deleted, moved or overwritten (owner: «don't delete originals, for now you can rearrange and auto
 // place»): filing copies a scan, and a small hidden note in the inbox remembers where each scan was placed.
@@ -13,7 +13,7 @@
 export type RootKey = 'inbox' | 'daily' | 'cases' | 'orders';
 export const ROOTS: Record<RootKey, { label: string; hint: string }> = {
   inbox: { label: 'الوارد من الماسح', hint: 'المجلد الذي يحفظ فيه الماسح الضوئي الملفات على الشبكة.' },
-  daily: { label: 'المسح اليومي', hint: 'تُرتب فيه نسخة من ملفات كل يوم: سنة ← شهر ← يوم.' },
+  daily: { label: 'المسح اليومي', hint: 'تُرتب فيه نسخة من ملفات كل يوم في مجلد باسم اليوم، مثل 15-11-2026.' },
   cases: { label: 'ملفات القضايا', hint: 'مجلد لكل قضية باسم كودها، وفيه ملفاتها بأسماء تنتهي بالكود.' },
   orders: { label: 'أوامر الأداء', hint: 'مجلد لكل شركة، وفيه ملفات أوامر الأداء الواردة منها.' },
 };
@@ -217,7 +217,7 @@ export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause): Stor
     label: root => bridge.roots[root]?.label || '',
     list: async (root, dir) => {
       const have = listed.get(key(root, dir)); if (have) return have;
-      // The daily folder is year/month/day: its days come with the first question.
+      // The daily folder's days (and the first year/month/day folders) come with the first question.
       const { blob } = await ask('list', root, dir, dir.length ? 1 : root === 'daily' ? 3 : 1);
       keep(root, dir, JSON.parse(await blob.text()) as Tree[]);
       return listed.get(key(root, dir)) || [];
@@ -255,15 +255,22 @@ export async function folderSummaries(store: Store, root: RootKey, onProgress?: 
   await Promise.all(Array.from({ length: 6 }, worker));
   return out;
 }
-/** The daily scanning folder: how many documents each day holds (year/month/day folders). */
+/** The daily scanning folder: how many documents each day holds. A day is the office's own folder «15-11-2026»; the
+ * year/month/day folders the app made at first (2026/11/15) are read too. */
 export async function dailyCounts(store: Store): Promise<Map<string, { count: number; dir: string[] }>> {
-  const out = new Map<string, { count: number; dir: string[] }>();
-  for (const y of await foldersIn(store, 'daily')) { if (!/^\d{4}$/.test(y)) continue;
+  const out = new Map<string, { count: number; dir: string[] }>(), tops = await foldersIn(store, 'daily');
+  const count = async (dir: string[]) => (await store.list('daily', dir)).filter(e => e.kind === 'file' && DOC.test(e.name)).length;
+  const key = (y: string, m: string, d: string) => `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  for (const top of tops) {
+    const day = top.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/);
+    if (day) out.set(key(day[3], day[2], day[1]), { count: await count([top]), dir: [top] });
+  }
+  // The first year/month/day folders, for a day that has no folder of the office's own.
+  for (const y of tops) { if (!/^\d{4}$/.test(y)) continue;
     for (const m of await foldersIn(store, 'daily', [y])) { if (!/^\d{1,2}$/.test(m)) continue;
-      for (const d of await foldersIn(store, 'daily', [y, m])) { if (!/^\d{1,2}$/.test(d)) continue;
-        const dir = [y, m, d], n = (await store.list('daily', dir)).filter(e => e.kind === 'file' && DOC.test(e.name)).length;
-        out.set(`${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`, { count: n, dir });
-      } } }
+      for (const d of await foldersIn(store, 'daily', [y, m])) if (/^\d{1,2}$/.test(d) && !out.has(key(y, m, d))) out.set(key(y, m, d), { count: await count([y, m, d]), dir: [y, m, d] });
+    }
+  }
   return out;
 }
 
@@ -272,8 +279,9 @@ export async function dailyCounts(store: Store): Promise<Map<string, { count: nu
 export const safeName = (s: string) => s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 150);
 /** The file name in a case folder: the document's name, then the case code (owner: «namings which end with the code»). */
 export const caseFileName = (title: string, code: string, original: string) => `${safeName(title)} ${safeName(code)}${ext(original)}`;
-/** The day folder of a date: year/month/day (owner: «each day's scan filed in year then month then day»). */
-export function dayParts(t: number) { const d = new Date(t); return [String(d.getFullYear()), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')]; }
+/** The day folder of a date, named as the office names its own: «15-11-2026», day-month-year, no leading zeros
+ * (owner, 15 November 2026: the daily scan folder already holds «1-11-2026» … «14-11-2026»). */
+export function dayParts(t: number) { const d = new Date(t); return [`${d.getDate()}-${d.getMonth() + 1}-${d.getFullYear()}`]; }
 export const fileToDaily = (store: Store, item: FileItem) => store.copy(item, 'daily', dayParts(item.modified), item.name);
 export const fileToCase = (store: Store, item: FileItem, code: string, title: string) => store.copy(item, 'cases', [safeName(code)], caseFileName(title, code, item.name));
 export const fileToOrders = (store: Store, item: FileItem, company: string) => store.copy(item, 'orders', [safeName(company)], item.name);
@@ -323,7 +331,8 @@ export async function notePlaced(store: Store, adds: { item: FileItem; where: Pl
 }
 /** Copies every scan not yet in «المسح اليومي» into its day (owner: «auto place»); returns how many were copied. */
 export async function autoDaily(store: Store, files: FileItem[], placed: Placed): Promise<{ copied: number; placed: Placed }> {
-  const todo = files.filter(f => !placesOf(placed, f).some(p => p.where === 'daily'));
+  // Placed in its day's folder as named now: a copy only in the year/month/day folders made at first gets one there too.
+  const todo = files.filter(f => !placesOf(placed, f).some(p => p.where === 'daily' && p.path.startsWith(dayParts(f.modified)[0] + '/')));
   if (!todo.length) return { copied: 0, placed };
   const adds: Parameters<typeof notePlaced>[1] = []; let copied = 0;
   for (const f of todo) {
