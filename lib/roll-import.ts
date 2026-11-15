@@ -20,7 +20,8 @@ export type RollCase = {
 };
 export type RollParse = { cases: RollCase[]; hearings: number; withoutNumber: { seq: string; date: string; client: string }[] };
 
-const clean = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim();
+// Display-shaped Arabic letters from a spreadsheet («ﺍﺣﻤﺪ») read as the ordinary ones («احمد»), as in lib/collections.ts.
+const clean = (v: unknown) => String(v ?? '').replace(/[\uFB50-\uFDFF\uFE70-\uFEFF]+/g, m => m.normalize('NFKC')).replace(/\s+/g, ' ').trim();
 /** dd/mm/yyyy to yyyy-mm-dd; anything else is ''. */
 export function rollDate(v: string): string {
   const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(clean(v));

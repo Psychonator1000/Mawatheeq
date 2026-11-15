@@ -7,7 +7,8 @@
 //   and أوامر الأداء/<الشركة>/… for the payment orders of each company.
 // Nothing is ever deleted, moved or overwritten (owner: «don't delete originals, for now you can rearrange and auto
 // place»): filing copies a scan, and a small hidden note in the inbox remembers where each scan was placed.
-// Nothing is sent to the server.
+// Nothing is sent to the server, except what a colleague in another branch opens through an office computer that was
+// allowed to answer (remoteStore below): that passes through the server for a moment and is cleared.
 
 export type RootKey = 'inbox' | 'daily' | 'cases' | 'orders';
 export const ROOTS: Record<RootKey, { label: string; hint: string }> = {
@@ -23,7 +24,7 @@ export type FileItem = { name: string; size: number; modified: number; root: Roo
 
 /** The folders, whichever way the app reaches them. Copies only: nothing is deleted or overwritten. */
 export interface Store {
-  kind: 'browser' | 'helper';
+  kind: 'browser' | 'helper' | 'remote';
   /** The folder as the person knows it (its name, or its full path through the helper). */
   label(root: RootKey): string;
   list(root: RootKey, dir: string[]): Promise<Entry[]>;
@@ -126,7 +127,9 @@ export function browserStore(roots: Roots): Store {
 }
 
 // ---- «برنامج الملفات» on the office computer (any browser) -------------------------------------------------------
-export type HelperStatus = { app: 'mawatheeq-files'; version: string; roots: Record<RootKey, { path: string; ok: boolean }> };
+export type HelperStatus = { app: 'mawatheeq-files'; version: string; roots: Record<RootKey, { path: string; ok: boolean }>;
+  /** Answering other branches (version 1.1 and later). */
+  bridge?: { on: boolean; id: string; state: 'off' | 'starting' | 'on' | 'error' | 'revoked'; error: string; name: string } };
 export const helperBase = () => given().__mawatheeqFilesHelper || 'http://127.0.0.1:47821';
 /** Downloads of the helper, served with the app. */
 export const HELPER_FILES = ['helper/mawatheeq-files.mjs', 'helper/start-mawatheeq-files.bat'];
@@ -148,6 +151,10 @@ export async function helperStatus(): Promise<HelperStatus | null> {
 export async function setHelperRoots(paths: Partial<Record<RootKey, string>>): Promise<HelperStatus> {
   return (await helperFetch('/roots', { method: 'PUT', body: JSON.stringify(paths) })).json();
 }
+/** Lets this computer's helper answer other branches with its own key (or stops it, with no key). */
+export async function setHelperBridge(bridge: { url: string; apikey: string; key: string; id: string } | null): Promise<HelperStatus> {
+  return (await helperFetch('/bridge', { method: 'PUT', body: JSON.stringify(bridge || { key: '' }) })).json();
+}
 export function helperStore(status: HelperStatus): Store {
   const q = (root: RootKey, path: string[]) => `root=${root}&path=${encodeURIComponent(path.join('/'))}`;
   return {
@@ -157,6 +164,58 @@ export function helperStore(status: HelperStatus): Store {
     read: async (root, path) => (await helperFetch('/read?' + q(root, path))).blob(),
     copy: async (item, root, dir, name) => (await helperFetch('/copy', { method: 'POST', body: JSON.stringify({ from: { root: item.root, path: [...item.dir, item.name].join('/') }, to: { root, path: dir.join('/') }, name }) })).json(),
     note: async (root, name, text) => { await helperFetch('/note', { method: 'POST', body: JSON.stringify({ root, name, text }) }); },
+  };
+}
+
+// ---- an office computer in another branch, through the server --------------------------------------------------------
+/** An office computer whose «برنامج الملفات» answers other branches (owner, 15 November 2026). */
+export type Bridge = { id: string; name: string; online: boolean; lastSeen: string | null; version: string | null; roots: Partial<Record<RootKey, { label: string; ok: boolean }>> };
+export type FilesCall = <T>(action: string, data?: Record<string, unknown>) => Promise<T>;
+const pause = (ms: number) => new Promise(r => setTimeout(r, ms));
+/**
+ * The folders of an office computer elsewhere: each question goes to the server, the office computer answers it there,
+ * and the answer is fetched piece by piece and then cleared. A folder comes with its sub-folders' listings, so a whole
+ * tab is one question, not one per folder. Seeing and downloading only: nothing is written from afar.
+ */
+export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause): Store {
+  const listed = new Map<string, Entry[]>(), key = (root: RootKey, dir: string[]) => root + '\u0000' + dir.join('/');
+  async function ask(kind: 'list' | 'read', root: RootKey, path: string[], depth = 0): Promise<{ blob: Blob; mime: string }> {
+    const { id } = await call<{ id: string }>('ask', { bridgeId: bridge.id, kind, root, path: path.join('/'), depth });
+    for (let i = 0, gap = 300; ; i++, gap = Math.min(1500, gap + 200)) {
+      const r = await call<{ status: string; chunks: number | null; mime: string | null; error: string | null }>('poll', { id });
+      if (r.status === 'failed') throw new Error(r.error || 'تعذر الوصول إلى جهاز المكتب.');
+      if (r.status === 'done') {
+        const parts: BlobPart[] = [];
+        for (let n = 0; n < (r.chunks || 0); n++) {
+          const { data } = await call<{ data: string | null }>('chunk', { id, n });
+          if (data == null) throw new Error('لم يكتمل الملف. أعد المحاولة.');
+          parts.push(Uint8Array.from(atob(data), c => c.charCodeAt(0)));
+        }
+        void call('finish', { id }).catch(() => {});
+        return { blob: new Blob(parts, { type: r.mime || '' }), mime: r.mime || '' };
+      }
+      if (i > 200) throw new Error('لم يُجب جهاز المكتب. تأكد أنه يعمل وأن برنامج الملفات مفتوح.');
+      await wait(gap);
+    }
+  }
+  type Tree = Entry & { children?: Tree[] };
+  const keep = (root: RootKey, dir: string[], entries: Tree[]) => {
+    listed.set(key(root, dir), entries.map(({ children: _c, ...e }) => e));
+    for (const e of entries) if (e.children) keep(root, [...dir, e.name], e.children);
+  };
+  return {
+    kind: 'remote',
+    label: root => bridge.roots[root]?.label || '',
+    list: async (root, dir) => {
+      const have = listed.get(key(root, dir)); if (have) return have;
+      // The daily folder is year/month/day: its days come with the first question.
+      const { blob } = await ask('list', root, dir, dir.length ? 1 : root === 'daily' ? 3 : 1);
+      keep(root, dir, JSON.parse(await blob.text()) as Tree[]);
+      return listed.get(key(root, dir)) || [];
+    },
+    read: async (root, path) => (await ask('read', root, path)).blob,
+    copy: async () => { throw new Error('الترتيب والنسخ من جهاز المكتب نفسه فقط.'); },
+    note: async () => { throw new Error('الترتيب والنسخ من جهاز المكتب نفسه فقط.'); },
   };
 }
 
@@ -212,8 +271,19 @@ export const fileToOrders = (store: Store, item: FileItem, company: string) => s
 export const readFile = (store: Store, item: FileItem) => store.read(item.root, [...item.dir, item.name]);
 /** Opens a document in a new tab (the browser's own viewer). */
 export async function openFile(store: Store, item: FileItem) {
-  const url = URL.createObjectURL(await readFile(store, item));
-  window.open(url, '_blank', 'noopener'); setTimeout(() => URL.revokeObjectURL(url), 60000);
+  // The tab opens at the click, and the document goes into it when it has arrived: a tab opened seconds later (a file
+  // fetched from another branch) is stopped by the browser as a pop-up.
+  const tab = window.open('', '_blank');
+  try {
+    const url = URL.createObjectURL(await readFile(store, item));
+    if (tab) { tab.opener = null; tab.location.href = url; } else window.open(url, '_blank', 'noopener');
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (e) { tab?.close(); throw e; }
+}
+/** Saves a document to this computer's downloads. */
+export async function saveFile(store: Store, item: FileItem) {
+  const url = URL.createObjectURL(await readFile(store, item)), a = document.createElement('a');
+  a.href = url; a.download = item.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 /** Whether a file name ends with a case code (what the cases folder expects). */
 export const endsWithCode = (name: string, code: string) => name.replace(/(\s*\(\d+\))?\.[a-z0-9]{2,5}$/i, '').trim().endsWith(code);

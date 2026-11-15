@@ -45,6 +45,8 @@ const sheet = [['2026-11-07'], ['المدعى', 'المدعى عليه', 'الر
 const at = sheet.findIndex(r => isOrderList(r));
 assert.equal(at, 1, 'The headings are found on the second row');
 const list = mapOrderList(sheet[at], sheet.slice(at + 1), v => String(v), at + 1);
+// A spreadsheet holding names in their display shapes («ﺍﺣﻤﺪ») gives the ordinary letters (owner, 15 November 2026).
+assert.equal(mapOrderList(sheet[at], [sheet[at + 1].map((c, i) => i === sheet[at].findIndex(h => /المدعى عليه/.test(String(h))) ? 'ﺍﺣﻤﺪ ﺳﻤﻴﺮ' : c)], v => String(v), at + 1)[0].payload.defendant, 'احمد سمير');
 assert.equal(list.length, 1, 'Blank rows and rows without an automatic number are left out');
 assert.deepEqual([list[0].row, list[0].autoNumber, list[0].payload.orderAuto, list[0].payload.amount, list[0].payload.rejectedDate, list[0].payload.civilId, list[0].payload.code], [3, '251234567', '251234567', '512.25', '2025-11-30', '290010100123', ''], 'An order row becomes a file known by its automatic number');
 assert.equal(isOrderList(['اسم الموكل', 'رقم الملف', 'اسم الخصم']), false, 'The office export is not an order list');

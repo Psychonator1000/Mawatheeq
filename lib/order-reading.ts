@@ -22,7 +22,8 @@ type State = { items: OrderItem[]; running: boolean; open: boolean };
 // read from the bundle list (checked on real orders, 12 November 2026), so it is read only when the other three leave a
 // field missing (an order whose pages come in another order). Each page's numbers pass (an extra reading of dates and
 // codes, a third of the time) runs only when the page's own numbers are still missing after the main reading.
-const PAGES = 4, FIRST = [1, 2, 4], SPARE = [3];
+const PAGES = 4, FIRST = [1, 2, 4], SPARE = [3], LATER = [5, 6, 7, 8], STATEMENT_ELSEWHERE = [3, ...LATER];
+const STATEMENT: (keyof DocumentData)[] = ['phone', 'statementDate'];
 const NUMBERS: Record<number, (keyof DocumentData)[]> = { 1: ['civilId', 'orderNumber', 'amount'], 2: ['receiptDate', 'receiptNumber', 'receiptFee'], 4: ['statementDate', 'phone'] };
 const EXPECTED: (keyof DocumentData)[] = ['company', 'defendant', 'civilId', 'amount', 'orderNumber', 'receiptDate', 'receiptNumber', 'receiptFee', 'statementDate', 'phone'];
 const empty = (d: DocumentData, k: keyof DocumentData) => !String(d[k] ?? '').trim();
@@ -82,19 +83,26 @@ async function run() {
         const it = item;
         patchOrder(it.id, { status: 'reading', progress: 0, message: 'تجهيز القراءة…' });
         try {
-          const name = it.file.name, wantNumbers = (page: number, text: string) => { const f = extractFields(text, name); return (NUMBERS[page] || []).some(k => empty(f, k)); };
-          // A saved file missing only a page's fields: that page alone, and the whole order only if it is not found there.
+          // The numbers pass runs on any page still missing its numbers; a page past the usual four is read as a statement.
+          const name = it.file.name, wantNumbers = (page: number, text: string) => { const f = extractFields(text, name); return (NUMBERS[page] || NUMBERS[4]).some(k => empty(f, k)); };
+          const read = (list: number[], from: number, to: number) => extractPDF(it.file, (p, message) => patchOrder(it.id, { progress: Math.min(99, from + p * (to - from) / 100), message }), ctrl.signal, PAGES, engine, { pages: list, wantNumbers, pause: giveWay });
+          // A saved file missing only the statement's fields: the statement page alone, then the other pages it can be on
+          // (owner, 15 November 2026: «I already scanned it again so why still no read»: it was past page 4); the whole
+          // order is never read again for it.
           if (it.only) {
-            const part = await extractPDF(it.file, (p, message) => patchOrder(it.id, { progress: Math.min(99, p), message }), ctrl.signal, PAGES, engine, { pages: it.only.pages, wantNumbers, pause: giveWay });
-            const got = extractFields(pagesText(part), name);
-            if (it.only.need.every(k => !empty(got, k as keyof DocumentData))) { patchOrder(it.id, { status: 'ready', progress: 100, data: { ...got, orderAuto: got.orderAuto || it.only.auto } }); continue; }
+            let part = await read(it.only.pages, 0, 60), got = extractFields(pagesText(part), name);
+            const found = () => it.only!.need.every(k => !empty(got, k as keyof DocumentData));
+            if (!found()) { part = [...part, ...await read(STATEMENT_ELSEWHERE, 60, 100)].sort((a, b) => a.page - b.page); got = extractFields(pagesText(part), name); }
+            patchOrder(it.id, { status: 'ready', progress: 100, data: { ...got, orderAuto: got.orderAuto || it.only.auto } }); continue;
           }
-          let pages = await extractPDF(it.file, (p, message) => patchOrder(it.id, { progress: Math.min(90, p * .9), message }), ctrl.signal, PAGES, engine, { pages: FIRST, wantNumbers, pause: giveWay });
+          let pages = await read(FIRST, 0, 80);
           let data = extractFields(pagesText(pages), name);
-          if (it.only && !data.orderAuto) data = { ...data, orderAuto: it.only.auto };
           if (EXPECTED.some(k => empty(data, k))) {
-            const more = await extractPDF(it.file, (p, message) => patchOrder(it.id, { progress: Math.min(99, 90 + p * .1), message }), ctrl.signal, PAGES, engine, { pages: SPARE, pause: giveWay });
-            pages = [...pages, ...more].sort((a, b) => a.page - b.page); data = extractFields(pagesText(pages), name);
+            pages = [...pages, ...await read(SPARE, 80, 90)].sort((a, b) => a.page - b.page); data = extractFields(pagesText(pages), name);
+          }
+          // A statement placed after the fourth page (an extra page before it): the pages after, up to the eighth.
+          if (STATEMENT.some(k => empty(data, k))) {
+            pages = [...pages, ...await read(LATER, 90, 100)].sort((a, b) => a.page - b.page); data = extractFields(pagesText(pages), name);
           }
           // Nothing read (every page timed out on a busy computer, or an unreadable scan) is a failure to read again, not
           // an order to save: an empty reading used to be saved as an empty file (owner, 12 November 2026).

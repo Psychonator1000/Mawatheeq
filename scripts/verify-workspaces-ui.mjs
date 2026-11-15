@@ -38,7 +38,7 @@ await page.route('https://office-fixture.supabase.co/**',async route=>{
  const req=route.request();const url=new URL(req.url());
  if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'}});
  const name=url.pathname.split('/').pop();const body=req.postDataJSON();calls.push({name,action:body?.p_action});
- if(!['mawatheeq_local_login','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_department_request','mawatheeq_books_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
+ if(!['mawatheeq_local_login','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_department_request','mawatheeq_books_request','mawatheeq_files_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
  const args=name==='mawatheeq_local_login'?[body.p_username,body.p_password]:[body.p_token,body.p_action,JSON.stringify(body.p_data||{})];
  try{await route.fulfill({json:await rpc(name,args)})}catch(e){await route.fulfill({status:400,json:{message:e.message,code:e.code||'P0001'}})}
 });
@@ -488,7 +488,9 @@ try{
  // its folders typed in once; the scans are copied by day and into a case, and nothing leaves the inbox.
  {const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'mawatheeq-room-')),dirs={};for(const k of ['inbox','daily','cases','orders']){dirs[k]=path.join(tmp,k);fs.mkdirSync(dirs[k])}
   fs.writeFileSync(path.join(dirs.inbox,'scan-0101.pdf'),'%PDF-1.4 helper one');fs.writeFileSync(path.join(dirs.inbox,'scan-0102.pdf'),'%PDF-1.4 helper two');
-  const helper=createFilesServer({configPath:path.join(tmp,'mawatheeq-files.json'),port:0}),port=await helper.listen();
+  // It reaches the server (here the in-memory database) only when allowed to answer other branches, below.
+  const toServer=async(url,init)=>{const b=JSON.parse(init.body);try{return {ok:true,status:200,text:async()=>JSON.stringify(await rpc('mawatheeq_files_bridge',[b.p_key,b.p_action,JSON.stringify(b.p_data)]))}}catch(e){return {ok:false,status:400,text:async()=>JSON.stringify({message:e.message,code:e.code})}}};
+  const helper=createFilesServer({configPath:path.join(tmp,'mawatheeq-files.json'),port:0,fetchImpl:toServer}),port=await helper.listen();
   try{
    const zen=await context.newPage();await configurePage(zen);supportFilterSelects(zen.locator('body'));
    await zen.addInitScript(`delete window.showDirectoryPicker;delete Window.prototype.showDirectoryPicker;window.__mawatheeqFilesHelper='http://127.0.0.1:${port}';`);
@@ -507,8 +509,21 @@ try{
    assert.equal(fs.readFileSync(path.join(dirs.cases,'TEST-3','صحيفة الدعوى TEST-3.pdf'),'utf8'),'%PDF-1.4 helper two');
    await zen.reload();await zen.getByRole('button',{name:'فتح الملفات',exact:true}).click({timeout:4000}).catch(()=>{});await zen.getByRole('list',{name:'ملفات الوارد'}).getByText('scan-0101.pdf').waitFor();
    assert.equal(fs.readdirSync(path.join(dirs.daily,...parts)).length,2,'Opening again copies nothing twice');
+   // From another branch (owner, 15 November 2026: «from egypt»): the office computer is allowed once, then a colleague
+   // with no folders of their own sees its inbox and opens a scan; nothing can be filed from there.
+   await zen.getByRole('button',{name:'المجلدات',exact:true}).click();await zen.getByRole('button',{name:'السماح بالوصول من الفروع'}).click();
+   await zen.getByText('سُمح بفتح ملفات هذا الجهاز من الفروع.').first().waitFor();await zen.getByText(/^متصل: يمكن لزملاء الفروع/).waitFor({timeout:30000});
+   await zen.screenshot({path:artifacts+'/file-room-branch-access.png',fullPage:true});
+   const egypt=await context.newPage();await configurePage(egypt);supportFilterSelects(egypt.locator('body'));
+   await egypt.addInitScript(`delete window.showDirectoryPicker;delete Window.prototype.showDirectoryPicker;window.__mawatheeqFilesHelper='http://127.0.0.1:9';`);
+   await egypt.goto(base);await egypt.getByRole('heading',{name:'اختر مساحة عملك',exact:true}).waitFor();await egypt.getByRole('button',{name:'فتح الملفات',exact:true}).click();
+   await egypt.getByText('عن بُعد: جهاز مكتب الكويت').waitFor({timeout:30000});
+   const far=egypt.getByRole('list',{name:'ملفات الوارد'});await far.getByText('scan-0101.pdf').click({timeout:30000});await egypt.locator('iframe.file-preview').waitFor({timeout:30000});
+   assert.equal(await egypt.getByRole('button',{name:'حفظ في ملف القضية'}).count(),0,'Nothing is filed from afar');
+   assert.equal(await egypt.getByRole('button',{name:'المجلدات',exact:true}).count(),0,'The folders are set on the office computer only');
+   await egypt.screenshot({path:artifacts+'/file-room-remote.png',fullPage:true});await egypt.close();
    await zen.close();
-  }finally{helper.server.close();fs.rmSync(tmp,{recursive:true,force:true})}}
+  }finally{helper.stop();helper.server.close();fs.rmSync(tmp,{recursive:true,force:true})}}
  assert.deepEqual(errors,[]);console.log('Passed workspace UI: chooser, session refresh/new login/cross-tab replacement, shared secretary task, reviewed claim/bundle Word downloads, double-entry books (balanced posting, numbering, trial balance, ledger drill-down, profit and loss, balance sheet, new account), invoicing (customer added from the invoice, service line with discount, confirmed, partly paid, receipts, terms and services), bank (statement file imported, line matched to the invoice it names, charge to an account), reports (summary, partner ledger, aged, cash flow, comparison, Excel), advanced (taxes switched on and invoiced, asset depreciated, tax report, year-end checklist), precise ledger/void, employee/leave forms, archive custody/receipt/label/scan/stocktake, import with automatic and manual case links from both sides, civil ID/debtor/phone checks, select-all round-robin distribution with client links, client profile collection files, department-only readonly access, responsive layouts and no runtime errors.');
 }catch(e){await screen('failure');console.error(await page.locator('body').innerText());throw e}
 finally{

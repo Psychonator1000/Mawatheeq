@@ -2028,6 +2028,12 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
 .file-actions{display:grid;gap:8px}
 .file-action{border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin:0;display:grid;gap:6px}
 .file-action legend{display:inline-flex;align-items:center;gap:5px;font-weight:700;font-size:13px;padding:0 4px}
+/* «الوصول من الفروع» on the office computer: the computer, its state, and the switch at the end of one line. */
+.file-branch-access{margin-top:12px}
+.file-branch-access .story-row{grid-template-columns:minmax(130px,.6fr) minmax(0,1.6fr) auto;gap:10px}
+.file-branch-access .story-row>.btn{justify-self:end;width:auto}
+.file-branch-allow{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px}
+.file-branch-allow .field{flex:1 1 240px;margin:0}
 .file-sublist{list-style:none;margin:2px 0 6px;padding:4px 14px;display:grid;gap:3px;border-inline-start:2px solid var(--border)}
 .file-sublist li{display:flex;align-items:center;gap:8px;font-size:12.5px}.file-sublist small{margin-inline-start:auto}
 .file-misnamed{color:#94650f;font-weight:600}

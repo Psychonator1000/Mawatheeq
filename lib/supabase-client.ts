@@ -27,6 +27,8 @@ function loadConfig(): Promise<Config> {
 
 /** Reads and checks the connection settings (an unusable setup is reported before anything else is tried). */
 export const checkConfig = () => loadConfig().then(() => undefined);
+/** The server's address and its public key (both are in the app already), for «برنامج الملفات» to reach it. */
+export const backendAddress = () => loadConfig();
 
 export type CallError = { message: string; code?: string };
 /** A database function called directly, answering like the database library did: `{ data }` or `{ error }`. */

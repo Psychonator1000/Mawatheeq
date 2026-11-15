@@ -1,0 +1,146 @@
+// «الملفات» from another branch (owner, 15 November 2026: «see the files and download them here from egypt»), end to
+// end with synthetic folders and data: an in-memory database with every migration, the office computer's «برنامج
+// الملفات» (public/helper/mawatheeq-files.mjs) talking to it with its own key, and the app's remote way in
+// (lib/file-room.ts remoteStore) as a colleague elsewhere uses it.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import { PGlite } from '@electric-sql/pglite';
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
+import { createFilesServer, CHUNK } from '../public/helper/mawatheeq-files.mjs';
+import { remoteStore, filesIn, folderSummaries, dailyCounts } from '../lib/file-room.ts';
+
+const db = new PGlite({ extensions: { pgcrypto } });
+await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
+create schema auth; create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+grant usage on schema auth to anon,authenticated,service_role;
+create schema storage; create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text references storage.buckets(id),name text);
+alter table storage.objects enable row level security; grant usage on schema storage to anon,authenticated,service_role;
+grant select,insert,update,delete on storage.objects to anon,authenticated;`);
+for (const file of fs.readdirSync('supabase/migrations').filter(x => x.endsWith('.sql')).sort()) await db.exec(fs.readFileSync('supabase/migrations/' + file, 'utf8'));
+await db.query("insert into mawatheeq_private.accounts(username,password_hash,must_change_password) values('owner',extensions.crypt($1,extensions.gen_salt('bf',4)),false)", ['Synthetic-password-123']);
+await db.exec("insert into public.mawatheeq_members(user_id,role) select id,'owner' from mawatheeq_private.accounts; set role anon");
+const rpc = async (name, args) => (await db.query(`select public.${name}(${args.map((_, i) => '$' + (i + 1)).join(',')}) result`, args)).rows[0].result;
+const login = username => rpc('mawatheeq_local_login', [username, 'Synthetic-password-123']);
+const owner = await login('owner');
+async function member(username, permissions) {
+  await db.exec('reset role');
+  const m = (await db.query("insert into mawatheeq_private.accounts(username,password_hash,must_change_password) values($1,extensions.crypt('Synthetic-password-123',extensions.gen_salt('bf',4)),false) returning id", [username])).rows[0];
+  await db.query("insert into public.mawatheeq_members(user_id,role) values($1,'editor')", [m.id]); await db.exec('set role anon');
+  await rpc('mawatheeq_office_request', [owner.token, 'set_member_access', JSON.stringify({ id: m.id, revision: 0, permissions })]);
+  return login(username);
+}
+const egypt = await member('egypt_staff', { sections: ['files'], caseScope: 'selected', caseIds: [], canEdit: true, canExport: true });
+const other = await member('no_files', { sections: ['collections'], caseScope: 'selected', caseIds: [], canEdit: true, canExport: true });
+const files = (token, action, data = {}) => rpc('mawatheeq_files_request', [token, action, JSON.stringify(data)]);
+const refused = (p, re) => assert.rejects(p, e => (re ? re.test(e.message) : true) && (e.code === '42501' || e.code === '28000' || !!re));
+
+// The office computer's folders (synthetic), and something outside them.
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mawatheeq-remote-'));
+const dir = (...p) => { const d = path.join(tmp, ...p); fs.mkdirSync(d, { recursive: true }); return d; };
+const roots = { inbox: dir('share', 'inbox'), daily: dir('share', 'daily'), cases: dir('share', 'cases'), orders: dir('share', 'orders') };
+fs.writeFileSync(path.join(roots.inbox, 'scan-0001.pdf'), '%PDF-1.4 inbox one');
+fs.writeFileSync(path.join(dir('share', 'daily', '2026', '11', '15'), 'scan-0001.pdf'), '%PDF-1.4 inbox one');
+fs.writeFileSync(path.join(dir('share', 'daily', '2026', '11', '14'), 'scan-0000.pdf'), '%PDF-1.4 older');
+fs.writeFileSync(path.join(dir('share', 'cases', 'WS-1'), 'حكم أول درجة WS-1.pdf'), '%PDF-1.4 judgment');
+fs.writeFileSync(path.join(dir('share', 'orders', 'شركة الاختبار'), '250000001.pdf'), '%PDF-1.4 order');
+const big = Buffer.alloc(CHUNK * 2 + 1234, 7); big.write('%PDF-1.4', 0);
+fs.writeFileSync(path.join(roots.cases, 'WS-1', 'كبير WS-1.pdf'), big);
+fs.writeFileSync(path.join(dir('outside'), 'secret.pdf'), 'not for the app');
+
+// The office computer's program, reaching the database the way it reaches the server.
+const fetchImpl = async (url, init) => {
+  assert.match(url, /\/rest\/v1\/rpc\/mawatheeq_files_bridge$/);
+  const b = JSON.parse(init.body);
+  try { return { ok: true, status: 200, text: async () => JSON.stringify(await rpc('mawatheeq_files_bridge', [b.p_key, b.p_action, JSON.stringify(b.p_data)])) }; }
+  catch (e) { return { ok: false, status: 400, text: async () => JSON.stringify({ message: e.message, code: e.code }) }; }
+};
+const APP = 'https://psychonator1000.github.io';
+const helper = createFilesServer({ configPath: path.join(tmp, 'mawatheeq-files.json'), port: 0, fetchImpl, bridgeLoop: false });
+const port = await helper.listen();
+const local = (method, url, body) => new Promise((resolve, reject) => {
+  const req = http.request({ host: '127.0.0.1', port, method, path: url, headers: { Host: `127.0.0.1:${port}`, Origin: APP, ...(body ? { 'Content-Type': 'application/json' } : {}) } }, res => {
+    const c = []; res.on('data', x => c.push(x)); res.on('end', () => resolve({ status: res.statusCode, data: JSON.parse(Buffer.concat(c).toString('utf8') || 'null') }));
+  });
+  req.on('error', reject); if (body) req.write(JSON.stringify(body)); req.end();
+});
+
+try {
+  assert.equal((await local('PUT', '/roots', roots)).status, 200);
+  // Allowing it is for the owner or a staff manager; staff with «الملفات» only see the office computers.
+  await refused(files(egypt.token, 'create_bridge', { name: 'جهاز مكتب الكويت' }));
+  await refused(files(other.token, 'bridges'));
+  const made = await files(owner.token, 'create_bridge', { name: 'جهاز مكتب الكويت' });
+  assert.match(made.key, /^[a-f0-9]{64}$/);
+  assert.equal((await local('PUT', '/bridge', { url: 'https://synthetic.supabase.co', apikey: 'sb_publishable_x', key: 'nothex' })).status, 400, 'A bad key is refused');
+  let st = await local('PUT', '/bridge', { url: 'https://synthetic.supabase.co', apikey: 'sb_publishable_x', key: made.key, id: made.id });
+  assert.equal(st.status, 200); assert.equal(st.data.bridge.on, true); assert.equal(st.data.bridge.id, made.id);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(tmp, 'mawatheeq-files.json'), 'utf8')).bridge.key, made.key, 'Kept for the next start');
+
+  // Not yet heard from: not online. One round of the program: online, with its folders' names (not their full paths).
+  assert.equal((await files(egypt.token, 'bridges')).bridges[0].online, false);
+  assert.equal(await helper.tick(), 4000, 'Nothing asked: it looks again in a few seconds');
+  const { bridges } = await files(egypt.token, 'bridges');
+  assert.equal(bridges.length, 1); assert.equal(bridges[0].online, true); assert.equal(bridges[0].name, 'جهاز مكتب الكويت');
+  assert.deepEqual(bridges[0].roots.inbox, { label: 'inbox', ok: true });
+  assert.equal((await local('GET', '/status')).data.bridge.state, 'on');
+
+  // From Egypt: every question answered by the program's next round (the store waits by letting it run).
+  let rounds = 0;
+  const store = remoteStore(bridges[0], (a, d) => files(egypt.token, a, d), async () => { rounds++; await helper.tick(); });
+  const inbox = await filesIn(store, 'inbox');
+  assert.deepEqual(inbox.map(f => [f.name, f.size]), [['scan-0001.pdf', 18]]);
+  assert.equal(await (await store.read('inbox', ['scan-0001.pdf'])).text(), '%PDF-1.4 inbox one');
+  // A whole tab is one question: the case folders come with their files.
+  const before = rounds, cases = await folderSummaries(store, 'cases', undefined, true);
+  assert.deepEqual(cases.map(f => [f.name, f.count]), [['WS-1', 2]]);
+  assert.ok(rounds - before <= 2, 'The case folders were listed in one question, not one per folder');
+  const days = await dailyCounts(store);
+  assert.deepEqual([...days.entries()].map(([d, v]) => [d, v.count]).sort(), [['2026-11-14', 1], ['2026-11-15', 1]]);
+  assert.deepEqual((await folderSummaries(store, 'orders')).map(f => [f.name, f.count]), [['شركة الاختبار', 1]]);
+  // A file larger than one piece arrives whole.
+  const got = Buffer.from(await (await store.read('cases', ['WS-1', 'كبير WS-1.pdf'])).arrayBuffer());
+  assert.ok(got.equals(big), 'Three pieces put back together');
+
+  // Read-only from afar, inside the four folders only.
+  await assert.rejects(store.copy(inbox[0], 'cases', ['WS-1'], 'x.pdf'), /جهاز المكتب نفسه/);
+  await assert.rejects(store.read('inbox', ['..', '..', 'outside', 'secret.pdf']), /مسار غير صالح/);
+  await assert.rejects(store.read('inbox', ['nothing.pdf']), /غير موجود/);
+  await refused(files(egypt.token, 'ask', { bridgeId: made.id, kind: 'read', root: 'outside', path: 'secret.pdf' }), /طلب غير صالح/);
+  await refused(files(egypt.token, 'ask', { bridgeId: made.id, kind: 'write', root: 'inbox', path: 'x.pdf' }), /طلب غير صالح/);
+  assert.deepEqual(fs.readdirSync(roots.inbox).sort(), ['scan-0001.pdf'], 'Nothing written in the folders');
+
+  // Each person sees only their own questions; the pieces are cleared once fetched, the question stays as the record.
+  await db.exec('reset role');
+  const asked = (await db.query("select r.id, r.kind, r.root, r.path, a.username, (select count(*) from mawatheeq_private.file_chunks c where c.request_id=r.id)::int pieces from mawatheeq_private.file_requests r join mawatheeq_private.accounts a on a.id=r.requester order by r.created_at")).rows;
+  await db.exec('set role anon');
+  assert.ok(asked.some(r => r.kind === 'read' && r.path === 'WS-1/كبير WS-1.pdf' && r.username === 'egypt_staff'), 'Who opened what is kept');
+  await new Promise(r => setTimeout(r, 50));
+  await db.exec('reset role');
+  const left = (await db.query('select count(*)::int n from mawatheeq_private.file_chunks')).rows[0].n;
+  await db.exec('set role anon');
+  assert.equal(left, 0, 'No piece of a file is left on the server');
+  await refused(files(owner.token, 'poll', { id: asked[0].id }), /غير موجود/);
+
+  // A question nobody answers is closed after two minutes, and a stopped computer's key no longer works.
+  const lone = await files(egypt.token, 'ask', { bridgeId: made.id, kind: 'list', root: 'inbox', path: '' });
+  await db.exec("reset role; update mawatheeq_private.file_requests set created_at=now()-interval '3 minutes' where status='waiting'; set role anon");
+  await files(egypt.token, 'bridges');
+  assert.equal((await files(egypt.token, 'poll', { id: lone.id })).status, 'failed');
+  await files(owner.token, 'revoke_bridge', { id: made.id });
+  assert.equal(await helper.tick(), 60000, 'Its key stopped: it waits long before trying again');
+  assert.equal((await local('GET', '/status')).data.bridge.state, 'revoked');
+  assert.deepEqual((await files(egypt.token, 'bridges')).bridges, [], 'A stopped computer is no longer offered');
+  await refused(rpc('mawatheeq_files_bridge', [made.key, 'next', '{}']));
+  // Stopped from the app on the office computer: the key is forgotten.
+  st = await local('PUT', '/bridge', { key: '' });
+  assert.equal(st.data.bridge.on, false);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(tmp, 'mawatheeq-files.json'), 'utf8')).bridge, undefined);
+  console.log('Passed remote files: an office computer allowed by the owner answers colleagues with «الملفات» elsewhere (others refused), whole tabs in one question, files in pieces put back whole and cleared from the server, read-only inside its four folders, a record of who opened what, unanswered questions closed, stopped keys refused.');
+} finally {
+  helper.stop(); helper.server.close(); fs.rmSync(tmp, { recursive: true, force: true });
+}

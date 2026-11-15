@@ -8,7 +8,12 @@
 // file already there with the same name and size is left as it is.
 //
 // Safety: it listens on this computer only (127.0.0.1), answers only Mawatheeq's own pages, and refuses any path that
-// leaves the folders it was given. Nothing goes to the internet.
+// leaves the folders it was given.
+//
+// From another branch (owner, 15 November 2026: «see the files and download them here from egypt»): only when it is
+// allowed from the app, it also connects out to Mawatheeq's server with its own key, takes what a colleague elsewhere
+// asks (a folder's listing, or one file) and sends it back in pieces. From afar nothing is ever written, moved or
+// deleted, and nothing outside the four folders is reachable. Nobody can connect to this computer from outside.
 //
 // Usage: node mawatheeq-files.mjs          (Node.js 18 or later; no packages to install)
 // Settings live in mawatheeq-files.json next to this file (the folders are chosen from the app).
@@ -18,7 +23,9 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';
+/** A piece of an answer sent to the server, and the largest file sent to another branch. */
+export const CHUNK = 768 * 1024, MAX_REMOTE_FILE = 50 * 1024 * 1024;
 export const ROOT_KEYS = ['inbox', 'daily', 'cases', 'orders'];
 const DEFAULT_PORT = 47821;
 const DEFAULT_ORIGINS = ['https://psychonator1000.github.io', 'http://localhost:8080', 'http://127.0.0.1:8080', 'http://localhost:4175', 'http://127.0.0.1:4175'];
@@ -33,7 +40,7 @@ export function safePart(p) {
 /** «a/b/c» → ['a','b','c'], each part checked. */
 export const parts = p => String(p || '').split('/').filter(x => x !== '').map(safePart);
 
-export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = DEFAULT_ORIGINS, log = () => {} } = {}) {
+export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = DEFAULT_ORIGINS, log = () => {}, fetchImpl = globalThis.fetch, bridgeLoop = true } = {}) {
   let config = { roots: {} };
   try { config = { roots: {}, ...JSON.parse(fs.readFileSync(configPath, 'utf8')) }; } catch { /* First run: no folders yet. */ }
   const allowed = new Set([...origins, ...(config.origins || [])]);
@@ -60,7 +67,7 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
       const p = config.roots[k];
       roots[k] = { path: p || '', ok: !!p && await fsp.stat(p).then(s => s.isDirectory(), () => false) };
     }
-    return { app: 'mawatheeq-files', version: VERSION, roots };
+    return { app: 'mawatheeq-files', version: VERSION, roots, bridge: { on: !!config.bridge?.key, id: config.bridge?.id || '', state: bridge.state, error: bridge.error, name: bridge.name } };
   }
   async function list(key, rel) {
     const dir = await inside(key, rel), out = [];
@@ -115,6 +122,81 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
     return status();
   }
 
+  // ---- answering another branch ---------------------------------------------------------------------------------
+  const bridge = { state: 'off', error: '', name: '', hello: 0 };
+  let timer = null, stopped = false;
+  async function call(action, data = {}) {
+    const b = config.bridge;
+    const r = await fetchImpl(`${b.url}/rest/v1/rpc/mawatheeq_files_bridge`, { method: 'POST',
+      headers: { apikey: b.apikey, Authorization: 'Bearer ' + b.apikey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_key: b.key, p_action: action, p_data: { version: VERSION, ...data } }) });
+    const text = await r.text(); let body = null;
+    try { body = text ? JSON.parse(text) : null; } catch { /* Not JSON. */ }
+    if (!r.ok) throw Object.assign(new Error(body?.message || 'تعذر الاتصال بالخادم (' + r.status + ').'), { code: body?.code });
+    return body;
+  }
+  /** A folder's listing with its sub-folders' listings, `depth` levels down, at most `budget.n` entries in all. */
+  async function tree(key, rel, depth, budget) {
+    const entries = await list(key, rel);
+    budget.n -= entries.length;
+    for (const e of entries) if (e.kind === 'dir' && depth > 0 && budget.n > 0 && !e.name.startsWith('.')) {
+      try { e.children = await tree(key, [...rel, e.name], depth - 1, budget); } catch { /* Unreadable: listed without. */ }
+    }
+    return entries;
+  }
+  async function send(id, buf, mime) {
+    const chunks = Math.max(1, Math.ceil(buf.length / CHUNK));
+    for (let n = 0; n < chunks; n++) await call('chunk', { id, n, data: buf.subarray(n * CHUNK, (n + 1) * CHUNK).toString('base64') });
+    await call('done', { id, size: buf.length, chunks, mime });
+  }
+  async function answer(q) {
+    try {
+      if (q.kind === 'list') return await send(q.id, Buffer.from(JSON.stringify(await tree(q.root, parts(q.path), Math.min(4, Number(q.depth) || 0), { n: 30000 }))), 'application/json');
+      if (q.kind !== 'read') throw new Error('طلب غير معروف.');
+      const file = await inside(q.root, parts(q.path)), st = await fsp.stat(file);
+      if (!st.isFile()) throw new Error('ليس ملفاً.');
+      if (st.size > MAX_REMOTE_FILE) throw new Error('الملف أكبر من 50 ميغابايت؛ افتحه من جهاز المكتب.');
+      await send(q.id, await fsp.readFile(file), TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream');
+      log('أُرسل إلى فرع آخر: ' + [q.root, q.path].join('/'));
+    } catch (e) {
+      await call('fail', { id: q.id, error: e.code === 'ENOENT' ? 'الملف أو المجلد غير موجود.' : e.code === 'EACCES' || e.code === 'EPERM' ? 'لا يملك جهاز المكتب إذن الوصول إلى هذا المسار.' : e.message }).catch(() => {});
+    }
+  }
+  /** One round: say it is here (each minute, with which folders it has), then answer what is waiting. The wait before the next. */
+  async function tick() {
+    if (!config.bridge?.key) { bridge.state = 'off'; return 5000; }
+    try {
+      if (Date.now() - bridge.hello > 60000) {
+        const s = await status(), roots = {};
+        for (const k of ROOT_KEYS) roots[k] = { label: s.roots[k].path ? path.win32.basename(s.roots[k].path) || s.roots[k].path : '', ok: s.roots[k].ok };
+        bridge.name = (await call('hello', { roots }))?.name || ''; bridge.hello = Date.now();
+      }
+      const r = await call('next');
+      if (bridge.state !== 'on') log('متصل بالخادم: يمكن فتح الملفات من الفروع.');
+      bridge.state = 'on'; bridge.error = '';
+      await Promise.all((r?.requests || []).map(answer));
+      return r?.busy ? 1000 : 4000;
+    } catch (e) {
+      if (bridge.error !== e.message) log('الوصول من الفروع: ' + e.message);
+      bridge.state = e.code === '28000' ? 'revoked' : 'error'; bridge.error = e.message;
+      return e.code === '28000' ? 60000 : 10000;
+    }
+  }
+  function startBridge() {
+    if (!bridgeLoop || timer || stopped || !config.bridge?.key || typeof fetchImpl !== 'function') return;
+    const loop = async () => { const wait = await tick(); if (stopped || !config.bridge?.key) { timer = null; return; } timer = setTimeout(loop, wait); timer.unref?.(); };
+    timer = setTimeout(loop, 0); timer.unref?.();
+  }
+  /** Turned on (or off, with no key) from the app on this computer: the server's address, its public key, this computer's own key. */
+  async function setBridge(body) {
+    const key = String(body?.key || '');
+    if (!key) { delete config.bridge; save(); bridge.state = 'off'; bridge.error = ''; log('أُوقف الوصول من الفروع.'); return status(); }
+    if (!/^[a-f0-9]{64}$/.test(key) || !/^https:\/\/[^\s/]+$/.test(String(body.url || '')) || !/^sb_publishable_[A-Za-z0-9_-]+$/.test(String(body.apikey || ''))) throw Object.assign(new Error('بيانات الاتصال غير صالحة.'), { status: 400 });
+    config.bridge = { url: body.url, apikey: body.apikey, key, id: /^[0-9a-f-]{36}$/.test(String(body.id || '')) ? body.id : '' }; save(); bridge.hello = 0; bridge.state = 'starting'; bridge.error = '';
+    log('سُمح بالوصول من الفروع.'); startBridge();
+    return status();
+  }
+
   const readBody = req => new Promise((resolve, reject) => {
     let n = 0; const chunks = [];
     req.on('data', c => { n += c.length; if (n > 6_000_000) { reject(Object.assign(new Error('الطلب كبير جداً.'), { status: 413 })); req.destroy(); } else chunks.push(c); });
@@ -138,6 +220,7 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
     try {
       if (req.method === 'GET' && url.pathname === '/status') return json(200, await status());
       if (req.method === 'PUT' && url.pathname === '/roots') return json(200, await setRoots(await readBody(req)));
+      if (req.method === 'PUT' && url.pathname === '/bridge') return json(200, await setBridge(await readBody(req)));
       if (req.method === 'GET' && url.pathname === '/list') return json(200, await list(url.searchParams.get('root'), parts(url.searchParams.get('path'))));
       if (req.method === 'GET' && url.pathname === '/read') {
         const file = await inside(url.searchParams.get('root'), parts(url.searchParams.get('path'))), st = await fsp.stat(file);
@@ -154,7 +237,8 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
       return json(code, { error: e.code === 'ENOENT' ? 'الملف أو المجلد غير موجود.' : e.code === 'EACCES' || e.code === 'EPERM' ? 'لا يملك هذا الجهاز إذن الوصول إلى هذا المسار.' : e.message });
     }
   });
-  return { server, listen: () => new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', () => resolve(server.address().port)); }) };
+  return { server, tick, stop: () => { stopped = true; clearTimeout(timer); timer = null; },
+    listen: () => new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', () => { startBridge(); resolve(server.address().port); }); }) };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {

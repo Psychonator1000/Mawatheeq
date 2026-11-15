@@ -1,4 +1,10 @@
 /** Collections follow-up: file statuses, statements (إفادات) and payments, and the file's financial position. */
+/**
+ * Arabic letters as letters: a spreadsheet can hold names in their display shapes («ﺍﺣﻤﺪ», Unicode presentation forms)
+ * that look the same but are other characters, so they were not found by search and came out as «_» in the names of
+ * downloaded files (owner, 15 November 2026). They are turned into the ordinary letters («احمد») when read.
+ */
+export const plainLetters = (s: string) => s.replace(/[\uFB50-\uFDFF\uFE70-\uFEFF]+/g, m => m.normalize('NFKC'));
 
 export const FILE_STATUSES = ['تحصيل ودي', 'جاهز للمحكمة', 'أمر أداء', 'دعوى قضائية', 'تنفيذ', 'تقسيط', 'مسدد', 'موقوف', 'مغلق'];
 /** Further statuses the collections team uses. */
@@ -69,9 +75,9 @@ const EMPTY_MARKER = /^(?:فارغ|null|بدون|0|-)?$/i;
  * «الرقم الآلى - ملف» is kept as written and also returned when it is a court file number, to link the case.
  */
 export function mapCollectionSheet(header: unknown[], rows: unknown[][], dateOf: (v: unknown) => string): ImportedFile[] {
-  const h = header.map(x => String(x ?? '').replace(/\s+/g, ' ').trim());
+  const h = header.map(x => plainLetters(String(x ?? '')).replace(/\s+/g, ' ').trim());
   const col = (...names: string[]) => names.map(n => h.indexOf(n)).find(i => i >= 0) ?? -1;
-  const at = (r: unknown[], i: number) => (i < 0 || r[i] == null ? '' : String(r[i]).replace(/\s+/g, ' ').trim());
+  const at = (r: unknown[], i: number) => (i < 0 || r[i] == null ? '' : plainLetters(String(r[i])).replace(/\s+/g, ' ').trim());
   const c = {
     client: col('إسم الموكل', 'اسم الموكل'), file: col('رقم الملف'), defendant: col('إسم الخصم', 'اسم الخصم'), status: col('حالة الملف'),
     customer: col('سبب المديونية'), amount: col('قيمة المطالبة'), contract: col('رقم العقد'), auto: col('الرقم الآلى - ملف', 'الرقم الآلي - ملف'),
@@ -104,7 +110,7 @@ export function mapCollectionSheet(header: unknown[], rows: unknown[][], dateOf:
  * row is known by its order's automatic number. «تاريخ الحكم» is the date the order was decided (its stamp date).
  */
 // Headings are compared with the hamza forms and the final «ي/ى» made the same, as these lists spell them both ways.
-const heading = (x: unknown) => String(x ?? '').replace(/\s+/g, ' ').trim().replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي');
+const heading = (x: unknown) => plainLetters(String(x ?? '')).replace(/\s+/g, ' ').trim().replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي');
 export function isOrderList(header: unknown[]) {
   const h = header.map(heading);
   return h.includes(heading('المدعى عليه')) && h.includes(heading('الرقم الالى'));
@@ -112,7 +118,7 @@ export function isOrderList(header: unknown[]) {
 export function mapOrderList(header: unknown[], rows: unknown[][], dateOf: (v: unknown) => string, firstRow = 2): ImportedFile[] {
   const h = header.map(heading);
   const col = (...names: string[]) => names.map(n => h.indexOf(heading(n))).find(i => i >= 0) ?? -1;
-  const at = (r: unknown[], i: number) => (i < 0 || r[i] == null ? '' : String(r[i]).replace(/\s+/g, ' ').trim());
+  const at = (r: unknown[], i: number) => (i < 0 || r[i] == null ? '' : plainLetters(String(r[i])).replace(/\s+/g, ' ').trim());
   const c = { company: col('المدعى', 'المدعى (الموكل)'), defendant: col('المدعى عليه'), civil: col('الرقم المدنى'), contract: col('رقم العقد'), auto: col('الرقم الالى'),
     amount: col('مبلغ المطالبة'), decided: col('تاريخ الحكم'), address: col('العنوان') };
   if (c.defendant < 0 || c.auto < 0) throw new Error('لم يُعثر على عمودي «المدعى عليه» و«الرقم الآلي» في الملف.');

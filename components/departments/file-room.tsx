@@ -1,6 +1,6 @@
 'use client';
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {Download,FolderInput,FolderOpen,FolderPlus,FolderTree,Inbox,CalendarDays,Scale,Building2,LoaderCircle,RefreshCw,ExternalLink,ShieldCheck,FileText,ArrowLeftRight,MonitorCog,Save} from 'lucide-react';
+import {Download,FolderInput,FolderOpen,FolderPlus,FolderTree,Inbox,CalendarDays,Scale,Building2,LoaderCircle,RefreshCw,ExternalLink,ShieldCheck,FileText,ArrowLeftRight,MonitorCog,Save,Globe} from 'lucide-react';
 import {toast} from 'sonner';
 import type {CaseSummary} from '@/lib/departments';
 import type {Permissions} from '@/lib/permissions';
@@ -8,15 +8,17 @@ import {clientName,tidyName} from '@/lib/clients';
 import {normalizeSearch} from '@/lib/case-browse';
 import {formatDate,todayISO,caseCode} from '@/lib/domain';
 import {assetUrl} from '@/lib/asset-url';
-import {HELPER_FILES,ROOTS,ROOT_KEYS,allowed,autoDaily,browserStore,canPick,dailyCounts,endsWithCode,fileToCase,fileToOrders,filesIn,folderSummaries,foldersIn,helperStatus,helperStore,loadPlaced,loadRoots,notePlaced,openFile,pickRoot,placesOf,readFile,saveRoots,setHelperRoots,
- type FileItem,type Folder,type HelperStatus,type Placed,type RootKey,type Roots,type Store} from '@/lib/file-room';
+import {HELPER_FILES,ROOTS,ROOT_KEYS,allowed,autoDaily,browserStore,canPick,dailyCounts,endsWithCode,fileToCase,fileToOrders,filesIn,folderSummaries,foldersIn,helperStatus,helperStore,loadPlaced,loadRoots,notePlaced,openFile,pickRoot,placesOf,readFile,remoteStore,saveFile,saveRoots,setHelperBridge,setHelperRoots,
+ type Bridge,type FileItem,type Folder,type HelperStatus,type Placed,type RootKey,type Roots,type Store} from '@/lib/file-room';
+import {filesRequest} from '@/lib/local-auth';
+import {backendAddress} from '@/lib/supabase-client';
 import {DayBars,PulseStrip,PulseTile} from '../pulse';
 import {FilterBox} from '../filter-select';
 import {Empty} from '../shared';
 
 type Tab='inbox'|'daily'|'cases'|'orders'|'setup';
 /** How this browser reaches the folders: through «برنامج الملفات» (any browser), the browser's own folder access (Chrome or Edge), or not yet. */
-type Way={kind:'helper';status:HelperStatus}|{kind:'browser';roots:Roots;ok:Record<string,boolean>}|{kind:'none'};
+type Way={kind:'helper';status:HelperStatus}|{kind:'browser';roots:Roots;ok:Record<string,boolean>}|{kind:'remote';bridge:Bridge;bridges:Bridge[]}|{kind:'none';bridges:Bridge[]};
 const size=(n:number)=>n>=1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
 const when=(t:number)=>{const d=new Date(t),iso=d.toISOString().slice(0,10),today=todayISO();return (iso===today?'اليوم':formatDate(iso))+' '+d.toTimeString().slice(0,5)};
 // «عدد ملفات» with the right number form.
@@ -37,26 +39,38 @@ export default function FileRoom({cases,access}:{cases:CaseSummary[];access:Perm
   const status=given?null:await helperStatus();
   if(!live)return;
   if(status){setWay({kind:'helper',status});if(!ROOT_KEYS.some(k=>status.roots[k].ok))setTab('setup');return}
-  if(roots){const ok:Record<string,boolean>={};for(const k of ROOT_KEYS)if(roots[k])ok[k]=await allowed(roots[k]!).catch(()=>false);if(live){setWay({kind:'browser',roots,ok});if(!ROOT_KEYS.some(k=>roots[k]))setTab('setup')}return}
-  setWay({kind:'none'});
- })();return()=>{live=false}},[tick]);
- const store=useMemo<Store|null>(()=>way?.kind==='helper'?helperStore(way.status):way?.kind==='browser'?browserStore(way.roots):null,[way]);
+  const browserReady=async(r:Roots)=>{const ok:Record<string,boolean>={};for(const k of ROOT_KEYS)if(r[k])ok[k]=await allowed(r[k]!).catch(()=>false);if(live){setWay({kind:'browser',roots:r,ok});if(!ROOT_KEYS.some(k=>r[k]))setTab('setup')}};
+  if(roots&&ROOT_KEYS.some(k=>roots[k])){await browserReady(roots);return}
+  // Not at the office: an office computer that answers other branches (owner, 15 November 2026: «from egypt»).
+  const remote=await filesRequest<{bridges:Bridge[]}>('bridges').catch(()=>null);if(!live)return;
+  const on=remote?.bridges.find(b=>b.online);
+  if(on){setWay({kind:'remote',bridge:on,bridges:remote!.bridges});if(tab==='setup')setTab('inbox');return}
+  if(roots){await browserReady(roots);return}
+  setWay({kind:'none',bridges:remote?.bridges||[]});
+ })();return()=>{live=false}
+ // eslint-disable-next-line react-hooks/exhaustive-deps -- the tab is only corrected, never a reason to look again
+ },[tick]);
+ const store=useMemo<Store|null>(()=>way?.kind==='helper'?helperStore(way.status):way?.kind==='browser'?browserStore(way.roots):way?.kind==='remote'?remoteStore(way.bridge,(a,d)=>filesRequest(a,d)):null,[way]);
  if(!way)return <p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ تجهيز الملفات…</p>;
- if(way.kind==='none'||!store)return <section className="panel file-room"><div className="work-desk-head"><h2>الملفات</h2><div className="actions"><button type="button" className="btn" onClick={reload}><RefreshCw size={15}/> إعادة الفحص</button></div></div><HelperGuide/></section>;
- const ready=(k:RootKey)=>way.kind==='helper'?!!way.status.roots[k]?.ok:!!way.roots[k]&&!!way.ok[k];
+ if(way.kind==='none'||!store)return <section className="panel file-room"><div className="work-desk-head"><h2>الملفات</h2><div className="actions"><button type="button" className="btn" onClick={reload}><RefreshCw size={15}/> إعادة الفحص</button></div></div>
+  {way.kind==='none'&&way.bridges.length>0&&<div className="notice" role="status"><Globe size={16} aria-hidden/><span>{way.bridges.map(b=>`«${b.name}»`).join('، ')} {way.bridges.length===1?'غير متصل':'غير متصلة'} الآن{way.bridges[0].lastSeen?` (آخر اتصال ${when(Date.parse(way.bridges[0].lastSeen))})`:''}. لفتح ملفاته من هنا يجب أن يكون الجهاز يعمل وبرنامج الملفات مفتوحاً عليه.</span></div>}
+  <HelperGuide/></section>;
+ const remote=way.kind==='remote';
+ const ready=(k:RootKey)=>way.kind==='helper'?!!way.status.roots[k]?.ok:way.kind==='remote'?!!way.bridge.roots[k]?.ok:!!way.roots[k]&&!!way.ok[k];
  const missing=ROOT_KEYS.filter(k=>!ready(k)),blocked=way.kind==='browser'?ROOT_KEYS.filter(k=>way.roots[k]&&!way.ok[k]):[];
  async function allowAll(){if(way?.kind!=='browser')return;const ok={...way.ok};for(const k of blocked)ok[k]=await allowed(way.roots[k]!,true);setWay({...way,ok})}
- const tabs:[Tab,string,typeof Inbox][]=[['inbox','الوارد',Inbox],['daily','المسح اليومي',CalendarDays],['cases','ملفات القضايا',Scale],['orders','أوامر الأداء',Building2],['setup','المجلدات',FolderTree]];
- const need=(k:RootKey)=><NeedRoot k={k} onSetup={()=>setTab('setup')}/>;
+ const tabs:[Tab,string,typeof Inbox][]=([['inbox','الوارد',Inbox],['daily','المسح اليومي',CalendarDays],['cases','ملفات القضايا',Scale],['orders','أوامر الأداء',Building2],['setup','المجلدات',FolderTree]] as [Tab,string,typeof Inbox][]).filter(([id])=>!remote||id!=='setup');
+ const need=(k:RootKey)=>remote?<Empty title={'لم يُحدد مجلد «'+ROOTS[k].label+'» على جهاز المكتب'} text="يُحدد من صفحة الملفات على جهاز المكتب نفسه."/>:<NeedRoot k={k} onSetup={()=>setTab('setup')}/>;
  return <section className="panel work-desk file-room">
   <div className="work-desk-head"><h2>الملفات</h2>
    <div className="work-chips" role="group" aria-label="أقسام الملفات">{tabs.map(([id,l,Icon])=><button key={id} type="button" className={'work-chip'+(tab===id?' on':'')} aria-pressed={tab===id} onClick={()=>setTab(id)}><Icon size={14}/> {l}</button>)}</div>
-   <div className="actions"><span className="tag" title={way.kind==='helper'?'يعمل في أي متصفح عبر برنامج الملفات على هذا الجهاز':'عبر وصول المتصفح إلى المجلدات (Chrome أو Edge)'}>{way.kind==='helper'?'عبر برنامج الملفات':'عبر المتصفح'}</span><button type="button" className="btn" onClick={reload}><RefreshCw size={15}/> تحديث</button></div></div>
+   <div className="actions">{way.kind==='remote'?<span className="tag blue" title="ملفات جهاز المكتب عبر الخادم: عرض وتنزيل فقط"><Globe size={13} aria-hidden/> عن بُعد: {way.bridge.name}</span>:<span className="tag" title={way.kind==='helper'?'يعمل في أي متصفح عبر برنامج الملفات على هذا الجهاز':'عبر وصول المتصفح إلى المجلدات (Chrome أو Edge)'}>{way.kind==='helper'?'عبر برنامج الملفات':'عبر المتصفح'}</span>}<button type="button" className="btn" onClick={reload}><RefreshCw size={15}/> تحديث</button></div></div>
   {blocked.length>0&&<div className="notice file-room-allow" role="status"><ShieldCheck size={16}/><span>يحتاج المتصفح إذنك لفتح مجلدات الشبكة في هذه الجلسة.</span><button type="button" className="btn primary" onClick={()=>void allowAll()}>السماح بالوصول</button></div>}
-  {missing.length>0&&!blocked.length&&tab!=='setup'&&<div className="notice" role="status"><FolderPlus size={16}/><span>لم يُحدد بعد: {missing.map(k=>ROOTS[k].label).join('، ')}.</span><button type="button" className="btn" onClick={()=>setTab('setup')}>تحديد المجلدات</button></div>}
+  {remote&&<div className="notice" role="status"><Globe size={16} aria-hidden/><span>تتصفح ملفات «{way.bridge.name}» من فرع آخر: عرض وتنزيل فقط، والترتيب من جهاز المكتب نفسه. يستغرق فتح المجلدات والملفات بضع ثوانٍ.</span></div>}
+  {missing.length>0&&!blocked.length&&tab!=='setup'&&!remote&&<div className="notice" role="status"><FolderPlus size={16}/><span>لم يُحدد بعد: {missing.map(k=>ROOTS[k].label).join('، ')}.</span><button type="button" className="btn" onClick={()=>setTab('setup')}>تحديد المجلدات</button></div>}
   <div className="work-desk-body">
-   {tab==='setup'&&(way.kind==='helper'?<HelperSetup status={way.status} onSaved={status=>setWay({kind:'helper',status})}/>:<BrowserSetup roots={way.roots} ok={way.ok} onSaved={reload}/>)}
-   {tab==='inbox'&&(ready('inbox')?<InboxTab key={tick} store={store} ready={ready} cases={cases} canEdit={access.canEdit}/>:need('inbox'))}
+   {tab==='setup'&&(way.kind==='helper'?<HelperSetup status={way.status} onSaved={status=>setWay({kind:'helper',status})}/>:way.kind==='browser'?<BrowserSetup roots={way.roots} ok={way.ok} onSaved={reload}/>:null)}
+   {tab==='inbox'&&(ready('inbox')?<InboxTab key={tick} store={store} ready={ready} cases={cases} canEdit={access.canEdit&&!remote}/>:need('inbox'))}
    {tab==='daily'&&(ready('daily')?<DailyTab key={tick} store={store}/>:need('daily'))}
    {tab==='cases'&&(ready('cases')?<CasesTab key={tick} store={store} cases={cases}/>:need('cases'))}
    {tab==='orders'&&(ready('orders')?<OrdersTab key={tick} store={store}/>:need('orders'))}
@@ -87,7 +101,35 @@ function HelperSetup({status,onSaved}:{status:HelperStatus;onSaved:(s:HelperStat
    <span className="story-name"><FolderOpen size={15} aria-hidden/><b>{ROOTS[k].label}</b></span>
    <label className="file-root-path"><span className="sr-only">{'مسار '+ROOTS[k].label}</span><input dir="ltr" aria-label={'مسار '+ROOTS[k].label} value={paths[k]} onChange={e=>setPaths(p=>({...p,[k]:e.target.value}))} placeholder={ROOTS[k].hint}/></label>
    <span className="line-story">{!status.roots[k]?.path?'لم يُحدد':status.roots[k].ok?'متاح':'لا يصل الجهاز إلى هذا المسار الآن'}</span></div></li>)}</ul>
-  <div className="actions"><button type="button" className="btn primary" disabled={busy} onClick={()=>void save()}>{busy?<LoaderCircle className="spin" size={14}/>:<Save size={15}/>} حفظ المجلدات</button></div></div>;
+  <div className="actions"><button type="button" className="btn primary" disabled={busy} onClick={()=>void save()}>{busy?<LoaderCircle className="spin" size={14}/>:<Save size={15}/>} حفظ المجلدات</button></div>
+  <BranchAccess status={status} onSaved={onSaved}/></div>;
+}
+
+/**
+ * «الوصول من الفروع» on the office computer: lets this computer's «برنامج الملفات» answer colleagues in another branch
+ * (owner, 15 November 2026), with a key of its own made here and handed straight to the program (never shown or typed).
+ */
+function BranchAccess({status,onSaved}:{status:HelperStatus;onSaved:(s:HelperStatus)=>void}){
+ const [name,setName]=useState('جهاز مكتب الكويت'),[busy,setBusy]=useState(false),b=status.bridge;
+ // Just allowed: the program's state is looked at again until it has connected (or failed).
+ const waiting=!!b?.on&&b.state==='starting';
+ useEffect(()=>{if(!waiting)return;let n=0;const t=setInterval(()=>{if(++n>15){clearInterval(t);return}helperStatus().then(s=>{if(s&&s.bridge?.state!=='starting'){clearInterval(t);onSaved(s)}}).catch(()=>{})},2000);return()=>clearInterval(t)},[waiting,onSaved]);
+ if(!b)return <p className="notice"><Globe size={16} aria-hidden/> <span>لفتح هذه الملفات من فرع آخر، حدّث برنامج الملفات: نزّل الملفين من جديد من «العمل من أي متصفح» وضعهما مكان القديمين، ثم أعد تشغيله.</span></p>;
+ async function allow(){setBusy(true);try{
+  const made=await filesRequest<{id:string;key:string}>('create_bridge',{name:name.trim()}),{url,key}=await backendAddress();
+  const s=await setHelperBridge({url,apikey:key,key:made.key,id:made.id});toast.success('سُمح بفتح ملفات هذا الجهاز من الفروع.');onSaved(s);
+ }catch(e){toast.error((e as Error).message)}finally{setBusy(false)}}
+ async function stop(){setBusy(true);try{
+  if(b?.id)await filesRequest('revoke_bridge',{id:b.id});const s=await setHelperBridge(null);toast.success('أُوقف الوصول من الفروع.');onSaved(s);
+ }catch(e){toast.error((e as Error).message)}finally{setBusy(false)}}
+ const state=!b.on?'':b.state==='on'?'متصل: يمكن لزملاء الفروع فتح هذه المجلدات وتنزيل ملفاتها':b.state==='revoked'?'أُوقف مفتاح هذا الجهاز':b.state==='error'?'تعذر الاتصال بالخادم: '+b.error:'جارٍ الاتصال…';
+ return <fieldset className="file-action file-branch-access"><legend><Globe size={14} aria-hidden/> الوصول من الفروع</legend>
+  <p className="subtitle">يتيح لمن لديه صفحة «الملفات» في فرع آخر (مثل مصر) تصفح هذه المجلدات الأربعة وتنزيل ملفاتها، ما دام هذا الجهاز يعمل وبرنامج الملفات مفتوحاً. لا يُكتب أو يُحذف أي ملف عن بُعد، ويمر الملف عبر الخادم مؤقتاً ثم يُمسح.</p>
+  {b.on?<div className={'story-row e-'+(b.state==='on'?'green':b.state==='starting'?'amber':'red')}><span className="story-name"><b>{b.name||name}</b></span><span className="line-story">{state}</span>
+   <button type="button" className="btn" disabled={busy} onClick={()=>void stop()}>{busy?<LoaderCircle className="spin" size={14}/>:null} إيقاف الوصول</button></div>
+  :<div className="file-branch-allow"><label className="field"><span>اسم هذا الجهاز كما يراه الزملاء</span><input value={name} onChange={e=>setName(e.target.value)} maxLength={80}/></label>
+   <button type="button" className="btn primary" disabled={busy||!name.trim()} onClick={()=>void allow()}>{busy?<LoaderCircle className="spin" size={14}/>:<Globe size={15}/>} السماح بالوصول من الفروع</button></div>}
+ </fieldset>;
 }
 
 /** «المجلدات» through the browser (Chrome or Edge): the four folders of the share given once on this computer. */
@@ -151,7 +193,7 @@ function InboxTab({store,ready,cases,canEdit}:{store:Store;ready:(k:RootKey)=>bo
       <span className="story-name"><FileText size={14} aria-hidden/><b><bdi>{f.name}</bdi></b></span><span className="story-num">{when(f.modified)}</span><span className="muted">{size(f.size)}</span><span className="line-story">{story(f)}</span></button></li>})}</ul>}
     {(show==='pending'?pending:show==='case'?inCase:show==='orders'?inOrders:files).length>300&&<p className="subtitle">تُعرض أحدث 300 ملف.</p>}</div>
    <aside className="file-inbox-side" aria-label="الملف المختار">{!open?<p className="day-empty">اختر ملفاً من القائمة لمعاينته وحفظه في مكانه.</p>:<>
-    <div className="file-preview-head"><b><bdi>{open.name}</bdi></b><button type="button" className="icon-btn" aria-label="فتح في نافذة" title="فتح في نافذة" onClick={()=>{openFile(store,open).catch(e=>toast.error('تعذر فتح الملف: '+(e as Error).message))}}><ExternalLink size={15}/></button></div>
+    <div className="file-preview-head"><b><bdi>{open.name}</bdi></b><button type="button" className="icon-btn" aria-label="تنزيل" title="تنزيل" onClick={()=>{saveFile(store,open).catch(e=>toast.error('تعذر تنزيل الملف: '+(e as Error).message))}}><Download size={15}/></button><button type="button" className="icon-btn" aria-label="فتح في نافذة" title="فتح في نافذة" onClick={()=>{openFile(store,open).catch(e=>toast.error('تعذر فتح الملف: '+(e as Error).message))}}><ExternalLink size={15}/></button></div>
     {preview&&/\.pdf$/i.test(open.name)?<PdfFrame title={'معاينة '+open.name} src={preview}/>:preview&&/\.(png|jpe?g)$/i.test(open.name)?<img className="file-preview" alt={'معاينة '+open.name} src={preview}/>:<p className="day-empty">لا معاينة لهذا النوع؛ افتحه في نافذة.</p>}
     <p className="subtitle">{story(open)}</p>
     {canEdit&&<div className="file-actions">

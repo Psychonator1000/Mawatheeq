@@ -15,6 +15,7 @@ const read720 = bytes => [...bytes].map(ch => ch.charCodeAt(0)).map(b => b < 128
 
 for (const n of names) assert.equal(read720(zipFileName(n)), n, 'Windows reads the name back as written');
 assert.equal(read720(zipFileName('رقم ٢٥٠')), 'رقم 250', 'Arabic-Indic digits become plain digits');
+assert.equal(read720(zipFileName('ﺍﺣﻤﺪ ﺳﻤﻴﺮ - 243233390.docx')), 'احمد سمير - 243233390.docx', 'Display-shaped letters from a spreadsheet are written as the letters (15 November 2026: «_ _ _» on Windows)');
 assert.equal(read720(zipFileName('Ahmed – ü')), 'Ahmed _ _', 'A letter CP720 cannot write becomes «_», never junk');
 
 const zip = new PizZip();
