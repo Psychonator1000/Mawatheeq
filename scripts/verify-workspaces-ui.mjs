@@ -485,6 +485,17 @@ try{
   await folders.locator('.story-row',{hasText:'TEST-2'}).getByText('ملف واحد').waitFor();await screen('file-room-cases');
   await page.getByRole('button',{name:'أوامر الأداء'}).click();await page.getByRole('list',{name:'شركات أوامر الأداء'}).getByText('شركة اختبار').waitFor();
   await page.getByRole('button',{name:'المسح اليومي'}).click();await page.getByRole('list',{name:/^ملفات /}).getByText('scan-0002.pdf').waitFor();await screen('file-room-daily');
+  // From the print page, a file that cannot print yet is read again from its payment order's PDF, found by its automatic
+  // number in «أوامر الأداء» (owner, 15 November 2026: «quick access to files for easier rescan»).
+  {await db.exec('reset role');const autos=(await db.query("select distinct coalesce(nullif(payload->>'fileAutoNumber',''),payload->>'orderAuto') n from mawatheeq_private.department_records where workspace='collections' and kind='file' and not archived and coalesce(nullif(payload->>'fileAutoNumber',''),payload->>'orderAuto') ~ '^[0-9]{9}$'")).rows.map(r=>r.n);await db.exec('set role anon');
+   if(autos.length){
+    await page.evaluate(async ns=>{const root=await navigator.storage.getDirectory(),o=await (await root.getDirectoryHandle('orders')).getDirectoryHandle('شركة اختبار');for(const n of ns){const f=await o.getFileHandle(n+'.pdf',{create:true});const w=await f.createWritable();await w.write(new Blob(['%PDF-1.4 again'],{type:'application/pdf'}));await w.close()}},autos);
+    await switchTo('التحصيل');await click('طباعة الحافظة والدعوى');await page.getByLabel('عرض',{exact:true}).last().selectOption('missing');
+    await page.getByRole('button',{name:'إعادة قراءة الناقصة (1)'}).waitFor();await page.locator('.batch-table').getByRole('button',{name:'إعادة القراءة'}).click();
+    await page.getByText('بدأت إعادة قراءة أمر واحد. راجعها واحفظها من شريط القراءة.').first().waitFor({timeout:30000});await screen('batch-print-rescan');
+    await page.evaluate(()=>import('/Mawatheeq/lib/order-reading.ts').then(m=>m.orderReading.remove()).catch(()=>{}));
+    await switchTo('الملفات');
+   }}
   // From another branch with nothing installed (owner, 15 November 2026: «it's chrome in kuwait, zen in egypt»): this
   // Chrome, which holds the folders, answers with one button; a Zen-like page elsewhere then sees the inbox and opens a scan.
   await page.getByRole('button',{name:'المجلدات',exact:true}).click();await page.getByRole('button',{name:'السماح بالوصول من الفروع'}).click();

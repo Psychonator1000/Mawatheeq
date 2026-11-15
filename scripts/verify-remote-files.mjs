@@ -10,7 +10,7 @@ import http from 'node:http';
 import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { createFilesServer, CHUNK } from '../public/helper/mawatheeq-files.mjs';
-import { remoteStore, filesIn, folderSummaries, dailyCounts, autoDaily, dayParts } from '../lib/file-room.ts';
+import { remoteStore, filesIn, folderSummaries, dailyCounts, autoDaily, dayParts, findOrderPdfs } from '../lib/file-room.ts';
 
 const db = new PGlite({ extensions: { pgcrypto } });
 await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
@@ -103,6 +103,10 @@ try {
   const days = await dailyCounts(store);
   assert.deepEqual([...days.entries()].map(([d, v]) => [d, v.count]).sort(), [['2026-11-14', 1], ['2026-11-15', 1]]);
   assert.deepEqual((await folderSummaries(store, 'orders')).map(f => [f.name, f.count]), [['شركة الاختبار', 1]]);
+  // A payment order's PDF found by its automatic number for reading again (owner, 15 November 2026), in a company's folder.
+  const pdfs = await findOrderPdfs(store, ['250000001', '259999999']);
+  assert.deepEqual([...pdfs.entries()].map(([a, f]) => [a, f.dir.join('/'), f.name]), [['250000001', 'شركة الاختبار', '250000001.pdf']]);
+  assert.equal(await (await store.read('orders', [...pdfs.get('250000001').dir, '250000001.pdf'])).text(), '%PDF-1.4 order');
   // A file larger than one piece arrives whole.
   const got = Buffer.from(await (await store.read('cases', ['WS-1', 'كبير WS-1.pdf'])).arrayBuffer());
   assert.ok(got.equals(big), 'Three pieces put back together');

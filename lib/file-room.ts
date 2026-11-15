@@ -228,6 +228,21 @@ export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause): Stor
   };
 }
 
+/**
+ * The office's folders from this computer, whichever way reaches them now without asking anything: the files program,
+ * this browser's own folders (already allowed), or an office computer answering other branches. Null when none does.
+ */
+export async function reachFiles(call: FilesCall, need: RootKey): Promise<Store | null> {
+  const status = await helperStatus();
+  if (status?.roots[need]?.ok) return helperStore(status);
+  if (canPick()) {
+    const roots = await loadRoots().catch(() => ({} as Roots));
+    if (roots[need] && await allowed(roots[need]!).catch(() => false)) return browserStore(roots);
+  }
+  const r = await call<{ bridges: Bridge[] }>('bridges').catch(() => null), on = r?.bridges.find(b => b.online && b.roots[need]?.ok);
+  return on ? remoteStore(on, call) : null;
+}
+
 // ---- reading -----------------------------------------------------------------------------------------------------
 const DOC = /\.(pdf|jpe?g|png|tiff?|docx?|xlsx?)$/i;
 const ext = (name: string) => (name.match(/\.[a-z0-9]{2,5}$/i)?.[0] || '.pdf').toLowerCase();
@@ -286,6 +301,22 @@ export const fileToDaily = (store: Store, item: FileItem) => store.copy(item, 'd
 export const fileToCase = (store: Store, item: FileItem, code: string, title: string) => store.copy(item, 'cases', [safeName(code)], caseFileName(title, code, item.name));
 export const fileToOrders = (store: Store, item: FileItem, company: string) => store.copy(item, 'orders', [safeName(company)], item.name);
 export const readFile = (store: Store, item: FileItem) => store.read(item.root, [...item.dir, item.name]);
+/**
+ * Payment-order PDFs by their automatic number (owner, 15 November 2026: «quick access to files for easier rescan»): a
+ * PDF whose name holds the nine-digit number, in the orders folder or its folders two levels down; the newest if twice.
+ */
+export async function findOrderPdfs(store: Store, autos: string[]): Promise<Map<string, FileItem>> {
+  const want = new Set(autos), out = new Map<string, FileItem>();
+  const look = async (dir: string[], depth: number) => {
+    for (const f of await filesIn(store, 'orders', dir)) {
+      if (!/\.pdf$/i.test(f.name)) continue;
+      for (const a of f.name.match(/(?<!\d)\d{9}(?!\d)/g) || []) if (want.has(a) && (out.get(a)?.modified ?? -1) < f.modified) out.set(a, f);
+    }
+    if (depth > 0 && out.size < want.size) for (const d of await foldersIn(store, 'orders', dir)) await look([...dir, d], depth - 1);
+  };
+  await look([], 2);
+  return out;
+}
 /** Opens a document in a new tab (the browser's own viewer). */
 export async function openFile(store: Store, item: FileItem) {
   // The tab opens at the click, and the document goes into it when it has arrived: a tab opened seconds later (a file

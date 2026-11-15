@@ -14,18 +14,22 @@ const STATEMENT_FIELDS:(keyof DocumentData)[]=['phone','statementDate'];
 import {EditorDialog} from './shared';
 
 /** «أمر واحد», «أمرين», «3 أوامر», «11 أمراً»: the count of orders as Arabic says it. */
-const orders=(n:number)=>n===1?'أمر واحد':n===2?'أمرين':n<=10?`${n} أوامر`:`${n} أمراً`;
+export const orders=(n:number)=>n===1?'أمر واحد':n===2?'أمرين':n<=10?`${n} أوامر`:`${n} أمراً`;
 
 /** «من أوامر أداء (PDF)»: the chosen orders join the reading queue, which runs in the background. */
+/**
+ * A PDF named by the automatic number of a file that lacks only what the account statement carries (the subscription
+ * line, its date) is read from that page alone, a third of the time (owner, 14 November 2026: «I have to rescan again»).
+ */
+export const quickPlan=(files:CollectionRecord[])=>(file:File):Only|undefined=>{
+ const auto=file.name.match(/(?<!\d)(\d{9})(?!\d)/)?.[1],have=auto&&files.find(f=>!f.archived&&(f.payload.orderAuto===auto||f.payload.fileAutoNumber===auto));
+ if(!auto||!have)return undefined;
+ const need=[...missingFieldKeys(have.payload).entries()].filter(([,kinds])=>kinds.includes('claim')).map(([k])=>k);
+ return need.length&&need.every(k=>STATEMENT_FIELDS.includes(k as keyof DocumentData))?{pages:[4],auto,need}:undefined;
+};
+
 export default function OrderImport({files=[]}:{files?:CollectionRecord[]}){
- // A PDF named by the automatic number of a file that lacks only what the account statement carries (the subscription
- // line, its date) is read from that page alone, a third of the time (owner, 14 November 2026: «I have to rescan again»).
- const only=(file:File):Only|undefined=>{
-  const auto=file.name.match(/(?<!\d)(\d{9})(?!\d)/)?.[1],have=auto&&files.find(f=>!f.archived&&(f.payload.orderAuto===auto||f.payload.fileAutoNumber===auto));
-  if(!auto||!have)return undefined;
-  const need=[...missingFieldKeys(have.payload).entries()].filter(([,kinds])=>kinds.includes('claim')).map(([k])=>k);
-  return need.length&&need.every(k=>STATEMENT_FIELDS.includes(k as keyof DocumentData))?{pages:[4],auto,need}:undefined;
- };
+ const only=quickPlan(files);
  function pick(chosen:FileList|null){
   const pdfs=[...(chosen||[])].filter(f=>/\.pdf$/i.test(f.name)||f.type==='application/pdf');
   if(!pdfs.length){toast.error('اختر ملفات PDF لأوامر الأداء.');return}

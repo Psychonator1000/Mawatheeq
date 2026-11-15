@@ -1,7 +1,9 @@
 import {useEffect,useMemo,useState} from 'react';
-import {Printer,CheckSquare,Square,FileStack} from 'lucide-react';
+import {Printer,CheckSquare,Square,FileStack,RefreshCw,LoaderCircle} from 'lucide-react';
 import {toast} from 'sonner';
-import {departmentRequest} from '@/lib/local-auth';
+import {departmentRequest,filesRequest} from '@/lib/local-auth';
+import {copyText} from '@/lib/polyfills';
+import {orders,quickPlan} from './order-import';
 import {departmentPages,type CollectionData,type CollectionRecord} from '@/lib/departments';
 import {missingDocumentFields} from '@/lib/collection-documents';
 import {generateWord} from '@/lib/document-tools';
@@ -26,12 +28,13 @@ type Row={record:CollectionRecord;missing:Record<Kind,string[]>};
  * after the opposite party. Each paper is generated on the server from the file's current data (revision-checked and
  * kept as an immutable snapshot), exactly as when generated one at a time.
  */
-export default function BatchPrint({canExport,canImport=false,clients=[],onImported}:{canExport:boolean;canImport?:boolean;clients?:{id:string;name:string}[];onImported?:()=>void}){
+export default function BatchPrint({canExport,canImport=false,clients=[],onImported,version:outer}:{canExport:boolean;canImport?:boolean;clients?:{id:string;name:string}[];onImported?:()=>void;version?:unknown}){
  const [records,setRecords]=useState<CollectionRecord[]|null>(null),[error,setError]=useState(''),[version,setVersion]=useState(0);
  const [kinds,setKinds]=useState<'bundle'|'claim'|'both'>('bundle'),[search,setSearch]=useState(''),[from,setFrom]=useState(''),[to,setTo]=useState(''),[show,setShow]=useState<'ready'|'missing'|'all'>('ready'),[client,setClient]=useState(''),[batch,setBatch]=useState('');
  const [preview,setPreview]=useState<WordItem[]|null>(null);
  const [selected,setSelected]=useState<Set<string>>(new Set()),[progress,setProgress]=useState<{done:number;total:number}|null>(null),[skipped,setSkipped]=useState<{name:string;reason:string}[]>([]);
- useEffect(()=>{let active=true;departmentPages<CollectionRecord>('collections','records_page').then(r=>{if(active){setRecords(r.filter(x=>x.kind==='file'));setError('')}}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[version]);
+ // Read again when the collections page saved (a file completed by a new reading).
+ useEffect(()=>{let active=true;departmentPages<CollectionRecord>('collections','records_page').then(r=>{if(active){setRecords(r.filter(x=>x.kind==='file'));setError('')}}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[version,outer]);
  const wanted:Kind[]=kinds==='both'?['bundle','claim']:[kinds];
  const rows=useMemo<Row[]>(()=>(records||[]).filter(r=>!r.archived).map(r=>({record:r,missing:{claim:missingDocumentFields(r.payload,'claim'),bundle:missingDocumentFields(r.payload,'bundle')}})),[records]);
  const ready=(row:Row)=>wanted.every(k=>!row.missing[k].length);
@@ -69,6 +72,28 @@ export default function BatchPrint({canExport,canImport=false,clients=[],onImpor
   }finally{setProgress(null)}
  }
 
+ // A file that cannot print yet: its payment order's PDF found by its automatic number in «أوامر الأداء» (from this
+ // computer, or from the office computer through the server) and read again (owner, 15 November 2026: «quick access to
+ // files for easier rescan»). Without a way to the folder, its PDF names are copied for the file window instead.
+ const [rescanning,setRescanning]=useState('');
+ const autoOf=(row:Row)=>String(row.record.payload.orderAuto||row.record.payload.fileAutoNumber||'').trim();
+ async function rescan(list:Row[]){
+  const autos=[...new Set(list.map(autoOf).filter(a=>/^\d{9}$/.test(a)))];
+  if(!autos.length){toast.error('لا رقم آلي لهذه الملفات يُبحث به عن ملف أمر الأداء.');return}
+  setRescanning('جارٍ البحث عن ملفات أوامر الأداء…');
+  try{
+   const {reachFiles,findOrderPdfs,readFile}=await import('@/lib/file-room');
+   const store=await reachFiles((a,d)=>filesRequest(a,d),'orders');
+   if(!store){await copyText(autos.map(a=>`"${a}.pdf"`).join(' '));toast.message('لا يصل هذا الجهاز إلى مجلد أوامر الأداء الآن، فنُسخت أسماء ملفاتها: الصقها في نافذة «من أوامر أداء (PDF)» في صفحة ملفات التحصيل.',{duration:9000});return}
+   const found=await findOrderPdfs(store,autos),pdfs:File[]=[];let n=0;
+   for(const f of found.values()){setRescanning(`جارٍ جلب ${++n} من ${found.size}…`);pdfs.push(new File([await readFile(store,f)],f.name,{type:'application/pdf',lastModified:f.modified}))}
+   const lost=autos.filter(a=>!found.has(a));
+   if(pdfs.length){const {orderReading}=await import('@/lib/order-reading');orderReading.start(pdfs,quickPlan(records||[]));toast.success(`بدأت إعادة قراءة ${orders(pdfs.length)}. راجعها واحفظها من شريط القراءة.`)}
+   if(lost.length)toast.error(`لم يوجد في مجلد أوامر الأداء ملف لـ: ${lost.join('، ')}`,{duration:9000});
+  }catch(e){toast.error((e as Error).message)}finally{setRescanning('')}
+ }
+ const lacking=visible.filter(row=>!ready(row)&&/^\d{9}$/.test(autoOf(row)));
+
  return <section className="panel batch-print"><div className="department-toolbar"><h2><FileStack size={20}/> طباعة الحافظة والدعوى</h2>{canImport&&records&&<CollectionImport files={records} clients={clients} label="إنشاء ملفات من Excel" onImported={ids=>{setSelected(new Set(ids));setVersion(v=>v+1);onImported?.()}} onDone={()=>setVersion(v=>v+1)}/>}</div>
   <p className="subtitle">اختر الملفات الجاهزة ونوع المستند (أو أنشئ الملفات من كشف Excel)، فيظهر كل مستند كما سيُطبع لتعدله في الصفحة، ثم يُنزَّل كل مستند في ملف Word باسم المدعى عليه.</p>
   <div className="batch-kinds" role="group" aria-label="نوع المستند">{([['bundle','حافظة مستندات'],['claim','صحيفة الدعوى'],['both','الاثنان معاً']] as const).map(([k,label])=><button key={k} className={'btn '+(kinds===k?'primary':'')} aria-pressed={kinds===k} onClick={()=>setKinds(k)}>{label}</button>)}</div>
@@ -79,6 +104,8 @@ export default function BatchPrint({canExport,canImport=false,clients=[],onImpor
   {records&&<>
    <div className="batch-bar"><button className="btn" onClick={toggleAll} disabled={!visible.some(ready)}>{allChosen?<CheckSquare size={16}/>:<Square size={16}/>} {allChosen?'إلغاء تحديد الكل':'تحديد كل الجاهز'}</button><span className="subtitle">محدد {chosen.length} من {visible.filter(ready).length} جاهز</span>
     {canExport?<button className="btn primary" disabled={!chosen.length||!!progress} onClick={()=>void run()}><Printer size={16}/> {progress?`جارٍ الإنشاء ${progress.done} من ${progress.total}…`:`معاينة وطباعة (${chosen.length})`}</button>:<span className="notice">يحتاج الإنشاء إلى صلاحية التصدير.</span>}</div>
+   {canImport&&(lacking.length>0||!!rescanning)&&<div className="batch-bar batch-rescan">{rescanning?<span className="tag" role="status"><LoaderCircle className="spin" size={13}/> {rescanning}</span>
+    :<button className="btn" onClick={()=>void rescan(lacking)} title="يبحث عن ملف PDF لكل ملف ناقص في مجلد أوامر الأداء ويقرؤه من جديد"><RefreshCw size={15}/> إعادة قراءة الناقصة ({lacking.length})</button>}</div>}
    {progress&&<div className="batch-progress" aria-hidden><i style={{width:`${Math.round(progress.done/Math.max(1,progress.total)*100)}%`}}/></div>}
    <BatchPulse rows={rows.filter(row=>(!client||who(row)===client)&&(!batch||String(row.record.payload.batchNumber||'').trim()===batch))}/>
    <div className="table-wrap"><table className="office-table batch-table"><thead><tr><th aria-label="تحديد"/><th>الملف</th><th>الأطراف</th><th>المبلغ</th><th>الجلسة</th><th>الأوراق</th><th>الحالة</th></tr></thead>
@@ -94,7 +121,8 @@ export default function BatchPrint({canExport,canImport=false,clients=[],onImpor
        // finished file); ready for the chosen paper only says which, and what the other one still lacks.
        const lacks=(k:Kind)=>row.missing[k].length?`${KINDS[k].label}: ينقص ${row.missing[k].join('، ')}`:'';
        if(!row.missing.bundle.length&&!row.missing.claim.length)return <span className="tag green">جاهز</span>;
-       if(!ok)return <span className="line-story" title={reason(row)}>{reason(row)}</span>;
+       const again=canImport&&/^\d{9}$/.test(autoOf(row))&&<button type="button" className="text-link batch-again" disabled={!!rescanning} onClick={()=>void rescan([row])}><RefreshCw size={12} aria-hidden/> إعادة القراءة</button>;
+       if(!ok)return <><span className="line-story" title={reason(row)}>{reason(row)}</span>{again}</>;
        const other=(['bundle','claim'] as Kind[]).filter(k=>!wanted.includes(k)).map(lacks).filter(Boolean).join(' · ');
        return <><span className="tag green">{wanted.length===1&&wanted[0]==='bundle'?'جاهز للحافظة':'جاهز للصحيفة'}</span>{other&&<span className="line-story batch-other" title={other}>{other}</span>}</>;
       })()}</td></tr>})}</tbody></table></div>
