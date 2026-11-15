@@ -84,6 +84,16 @@ try {
   assert.deepEqual(fs.readdirSync(dirs.inbox).sort(), ['escape', 'scan-0001.pdf', 'scan-0002.pdf'], 'Nothing ever leaves the inbox');
   assert.deepEqual(fs.readdirSync(dirs.outside), ['secret.pdf'], 'Nothing written outside');
 
+  // Renaming (owner, 15 November 2026): inside its folder, the same kind of file, never over another file.
+  r = await call('POST', '/rename', { body: { root: 'cases', path: 'TEST-2', from: 'حكم أول درجة TEST-2.pdf', to: 'حكم أول درجة نهائي TEST-2.pdf' } });
+  assert.deepEqual(r.data, { name: 'حكم أول درجة نهائي TEST-2.pdf' });
+  assert.deepEqual(fs.readdirSync(path.join(dirs.cases, 'TEST-2')), ['حكم أول درجة نهائي TEST-2.pdf']);
+  fs.writeFileSync(path.join(dirs.cases, 'TEST-2', 'other.pdf'), 'x');
+  assert.equal((await call('POST', '/rename', { body: { root: 'cases', path: 'TEST-2', from: 'حكم أول درجة نهائي TEST-2.pdf', to: 'other.pdf' } })).status, 409, 'Never over another file');
+  assert.equal((await call('POST', '/rename', { body: { root: 'cases', path: 'TEST-2', from: 'other.pdf', to: 'other.docx' } })).status, 400, 'The kind of file stays');
+  assert.equal((await call('POST', '/rename', { body: { root: 'cases', path: 'TEST-2', from: 'other.pdf', to: '../x.pdf' } })).status, 400);
+  assert.equal((await call('POST', '/rename', { body: { root: 'inbox', path: 'escape', from: 'secret.pdf', to: 'y.pdf' } })).status, 403, 'Not through a link out');
+  assert.equal(fs.readFileSync(path.join(dirs.cases, 'TEST-2', 'حكم أول درجة نهائي TEST-2.pdf'), 'utf8'), '%PDF-1.4 two two');
   // The app's note of what went where: only its hidden JSON file, at the top of a folder.
   r = await call('POST', '/note', { body: { root: 'inbox', name: '.mawatheeq-placed.json', text: '{"scan-0002.pdf":[]}' } });
   assert.equal(r.status, 200); assert.equal(fs.readFileSync(path.join(dirs.inbox, '.mawatheeq-placed.json'), 'utf8'), '{"scan-0002.pdf":[]}');

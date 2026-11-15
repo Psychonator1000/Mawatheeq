@@ -1,6 +1,6 @@
 'use client';
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {Download,FolderInput,FolderOpen,FolderPlus,FolderTree,Inbox,CalendarDays,Scale,Building2,LoaderCircle,RefreshCw,ExternalLink,ShieldCheck,FileText,ArrowLeftRight,MonitorCog,Save,Globe} from 'lucide-react';
+import {Download,FolderInput,FolderOpen,FolderPlus,FolderTree,Inbox,CalendarDays,Scale,Building2,LoaderCircle,RefreshCw,ExternalLink,ShieldCheck,FileText,ArrowLeftRight,MonitorCog,Save,Globe,PencilLine,Wand2,Check,X,FolderDown} from 'lucide-react';
 import {toast} from 'sonner';
 import type {CaseSummary} from '@/lib/departments';
 import type {Permissions} from '@/lib/permissions';
@@ -8,7 +8,7 @@ import {clientName,tidyName} from '@/lib/clients';
 import {normalizeSearch} from '@/lib/case-browse';
 import {formatDate,todayISO,caseCode} from '@/lib/domain';
 import {assetUrl} from '@/lib/asset-url';
-import {HELPER_FILES,ROOTS,ROOT_KEYS,allowed,autoDaily,browserStore,canPick,dailyCounts,endsWithCode,fileToCase,fileToOrders,filesIn,folderSummaries,foldersIn,helperStatus,helperStore,loadPlaced,loadRoots,notePlaced,openFile,pickRoot,placesOf,readFile,remoteStore,saveFile,saveRoots,setHelperBridge,setHelperRoots,
+import {HELPER_FILES,ROOTS,ROOT_KEYS,allowed,autoDaily,browserStore,canPick,dailyCounts,endsWithCode,fileToCase,fileToOrders,filesIn,folderSummaries,foldersIn,helperStatus,helperStore,loadPlaced,loadRoots,notePlaced,openFile,pickRoot,placesOf,readFile,remoteStore,saveFile,suggestName,typedName,saveRoots,setHelperBridge,setHelperRoots,
  type Bridge,type FileItem,type Folder,type HelperStatus,type Placed,type RootKey,type Roots,type Store} from '@/lib/file-room';
 import {filesRequest} from '@/lib/local-auth';
 import {backendAddress} from '@/lib/supabase-client';
@@ -16,7 +16,8 @@ import {allowBrowserBridge,keptBridge,onBridgeState,startBrowserBridge,stopBrows
 import type {BridgeState} from '@/lib/file-bridge';
 import {DayBars,PulseStrip,PulseTile} from '../pulse';
 import {FilterBox} from '../filter-select';
-import {Empty} from '../shared';
+import {Empty,saveBlob} from '../shared';
+import {zipFileName} from '@/lib/zip-names';
 
 type Tab='inbox'|'daily'|'cases'|'orders'|'setup';
 /** How this browser reaches the folders: through «برنامج الملفات» (any browser), the browser's own folder access (Chrome or Edge), or not yet. */
@@ -77,7 +78,7 @@ export default function FileRoom({cases,access}:{cases:CaseSummary[];access:Perm
    {tab==='setup'&&(way.kind==='helper'?<HelperSetup status={way.status} onSaved={status=>setWay({kind:'helper',status})}/>:way.kind==='browser'?<BrowserSetup roots={way.roots} ok={way.ok} onSaved={reload}/>:null)}
    {tab==='inbox'&&(ready('inbox')?<InboxTab key={tick} store={store} ready={ready} cases={cases} canEdit={access.canEdit&&!remote}/>:need('inbox'))}
    {tab==='daily'&&(ready('daily')?<DailyTab key={tick} store={store}/>:need('daily'))}
-   {tab==='cases'&&(ready('cases')?<CasesTab key={tick} store={store} cases={cases}/>:need('cases'))}
+   {tab==='cases'&&(ready('cases')?<CasesTab key={tick} store={store} cases={cases} canEdit={access.canEdit&&!remote}/>:need('cases'))}
    {tab==='orders'&&(ready('orders')?<OrdersTab key={tick} store={store}/>:need('orders'))}
   </div></section>;
 }
@@ -263,7 +264,7 @@ function DailyTab({store}:{store:Store}){
 }
 
 /** «ملفات القضايا»: a folder per case code; each line tells its case, how many files and whether their names end with the code. */
-function CasesTab({store,cases}:{store:Store;cases:CaseSummary[]}){
+function CasesTab({store,cases,canEdit}:{store:Store;cases:CaseSummary[];canEdit:boolean}){
  const [folders,setFolders]=useState<Folder[]|null>(null),[progress,setProgress]=useState<[number,number]>([0,0]),[q,setQ]=useState(''),[show,setShow]=useState<''|'nocase'|'misnamed'|'empty'>(''),[open,setOpen]=useState('');
  // The folders read so far show at once and the list grows as the rest are read (owner, 15 November 2026: «show me the
  // already read ones while the others load»).
@@ -295,9 +296,50 @@ function CasesTab({store,cases}:{store:Store;cases:CaseSummary[]}){
     <span className="line-meter m-grey"><i aria-hidden><s className="t-brand" style={{width:f.count/most*100+'%'}}/></i><b>{f.count}</b></span>
     <span className="story-num">{f.latest?formatDate(new Date(f.latest).toISOString().slice(0,10)):'—'}</span>
     <span className="line-story">{[filesAr(f.count),bad?`${bad===1?'اسم واحد':bad===2?'اسمان':bad+' أسماء'} لا ${bad===1?'ينتهي':'تنتهي'} بالكود`:'',!c?'تحقق من الكود':''].filter(Boolean).join(' · ')}</span></button>
-    {open===f.name&&<ul className="file-sublist" aria-label={'ملفات '+f.name}>{(f.files||[]).map(x=><li key={x.name}><button type="button" className="text-link" onClick={()=>{openFile(store,x).catch(e=>toast.error('تعذر فتح الملف: '+(e as Error).message))}}><FileText size={13} aria-hidden/> <bdi>{x.name}</bdi></button><small className={endsWithCode(x.name,f.name)?'muted':'file-misnamed'}>{endsWithCode(x.name,f.name)?formatDate(new Date(x.modified).toISOString().slice(0,10)):'لا ينتهي بالكود'}</small></li>)}</ul>}</li>)}</ul>}
+    {open===f.name&&<CaseFolder folder={f} store={store} canRename={canEdit&&!!store.rename} onRenamed={(from,to)=>setFolders(fs=>fs&&fs.map(g=>g.name!==f.name?g:{...g,files:(g.files||[]).map(y=>y.name===from?{...y,name:to}:y)}))}/>}</li>)}</ul>}
   {rows.length>shown.length&&shown.length===300&&<p className="subtitle">تُعرض أول 300 مجلد؛ ابحث للوصول إلى غيرها.</p>}
  </>;
+}
+
+/**
+ * An opened case folder: each file on one line with its date and size and whether its name ends with the code, opened,
+ * downloaded or renamed from there (owner, 15 November 2026: «make use of this space by adding useful functions»); the
+ * names that do not end with the code put right at once, and the whole folder downloaded as one zip.
+ */
+function CaseFolder({folder,store,canRename,onRenamed}:{folder:Folder;store:Store;canRename:boolean;onRenamed:(from:string,to:string)=>void}){
+ const [editing,setEditing]=useState<{name:string;value:string}|null>(null),[busy,setBusy]=useState('');
+ const files=folder.files||[],misnamed=files.filter(x=>!endsWithCode(x.name,folder.name));
+ async function rename(x:FileItem,value:string){const to=typedName(x.name,value);if(!to){toast.error('اكتب اسماً للملف.');return}
+  if(to===x.name){setEditing(null);return}
+  setBusy(x.name);try{const got=await store.rename!('cases',x.dir,x.name,to);onRenamed(x.name,got);setEditing(null);toast.success('أُعيدت تسمية الملف.')}catch(e){toast.error((e as Error).message)}finally{setBusy('')}}
+ async function fixAll(){setBusy('*');let done=0;const failed:string[]=[];
+  for(const x of misnamed){const to=suggestName(x.name,folder.name);try{onRenamed(x.name,await store.rename!('cases',x.dir,x.name,to));done++}catch(e){failed.push(`${x.name}: ${(e as Error).message}`)}}
+  setBusy('');if(done)toast.success(done===1?'صُحح اسم ملف واحد.':done===2?'صُحح اسما ملفين.':`صُححت أسماء ${filesAr(done)}.`);if(failed.length)toast.error(failed.join(' · '))}
+ async function downloadAll(){setBusy('zip');try{
+  const PizZip=(await import('pizzip')).default,zip=new PizZip();let n=0;
+  for(const x of files){setBusy(`zip:${++n}`);zip.file(x.name,new Uint8Array(await (await readFile(store,x)).arrayBuffer()),{binary:true})}
+  saveBlob(zip.generate({type:'blob',mimeType:'application/zip',compression:'STORE',encodeFileName:zipFileName as never/* its types say Buffer; a byte string is what it reads */}),folder.name+'.zip');
+ }catch(e){toast.error('تعذر تنزيل المجلد: '+(e as Error).message)}finally{setBusy('')}}
+ const open=(x:FileItem)=>{openFile(store,x).catch(e=>toast.error('تعذر فتح الملف: '+(e as Error).message))};
+ return <div className="case-folder-open">
+  <div className="case-folder-tools">
+   {canRename&&misnamed.length>0&&<button type="button" className="btn" disabled={!!busy} onClick={()=>void fixAll()} title="ينقل الكود إلى آخر كل اسم لا ينتهي به">{busy==='*'?<LoaderCircle className="spin" size={14}/>:<Wand2 size={14}/>} إصلاح الأسماء ({misnamed.length})</button>}
+   {files.length>0&&<button type="button" className="btn" disabled={!!busy} onClick={()=>void downloadAll()}>{busy.startsWith('zip')?<LoaderCircle className="spin" size={14}/>:<FolderDown size={14}/>} {busy.startsWith('zip:')?`جارٍ التجهيز ${busy.slice(4)} من ${files.length}…`:`تنزيل المجلد (${files.length})`}</button>}
+  </div>
+  {!files.length?<p className="day-empty">لا ملفات في هذا المجلد.</p>:<ul className="story-list case-files" aria-label={'ملفات '+folder.name}>{files.map(x=>{const ok=endsWithCode(x.name,folder.name),edit=editing?.name===x.name;
+   return <li key={x.name}><div className={'story-row e-'+(ok?'green':'amber')}>
+    <span className="story-name">{edit?<form className="case-file-rename" onSubmit={e=>{e.preventDefault();void rename(x,editing!.value)}}><input aria-label={'الاسم الجديد لـ '+x.name} value={editing!.value} onChange={e=>setEditing({name:x.name,value:e.target.value})} autoFocus disabled={busy===x.name}/>
+      <button type="submit" className="icon-btn" aria-label="حفظ الاسم" title="حفظ الاسم" disabled={busy===x.name}>{busy===x.name?<LoaderCircle className="spin" size={14}/>:<Check size={15}/>}</button><button type="button" className="icon-btn" aria-label="إلغاء" title="إلغاء" onClick={()=>setEditing(null)}><X size={15}/></button></form>
+     :<button type="button" className="text-link" onClick={()=>open(x)} title="فتح"><FileText size={14} aria-hidden/> <bdi>{x.name}</bdi></button>}</span>
+    <span className="story-num">{x.modified?formatDate(new Date(x.modified).toISOString().slice(0,10)):'—'}</span>
+    <span className="muted">{size(x.size)}</span>
+    <span className={'line-story'+(ok?'':' file-misnamed')}>{ok?'الاسم ينتهي بالكود':'لا ينتهي بالكود'}</span>
+    <span className="row-actions">
+     <button type="button" className="icon-btn" aria-label={'فتح '+x.name} title="فتح" onClick={()=>open(x)}><ExternalLink size={15}/></button>
+     <button type="button" className="icon-btn" aria-label={'تنزيل '+x.name} title="تنزيل" onClick={()=>{saveFile(store,x).catch(e=>toast.error('تعذر تنزيل الملف: '+(e as Error).message))}}><Download size={15}/></button>
+     {canRename&&<button type="button" className="icon-btn" aria-label={'إعادة تسمية '+x.name} title="إعادة تسمية" disabled={!!busy} onClick={()=>setEditing({name:x.name,value:(ok?x.name:suggestName(x.name,folder.name)).replace(/\.[a-z0-9]{2,5}$/i,'')})}><PencilLine size={15}/></button>}
+    </span></div></li>})}</ul>}
+ </div>;
 }
 
 /** «أوامر الأداء»: a folder per company, each with how many orders it holds and when the newest came. */

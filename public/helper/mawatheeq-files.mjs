@@ -4,8 +4,8 @@
 //
 // It runs on an office computer that sees the network share, and works only inside the four folders set from the
 // app (الوارد، المسح اليومي، ملفات القضايا، أوامر الأداء). It lists them, sends a file to the browser for a preview,
-// and copies a file into its place. It never deletes, moves or overwrites a file: a copy goes under a free name, and a
-// file already there with the same name and size is left as it is.
+// copies a file into its place, and renames a file when asked. It never deletes or overwrites a file: a copy goes under
+// a free name, a file already there with the same name and size is left as it is, and a new name already taken is refused.
 //
 // Safety: it listens on this computer only (127.0.0.1), answers only Mawatheeq's own pages, and refuses any path that
 // leaves the folders it was given.
@@ -23,7 +23,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = '1.1.0';
+export const VERSION = '1.2.0';
 /** A piece of an answer sent to the server, and the largest file sent to another branch. */
 export const CHUNK = 768 * 1024, MAX_REMOTE_FILE = 50 * 1024 * 1024;
 export const ROOT_KEYS = ['inbox', 'daily', 'cases', 'orders'];
@@ -97,6 +97,20 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
       return { name: n, copied: true };
     }
     throw new Error('يوجد ملفات كثيرة بالاسم نفسه في هذا المجلد.');
+  }
+  /** Another name for a file in its folder (owner, 15 November 2026: «make it so that I can rename files»): the same kind
+   * of file, never over another file, nothing else moved. */
+  async function rename(key, rel, from, to) {
+    const a = safePart(from), b = safePart(to);
+    if (path.extname(a).toLowerCase() !== path.extname(b).toLowerCase()) throw Object.assign(new Error('لا يتغير نوع الملف عند إعادة التسمية.'), { status: 400 });
+    const src = await inside(key, [...rel, a]), st = await fsp.stat(src);
+    if (!st.isFile()) throw Object.assign(new Error('ليس ملفاً.'), { status: 400 });
+    if (a === b) return { name: b };
+    const dest = path.join(path.dirname(src), b);
+    if (a.toLowerCase() !== b.toLowerCase() && await fsp.stat(dest).catch(() => null)) throw Object.assign(new Error('يوجد ملف بهذا الاسم في المجلد.'), { status: 409 });
+    await fsp.rename(src, dest);
+    log('أُعيدت تسمية ملف: ' + a + ' ← ' + b);
+    return { name: b };
   }
   /** The app's own small notes (which scan went where): only hidden «.mawatheeq…json» files, at the top of a folder. */
   async function writeNote(key, name, text) {
@@ -229,6 +243,7 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
         fs.createReadStream(file).on('error', () => res.destroy()).pipe(res); return;
       }
       if (req.method === 'POST' && url.pathname === '/copy') { const b = await readBody(req); return json(200, await copy(b.from || {}, b.to || {}, b.name)); }
+      if (req.method === 'POST' && url.pathname === '/rename') { const b = await readBody(req); return json(200, await rename(b.root, parts(b.path), String(b.from || ''), String(b.to || ''))); }
       if (req.method === 'POST' && url.pathname === '/note') { const b = await readBody(req); return json(200, await writeNote(b.root, String(b.name || ''), String(b.text ?? ''))); }
       return json(404, { error: 'غير موجود.' });
     } catch (e) {

@@ -483,6 +483,14 @@ try{
   await folders.locator('.story-row',{hasText:'ZZZ-404'}).getByText('لا قضية بهذا الكود في السجل').waitFor();
   await folders.locator('.story-row',{hasText:'TEST-1'}).getByText(/اسم واحد لا ينتهي بالكود/).waitFor();
   await folders.locator('.story-row',{hasText:'TEST-2'}).getByText('ملف واحد').waitFor();await screen('file-room-cases');
+  // An opened folder (owner, 15 November 2026): each file on its line, a misnamed one put right in one click, another
+  // renamed by hand (the .pdf kept), all on the share itself.
+  await folders.locator('.story-row',{hasText:'TEST-1'}).first().click();const opened=page.getByRole('list',{name:'ملفات TEST-1'});
+  await page.getByRole('button',{name:'إصلاح الأسماء (1)'}).click();await page.getByText('صُحح اسم ملف واحد.').first().waitFor();await opened.getByText('مستند بلا كود TEST-1.pdf').waitFor();
+  await opened.getByRole('button',{name:'إعادة تسمية صحيفة TEST-1.pdf'}).click();await opened.getByLabel('الاسم الجديد لـ صحيفة TEST-1.pdf').fill('صحيفة الدعوى TEST-1');
+  await opened.getByRole('button',{name:'حفظ الاسم'}).click();await opened.getByText('صحيفة الدعوى TEST-1.pdf').waitFor();await screen('file-room-case-folder');
+  assert.deepEqual(await page.evaluate(async()=>{const root=await navigator.storage.getDirectory(),d=await (await root.getDirectoryHandle('cases')).getDirectoryHandle('TEST-1'),o=[];for await(const [n] of d.entries())o.push(n);return o.sort()}),['صحيفة الدعوى TEST-1.pdf','مستند بلا كود TEST-1.pdf'],'Renamed on the share, nothing else');
+  await folders.locator('.story-row',{hasText:'TEST-1'}).first().click();
   await page.getByRole('button',{name:'أوامر الأداء'}).click();await page.getByRole('list',{name:'شركات أوامر الأداء'}).getByText('شركة اختبار').waitFor();
   await page.getByRole('button',{name:'المسح اليومي'}).click();await page.getByRole('list',{name:/^ملفات /}).getByText('scan-0002.pdf').waitFor();await screen('file-room-daily');
   // From the print page, a file that cannot print yet is read again from its payment order's PDF, found by its automatic

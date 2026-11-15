@@ -33,6 +33,8 @@ export interface Store {
   copy(item: FileItem, root: RootKey, dir: string[], name: string): Promise<{ name: string; copied: boolean }>;
   /** Writes the app's hidden note (JSON) at the top of a root folder. */
   note(root: RootKey, name: string, text: string): Promise<void>;
+  /** Gives a file another name in its folder (never over another file); not from another branch. */
+  rename?(root: RootKey, dir: string[], from: string, to: string): Promise<string>;
 }
 
 // ---- the browser's own folder access (Chrome or Edge) ------------------------------------------------------------
@@ -141,6 +143,19 @@ export function browserStore(roots: Roots): Store {
       const w = await (await (await at(root, [])).getFileHandle(name, { create: true })).createWritable();
       await w.write(new Blob([text], { type: 'application/json' })); await w.close();
     },
+    async rename(root, dir, from, to) {
+      const d = await at(root, dir);
+      if (from === to) return to;
+      if (from.toLowerCase() !== to.toLowerCase() && await exists(d, to)) throw new Error('يوجد ملف بهذا الاسم في المجلد.');
+      const h = await d.getFileHandle(from) as FileSystemFileHandle & { move?: (name: string) => Promise<void> };
+      if (h.move) { await h.move(to); return to; }
+      // A browser that cannot rename: a full copy under the new name first, the old name taken away only once it is whole.
+      const src = await h.getFile(), t = await d.getFileHandle(to, { create: true }), w = await t.createWritable();
+      await w.write(src); await w.close();
+      if ((await t.getFile()).size !== src.size) throw new Error('لم تكتمل إعادة التسمية.');
+      await d.removeEntry(from);
+      return to;
+    },
   };
 }
 
@@ -182,6 +197,7 @@ export function helperStore(status: HelperStatus): Store {
     read: async (root, path) => (await helperFetch('/read?' + q(root, path))).blob(),
     copy: async (item, root, dir, name) => (await helperFetch('/copy', { method: 'POST', body: JSON.stringify({ from: { root: item.root, path: [...item.dir, item.name].join('/') }, to: { root, path: dir.join('/') }, name }) })).json(),
     note: async (root, name, text) => { await helperFetch('/note', { method: 'POST', body: JSON.stringify({ root, name, text }) }); },
+    rename: async (root, dir, from, to) => (await (await helperFetch('/rename', { method: 'POST', body: JSON.stringify({ root, path: dir.join('/'), from, to }) })).json()).name,
   };
 }
 
@@ -343,6 +359,22 @@ export async function openFile(store: Store, item: FileItem) {
 export async function saveFile(store: Store, item: FileItem) {
   const url = URL.createObjectURL(await readFile(store, item)), a = document.createElement('a');
   a.href = url; a.download = item.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+/**
+ * A file's name with the case code moved to its end (owner, 15 November 2026: «can you make it so that I can rename
+ * files»): «نوته جلسه 18 12 2024 كود 1650.pdf» → «نوته جلسه 18 12 2024 1650.pdf». The kind of file is kept.
+ */
+export function suggestName(name: string, code: string) {
+  const e = name.match(/\.[a-z0-9]{2,5}$/i)?.[0] || '', stem = name.slice(0, name.length - e.length);
+  const esc = code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const rest = stem.replace(new RegExp(`(?:كود\\s*)?(?<!\\d)${esc}(?!\\d)`, 'g'), ' ').replace(/\s*\.\s*/g, ' ').replace(/\s+/g, ' ').trim().replace(/^[-_ ]+|[-_ ]+$/g, '');
+  return safeName(rest ? `${rest} ${code}` : code) + e;
+}
+/** A name typed for a file: what Windows accepts, and the file's own kind (.pdf) kept whatever was typed. */
+export function typedName(original: string, typed: string) {
+  const e = original.match(/\.[a-z0-9]{2,5}$/i)?.[0] || '';
+  const base = safeName(typed.trim().replace(new RegExp(e.replace('.', '\\.') + '$', 'i'), ''));
+  return base ? base + e : '';
 }
 /**
  * Whether a file name ends with a case code (what the cases folder expects). A short tag after the code is the office's
