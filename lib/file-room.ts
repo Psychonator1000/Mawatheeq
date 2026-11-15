@@ -91,6 +91,12 @@ async function* values(dir: FileSystemDirectoryHandle) {
   for await (const e of (dir as unknown as { values: () => AsyncIterable<FileSystemHandle> }).values()) yield e;
 }
 async function exists(dir: FileSystemDirectoryHandle, name: string) { try { return await (await dir.getFileHandle(name)).getFile(); } catch { return null; } }
+/** `fn` over the items, at most `n` at once, the answers in the items' order. */
+export async function inTurns<T, R>(items: T[], n: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length); let next = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { for (let i = next++; i < items.length; i = next++) out[i] = await fn(items[i]); }));
+  return out;
+}
 export function browserStore(roots: Roots): Store {
   const at = async (root: RootKey, dir: string[], create = false) => {
     let d = roots[root]; if (!d) throw new Error('لم يُحدد مجلد «' + ROOTS[root].label + '».');
@@ -101,13 +107,16 @@ export function browserStore(roots: Roots): Store {
     kind: 'browser',
     label: root => roots[root]?.name || '',
     async list(root, dir) {
-      const out: Entry[] = [];
-      for await (const e of values(await at(root, dir))) {
-        if (e.kind === 'directory') { out.push({ name: e.name, kind: 'dir', size: 0, modified: 0 }); continue; }
+      const handles: FileSystemHandle[] = [];
+      for await (const e of values(await at(root, dir))) handles.push(e);
+      // Each file's size and date is a question to the network share: sixteen at a time, not one after another (a folder
+      // of a thousand scans took seconds, and a whole tab minutes).
+      const found = await inTurns(handles, 16, async e => {
+        if (e.kind === 'directory') return { name: e.name, kind: 'dir', size: 0, modified: 0 } as Entry;
         const f = await (e as FileSystemFileHandle).getFile().catch(() => null);
-        if (f) out.push({ name: e.name, kind: 'file', size: f.size, modified: f.lastModified });
-      }
-      return out;
+        return f ? { name: e.name, kind: 'file', size: f.size, modified: f.lastModified } as Entry : null;
+      });
+      return found.filter((e): e is Entry => !!e);
     },
     async read(root, path) {
       const f = await (await (await at(root, path.slice(0, -1))).getFileHandle(path[path.length - 1])).getFile();
@@ -190,7 +199,9 @@ export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause): Stor
   const listed = new Map<string, Entry[]>(), key = (root: RootKey, dir: string[]) => root + '\u0000' + dir.join('/');
   async function ask(kind: 'list' | 'read', root: RootKey, path: string[], depth = 0): Promise<{ blob: Blob; mime: string }> {
     const { id } = await call<{ id: string }>('ask', { bridgeId: bridge.id, kind, root, path: path.join('/'), depth });
-    for (let i = 0, gap = 300; ; i++, gap = Math.min(1500, gap + 200)) {
+    // A big folder can take the office computer minutes over the network share: waited for while it is being answered.
+    const start = Date.now();
+    for (let gap = 300; ; gap = Math.min(1500, gap + 200)) {
       const r = await call<{ status: string; chunks: number | null; mime: string | null; error: string | null }>('poll', { id });
       if (r.status === 'failed') throw new Error(r.error || 'تعذر الوصول إلى جهاز المكتب.');
       if (r.status === 'done') {
@@ -203,7 +214,7 @@ export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause): Stor
         void call('finish', { id }).catch(() => {});
         return { blob: new Blob(parts, { type: r.mime || '' }), mime: r.mime || '' };
       }
-      if (i > 200) throw new Error('لم يُجب جهاز المكتب. تأكد أنه يعمل وأن برنامج الملفات مفتوح.');
+      if (Date.now() - start > 16 * 60000) throw new Error('لم يُجب جهاز المكتب. تأكد أنه يعمل ومواثيق مفتوح عليه.');
       await wait(gap);
     }
   }
@@ -257,15 +268,15 @@ export async function foldersIn(store: Store, root: RootKey, dir: string[] = [])
 }
 export type Folder = { name: string; count: number; latest: number; files?: FileItem[] };
 /** Each sub-folder of a root with how many documents it holds and when the newest came; `keep` keeps the files read. */
-export async function folderSummaries(store: Store, root: RootKey, onProgress?: (done: number, total: number) => void, keep = false): Promise<Folder[]> {
+export async function folderSummaries(store: Store, root: RootKey, onProgress?: (done: number, total: number, folder?: Folder) => void, keep = false): Promise<Folder[]> {
   const subs = await foldersIn(store, root), out: Folder[] = [];
   let done = 0;
   // A few at a time: a network share answers slowly, one folder after another took long with thousands of cases.
   const queue = [...subs];
   const worker = async () => { for (let d = queue.shift(); d; d = queue.shift()) {
     const files = await filesIn(store, root, [d]).catch(() => [] as FileItem[]);
-    out.push({ name: d, count: files.length, latest: files[0]?.modified || 0, ...(keep ? { files } : {}) });
-    onProgress?.(++done, subs.length);
+    const folder: Folder = { name: d, count: files.length, latest: files[0]?.modified || 0, ...(keep ? { files } : {}) };
+    out.push(folder); onProgress?.(++done, subs.length, folder);
   } };
   await Promise.all(Array.from({ length: 6 }, worker));
   return out;

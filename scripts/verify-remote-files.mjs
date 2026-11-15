@@ -136,6 +136,14 @@ try {
   await db.exec("reset role; update mawatheeq_private.file_requests set created_at=now()-interval '3 minutes' where status='waiting'; set role anon");
   await files(egypt.token, 'bridges');
   assert.equal((await files(egypt.token, 'poll', { id: lone.id })).status, 'failed');
+  // One the office computer is still answering (a big folder) is waited for: fifteen minutes, not two.
+  const slow = await files(egypt.token, 'ask', { bridgeId: made.id, kind: 'list', root: 'cases', path: '', depth: 1 });
+  await db.exec(`reset role; update mawatheeq_private.file_requests set status='taken',taken_at=now()-interval '5 minutes',created_at=now()-interval '5 minutes' where id='${slow.id}'; set role anon`);
+  await files(egypt.token, 'bridges');
+  assert.equal((await files(egypt.token, 'poll', { id: slow.id })).status, 'taken', 'Still being answered after five minutes');
+  await db.exec(`reset role; update mawatheeq_private.file_requests set taken_at=now()-interval '16 minutes' where id='${slow.id}'; set role anon`);
+  await files(egypt.token, 'bridges');
+  assert.equal((await files(egypt.token, 'poll', { id: slow.id })).status, 'failed', 'Given up after fifteen');
   await files(owner.token, 'revoke_bridge', { id: made.id });
   assert.equal(await helper.tick(), 60000, 'Its key stopped: it waits long before trying again');
   assert.equal((await local('GET', '/status')).data.bridge.state, 'revoked');

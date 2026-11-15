@@ -3,7 +3,7 @@
 // Chrome there already holds the four folders (lib/file-room.ts browserStore), so it answers what a colleague elsewhere
 // asks with nothing to install: the same questions and pieces as «برنامج الملفات» (public/helper/mawatheeq-files.mjs),
 // through the server's mawatheeq_files_bridge. Seeing and downloading only; nothing is written from afar.
-import { ROOT_KEYS, type Entry, type RootKey, type Store } from './file-room';
+import { inTurns, ROOT_KEYS, type Entry, type RootKey, type Store } from './file-room';
 
 export type BridgeConn = { url: string; apikey: string; key: string };
 export type BridgeState = { state: 'starting' | 'on' | 'error' | 'revoked'; error: string; name: string };
@@ -44,9 +44,9 @@ export function bridgeLoop(conn: BridgeConn, store: Store, has: (k: RootKey) => 
   async function tree(root: RootKey, dir: string[], depth: number, budget: { n: number }): Promise<Tree[]> {
     const entries: Tree[] = await store.list(root, dir);
     budget.n -= entries.length;
-    for (const e of entries) if (e.kind === 'dir' && depth > 0 && budget.n > 0 && !e.name.startsWith('.')) {
-      try { e.children = await tree(root, [...dir, e.name], depth - 1, budget); } catch { /* Unreadable: listed without. */ }
-    }
+    // Sub-folders a few at a time (the network share answers each slowly).
+    const subs = entries.filter(e => e.kind === 'dir' && depth > 0 && !e.name.startsWith('.'));
+    await inTurns(subs, 6, async e => { if (budget.n <= 0) return; try { e.children = await tree(root, [...dir, e.name], depth - 1, budget); } catch { /* Unreadable: listed without. */ } });
     return entries;
   }
   async function send(id: string, bytes: Uint8Array, mime: string) {

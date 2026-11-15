@@ -52,6 +52,9 @@ export default function FileRoom({cases,access}:{cases:CaseSummary[];access:Perm
  })();return()=>{live=false}
  // eslint-disable-next-line react-hooks/exhaustive-deps -- the tab is only corrected, never a reason to look again
  },[tick]);
+// Steady for as long as the way in is the same: the tabs read their folders again only when it changes (a new
+ // function at each drawing made the inbox ask the office computer three and four times over).
+ const ready=useCallback((k:RootKey)=>!way||way.kind==='none'?false:way.kind==='helper'?!!way.status.roots[k]?.ok:way.kind==='remote'?!!way.bridge.roots[k]?.ok:!!way.roots[k]&&!!way.ok[k],[way]);
  const store=useMemo<Store|null>(()=>way?.kind==='helper'?helperStore(way.status):way?.kind==='browser'?browserStore(way.roots):way?.kind==='remote'?remoteStore(way.bridge,(a,d)=>filesRequest(a,d)):null,[way]);
  if(!way)return <p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ تجهيز الملفات…</p>;
  if(way.kind==='none'||!store)return <section className="panel file-room"><div className="work-desk-head"><h2>الملفات</h2><div className="actions"><button type="button" className="btn" onClick={reload}><RefreshCw size={15}/> إعادة الفحص</button></div></div>
@@ -59,7 +62,6 @@ export default function FileRoom({cases,access}:{cases:CaseSummary[];access:Perm
    :<>لا يوجد جهاز مكتب يتيح ملفاته للفروع بعد. على جهاز المكتب (في Chrome): افتح «الملفات» ثم «المجلدات» واضغط «السماح بالوصول من الفروع». بعدها اضغط «إعادة الفحص» هنا.</>}</span></div>}
   <details className="file-helper-more"><summary>تشغيل الملفات على هذا الجهاز نفسه</summary><HelperGuide/></details></section>;
  const remote=way.kind==='remote';
- const ready=(k:RootKey)=>way.kind==='helper'?!!way.status.roots[k]?.ok:way.kind==='remote'?!!way.bridge.roots[k]?.ok:!!way.roots[k]&&!!way.ok[k];
  const missing=ROOT_KEYS.filter(k=>!ready(k)),blocked=way.kind==='browser'?ROOT_KEYS.filter(k=>way.roots[k]&&!way.ok[k]):[];
  async function allowAll(){if(way?.kind!=='browser')return;const ok={...way.ok};for(const k of blocked)ok[k]=await allowed(way.roots[k]!,true);setWay({...way,ok});void startBrowserBridge(way.roots).catch(()=>{})}
  const tabs:[Tab,string,typeof Inbox][]=([['inbox','الوارد',Inbox],['daily','المسح اليومي',CalendarDays],['cases','ملفات القضايا',Scale],['orders','أوامر الأداء',Building2],['setup','المجلدات',FolderTree]] as [Tab,string,typeof Inbox][]).filter(([id])=>!remote||id!=='setup');
@@ -263,15 +265,23 @@ function DailyTab({store}:{store:Store}){
 /** «ملفات القضايا»: a folder per case code; each line tells its case, how many files and whether their names end with the code. */
 function CasesTab({store,cases}:{store:Store;cases:CaseSummary[]}){
  const [folders,setFolders]=useState<Folder[]|null>(null),[progress,setProgress]=useState<[number,number]>([0,0]),[q,setQ]=useState(''),[show,setShow]=useState<''|'nocase'|'misnamed'|'empty'>(''),[open,setOpen]=useState('');
- useEffect(()=>{let live=true;folderSummaries(store,'cases',(d,t)=>{if(live)setProgress([d,t])},true).then(f=>{if(live)setFolders(f.sort((a,b)=>b.latest-a.latest))}).catch(e=>{if(live)setFolders([]);toast.error((e as Error).message)});return()=>{live=false}},[store]);
+ // The folders read so far show at once and the list grows as the rest are read (owner, 15 November 2026: «show me the
+ // already read ones while the others load»).
+ useEffect(()=>{let live=true,dirty=false;const got:Folder[]=[];
+  const flush=()=>{if(live&&dirty){dirty=false;setFolders([...got].sort((a,b)=>b.latest-a.latest))}},timer=setInterval(flush,500);
+  folderSummaries(store,'cases',(d,t,f)=>{if(!live)return;if(f){got.push(f);dirty=true}setProgress([d,t])},true)
+   .then(()=>{dirty=true;flush()}).catch(e=>{if(live){setFolders(f=>f||[]);toast.error((e as Error).message)}}).finally(()=>clearInterval(timer));
+  return()=>{live=false;clearInterval(timer)}},[store]);
  const byCode=useMemo(()=>new Map(cases.filter(c=>caseCode(c)).map(c=>[normalizeSearch(caseCode(c)),c])),[cases]);
  const rows=useMemo(()=>(folders||[]).map(f=>{const c=byCode.get(normalizeSearch(f.name)),bad=(f.files||[]).filter(x=>!endsWithCode(x.name,f.name)).length;return {f,c,bad}}),[folders,byCode]);
- if(!folders)return <p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ قراءة مجلدات القضايا… {progress[1]?`${progress[0]} من ${progress[1]}`:''}</p>;
+ const more=progress[1]>0&&progress[0]<progress[1];
+ if(!folders)return <p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> {store.kind==='remote'?'جهاز المكتب يقرأ مجلدات القضايا…':'جارٍ قراءة مجلدات القضايا…'} {progress[1]?`${progress[0]} من ${progress[1]}`:''}</p>;
  const named=new Set(folders.map(f=>normalizeSearch(f.name))),active=cases.filter(c=>!c.archived&&caseCode(c)),noFolder=active.filter(c=>!named.has(normalizeSearch(caseCode(c)))).length;
  const total=rows.reduce((n,r)=>n+r.f.count,0),noCase=rows.filter(r=>!r.c).length,misnamed=rows.filter(r=>r.bad).length,empty=rows.filter(r=>!r.f.count).length;
  const t=normalizeSearch(q),shown=rows.filter(r=>(!show||(show==='nocase'?!r.c:show==='misnamed'?r.bad>0:!r.f.count))&&(!t||normalizeSearch([r.f.name,r.c&&clientName(r.c),r.c?.opponent,...(r.f.files||[]).map(x=>x.name)].join(' ')).includes(t))).slice(0,300);
  const most=Math.max(1,...rows.map(r=>r.f.count)),pick=(v:typeof show)=>()=>setShow(show===v?'':v);
  return <>
+  {more&&<p className="subtitle file-room-more" role="status"><LoaderCircle className="spin" size={13}/> جارٍ قراءة المزيد… {progress[0]} من {progress[1]}. المعروض أدناه ما قُرئ حتى الآن.</p>}
   <PulseStrip label="ملخص ملفات القضايا">
    <PulseTile icon={<FolderTree size={16} aria-hidden/>} title="مجلدات القضايا" value={folders.length} sub={filesAr(total)} parts={[{label:'مطابقة للسجل',value:folders.length-noCase,tone:'green'},{label:'بلا قضية في السجل',value:noCase,tone:'red',on:show==='nocase',onClick:pick('nocase')},{label:'فارغة',value:empty,tone:'grey',on:show==='empty',onClick:pick('empty')}]}/>
    <PulseTile icon={<Scale size={16} aria-hidden/>} title="قضايا السجل" value={active.length} parts={[{label:'لها مجلد',value:active.length-noFolder,tone:'green'},{label:'بلا مجلد بعد',value:noFolder,tone:'amber'}]}/>
