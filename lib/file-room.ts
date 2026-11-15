@@ -66,6 +66,15 @@ export async function saveRoots(roots: Roots) {
   const d = await db(); if (!d) return;
   await new Promise<void>(resolve => { const t = d.transaction(STORE, 'readwrite'); t.objectStore(STORE).put(roots, 'roots'); t.oncomplete = () => resolve(); t.onerror = () => resolve(); });
 }
+/** Something else this browser keeps with its folders (this computer's key for answering other branches). */
+export async function loadKept<T>(name: string): Promise<T | null> {
+  const d = await db(); if (!d) return null;
+  return new Promise(resolve => { const r = d.transaction(STORE).objectStore(STORE).get(name); r.onsuccess = () => resolve((r.result as T) ?? null); r.onerror = () => resolve(null); });
+}
+export async function saveKept(name: string, value: unknown) {
+  const d = await db(); if (!d) return;
+  await new Promise<void>(resolve => { const t = d.transaction(STORE, 'readwrite'); if (value == null) t.objectStore(STORE).delete(name); else t.objectStore(STORE).put(value, name); t.oncomplete = () => resolve(); t.onerror = () => resolve(); });
+}
 /** Asks for one of the folders (the browser's own folder window). */
 export async function pickRoot(key: RootKey, current?: FileSystemDirectoryHandle) {
   const pick = (window as unknown as { showDirectoryPicker: (o: object) => Promise<FileSystemDirectoryHandle> }).showDirectoryPicker;

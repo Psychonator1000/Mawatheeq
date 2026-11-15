@@ -38,8 +38,8 @@ await page.route('https://office-fixture.supabase.co/**',async route=>{
  const req=route.request();const url=new URL(req.url());
  if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'}});
  const name=url.pathname.split('/').pop();const body=req.postDataJSON();calls.push({name,action:body?.p_action});
- if(!['mawatheeq_local_login','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_department_request','mawatheeq_books_request','mawatheeq_files_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
- const args=name==='mawatheeq_local_login'?[body.p_username,body.p_password]:[body.p_token,body.p_action,JSON.stringify(body.p_data||{})];
+ if(!['mawatheeq_local_login','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_department_request','mawatheeq_books_request','mawatheeq_files_request','mawatheeq_files_bridge'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
+ const args=name==='mawatheeq_local_login'?[body.p_username,body.p_password]:name==='mawatheeq_files_bridge'?[body.p_key,body.p_action,JSON.stringify(body.p_data||{})]:[body.p_token,body.p_action,JSON.stringify(body.p_data||{})];
  try{await route.fulfill({json:await rpc(name,args)})}catch(e){await route.fulfill({status:400,json:{message:e.message,code:e.code||'P0001'}})}
 });
 }
@@ -483,7 +483,19 @@ try{
   await folders.locator('.story-row',{hasText:'TEST-1'}).getByText(/اسم واحد لا ينتهي بالكود/).waitFor();
   await folders.locator('.story-row',{hasText:'TEST-2'}).getByText('ملف واحد').waitFor();await screen('file-room-cases');
   await page.getByRole('button',{name:'أوامر الأداء'}).click();await page.getByRole('list',{name:'شركات أوامر الأداء'}).getByText('شركة اختبار').waitFor();
-  await page.getByRole('button',{name:'المسح اليومي'}).click();await page.getByRole('list',{name:/^ملفات /}).getByText('scan-0002.pdf').waitFor();await screen('file-room-daily');}
+  await page.getByRole('button',{name:'المسح اليومي'}).click();await page.getByRole('list',{name:/^ملفات /}).getByText('scan-0002.pdf').waitFor();await screen('file-room-daily');
+  // From another branch with nothing installed (owner, 15 November 2026: «it's chrome in kuwait, zen in egypt»): this
+  // Chrome, which holds the folders, answers with one button; a Zen-like page elsewhere then sees the inbox and opens a scan.
+  await page.getByRole('button',{name:'المجلدات',exact:true}).click();await page.getByRole('button',{name:'السماح بالوصول من الفروع'}).click();
+  await page.getByText(/^متصل: يمكن لزملاء الفروع/).waitFor({timeout:30000});await screen('file-room-chrome-branch');
+  const far=await context.newPage();await configurePage(far);supportFilterSelects(far.locator('body'));
+  await far.addInitScript(`delete window.showDirectoryPicker;delete Window.prototype.showDirectoryPicker;window.__mawatheeqFilesHelper='http://127.0.0.1:9';`);
+  await far.goto(base);await far.getByRole('heading',{name:'اختر مساحة عملك',exact:true}).waitFor();await far.getByRole('button',{name:'فتح الملفات',exact:true}).click();
+  await far.getByText('عن بُعد: جهاز مكتب الكويت').waitFor({timeout:30000});
+  await far.getByRole('list',{name:'ملفات الوارد'}).getByText('scan-0001.pdf').click({timeout:30000});await far.locator('iframe.file-preview').waitFor({timeout:30000});
+  await far.close();
+  // Stopped again from this Chrome: nobody elsewhere sees it any more.
+  await page.getByRole('button',{name:'إيقاف الوصول'}).click();await page.getByText('أُوقف الوصول من الفروع.').first().waitFor();}
  // The same room from a browser that cannot be given folders (Zen, Firefox): through «برنامج الملفات» on this computer,
  // its folders typed in once; the scans are copied by day and into a case, and nothing leaves the inbox.
  {const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'mawatheeq-room-')),dirs={};for(const k of ['inbox','daily','cases','orders']){dirs[k]=path.join(tmp,k);fs.mkdirSync(dirs[k])}

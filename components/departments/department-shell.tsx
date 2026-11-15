@@ -41,6 +41,8 @@ export default function DepartmentWorkspace({workspace,access}:{workspace:Depart
   return()=>{active=false};
  // eslint-disable-next-line react-hooks/exhaustive-deps -- `kept` reads the copies of this workspace, which is listed
  },[workspace,version]);
+ // The office computer's Chrome answers other branches while Mawatheeq is open in it, whichever page is shown (lib/file-bridge-browser.ts).
+ useEffect(()=>{if(access.sections.includes('files')&&'showDirectoryPicker' in window)void import('@/lib/file-bridge-browser').then(m=>m.startBrowserBridge()).catch(()=>{})},[access.sections]);
  const refresh=()=>setVersion(v=>v+1),meta=WORKSPACES[workspace];
  // «البريد» is a page of every workspace, opened from its tab or from the mail icon.
  // «الملفات» has no mailbox of its own.

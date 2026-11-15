@@ -1,0 +1,93 @@
+// Answering another branch from the office computer's own browser (owner, 15 November 2026: «shouldn't you have
+// automated this … why should I put so much work into one simple thing»; «it's chrome in kuwait, zen in egypt»).
+// Chrome there already holds the four folders (lib/file-room.ts browserStore), so it answers what a colleague elsewhere
+// asks with nothing to install: the same questions and pieces as «برنامج الملفات» (public/helper/mawatheeq-files.mjs),
+// through the server's mawatheeq_files_bridge. Seeing and downloading only; nothing is written from afar.
+import { ROOT_KEYS, type Entry, type RootKey, type Store } from './file-room';
+
+export type BridgeConn = { url: string; apikey: string; key: string };
+export type BridgeState = { state: 'starting' | 'on' | 'error' | 'revoked'; error: string; name: string };
+type Question = { id: string; kind: 'list' | 'read'; root: RootKey; path: string; depth: number };
+/** A piece of an answer, and the largest file sent to another branch (as the program). */
+export const CHUNK = 768 * 1024, MAX_REMOTE_FILE = 50 * 1024 * 1024;
+
+const base64 = (bytes: Uint8Array) => {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+};
+/** «a/b/c» as folder names that stay inside their folder. */
+function parts(path: string) {
+  const p = path.split('/').filter(Boolean);
+  if (p.some(x => x === '.' || x === '..' || /[\\:*?"<>|\u0000-\u001f]/.test(x))) throw new Error('مسار غير صالح.');
+  return p;
+}
+
+/**
+ * The answering loop: one round says it is here (each minute, with which folders it has), takes what is waiting and
+ * answers it; then waits a second while someone is browsing, a few seconds otherwise, longer after an error.
+ */
+export function bridgeLoop(conn: BridgeConn, store: Store, has: (k: RootKey) => boolean, onState: (s: BridgeState) => void, fetchImpl: typeof fetch = (...a) => fetch(...a)) {
+  const state: BridgeState = { state: 'starting', error: '', name: '' };
+  let hello = 0, timer: ReturnType<typeof setTimeout> | null = null, stopped = false;
+  const tell = () => onState({ ...state });
+  async function call<T>(action: string, data: Record<string, unknown> = {}): Promise<T> {
+    const r = await fetchImpl(`${conn.url}/rest/v1/rpc/mawatheeq_files_bridge`, { method: 'POST',
+      headers: { apikey: conn.apikey, Authorization: 'Bearer ' + conn.apikey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_key: conn.key, p_action: action, p_data: { version: 'browser', ...data } }) });
+    const text = await r.text(); let body: { message?: string; code?: string } | null = null;
+    try { body = text ? JSON.parse(text) : null; } catch { /* Not JSON. */ }
+    if (!r.ok) throw Object.assign(new Error(body?.message || 'تعذر الاتصال بالخادم (' + r.status + ').'), { code: body?.code });
+    return body as T;
+  }
+  type Tree = Entry & { children?: Tree[] };
+  async function tree(root: RootKey, dir: string[], depth: number, budget: { n: number }): Promise<Tree[]> {
+    const entries: Tree[] = await store.list(root, dir);
+    budget.n -= entries.length;
+    for (const e of entries) if (e.kind === 'dir' && depth > 0 && budget.n > 0 && !e.name.startsWith('.')) {
+      try { e.children = await tree(root, [...dir, e.name], depth - 1, budget); } catch { /* Unreadable: listed without. */ }
+    }
+    return entries;
+  }
+  async function send(id: string, bytes: Uint8Array, mime: string) {
+    const chunks = Math.max(1, Math.ceil(bytes.length / CHUNK));
+    for (let n = 0; n < chunks; n++) await call('chunk', { id, n, data: base64(bytes.subarray(n * CHUNK, (n + 1) * CHUNK)) });
+    await call('done', { id, size: bytes.length, chunks, mime });
+  }
+  async function answer(q: Question) {
+    try {
+      if (!has(q.root)) throw new Error('هذا المجلد غير متاح على جهاز المكتب الآن.');
+      if (q.kind === 'list') return await send(q.id, new TextEncoder().encode(JSON.stringify(await tree(q.root, parts(q.path), Math.min(4, Number(q.depth) || 0), { n: 30000 }))), 'application/json');
+      const blob = await store.read(q.root, parts(q.path));
+      if (blob.size > MAX_REMOTE_FILE) throw new Error('الملف أكبر من 50 ميغابايت؛ افتحه من جهاز المكتب.');
+      await send(q.id, new Uint8Array(await blob.arrayBuffer()), blob.type || 'application/octet-stream');
+    } catch (e) {
+      const err = e as Error & { name?: string };
+      await call('fail', { id: q.id, error: err.name === 'NotFoundError' ? 'الملف أو المجلد غير موجود.' : err.name === 'NotAllowedError' ? 'يحتاج المتصفح على جهاز المكتب إذن الوصول إلى المجلدات.' : err.message }).catch(() => {});
+    }
+  }
+  async function tick(): Promise<number> {
+    try {
+      if (Date.now() - hello > 60000) {
+        const roots: Record<string, { label: string; ok: boolean }> = {};
+        for (const k of ROOT_KEYS) roots[k] = { label: store.label(k), ok: has(k) };
+        state.name = (await call<{ name?: string }>('hello', { roots }))?.name || ''; hello = Date.now();
+      }
+      const r = await call<{ requests?: Question[]; busy?: boolean }>('next');
+      if (state.state !== 'on' || state.error) { state.state = 'on'; state.error = ''; tell(); }
+      await Promise.all((r?.requests || []).map(answer));
+      return r?.busy ? 1000 : 4000;
+    } catch (e) {
+      const err = e as Error & { code?: string };
+      const next: BridgeState['state'] = err.code === '28000' ? 'revoked' : 'error';
+      if (state.state !== next || state.error !== err.message) { state.state = next; state.error = err.message; tell(); }
+      return err.code === '28000' ? 60000 : 10000;
+    }
+  }
+  const loop = async () => { const wait = await tick(); if (!stopped) timer = setTimeout(loop, wait); };
+  return {
+    tick,
+    start() { if (!timer && !stopped) { tell(); timer = setTimeout(loop, 0); } },
+    stop() { stopped = true; if (timer) clearTimeout(timer); timer = null; },
+  };
+}

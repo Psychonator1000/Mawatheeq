@@ -12,6 +12,8 @@ import {HELPER_FILES,ROOTS,ROOT_KEYS,allowed,autoDaily,browserStore,canPick,dail
  type Bridge,type FileItem,type Folder,type HelperStatus,type Placed,type RootKey,type Roots,type Store} from '@/lib/file-room';
 import {filesRequest} from '@/lib/local-auth';
 import {backendAddress} from '@/lib/supabase-client';
+import {allowBrowserBridge,keptBridge,onBridgeState,startBrowserBridge,stopBrowserBridge,type KeptBridge} from '@/lib/file-bridge-browser';
+import type {BridgeState} from '@/lib/file-bridge';
 import {DayBars,PulseStrip,PulseTile} from '../pulse';
 import {FilterBox} from '../filter-select';
 import {Empty} from '../shared';
@@ -39,7 +41,7 @@ export default function FileRoom({cases,access}:{cases:CaseSummary[];access:Perm
   const status=given?null:await helperStatus();
   if(!live)return;
   if(status){setWay({kind:'helper',status});if(!ROOT_KEYS.some(k=>status.roots[k].ok))setTab('setup');return}
-  const browserReady=async(r:Roots)=>{const ok:Record<string,boolean>={};for(const k of ROOT_KEYS)if(r[k])ok[k]=await allowed(r[k]!).catch(()=>false);if(live){setWay({kind:'browser',roots:r,ok});if(!ROOT_KEYS.some(k=>r[k]))setTab('setup')}};
+  const browserReady=async(r:Roots)=>{const ok:Record<string,boolean>={};for(const k of ROOT_KEYS)if(r[k])ok[k]=await allowed(r[k]!).catch(()=>false);if(live){setWay({kind:'browser',roots:r,ok});if(!ROOT_KEYS.some(k=>r[k]))setTab('setup');void startBrowserBridge(r).catch(()=>{})}};
   if(roots&&ROOT_KEYS.some(k=>roots[k])){await browserReady(roots);return}
   // Not at the office: an office computer that answers other branches (owner, 15 November 2026: «from egypt»).
   const remote=await filesRequest<{bridges:Bridge[]}>('bridges').catch(()=>null);if(!live)return;
@@ -53,12 +55,13 @@ export default function FileRoom({cases,access}:{cases:CaseSummary[];access:Perm
  const store=useMemo<Store|null>(()=>way?.kind==='helper'?helperStore(way.status):way?.kind==='browser'?browserStore(way.roots):way?.kind==='remote'?remoteStore(way.bridge,(a,d)=>filesRequest(a,d)):null,[way]);
  if(!way)return <p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ تجهيز الملفات…</p>;
  if(way.kind==='none'||!store)return <section className="panel file-room"><div className="work-desk-head"><h2>الملفات</h2><div className="actions"><button type="button" className="btn" onClick={reload}><RefreshCw size={15}/> إعادة الفحص</button></div></div>
-  {way.kind==='none'&&way.bridges.length>0&&<div className="notice" role="status"><Globe size={16} aria-hidden/><span>{way.bridges.map(b=>`«${b.name}»`).join('، ')} {way.bridges.length===1?'غير متصل':'غير متصلة'} الآن{way.bridges[0].lastSeen?` (آخر اتصال ${when(Date.parse(way.bridges[0].lastSeen))})`:''}. لفتح ملفاته من هنا يجب أن يكون الجهاز يعمل وبرنامج الملفات مفتوحاً عليه.</span></div>}
-  <HelperGuide/></section>;
+  {way.kind==='none'&&<div className="notice" role="status"><Globe size={16} aria-hidden/><span>{way.bridges.length>0?<>{way.bridges.map(b=>`«${b.name}»`).join('، ')} {way.bridges.length===1?'غير متصل':'غير متصلة'} الآن{way.bridges[0].lastSeen?` (آخر اتصال ${when(Date.parse(way.bridges[0].lastSeen))})`:''}. لفتح ملفاته من هنا يجب أن يكون الجهاز يعمل ومواثيق مفتوحاً عليه.</>
+   :<>لا يوجد جهاز مكتب يتيح ملفاته للفروع بعد. على جهاز المكتب (في Chrome): افتح «الملفات» ثم «المجلدات» واضغط «السماح بالوصول من الفروع». بعدها اضغط «إعادة الفحص» هنا.</>}</span></div>}
+  <details className="file-helper-more"><summary>تشغيل الملفات على هذا الجهاز نفسه</summary><HelperGuide/></details></section>;
  const remote=way.kind==='remote';
  const ready=(k:RootKey)=>way.kind==='helper'?!!way.status.roots[k]?.ok:way.kind==='remote'?!!way.bridge.roots[k]?.ok:!!way.roots[k]&&!!way.ok[k];
  const missing=ROOT_KEYS.filter(k=>!ready(k)),blocked=way.kind==='browser'?ROOT_KEYS.filter(k=>way.roots[k]&&!way.ok[k]):[];
- async function allowAll(){if(way?.kind!=='browser')return;const ok={...way.ok};for(const k of blocked)ok[k]=await allowed(way.roots[k]!,true);setWay({...way,ok})}
+ async function allowAll(){if(way?.kind!=='browser')return;const ok={...way.ok};for(const k of blocked)ok[k]=await allowed(way.roots[k]!,true);setWay({...way,ok});void startBrowserBridge(way.roots).catch(()=>{})}
  const tabs:[Tab,string,typeof Inbox][]=([['inbox','الوارد',Inbox],['daily','المسح اليومي',CalendarDays],['cases','ملفات القضايا',Scale],['orders','أوامر الأداء',Building2],['setup','المجلدات',FolderTree]] as [Tab,string,typeof Inbox][]).filter(([id])=>!remote||id!=='setup');
  const need=(k:RootKey)=>remote?<Empty title={'لم يُحدد مجلد «'+ROOTS[k].label+'» على جهاز المكتب'} text="يُحدد من صفحة الملفات على جهاز المكتب نفسه."/>:<NeedRoot k={k} onSetup={()=>setTab('setup')}/>;
  return <section className="panel work-desk file-room">
@@ -82,7 +85,7 @@ function NeedRoot({k,onSetup}:{k:RootKey;onSetup:()=>void}){return <div classNam
 /** How to start «برنامج الملفات» on the office computer, so the page works in any browser. */
 function HelperGuide({compact=false}:{compact?:boolean}){
  return <div className="file-helper-guide">
-  {!compact&&<p className="notice"><MonitorCog size={16} aria-hidden/> <span>لتعمل هذه الصفحة في أي متصفح (مثل Zen أو Firefox)، شغّل «برنامج الملفات» على جهاز المكتب الذي يرى مجلدات الشبكة. لا يحذف البرنامج أي ملف، ولا يرسل شيئاً خارج الجهاز.</span></p>}
+  {!compact&&<p className="notice"><MonitorCog size={16} aria-hidden/> <span>لتعمل هذه الصفحة في أي متصفح (مثل Zen أو Firefox)، شغّل «برنامج الملفات» على جهاز المكتب الذي يرى مجلدات الشبكة. لا يحذف البرنامج أي ملف، ولا يرسل شيئاً خارج الجهاز إلا إن سمحت بالوصول من الفروع.</span></p>}
   <ol className="file-helper-steps">
    <li>ثبّت <b>Node.js</b> مرة واحدة على الجهاز (الإصدار LTS، مجاني) من <bdi>nodejs.org</bdi>.</li>
    <li>نزّل الملفين وضعهما معاً في مجلد على الجهاز، مثل <bdi dir="ltr">C:\Mawatheeq\Files</bdi>: {HELPER_FILES.map(f=><a key={f} className="btn" href={assetUrl("/"+f)} download aria-label={"تنزيل "+f.split("/").pop()}><Download size={14}/> <bdi>{f.split('/').pop()}</bdi></a>)}</li>
@@ -136,12 +139,38 @@ function BranchAccess({status,onSaved}:{status:HelperStatus;onSaved:(s:HelperSta
 function BrowserSetup({roots,ok,onSaved}:{roots:Roots;ok:Record<string,boolean>;onSaved:()=>void}){
  const [busy,setBusy]=useState('');
  async function choose(k:RootKey){setBusy(k);try{const h=await pickRoot(k,roots[k]);await saveRoots({...roots,[k]:h});toast.success('حُدد مجلد «'+ROOTS[k].label+'».');onSaved()}catch(e){if((e as Error).name!=='AbortError')toast.error((e as Error).message)}finally{setBusy('')}}
- return <div className="file-room-setup"><p className="subtitle">حدد مجلدات الشبكة مرة واحدة على هذا الجهاز. لا تُرفع الملفات إلى أي خادم، ولا يُحذف أي ملف: الترتيب نسخ فقط، وتبقى الأصول في الوارد.</p>
+ return <div className="file-room-setup"><p className="subtitle">حدد مجلدات الشبكة مرة واحدة على هذا الجهاز. لا يُحذف أي ملف: الترتيب نسخ فقط، وتبقى الأصول في الوارد. ولا يخرج ملف من الجهاز إلا ما يفتحه زميل في فرع آخر، إن سمحت بذلك أدناه.</p>
   <ul className="story-list file-roots" aria-label="المجلدات">{ROOT_KEYS.map(k=><li key={k}><div className={'story-row e-'+(!roots[k]?'amber':ok[k]?'green':'red')}>
    <span className="story-name"><FolderOpen size={15} aria-hidden/><b>{ROOTS[k].label}</b></span>
    <span className="line-story">{roots[k]?<>المجلد: <bdi>{roots[k]!.name}</bdi>{ok[k]?' · متاح':' · يحتاج الإذن'}</>:ROOTS[k].hint}</span>
    <button type="button" className={'btn'+(roots[k]?'':' primary')} disabled={!!busy} onClick={()=>void choose(k)}>{busy===k?<LoaderCircle className="spin" size={14}/>:<FolderInput size={14}/>} {roots[k]?'تغيير':'تحديد'}</button></div></li>)}</ul>
+  <BrowserBranchAccess roots={roots}/>
   <details className="file-helper-more"><summary>العمل من أي متصفح (Zen أو Firefox)</summary><HelperGuide compact/></details></div>;
+}
+
+/**
+ * «الوصول من الفروع» from Chrome on the office computer: one button, nothing to install (owner, 15 November 2026: «why
+ * should I put so much work into one simple thing»). This browser answers colleagues elsewhere with the folders it
+ * already has, while Mawatheeq is open in it.
+ */
+function BrowserBranchAccess({roots}:{roots:Roots}){
+ const [kept,setKept]=useState<KeptBridge|null|undefined>(undefined),[state,setState]=useState<BridgeState|null>(null),[name,setName]=useState('جهاز مكتب الكويت'),[busy,setBusy]=useState(false);
+ useEffect(()=>{let live=true;keptBridge().then(k=>{if(live)setKept(k)});const off=onBridgeState(setState);return()=>{live=false;off()}},[]);
+ if(kept===undefined)return null;
+ async function allow(){setBusy(true);try{
+  const made=await filesRequest<{id:string;key:string}>('create_bridge',{name:name.trim()}),k={id:made.id,key:made.key,name:name.trim()};
+  if(!await allowBrowserBridge(k,roots))toast.message('سُمح بالوصول، لكن المتصفح يحتاج إذنك لفتح المجلدات أولاً: اضغط «السماح بالوصول».');else toast.success('سُمح بفتح ملفات هذا الجهاز من الفروع.');
+  setKept(k);
+ }catch(e){toast.error((e as Error).message)}finally{setBusy(false)}}
+ async function stop(){setBusy(true);try{if(kept)await filesRequest('revoke_bridge',{id:kept.id}).catch(()=>{});await stopBrowserBridge();setKept(null);toast.success('أُوقف الوصول من الفروع.')}catch(e){toast.error((e as Error).message)}finally{setBusy(false)}}
+ const text=!state?'جارٍ الاتصال…':state.state==='on'?'متصل: يمكن لزملاء الفروع فتح هذه المجلدات وتنزيل ملفاتها':state.state==='revoked'?'أُوقف مفتاح هذا الجهاز':state.state==='error'?'تعذر الاتصال بالخادم: '+state.error:'جارٍ الاتصال…';
+ return <fieldset className="file-action file-branch-access"><legend><Globe size={14} aria-hidden/> الوصول من الفروع</legend>
+  <p className="subtitle">يتيح لمن لديه صفحة «الملفات» في فرع آخر (مثل مصر) تصفح هذه المجلدات وتنزيل ملفاتها، دون تثبيت أي برنامج. يعمل ما دام مواثيق مفتوحاً في هذا المتصفح على هذا الجهاز. لا يُكتب أو يُحذف أي ملف عن بُعد، ويمر الملف عبر الخادم مؤقتاً ثم يُمسح.</p>
+  {kept?<div className={'story-row e-'+(state?.state==='on'?'green':!state||state.state==='starting'?'amber':'red')}><span className="story-name"><b>{kept.name}</b></span><span className="line-story">{text}</span>
+   <button type="button" className="btn" disabled={busy} onClick={()=>void stop()}>{busy?<LoaderCircle className="spin" size={14}/>:null} إيقاف الوصول</button></div>
+  :<div className="file-branch-allow"><label className="field"><span>اسم هذا الجهاز كما يراه الزملاء</span><input value={name} onChange={e=>setName(e.target.value)} maxLength={80}/></label>
+   <button type="button" className="btn primary" disabled={busy||!name.trim()} onClick={()=>void allow()}>{busy?<LoaderCircle className="spin" size={14}/>:<Globe size={15}/>} السماح بالوصول من الفروع</button></div>}
+ </fieldset>;
 }
 
 /** A PDF preview that empties itself before it is taken away: Chrome's PDF viewer, removed while showing a document, raises an error in the page. */
