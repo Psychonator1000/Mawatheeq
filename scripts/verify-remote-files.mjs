@@ -10,7 +10,7 @@ import http from 'node:http';
 import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { createFilesServer, CHUNK } from '../public/helper/mawatheeq-files.mjs';
-import { remoteStore, filesIn, folderSummaries, dailyCounts, autoDaily, dayParts, findOrderPdfs } from '../lib/file-room.ts';
+import { remoteStore, filesIn, folderSummaries, dailyCounts, autoDaily, dayParts, findOrderPdfs, endsWithCode } from '../lib/file-room.ts';
 
 const db = new PGlite({ extensions: { pgcrypto } });
 await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
@@ -167,6 +167,9 @@ try {
    copies.length = 0;
    await autoDaily(mem, [scan], { 'scan-9.pdf': { size: 9, to: [{ where: 'daily', path: '15-11-2026/scan-9.pdf', at: when }] } });
    assert.deepEqual(copies, [], 'Already in its day folder: not copied again');}
+  // A short tag after the code still ends with it (owner, 15 November 2026: «كود 1654 م»); another number does not.
+  for (const n of ['حكم 1654.pdf', 'كود 1654 م.pdf', 'م تقرير ادارة الخبراء كود 1654.pdf', 'صحيفة 1654 أب (2).pdf']) assert.equal(endsWithCode(n, '1654'), true, n);
+  for (const n of ['حكم 16540.pdf', 'حكم 21654.pdf', 'حكم.pdf', '1654 صحيفة الدعوى.pdf']) assert.equal(endsWithCode(n, '1654'), false, n);
   console.log('Passed remote files: an office computer allowed by the owner answers colleagues with «الملفات» elsewhere (others refused), whole tabs in one question, files in pieces put back whole and cleared from the server, read-only inside its four folders, a record of who opened what, unanswered questions closed, stopped keys refused.');
 } finally {
   helper.stop(); helper.server.close(); fs.rmSync(tmp, { recursive: true, force: true });

@@ -344,8 +344,17 @@ export async function saveFile(store: Store, item: FileItem) {
   const url = URL.createObjectURL(await readFile(store, item)), a = document.createElement('a');
   a.href = url; a.download = item.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
-/** Whether a file name ends with a case code (what the cases folder expects). */
-export const endsWithCode = (name: string, code: string) => name.replace(/(\s*\(\d+\))?\.[a-z0-9]{2,5}$/i, '').trim().endsWith(code);
+/**
+ * Whether a file name ends with a case code (what the cases folder expects). A short tag after the code is the office's
+ * own habit and still counts (owner, 15 November 2026: «كود 1654 م»): up to three letters, never a digit, so «16540»
+ * is not the code 1654.
+ */
+export function endsWithCode(name: string, code: string) {
+  const stem = name.replace(/(\s*\(\d+\))?\.[a-z0-9]{2,5}$/i, '').trim(), at = stem.lastIndexOf(code);
+  if (!code || at < 0 || /\d/.test(stem[at - 1] || '')) return false;
+  const rest = stem.slice(at + code.length).replace(/[\s._-]+/g, '');
+  return rest === '' || (rest.length <= 3 && !/\d/.test(rest));
+}
 
 // ---- where each scan went ------------------------------------------------------------------------------------------
 // The originals stay in the inbox, so a hidden note there remembers each scan's copies (by name and size):
