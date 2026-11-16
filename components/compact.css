@@ -2041,7 +2041,7 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
 .file-sublist{list-style:none;margin:2px 0 6px;padding:4px 14px;display:grid;gap:3px;border-inline-start:2px solid var(--border)}
 .file-sublist li{display:flex;align-items:center;gap:8px;font-size:12.5px}.file-sublist small{margin-inline-start:auto}
 .file-misnamed{color:#94650f;font-weight:600}
-.file-day-pick{display:flex;gap:10px}.file-day-pick .field{min-width:220px}
+.file-day-pick{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}.file-day-pick .field{min-width:220px}
 @media(max-width:1000px){.file-inbox{grid-template-columns:1fr}}
 .due-lines{--cols:[date] max-content [file] minmax(150px,1.2fr) [action] minmax(140px,1fr) [who] max-content [story] minmax(0,1.2fr) [open] max-content}
 .pay-lines{--cols:[date] max-content [file] minmax(150px,1.2fr) [amount] max-content [story] minmax(0,1.6fr) [open] max-content}

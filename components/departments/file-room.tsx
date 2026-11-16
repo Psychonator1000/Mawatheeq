@@ -263,7 +263,7 @@ function InboxTab({store,ready,cases,canEdit}:{store:Store;ready:(k:RootKey)=>bo
 
 /** «المسح اليومي»: each day's scans, day by day, and the files of a chosen day. */
 function DailyTab({store}:{store:Store}){
- const [days,setDays]=useState<Map<string,{count:number;dir:string[]}>|null>(null),[day,setDay]=useState(''),[files,setFiles]=useState<FileItem[]>([]),[now]=useState(()=>Date.now());
+ const [days,setDays]=useState<Map<string,{count:number;dir:string[]}>|null>(null),[day,setDay]=useState(''),[files,setFiles]=useState<FileItem[]>([]),[now]=useState(()=>Date.now()),[zipping,setZipping]=useState('');
  useEffect(()=>{let live=true;dailyCounts(store).then(d=>{if(live){setDays(d);const last=[...d.keys()].sort().at(-1);if(last)setDay(last)}}).catch(e=>{if(live)setDays(new Map());toast.error((e as Error).message)});return()=>{live=false}},[store]);
  useEffect(()=>{const dir=day&&days?.get(day)?.dir;if(!dir){
   // eslint-disable-next-line react-hooks/set-state-in-effect -- no day chosen: nothing to list
@@ -276,7 +276,8 @@ function DailyTab({store}:{store:Store}){
    <PulseTile icon={<CalendarDays size={16} aria-hidden/>} title="المسح اليومي" value={total} sub={keys.length===1?'في يوم واحد':keys.length===2?'في يومين':`في ${keys.length} ${keys.length%100>=3&&keys.length%100<=10?'أيام':'يوماً'}`} parts={[{label:'هذا الشهر',value:keys.filter(k=>k.startsWith(month)).reduce((n,k)=>n+days.get(k)!.count,0),tone:'brand'},{label:'قبل ذلك',value:keys.filter(k=>!k.startsWith(month)).reduce((n,k)=>n+days.get(k)!.count,0),tone:'grey'}]}/>
    <DayBars title="آخر أسبوعين" sub="اضغط يوماً لعرض ملفاته" days={last14}/>
   </PulseStrip>
-  <div className="file-day-pick"><label className="field"><span>اليوم</span><select aria-label="اليوم" value={day} onChange={e=>setDay(e.target.value)}>{[...keys].reverse().map(k=><option key={k} value={k}>{formatDate(k)} ({days.get(k)!.count})</option>)}</select></label></div>
+  <div className="file-day-pick"><label className="field"><span>اليوم</span><select aria-label="اليوم" value={day} onChange={e=>setDay(e.target.value)}>{[...keys].reverse().map(k=><option key={k} value={k}>{formatDate(k)} ({days.get(k)!.count})</option>)}</select></label>
+   {files.length>0&&<button type="button" className="btn" disabled={!!zipping} onClick={()=>{const dir=days.get(day)?.dir;setZipping('…');zipDownload(store,files,dir?.join('-')||day,n=>setZipping(`${n} من ${files.length}`)).catch(e=>toast.error('تعذر التنزيل: '+(e as Error).message)).finally(()=>setZipping(''))}}>{zipping?<LoaderCircle className="spin" size={14}/>:<FolderDown size={14}/>} {zipping?`جارٍ التجهيز ${zipping}`:`تنزيل ملفات اليوم (${files.length})`}</button>}</div>
   {!files.length?<Empty title="لا ملفات في هذا اليوم" text="اختر يوماً آخر."/>:<ul className="story-list file-lines day-files" aria-label={'ملفات '+formatDate(day)}><li className="story-head" aria-hidden><span>الملف</span><span>الوقت</span><span>الحجم</span></li>
    {files.map(f=><li key={f.name}><button type="button" className="story-row e-green" onClick={()=>{openFile(store,f).catch(e=>toast.error('تعذر فتح الملف: '+(e as Error).message))}}><span className="story-name"><FileText size={14} aria-hidden/><b><bdi>{f.name}</bdi></b></span><span className="story-num">{new Date(f.modified).toTimeString().slice(0,5)}</span><span className="muted">{size(f.size)}</span></button></li>)}</ul>}
  </>;
@@ -298,7 +299,12 @@ function CasesTab({store,cases,canEdit}:{store:Store;cases:CaseSummary[];canEdit
  if(!folders)return <p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> {store.kind==='remote'?'جهاز المكتب يقرأ مجلدات القضايا…':'جارٍ قراءة مجلدات القضايا…'} {progress[1]?`${progress[0]} من ${progress[1]}`:''}</p>;
  const named=new Set(folders.map(f=>normalizeSearch(f.name))),active=cases.filter(c=>!c.archived&&caseCode(c)),noFolder=active.filter(c=>!named.has(normalizeSearch(caseCode(c)))).length;
  const total=rows.reduce((n,r)=>n+r.f.count,0),noCase=rows.filter(r=>!r.c).length,misnamed=rows.filter(r=>r.bad).length,empty=rows.filter(r=>!r.f.count).length;
- const t=normalizeSearch(q),shown=rows.filter(r=>(!show||(show==='nocase'?!r.c:show==='misnamed'?r.bad>0:!r.f.count))&&(!t||normalizeSearch([r.f.name,r.c&&clientName(r.c),r.c?.opponent,...(r.f.files||[]).map(x=>x.name)].join(' ')).includes(t))).slice(0,300);
+ const t=normalizeSearch(q),found=rows.filter(r=>(!show||(show==='nocase'?!r.c:show==='misnamed'?r.bad>0:!r.f.count))&&(!t||normalizeSearch([r.f.name,r.c&&clientName(r.c),r.c?.opponent,...(r.f.files||[]).map(x=>x.name)].join(' ')).includes(t)));
+ // A number searched: the codes from the smallest up, so the code typed comes first (owner, 16 November 2026: «make it
+ // so that the smallest show first»); codes that are not numbers after them.
+ const num=(code:string)=>/^\d+$/.test(code.trim())?Number(code.trim()):Infinity;
+ if(/^[0-9٠-٩]+$/.test(q.trim()))found.sort((a,b)=>num(a.f.name)-num(b.f.name)||a.f.name.localeCompare(b.f.name,'ar'));
+ const shown=found.slice(0,300);
  const most=Math.max(1,...rows.map(r=>r.f.count)),pick=(v:typeof show)=>()=>setShow(show===v?'':v);
  return <>
   {more&&<p className="subtitle file-room-more" role="status"><LoaderCircle className="spin" size={13}/> جارٍ قراءة المزيد… {progress[0]} من {progress[1]}. المعروض أدناه ما قُرئ حتى الآن.</p>}
@@ -323,6 +329,12 @@ function CasesTab({store,cases,canEdit}:{store:Store;cases:CaseSummary[];canEdit
  </>;
 }
 
+/** Files downloaded as one zip named `name`, `onStep` told each file as it is read. */
+async function zipDownload(store:Store,files:FileItem[],name:string,onStep:(n:number)=>void){
+ const PizZip=(await import('pizzip')).default,zip=new PizZip();let n=0;
+ for(const x of files){onStep(++n);zip.file(x.name,new Uint8Array(await (await readFile(store,x)).arrayBuffer()),{binary:true})}
+ saveBlob(zip.generate({type:'blob',mimeType:'application/zip',compression:'STORE',encodeFileName:zipFileName as never/* its types say Buffer; a byte string is what it reads */}),name+'.zip');
+}
 /**
  * An opened case folder: each file on one line with its date and size and whether its name ends with the code, opened,
  * downloaded or renamed from there (owner, 15 November 2026: «make use of this space by adding useful functions»); the
@@ -341,11 +353,7 @@ function CaseFolder({folder,store,canRename,onRenamed}:{folder:Folder;store:Stor
  async function fixAll(){setBusy('*');let done=0;const failed:string[]=[];
   for(const x of misnamed){const to=suggestName(x.name,folder.name);try{onRenamed(x.name,await store.rename!('cases',x.dir,x.name,to));done++}catch(e){failed.push(`${x.name}: ${(e as Error).message}`)}}
   setBusy('');if(done)toast.success(done===1?'صُحح اسم ملف واحد.':done===2?'صُحح اسما ملفين.':`صُححت أسماء ${filesAr(done)}.`);if(failed.length)toast.error(failed.join(' · '))}
- async function downloadAll(){setBusy('zip');try{
-  const PizZip=(await import('pizzip')).default,zip=new PizZip();let n=0;
-  for(const x of files){setBusy(`zip:${++n}`);zip.file(x.name,new Uint8Array(await (await readFile(store,x)).arrayBuffer()),{binary:true})}
-  saveBlob(zip.generate({type:'blob',mimeType:'application/zip',compression:'STORE',encodeFileName:zipFileName as never/* its types say Buffer; a byte string is what it reads */}),folder.name+'.zip');
- }catch(e){toast.error('تعذر تنزيل المجلد: '+(e as Error).message)}finally{setBusy('')}}
+ async function downloadAll(){setBusy('zip');try{await zipDownload(store,files,folder.name,n=>setBusy(`zip:${n}`))}catch(e){toast.error('تعذر تنزيل المجلد: '+(e as Error).message)}finally{setBusy('')}}
  const open=(x:FileItem)=>{openFile(store,x).catch(e=>toast.error('تعذر فتح الملف: '+(e as Error).message))};
  return <div className="case-folder-open">
   {slot&&createPortal(<span className="case-folder-tools">
