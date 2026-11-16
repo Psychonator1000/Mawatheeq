@@ -20,6 +20,7 @@ import {FilterBox} from '../filter-select';
 import {Empty,saveBlob} from '../shared';
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from '../ui/dialog';
 import {zipFileName} from '@/lib/zip-names';
+import {SCAN_KINDS,scanCase,scanTitle} from '@/lib/scan-names';
 
 type Tab='inbox'|'daily'|'cases'|'orders'|'setup';
 /** How this browser reaches the folders: through «برنامج الملفات» (any browser), the browser's own folder access (Chrome or Edge), or not yet. */
@@ -79,7 +80,7 @@ export default function FileRoom({cases,access}:{cases:CaseSummary[];access:Perm
   <div className="work-desk-body">
    {tab==='setup'&&(way.kind==='helper'?<HelperSetup status={way.status} onSaved={status=>setWay({kind:'helper',status})}/>:way.kind==='browser'?<BrowserSetup roots={way.roots} ok={way.ok} onSaved={reload}/>:null)}
    {tab==='inbox'&&(ready('inbox')?<InboxTab key={tick} store={store} ready={ready} cases={cases} canEdit={access.canEdit&&!remote}/>:need('inbox'))}
-   {tab==='daily'&&(ready('daily')?<DailyTab key={tick} store={store}/>:need('daily'))}
+   {tab==='daily'&&(ready('daily')?<DailyTab key={tick} store={store} cases={cases} canEdit={access.canEdit&&!remote} ready={ready}/>:need('daily'))}
    {tab==='cases'&&(ready('cases')?<CasesTab key={tick} store={store} cases={cases} canEdit={access.canEdit&&!remote}/>:need('cases'))}
    {tab==='orders'&&(ready('orders')?<OrdersTab key={tick} store={store}/>:need('orders'))}
   </div><FileViewer/></section>;
@@ -135,8 +136,8 @@ function BranchAccess({status,onSaved}:{status:HelperStatus;onSaved:(s:HelperSta
   <p className="subtitle">يتيح لمن لديه صفحة «الملفات» في فرع آخر (مثل مصر) تصفح هذه المجلدات الأربعة وتنزيل ملفاتها، ما دام هذا الجهاز يعمل وبرنامج الملفات مفتوحاً. لا يُكتب أو يُحذف أي ملف عن بُعد، ويمر الملف عبر الخادم مؤقتاً ثم يُمسح.</p>
   {b.on?<div className={'story-row e-'+(b.state==='on'?'green':b.state==='starting'?'amber':'red')}><span className="story-name"><b>{b.name||name}</b></span><span className="line-story">{state}</span>
    <button type="button" className="btn" disabled={busy} onClick={()=>void stop()}>{busy?<LoaderCircle className="spin" size={14}/>:null} إيقاف الوصول</button></div>
-  :<div className="file-branch-allow"><label className="field"><span>اسم هذا الجهاز كما يراه الزملاء</span><input value={name} onChange={e=>setName(e.target.value)} maxLength={80}/></label>
-   <button type="button" className="btn primary" disabled={busy||!name.trim()} onClick={()=>void allow()}>{busy?<LoaderCircle className="spin" size={14}/>:<Globe size={15}/>} السماح بالوصول من الفروع</button></div>}
+  :<div className="file-branch-allow field"><span>اسم هذا الجهاز كما يراه الزملاء</span><div className="file-day-row"><input aria-label="اسم هذا الجهاز كما يراه الزملاء" value={name} onChange={e=>setName(e.target.value)} maxLength={80}/>
+   <button type="button" className="btn primary" disabled={busy||!name.trim()} onClick={()=>void allow()}>{busy?<LoaderCircle className="spin" size={14}/>:<Globe size={15}/>} السماح بالوصول من الفروع</button></div></div>}
  </fieldset>;
 }
 
@@ -173,8 +174,8 @@ function BrowserBranchAccess({roots}:{roots:Roots}){
   <p className="subtitle">يتيح لمن لديه صفحة «الملفات» في فرع آخر (مثل مصر) تصفح هذه المجلدات وتنزيل ملفاتها، دون تثبيت أي برنامج. يعمل ما دام مواثيق مفتوحاً في هذا المتصفح على هذا الجهاز. لا يُكتب أو يُحذف أي ملف عن بُعد، ويمر الملف عبر الخادم مؤقتاً ثم يُمسح.</p>
   {kept?<div className={'story-row e-'+(state?.state==='on'?'green':!state||state.state==='starting'?'amber':'red')}><span className="story-name"><b>{kept.name}</b></span><span className="line-story">{text}</span>
    <button type="button" className="btn" disabled={busy} onClick={()=>void stop()}>{busy?<LoaderCircle className="spin" size={14}/>:null} إيقاف الوصول</button></div>
-  :<div className="file-branch-allow"><label className="field"><span>اسم هذا الجهاز كما يراه الزملاء</span><input value={name} onChange={e=>setName(e.target.value)} maxLength={80}/></label>
-   <button type="button" className="btn primary" disabled={busy||!name.trim()} onClick={()=>void allow()}>{busy?<LoaderCircle className="spin" size={14}/>:<Globe size={15}/>} السماح بالوصول من الفروع</button></div>}
+  :<div className="file-branch-allow field"><span>اسم هذا الجهاز كما يراه الزملاء</span><div className="file-day-row"><input aria-label="اسم هذا الجهاز كما يراه الزملاء" value={name} onChange={e=>setName(e.target.value)} maxLength={80}/>
+   <button type="button" className="btn primary" disabled={busy||!name.trim()} onClick={()=>void allow()}>{busy?<LoaderCircle className="spin" size={14}/>:<Globe size={15}/>} السماح بالوصول من الفروع</button></div></div>}
  </fieldset>;
 }
 
@@ -262,24 +263,119 @@ function InboxTab({store,ready,cases,canEdit}:{store:Store;ready:(k:RootKey)=>bo
 }
 
 /** «المسح اليومي»: each day's scans, day by day, and the files of a chosen day. */
-function DailyTab({store}:{store:Store}){
+/** Whether a scan still has the scanner's name (DOC001.pdf, scan-0004.pdf): no Arabic in it yet. */
+const unnamed=(name:string)=>!/[؀-ۿ]/.test(name);
+/** A name split into what the document is and its code («نوته جلسه 16 11 2026 1650.pdf»): the last word, when it is a code. */
+function splitName(name:string,known:(code:string)=>boolean){
+ const stem=name.replace(/(\s*\(\d+\))?\.[a-z0-9]{2,5}$/i,'').trim(),m=stem.match(/^(.*\S)\s+(\S+)$/);
+ if(m&&(known(m[2])||(/^\d{2,6}$/.test(m[2])&&!/\d{1,2} \d{1,2}$/.test(m[1]))))return {title:m[1],code:m[2]};
+ return {title:unnamed(stem)?'':stem,code:''};
+}
+type Hint={title:string;code:string};
+/**
+ * «المسح اليومي»: a folder per day. The day's scans are named here one after another (owner, 16 November 2026: «add a
+ * seperate bar where I can type the code in. if the code is already there then it's choosing from the dropdown menu, if
+ * it's new then let them type the new code while stating that this code will be new … a simple message or indicator»):
+ * what the document is in one field, its code in another with the known codes to choose from, a quiet note when the code
+ * is new, and Enter saves and opens the next scan. «اقتراح الأسماء» reads each scan's first page on this computer and fills
+ * in what it is and, through the case register, its code; nothing is renamed until the person saves it.
+ */
+function DailyTab({store,cases,canEdit,ready}:{store:Store;cases:CaseSummary[];canEdit:boolean;ready:(k:RootKey)=>boolean}){
  const [days,setDays]=useState<Map<string,{count:number;dir:string[]}>|null>(null),[day,setDay]=useState(''),[files,setFiles]=useState<FileItem[]>([]),[now]=useState(()=>Date.now()),[zipping,setZipping]=useState('');
+ const [naming,setNaming]=useState<FileItem|null>(null),[title,setTitle]=useState(''),[code,setCode]=useState(''),[busy,setBusy]=useState(false),[last,setLast]=useState(''),[preview,setPreview]=useState('');
+ const [hints,setHints]=useState<Map<string,Hint>>(new Map()),[reading,setReading]=useState<[number,number]|null>(null),[folderCodes,setFolderCodes]=useState<string[]>([]);
+ const stopper=useRef<AbortController|null>(null),namingRef=useRef<FileItem|null>(null),titleInput=useRef<HTMLInputElement>(null);
+ const canRename=canEdit&&!!store.rename;
  useEffect(()=>{let live=true;dailyCounts(store).then(d=>{if(live){setDays(d);const last=[...d.keys()].sort().at(-1);if(last)setDay(last)}}).catch(e=>{if(live)setDays(new Map());toast.error((e as Error).message)});return()=>{live=false}},[store]);
  useEffect(()=>{const dir=day&&days?.get(day)?.dir;if(!dir){
   // eslint-disable-next-line react-hooks/set-state-in-effect -- no day chosen: nothing to list
   setFiles([]);return}let live=true;filesIn(store,'daily',dir).then(f=>{if(live)setFiles(f)}).catch(()=>{if(live)setFiles([])});return()=>{live=false}},[store,day,days]);
+ // The case folders' names count as known codes too (a folder made before its case was entered).
+ useEffect(()=>{if(!canRename||!ready('cases'))return;let live=true;foldersIn(store,'cases').then(f=>{if(live)setFolderCodes(f)}).catch(()=>{});return()=>{live=false}},[store,canRename,ready]);
+ useEffect(()=>()=>stopper.current?.abort(),[]);
+ useEffect(()=>{if(!naming||!/\.(pdf|png|jpe?g)$/i.test(naming.name)){
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- nothing to preview
+  setPreview('');return}let url='',live=true;
+  // A fresh frame for each scan, once it is ready: the PDF viewer is never pointed at another document.
+  setPreview('');
+  // Copied into memory first: the scan is renamed while shown, and a preview still tied to the file on disk then fails.
+  readFile(store,naming).then(async f=>new Blob([await f.arrayBuffer()],{type:f.type||'application/pdf'})).then(f=>{if(!live)return;url=URL.createObjectURL(f);setPreview(url)}).catch(()=>{if(live)setPreview('')});
+  return()=>{live=false;if(url){const u=url;setTimeout(()=>URL.revokeObjectURL(u),30000)}}},[store,naming]);
+ const codes=useMemo(()=>{const m=new Map<string,{code:string;hint:string;known:boolean}>();
+  for(const f of folderCodes)m.set(normalizeSearch(f),{code:f,hint:'مجلد موجود في ملفات القضايا',known:false});
+  for(const c of cases){const k=caseCode(c);if(k&&!c.archived)m.set(normalizeSearch(k),{code:k,hint:`${tidyName(clientName(c))} ضد ${tidyName(c.opponent||'—')}`,known:true})}
+  return m},[cases,folderCodes]);
  if(!days)return <p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ قراءة المسح اليومي…</p>;
  const keys=[...days.keys()].sort(),total=keys.reduce((n,k)=>n+days.get(k)!.count,0),month=todayISO().slice(0,7);
  const last14=Array.from({length:14},(_,i)=>{const d=new Date(now-(13-i)*86400000).toISOString().slice(0,10);return {label:formatDate(d).slice(0,5),value:days.get(d)?.count||0,tone:(d===day?'amber':'brand') as 'amber'|'brand',on:d===day,onClick:()=>setDay(d)}});
+ const raw=files.filter(f=>unnamed(f.name)),known=(c:string)=>codes.has(normalizeSearch(c));
+ const typed=code.trim(),found=typed?codes.get(normalizeSearch(typed)):undefined;
+ function start(f:FileItem|null){namingRef.current=f;setNaming(f);if(!f)return;
+  const h=hints.get(f.name),own=splitName(f.name,known);setTitle(own.title||h?.title||'');setCode(own.code||h?.code||'');
+  requestAnimationFrame(()=>titleInput.current?.focus())}
+ // After a save: the next scan still unnamed after this one, else the first one before it.
+ const nextAfter=(name:string,list:FileItem[])=>{const i=list.findIndex(f=>f.name===name),rest=[...list.slice(i+1),...list.slice(0,Math.max(i,0))];return rest.find(f=>unnamed(f.name))||null};
+ async function save(){const x=naming;if(!x||busy)return;
+  const want=[title.trim().replace(/\s+/g,' '),typed].filter(Boolean).join(' '),base=typedName(x.name,want);
+  if(!title.trim()){toast.error('اكتب ما هو المستند.');titleInput.current?.focus();return}
+  // Two scans of the same kind for one code on one day: the second becomes «… (2)».
+  const taken=new Set(files.filter(f=>f.name!==x.name).map(f=>f.name.toLowerCase()));
+  let to=base;for(let n=2;taken.has(to.toLowerCase());n++)to=base.replace(/(\.[a-z0-9]{2,5})?$/i,m=>` (${n})${m}`);
+  setBusy(true);
+  try{const got=to===x.name?x.name:await store.rename!('daily',x.dir,x.name,to);
+   const list=files.map(f=>f.name===x.name?{...f,name:got}:f);setFiles(list);setLast(got);start(nextAfter(got,list));}
+  catch(e){toast.error('تعذرت إعادة التسمية: '+(e as Error).message)}finally{setBusy(false)}}
+ async function suggest(){const todo=files.filter(f=>/\.pdf$/i.test(f.name)&&unnamed(f.name)&&!hints.has(f.name));if(!todo.length)return;
+  const ctrl=new AbortController();stopper.current=ctrl;setReading([0,todo.length]);
+  const {extractPDF,createOcrEngine}=await import('@/lib/pdf-reader'),engine=createOcrEngine();
+  try{for(let i=0;i<todo.length&&!ctrl.signal.aborted;i++){const f=todo[i];
+   try{const pages=await extractPDF(await readFile(store,f),()=>{},ctrl.signal,1,engine,{pages:[1]}),text=pages.map(p=>p.text).join('\n'),c=scanCase(text,cases),h={title:scanTitle(text),code:c?caseCode(c):''};
+    setHints(m=>new Map(m).set(f.name,h));
+    // The scan open in the bar gets what was found, unless something was already typed there.
+    if(namingRef.current?.name===f.name){setTitle(t=>t||h.title);setCode(v=>v||h.code)}}
+   catch{if(ctrl.signal.aborted)break}
+   if(!ctrl.signal.aborted)setReading([i+1,todo.length])}}
+  finally{await engine.close().catch(()=>{});stopper.current=null;setReading(null)}}
+ const state=!typed?{tone:'muted',text:'بلا كود: يُحفظ باسم المستند وحده'}:found?{tone:'ok',text:'✓ '+found.hint}:{tone:'new',text:'كود جديد: ليس في سجل القضايا ولا في ملفات القضايا'};
+ const position=naming?raw.findIndex(f=>f.name===naming.name):-1;
+ const list=<ul className="story-list file-lines case-files day-files" aria-label={'ملفات '+formatDate(day)}><li className="story-head" aria-hidden><span>الملف</span><span>الوقت</span><span>الحجم</span><span>{canRename?'الاسم المقترح':''}</span><span/></li>
+  {files.map(f=>{const h=hints.get(f.name),bare=unnamed(f.name);return <li key={f.name}><div className={'story-row e-'+(bare?'amber':'green')+(naming?.name===f.name?' on':'')}>
+   <span className="story-name"><button type="button" className="text-link" title="فتح" onClick={()=>{openFile(store,f).catch(e=>toast.error('تعذر فتح الملف: '+(e as Error).message))}}><FileText size={14} aria-hidden/> <bdi>{f.name}</bdi></button></span>
+   <span className="story-num">{new Date(f.modified).toTimeString().slice(0,5)}</span><span className="muted">{size(f.size)}</span>
+   <span className="line-story">{bare&&h?<bdi>{[h.title||'—',h.code].filter(Boolean).join(' · ')}</bdi>:bare?'لم يُسمَّ بعد':''}</span>
+   <span className="row-actions">{canRename&&<button type="button" className="icon-btn" aria-label={'تسمية '+f.name} title="تسمية" disabled={busy} onClick={()=>start(f)}><PencilLine size={15}/></button>}</span></div></li>})}</ul>;
  return <>
   <PulseStrip label="ملخص المسح اليومي">
    <PulseTile icon={<CalendarDays size={16} aria-hidden/>} title="المسح اليومي" value={total} sub={keys.length===1?'في يوم واحد':keys.length===2?'في يومين':`في ${keys.length} ${keys.length%100>=3&&keys.length%100<=10?'أيام':'يوماً'}`} parts={[{label:'هذا الشهر',value:keys.filter(k=>k.startsWith(month)).reduce((n,k)=>n+days.get(k)!.count,0),tone:'brand'},{label:'قبل ذلك',value:keys.filter(k=>!k.startsWith(month)).reduce((n,k)=>n+days.get(k)!.count,0),tone:'grey'}]}/>
    <DayBars title="آخر أسبوعين" sub="اضغط يوماً لعرض ملفاته" days={last14}/>
   </PulseStrip>
-  <div className="file-day-pick"><label className="field"><span>اليوم</span><select aria-label="اليوم" value={day} onChange={e=>setDay(e.target.value)}>{[...keys].reverse().map(k=><option key={k} value={k}>{formatDate(k)} ({days.get(k)!.count})</option>)}</select></label>
-   {files.length>0&&<button type="button" className="btn" disabled={!!zipping} onClick={()=>{const dir=days.get(day)?.dir;setZipping('…');zipDownload(store,files,dir?.join('-')||day,n=>setZipping(`${n} من ${files.length}`)).catch(e=>toast.error('تعذر التنزيل: '+(e as Error).message)).finally(()=>setZipping(''))}}>{zipping?<LoaderCircle className="spin" size={14}/>:<FolderDown size={14}/>} {zipping?`جارٍ التجهيز ${zipping}`:`تنزيل ملفات اليوم (${files.length})`}</button>}</div>
-  {!files.length?<Empty title="لا ملفات في هذا اليوم" text="اختر يوماً آخر."/>:<ul className="story-list file-lines day-files" aria-label={'ملفات '+formatDate(day)}><li className="story-head" aria-hidden><span>الملف</span><span>الوقت</span><span>الحجم</span></li>
-   {files.map(f=><li key={f.name}><button type="button" className="story-row e-green" onClick={()=>{openFile(store,f).catch(e=>toast.error('تعذر فتح الملف: '+(e as Error).message))}}><span className="story-name"><FileText size={14} aria-hidden/><b><bdi>{f.name}</bdi></b></span><span className="story-num">{new Date(f.modified).toTimeString().slice(0,5)}</span><span className="muted">{size(f.size)}</span></button></li>)}</ul>}
+  <div className="file-day-pick"><div className="field"><span id="file-day-label">اليوم</span>
+   {/* The day and its buttons on one line, the same height (owner, 16 November 2026: «you always never align the buttons»). */}
+   <div className="file-day-row"><select aria-labelledby="file-day-label" aria-label="اليوم" value={day} onChange={e=>{start(null);setDay(e.target.value)}}>{[...keys].reverse().map(k=><option key={k} value={k}>{formatDate(k)} ({days.get(k)!.count})</option>)}</select>
+   {files.length>0&&<button type="button" className="btn" disabled={!!zipping} onClick={()=>{const dir=days.get(day)?.dir;setZipping('…');zipDownload(store,files,dir?.join('-')||day,n=>setZipping(`${n} من ${files.length}`)).catch(e=>toast.error('تعذر التنزيل: '+(e as Error).message)).finally(()=>setZipping(''))}}>{zipping?<LoaderCircle className="spin" size={14}/>:<FolderDown size={14}/>} {zipping?`جارٍ التجهيز ${zipping}`:`تنزيل ملفات اليوم (${files.length})`}</button>}
+   {canRename&&raw.length>0&&<button type="button" className="btn" disabled={busy} onClick={()=>start(naming&&unnamed(naming.name)?naming:raw[0])}><PencilLine size={14}/> تسمية الملفات ({raw.length})</button>}
+   {canRename&&raw.length>0&&(reading?<button type="button" className="btn" onClick={()=>stopper.current?.abort()}><LoaderCircle className="spin" size={14}/> قراءة {reading[0]} من {reading[1]} · إيقاف</button>
+    :raw.some(f=>/\.pdf$/i.test(f.name)&&!hints.has(f.name))&&<button type="button" className="btn" title="يقرأ الصفحة الأولى من كل ملف على هذا الجهاز ويقترح اسمه وكوده" onClick={()=>void suggest()}><Wand2 size={14}/> اقتراح الأسماء تلقائياً</button>)}</div></div></div>
+  {last&&<p className="subtitle file-named-last" role="status">آخر ما سُمّي: <bdi>{last}</bdi>{!raw.length?' · سُمّيت كل ملفات هذا اليوم.':''}</p>}
+  {!files.length?<Empty title="لا ملفات في هذا اليوم" text="اختر يوماً آخر."/>:!naming?list:<div className="file-inbox">
+   <div className="file-inbox-list">{list}</div>
+   <aside className="file-inbox-side" aria-label="تسمية الملف">
+    <form className="scan-rename" onSubmit={e=>{e.preventDefault();void save()}} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();start(null)}}}>
+     <div className="file-preview-head"><b><bdi>{naming.name}</bdi></b>{position>=0&&<small className="muted">{position+1} من {raw.length} بلا اسم</small>}</div>
+     <div className="scan-rename-row">
+      <label className="field scan-title"><span>ما هو المستند</span><input ref={titleInput} list="scan-kinds" value={title} onChange={e=>setTitle(e.target.value)} placeholder="مثل: نوته جلسه 16 11 2026" disabled={busy}/></label>
+      <label className="field scan-code"><span>الكود</span><input list="scan-codes" value={code} onChange={e=>setCode(e.target.value)} placeholder="اكتب الكود أو اختره" disabled={busy} autoComplete="off"/></label>
+     </div>
+     <datalist id="scan-kinds">{SCAN_KINDS.map(k=><option key={k} value={k}/>)}</datalist>
+     <datalist id="scan-codes">{[...codes.values()].map(c=><option key={c.code} value={c.code} label={c.hint}/>)}</datalist>
+     <p className={'scan-code-state '+state.tone} aria-live="polite">{state.text}</p>
+     {title.trim()&&<p className="subtitle">يُحفظ باسم: <bdi>{typedName(naming.name,[title.trim(),typed].filter(Boolean).join(' ')).replace(/\.[a-z0-9]{2,5}$/i,'')}</bdi></p>}
+     <div className="scan-rename-actions"><button type="submit" className="btn primary" disabled={busy||!title.trim()}>{busy?<LoaderCircle className="spin" size={14}/>:<Check size={15}/>} حفظ والتالي</button>
+      <button type="button" className="btn" disabled={busy} onClick={()=>start(nextAfter(naming.name,files))}>تخطٍّ</button><button type="button" className="btn" onClick={()=>start(null)}><X size={15}/> إغلاق</button></div>
+     <small className="muted">Enter يحفظ ويفتح الملف التالي · Esc يغلق</small>
+    </form>
+    {preview&&/\.pdf$/i.test(naming.name)?<PdfFrame title={'معاينة '+naming.name} src={preview}/>:preview?<img className="file-preview" alt={'معاينة '+naming.name} src={preview}/>:<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ فتح الملف…</p>}
+   </aside></div>}
  </>;
 }
 

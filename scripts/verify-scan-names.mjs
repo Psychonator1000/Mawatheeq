@@ -1,0 +1,34 @@
+// Naming the day's scans (owner, 16 November 2026: «we name files based on what they are and give them the code»): the
+// first page tells what the document is and the session's date, and the case register gives the code from the court's
+// automated number or the other party's full name. Texts below are as the reader gives them from real scans (misreadings kept).
+import assert from 'node:assert/strict';
+import { scanCase, scanDate, scanKind, scanTitle } from '../lib/scan-names.ts';
+
+const note = 'MAWATHEEQ_ LEGAL CONSULTANTS & LAW FIRM للاستشارات القانونبة وأعمال المحاماة نوتة حضور عن يوم 2026/11/16 أمام الخبرة | شركة الاتصالات المتنقلة مدعية الخصسسم | مريم سعدون مبارك سعدون مدعى عليه | موضوع الدعوى: مطالبة يمبلغ 4381/446 د.ك قرار آخر جلسة: نحضر بتوكيل ونقدم مذكرة دفاع وحافظة مستندات';
+assert.equal(scanKind(note), 'نوته جلسه', 'A session note that mentions a memo and a bundle is still a session note');
+assert.equal(scanTitle(note), 'نوته جلسه 16 11 2026');
+assert.equal(scanTitle('نوقة حضور عن ايهم 2026/11/16 أمام الخبرة'), 'نوته جلسه 16 11 2026', 'The heading date even when the word before it is misread');
+assert.equal(scanKind('State Of Kuwait Court of Appeal بسم الله الرحمن الرحيم باسم حضرة صاحب السمو أمير دولة الكوبت'), 'حكم استئناف');
+assert.equal(scanKind('باسم حضرة صاحب السمو أمير دولة الكويت المحكمة الكلية بالجلسة المنعقدة علنا'), 'حكم');
+assert.equal(scanTitle('مذكرة بدفاع السيد / عصام في الدعوى رقم 24015295/ 2024 والمحدد لنظرها بجلسة 2026/11/16'), 'مذكرة دفاع 16 11 2026');
+assert.equal(scanKind('حافظة مستندات مقدمة من شركة الاتصالات المتنقلة في الدعوى رقم 6039 لسنة 2026'), 'حافظة مستندات');
+assert.equal(scanKind('https://eservices.moj.gov.kw/viewResults/validCase معلومات القضية 261101610'), 'بيانات القضية');
+assert.equal(scanKind('الهيئة العامة للمعلومات المدنية THE PUBLIC AUTHORITY FOR CIVIL INFORMATION ملخص بيانات فرد'), 'بيانات مدنية');
+assert.equal(scanKind('شيء لا يُعرف'), '');
+assert.equal(scanDate('جلسة ١٥/١١/٢٠٢٦'), '15 11 2026', 'Arabic digits, day first');
+assert.equal(scanDate('بلا تاريخ جلسة 2026/13/40'), '', 'No impossible dates');
+
+const cases = [
+  { code: '1650', autoNumber: '261101610', opponent: 'أحمد علي حسن', archived: false },
+  { code: '1651', autoNumber: '250000001', opponent: 'مريم سعدون مبارك سعدون', archived: false },
+  { code: '1700', autoNumber: '', opponent: 'فهد مبارك حمود العنزي', archived: false },
+  { code: '1701', autoNumber: '', opponent: 'فهد مبارك حمود العنزي', archived: false },
+  { code: '1800', autoNumber: '243530380', opponent: 'سعيد', archived: true },
+];
+assert.equal(scanCase('معلومات القضية 261101610 ب م التاريخ', cases)?.code, '1650', 'By the automated number');
+assert.equal(scanCase('معلومات القضية ٢٦١١٠١٦١٠', cases)?.code, '1650', 'Arabic digits too');
+assert.equal(scanCase(note, cases)?.code, '1651', 'By the other party\'s full name');
+assert.equal(scanCase('الخصم فهد مبارك حمود العنزي مدعى عليه', cases), undefined, 'Two cases with that name: no guess');
+assert.equal(scanCase('الرقم الآلي 243530380', cases), undefined, 'An archived case is not offered');
+assert.equal(scanCase('الخصم مريم سعدون مدعى عليها', cases), undefined, 'Part of a name is not enough');
+console.log('Passed scan names: kinds, session dates, codes from the automated number or the full name, no guesses.');
