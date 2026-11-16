@@ -372,7 +372,7 @@ function DailyTab({store,cases,canEdit,ready}:{store:Store;cases:CaseSummary[];c
    <span className="story-name"><button type="button" className="text-link" title="فتح" onClick={()=>{openFile(store,f).catch(e=>toast.error('تعذر فتح الملف: '+(e as Error).message))}}><FileText size={14} aria-hidden/> <bdi>{f.name}</bdi></button></span>
    <span className="story-num">{new Date(f.modified).toTimeString().slice(0,5)}</span><span className="muted">{size(f.size)}</span>
    <span className="line-story">{bare&&h?(canRename?<button type="button" className="text-link" title="فتحه في شريط التسمية لتعديله" onClick={()=>start(f)}><bdi>{[h.title||'—',h.code].filter(Boolean).join(' · ')}</bdi></button>:<bdi>{[h.title||'—',h.code].filter(Boolean).join(' · ')}</bdi>):bare?'لم يُسمَّ بعد':''}</span>
-   <span className="row-actions">{canRename&&bare&&h?.title&&<button type="button" className="icon-btn" aria-label={'اعتماد الاسم المقترح لـ '+f.name} title="اعتماد الاسم المقترح" disabled={busy} onClick={()=>void accept([f])}><Check size={15}/></button>}
+   <span className="row-actions">{canRename&&bare&&h?.title&&<button type="button" className="btn scan-accept" aria-label={'اعتماد الاسم المقترح لـ '+f.name} title={'يحفظه باسم: '+[h.title,h.code].filter(Boolean).join(' ')} disabled={busy} onClick={()=>void accept([f])}><Check size={14}/> اعتماد</button>}
     {canRename&&<button type="button" className="icon-btn" aria-label={'تسمية '+f.name} title="تسمية" disabled={busy} onClick={()=>start(f)}><PencilLine size={15}/></button>}</span></div></li>})}</ul>;
  return <>
   <PulseStrip label="ملخص المسح اليومي">

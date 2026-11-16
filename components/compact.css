@@ -2081,6 +2081,8 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
 .case-files .story-name .text-link{display:inline-flex;align-items:center;gap:6px;min-width:0;text-align:start}
 .case-files .story-name bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .case-files .row-actions .icon-btn{width:28px;height:28px;display:inline-grid;place-items:center;margin:0}
+.case-files .row-actions{display:inline-flex;align-items:center;gap:4px}
+.case-files .row-actions .scan-accept{height:28px;min-height:28px;padding:0 10px;margin:0;font-size:12.5px;gap:4px}
 .case-file-rename{display:flex;align-items:center;gap:4px;width:100%}
 .case-file-rename input{flex:1;min-width:0;min-height:28px;border:1px solid var(--border);border-radius:8px;padding:2px 8px;background:var(--card);color:inherit;font:inherit;font-size:13px}
 /* Naming the day's scans: what the document is and its code side by side, a quiet note under the code. */

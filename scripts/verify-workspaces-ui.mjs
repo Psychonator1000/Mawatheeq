@@ -509,7 +509,7 @@ try{
     const db=await new Promise((ok,no)=>{const r=indexedDB.open('mawatheeq-file-room',1);r.onupgradeneeded=()=>r.result.createObjectStore('roots');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
     await new Promise(ok=>{const t=db.transaction('roots','readwrite');t.objectStore('roots').put(hints,'scan-hints');t.oncomplete=ok})});
    await page.getByRole('button',{name:'الوارد',exact:true}).click();await page.getByRole('button',{name:'المسح اليومي'}).click();
-   const day=page.getByRole('list',{name:/^ملفات /});await day.getByText('صحيفة دعوى · TEST-1').waitFor();
+   const day=page.getByRole('list',{name:/^ملفات /});await day.getByText('صحيفة دعوى · TEST-1').waitFor();await screen('file-room-suggested');
    // Chrome may refuse to rename in place on a network share (owner, 16 November 2026): the file is copied under its new
    // name and the old one removed instead.
    await page.evaluate(()=>{const m=FileSystemFileHandle.prototype.move;window.__move=m;FileSystemFileHandle.prototype.move=()=>Promise.reject(new DOMException('The request is not allowed by the user agent or the platform in the current context.','NotAllowedError'))});
