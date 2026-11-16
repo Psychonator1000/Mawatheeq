@@ -14,6 +14,11 @@ assert.equal(scanTitle('مذكرة بدفاع السيد / عصام في الد�
 assert.equal(scanKind('حافظة مستندات مقدمة من شركة الاتصالات المتنقلة في الدعوى رقم 6039 لسنة 2026'), 'حافظة مستندات');
 assert.equal(scanKind('https://eservices.moj.gov.kw/viewResults/validCase معلومات القضية 261101610'), 'بيانات القضية');
 assert.equal(scanKind('الهيئة العامة للمعلومات المدنية THE PUBLIC AUTHORITY FOR CIVIL INFORMATION ملخص بيانات فرد'), 'بيانات مدنية');
+assert.equal(scanKind('MAWATHEEQ حافظة مستتدات مقدمة من شركة الاتصالات المتنقلة'), 'حافظة مستندات', 'A garbled heading after «حافظة»');
+assert.equal(scanKind('مقدمة من شركة الاتصالات المتنقلة مدعية في الدعوى رقم 2963 لسنة 2026 رقم تاريخ المستند موضوع المستند عدد الأوراق'), 'حافظة مستندات', 'The heading lost: the table columns');
+assert.equal(scanKind('MAWATHEEQ للاستشارات القانونية 2026/11/16 حضور عن يوم الشركة الوطنية ونقدم حافظة مستتدات'), 'نوته جلسه', 'A note whose heading lost «نوتة» is not taken for the bundle it mentions');
+assert.equal(scanKind('الإدارة العامة للخبراء - القسم الحسابي "التقرير" الواردة من شركة الاتصالات المتنقلة'), 'تقرير خبير');
+assert.equal(scanKind('السيد المستشار/ رئيس دائرة تجاري مدني جزئي/19 المحترم تحية طيبة الموضوع : طلب تصحيح خطأ مادي'), 'طلب');
 assert.equal(scanKind('شيء لا يُعرف'), '');
 assert.equal(scanDate('جلسة ١٥/١١/٢٠٢٦'), '15 11 2026', 'Arabic digits, day first');
 assert.equal(scanDate('بلا تاريخ جلسة 2026/13/40'), '', 'No impossible dates');

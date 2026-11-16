@@ -8,9 +8,13 @@ import { caseCode } from './domain.ts';
 
 /** The kinds of document the office files, in the order they are recognised (a session note mentions memos and bundles). */
 const KINDS: [string, RegExp][] = [
-  ['نوته جلسه', /نو[تق]ه\s*حضور|نو[تق]ه\s*جلسه/],
-  ['حافظة مستندات', /حافظه\s*(ال)?مستندات/],
+  // Its heading often misread («نوقة هضور», «حضور عن يوم» alone); «قرار آخر جلسة» is on no other document.
+  ['نوته جلسه', /نو[تق]ه\s*[حه]ضور|نو[تق]ه\s*جلسه|[حه]ضور\s+(\S+\s+)?يوم|قرار\s*اخر\s*جلسه/],
+  // The bundle's heading is set in a decorated font the reader often garbles after «حافظة» (owner, 16 November 2026).
+  ['حافظة مستندات', /حافظه/],
   ['مذكرة دفاع', /مذ[كص]ره/],
+  ['تقرير خبير', /الاداره\s*العامه\s*للخبراء|تقرير\s*الخبير/],
+  ['طلب', /الموضوع\s*:?-?\s*طلب|المستشار\S*\s*\/?\s*رئيس\s*(ال)?دائره/],
   ['صحيفة دعوى', /صحيفه/],
   ['طلب أمر أداء', /استصدار|امر\s*اداء/],
   ['بيانات مدنية', /المعلومات\s*المدنيه|civil information|بيانات\s*فرد/],
@@ -18,9 +22,11 @@ const KINDS: [string, RegExp][] = [
   ['حكم استئناف', /court of appeal|محكمه\s*الاستئناف/],
   ['حكم', /صدر\s*الحكم|بالجلسه\s*المنعقده|باسم\s*حضره\s*صاحب\s*السمو/],
   ['إعلان', /اعلان/],
+  // Its heading lost altogether: the bundle's table columns still tell it.
+  ['حافظة مستندات', /موضوع\s*المستند|تاريخ\s*المستند|عدد\s*الاوراق|بيان\s*المستند/],
 ];
 /** The names offered while typing, so the same kind is always spelled the same way. */
-export const SCAN_KINDS = KINDS.map(k => k[0]);
+export const SCAN_KINDS = [...new Set(KINDS.map(k => k[0]))];
 
 const digits = (s: string) => s.replace(/[٠-٩]/g, c => String(c.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, c => String(c.charCodeAt(0) - 0x6f0));
 

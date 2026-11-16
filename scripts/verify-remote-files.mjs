@@ -119,6 +119,25 @@ try {
   await refused(files(egypt.token, 'ask', { bridgeId: made.id, kind: 'write', root: 'inbox', path: 'x.pdf' }), /طلب غير صالح/);
   assert.deepEqual(fs.readdirSync(roots.inbox).sort(), ['scan-0001.pdf'], 'Nothing written in the folders');
 
+  // Listings travel compressed (owner, 16 November 2026: the cases folder was 3 MB each time).
+  await db.exec('reset role');
+  const kinds = (await db.query("select distinct mime from mawatheeq_private.file_requests where kind='list' and status='done'")).rows.map(r => r.mime);
+  await db.exec('set role anon');
+  assert.deepEqual(kinds, ['application/json+gzip']);
+  // An office computer that went away: a question fails within seconds with when it was last seen, not after minutes;
+  // and a store told it is offline asks nothing at all.
+  {await db.exec("reset role; update mawatheeq_private.file_bridges set last_seen=now()-interval '10 minutes'; set role anon");
+   const realNow = Date.now; let fake = realNow(), polls = 0;
+   Date.now = () => fake;
+   try {
+    const away = remoteStore(bridges[0], (a, d) => files(egypt.token, a, d), async () => { polls++; fake += 4000; });
+    await assert.rejects(away.read('inbox', ['scan-0001.pdf']), /غير متصل الآن \(آخر اتصال/);
+    assert.ok(polls <= 6, 'Given up after about fifteen seconds');
+   } finally { Date.now = realNow; }
+   await assert.rejects(remoteStore(bridges[0], () => { throw new Error('asked'); }, undefined, { offline: true }).read('inbox', ['scan-0001.pdf']), /غير متصل الآن/);
+   await db.exec("reset role; update mawatheeq_private.file_requests set status='failed' where status='waiting'; set role anon");
+   await helper.tick();}
+
   // Each person sees only their own questions; the pieces are cleared once fetched, the question stays as the record.
   await db.exec('reset role');
   const asked = (await db.query("select r.id, r.kind, r.root, r.path, a.username, (select count(*) from mawatheeq_private.file_chunks c where c.request_id=r.id)::int pieces from mawatheeq_private.file_requests r join mawatheeq_private.accounts a on a.id=r.requester order by r.created_at")).rows;

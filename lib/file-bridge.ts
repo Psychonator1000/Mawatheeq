@@ -10,6 +10,8 @@ export type BridgeState = { state: 'starting' | 'on' | 'error' | 'revoked'; erro
 type Question = { id: string; kind: 'list' | 'read'; root: RootKey; path: string; depth: number };
 /** A piece of an answer, and the largest file sent to another branch (as the program). */
 export const CHUNK = 768 * 1024, MAX_REMOTE_FILE = 50 * 1024 * 1024;
+/** How many entries one listing may hold, and how a compressed one is marked. */
+export const LISTING_LIMIT = 200000, LISTING_GZIP = 'application/json+gzip';
 
 const base64 = (bytes: Uint8Array) => {
   let s = '';
@@ -49,6 +51,11 @@ export function bridgeLoop(conn: BridgeConn, store: Store, has: (k: RootKey) => 
     await inTurns(subs, 6, async e => { if (budget.n <= 0) return; try { e.children = await tree(root, [...dir, e.name], depth - 1, budget); } catch { /* Unreadable: listed without. */ } });
     return entries;
   }
+  // A listing is mostly repeated words: compressed, the 3 MB of the cases folder travel as a few hundred KB.
+  async function packed(text: string): Promise<[Uint8Array, string]> {
+    if (typeof CompressionStream === 'undefined') return [new TextEncoder().encode(text), 'application/json'];
+    return [new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()), LISTING_GZIP];
+  }
   async function send(id: string, bytes: Uint8Array, mime: string) {
     const chunks = Math.max(1, Math.ceil(bytes.length / CHUNK));
     for (let n = 0; n < chunks; n++) await call('chunk', { id, n, data: base64(bytes.subarray(n * CHUNK, (n + 1) * CHUNK)) });
@@ -57,7 +64,8 @@ export function bridgeLoop(conn: BridgeConn, store: Store, has: (k: RootKey) => 
   async function answer(q: Question) {
     try {
       if (!has(q.root)) throw new Error('هذا المجلد غير متاح على جهاز المكتب الآن.');
-      if (q.kind === 'list') return await send(q.id, new TextEncoder().encode(JSON.stringify(await tree(q.root, parts(q.path), Math.min(4, Number(q.depth) || 0), { n: 30000 }))), 'application/json');
+      // The whole folder in one answer (a smaller limit left about 70 case folders to be asked for one by one each time).
+      if (q.kind === 'list') return await send(q.id, ...await packed(JSON.stringify(await tree(q.root, parts(q.path), Math.min(4, Number(q.depth) || 0), { n: LISTING_LIMIT }))));
       const blob = await store.read(q.root, parts(q.path));
       if (blob.size > MAX_REMOTE_FILE) throw new Error('الملف أكبر من 50 ميغابايت؛ افتحه من جهاز المكتب.');
       await send(q.id, new Uint8Array(await blob.arrayBuffer()), blob.type || 'application/octet-stream');

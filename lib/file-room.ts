@@ -148,12 +148,16 @@ export function browserStore(roots: Roots): Store {
       if (from === to) return to;
       if (from.toLowerCase() !== to.toLowerCase() && await exists(d, to)) throw new Error('يوجد ملف بهذا الاسم في المجلد.');
       const h = await d.getFileHandle(from) as FileSystemFileHandle & { move?: (name: string) => Promise<void> };
-      if (h.move) { await h.move(to); return to; }
-      // A browser that cannot rename: a full copy under the new name first, the old name taken away only once it is whole.
-      const src = await h.getFile(), t = await d.getFileHandle(to, { create: true }), w = await t.createWritable();
+      // Chrome refuses to rename in place on a network share («The request is not allowed by the user agent or the
+      // platform», owner, 16 November 2026); then, as in a browser that cannot rename at all, a full copy under the new
+      // name first, the old name taken away only once the copy is whole.
+      if (h.move) try { await h.move(to); return to; } catch (e) { if (from.toLowerCase() === to.toLowerCase()) throw e; }
+      const src = new Blob([await (await h.getFile()).arrayBuffer()], { type: 'application/octet-stream' });
+      const t = await d.getFileHandle(to, { create: true }), w = await t.createWritable();
       await w.write(src); await w.close();
-      if ((await t.getFile()).size !== src.size) throw new Error('لم تكتمل إعادة التسمية.');
-      await d.removeEntry(from);
+      if ((await t.getFile()).size !== src.size) { await d.removeEntry(to).catch(() => {}); throw new Error('لم تكتمل إعادة التسمية.'); }
+      // The old name cannot go (the file open elsewhere): the new copy is taken back, so there are never two.
+      try { await d.removeEntry(from); } catch (e) { await d.removeEntry(to).catch(() => {}); throw new Error('تعذر حذف الاسم القديم (قد يكون الملف مفتوحاً في برنامج آخر): ' + (e as Error).message); }
       return to;
     },
   };
@@ -206,17 +210,34 @@ export function helperStore(status: HelperStatus): Store {
 export type Bridge = { id: string; name: string; online: boolean; lastSeen: string | null; version: string | null; roots: Partial<Record<RootKey, { label: string; ok: boolean }>> };
 export type FilesCall = <T>(action: string, data?: Record<string, unknown>) => Promise<T>;
 const pause = (ms: number) => new Promise(r => setTimeout(r, ms));
+/** Told (on window) when a newer listing of a folder arrived from the office computer than the one shown. */
+export const REMOTE_FRESH = 'mawatheeq:remote-fresh';
+/** The last listing of each of an office computer's folders, kept on this computer. */
+export const remoteKept = (bridgeId: string, root: RootKey) => `remote:${bridgeId}:${root}`;
+type Tree = Entry & { children?: Tree[] };
+async function listingText(blob: Blob, mime: string) {
+  if (mime !== 'application/json+gzip') return blob.text();
+  return new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+}
+function offlineError(b: Pick<Bridge, 'name' | 'lastSeen'>) {
+  const t = b.lastSeen ? new Date(b.lastSeen) : null;
+  return new Error(`جهاز المكتب «${b.name}» غير متصل الآن${t ? ` (آخر اتصال ${t.toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10) ? 'اليوم' : t.toISOString().slice(0, 10)} ${t.toTimeString().slice(0, 5)})` : ''}. تأكد أنه يعمل ومواثيق مفتوح عليه، ثم أعد المحاولة.`);
+}
 /**
  * The folders of an office computer elsewhere: each question goes to the server, the office computer answers it there,
- * and the answer is fetched piece by piece and then cleared. A folder comes with its sub-folders' listings, so a whole
- * tab is one question, not one per folder. Seeing and downloading only: nothing is written from afar.
+ * and the answer comes back in pieces and is then cleared; seeing and downloading only, nothing is written from afar.
+ * A folder comes with its sub-folders' listings, so a whole tab is one question. Each folder's last listing is kept on this computer and shown at once, while a
+ * newer one is asked for (owner, 16 November 2026: «let's work on enhancing the current experience»: the cases folder
+ * took minutes each time); offline, only what was kept is shown, and a question to a computer that went away fails
+ * within seconds, not after minutes.
  */
-export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause): Store {
+export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause, opts: { offline?: boolean } = {}): Store {
   const listed = new Map<string, Entry[]>(), key = (root: RootKey, dir: string[]) => root + '\u0000' + dir.join('/');
   async function ask(kind: 'list' | 'read', root: RootKey, path: string[], depth = 0): Promise<{ blob: Blob; mime: string }> {
+    if (opts.offline) throw offlineError(bridge);
     const { id } = await call<{ id: string }>('ask', { bridgeId: bridge.id, kind, root, path: path.join('/'), depth });
     // A big folder can take the office computer minutes over the network share: waited for while it is being answered.
-    const start = Date.now();
+    const start = Date.now(); let checked = start;
     for (let gap = 300; ; gap = Math.min(1500, gap + 200)) {
       const r = await call<{ status: string; chunks: number | null; mime: string | null; error: string | null }>('poll', { id });
       if (r.status === 'failed') throw new Error(r.error || 'تعذر الوصول إلى جهاز المكتب.');
@@ -230,23 +251,47 @@ export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause): Stor
         void call('finish', { id }).catch(() => {});
         return { blob: new Blob(parts, { type: r.mime || '' }), mime: r.mime || '' };
       }
+      // Nobody took the question yet: is the office computer still there?
+      if (r.status === 'waiting' && Date.now() - checked > 15000) {
+        checked = Date.now();
+        const now = (await call<{ bridges: Bridge[] }>('bridges').catch(() => null))?.bridges.find(x => x.id === bridge.id);
+        if (now && !now.online) throw offlineError(now);
+      }
       if (Date.now() - start > 16 * 60000) throw new Error('لم يُجب جهاز المكتب. تأكد أنه يعمل ومواثيق مفتوح عليه.');
       await wait(gap);
     }
   }
-  type Tree = Entry & { children?: Tree[] };
   const keep = (root: RootKey, dir: string[], entries: Tree[]) => {
     listed.set(key(root, dir), entries.map(({ children: _c, ...e }) => e));
     for (const e of entries) if (e.children) keep(root, [...dir, e.name], e.children);
   };
+  async function fresh(root: RootKey, dir: string[]) {
+    // The daily folder's days (and the first year/month/day folders) come with the first question.
+    const { blob, mime } = await ask('list', root, dir, dir.length ? 1 : root === 'daily' ? 3 : 1);
+    const text = await listingText(blob, mime), tree = JSON.parse(text) as Tree[];
+    keep(root, dir, tree);
+    if (!dir.length) {
+      const before = await loadKept<{ at: number; text: string }>(remoteKept(bridge.id, root));
+      await saveKept(remoteKept(bridge.id, root), { at: Date.now(), text });
+      return before?.text !== text;
+    }
+    return false;
+  }
   return {
     kind: 'remote',
     label: root => bridge.roots[root]?.label || '',
     list: async (root, dir) => {
       const have = listed.get(key(root, dir)); if (have) return have;
-      // The daily folder's days (and the first year/month/day folders) come with the first question.
-      const { blob } = await ask('list', root, dir, dir.length ? 1 : root === 'daily' ? 3 : 1);
-      keep(root, dir, JSON.parse(await blob.text()) as Tree[]);
+      if (!dir.length) {
+        const kept = await loadKept<{ at: number; text: string }>(remoteKept(bridge.id, root)).catch(() => null);
+        if (kept) {
+          keep(root, dir, JSON.parse(kept.text) as Tree[]);
+          // A newer listing asked for behind it (not again straight after one arrived), and the page told if it differs.
+          if (!opts.offline && Date.now() - kept.at > 60000) void fresh(root, dir).then(changed => { if (changed && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(REMOTE_FRESH, { detail: root })); }).catch(() => {});
+          return listed.get(key(root, dir)) || [];
+        }
+      }
+      await fresh(root, dir);
       return listed.get(key(root, dir)) || [];
     },
     read: async (root, path) => (await ask('read', root, path)).blob,

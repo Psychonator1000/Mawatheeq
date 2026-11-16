@@ -505,7 +505,11 @@ try{
   // field; a known code tells its case, a new one says so quietly, and Enter saves and opens the next scan.
   {await page.getByRole('button',{name:'تسمية الملفات (2)'}).click();const bar=page.getByRole('complementary',{name:'تسمية الملف'});
    await bar.getByLabel('ما هو المستند').fill('حكم');await bar.getByLabel('الكود').fill('TEST-1');await bar.locator('.scan-code-state.ok').waitFor();
+   // Chrome may refuse to rename in place on a network share (owner, 16 November 2026): the file is copied under its new
+   // name and the old one removed instead.
+   await page.evaluate(()=>{const m=FileSystemFileHandle.prototype.move;window.__move=m;FileSystemFileHandle.prototype.move=()=>Promise.reject(new DOMException('The request is not allowed by the user agent or the platform in the current context.','NotAllowedError'))});
    await bar.getByLabel('الكود').press('Enter');await page.getByText(/^آخر ما سُمّي: حكم TEST-1\.pdf/).waitFor();
+   await page.evaluate(()=>{FileSystemFileHandle.prototype.move=window.__move});
    await bar.getByLabel('ما هو المستند').fill('نوته جلسه 16 11 2026');await bar.getByLabel('الكود').fill('99999');await bar.getByText('كود جديد: ليس في سجل القضايا ولا في ملفات القضايا').waitFor();
    await bar.getByText('يُحفظ باسم: نوته جلسه 16 11 2026 99999',{exact:true}).waitFor();await screen('file-room-name');
    await bar.getByLabel('ما هو المستند').press('Enter');await page.getByText('سُمّيت كل ملفات هذا اليوم.',{exact:false}).waitFor();
@@ -573,6 +577,15 @@ try{
    assert.equal(await egypt.getByRole('button',{name:'حفظ في ملف القضية'}).count(),0,'Nothing is filed from afar');
    assert.equal(await egypt.getByRole('button',{name:'المجلدات',exact:true}).count(),0,'The folders are set on the office computer only');
    await egypt.screenshot({path:artifacts+'/file-room-remote.png',fullPage:true});await egypt.close();
+   // The office computer switched off (owner, 16 November 2026: «enhancing the current experience»): the colleague still
+   // sees its folders as last seen from there, told it is away, and a file asked for fails at once with when it was seen.
+   helper.stop();await db.exec("reset role; update mawatheeq_private.file_bridges set last_seen=now()-interval '10 minutes' where revoked_at is null; set role anon");
+   const away=await context.newPage();await configurePage(away);supportFilterSelects(away.locator('body'));
+   await away.addInitScript(`delete window.showDirectoryPicker;delete Window.prototype.showDirectoryPicker;window.__mawatheeqFilesHelper='http://127.0.0.1:9';`);
+   await away.goto(base);await away.getByRole('heading',{name:'اختر مساحة عملك',exact:true}).waitFor();await away.getByRole('button',{name:'فتح الملفات',exact:true}).click();
+   await away.getByText(/«جهاز مكتب الكويت» غير متصل الآن .*كما رآها هذا الجهاز آخر مرة/).waitFor({timeout:30000});
+   const kept=away.getByRole('list',{name:'ملفات الوارد'});await kept.getByText('scan-0101.pdf').click();
+   await away.getByText(/غير متصل الآن \(آخر اتصال/).first().waitFor({timeout:10000});await away.screenshot({path:artifacts+'/file-room-away.png',fullPage:true});await away.close();
    await zen.close();
   }finally{helper.stop();helper.server.close();fs.rmSync(tmp,{recursive:true,force:true})}}
  assert.deepEqual(errors,[]);console.log('Passed workspace UI: chooser, session refresh/new login/cross-tab replacement, shared secretary task, reviewed claim/bundle Word downloads, double-entry books (balanced posting, numbering, trial balance, ledger drill-down, profit and loss, balance sheet, new account), invoicing (customer added from the invoice, service line with discount, confirmed, partly paid, receipts, terms and services), bank (statement file imported, line matched to the invoice it names, charge to an account), reports (summary, partner ledger, aged, cash flow, comparison, Excel), advanced (taxes switched on and invoiced, asset depreciated, tax report, year-end checklist), precise ledger/void, employee/leave forms, archive custody/receipt/label/scan/stocktake, import with automatic and manual case links from both sides, civil ID/debtor/phone checks, select-all round-robin distribution with client links, client profile collection files, department-only readonly access, responsive layouts and no runtime errors.');

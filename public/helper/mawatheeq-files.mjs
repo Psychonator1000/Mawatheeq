@@ -21,9 +21,10 @@ import http from 'node:http';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = '1.2.0';
+export const VERSION = '1.2.1';
 /** A piece of an answer sent to the server, and the largest file sent to another branch. */
 export const CHUNK = 768 * 1024, MAX_REMOTE_FILE = 50 * 1024 * 1024;
 export const ROOT_KEYS = ['inbox', 'daily', 'cases', 'orders'];
@@ -165,7 +166,8 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
   }
   async function answer(q) {
     try {
-      if (q.kind === 'list') return await send(q.id, Buffer.from(JSON.stringify(await tree(q.root, parts(q.path), Math.min(4, Number(q.depth) || 0), { n: 30000 }))), 'application/json');
+      // The whole folder in one compressed answer (as the browser on the office computer sends it).
+      if (q.kind === 'list') return await send(q.id, zlib.gzipSync(Buffer.from(JSON.stringify(await tree(q.root, parts(q.path), Math.min(4, Number(q.depth) || 0), { n: 200000 })))), 'application/json+gzip');
       if (q.kind !== 'read') throw new Error('طلب غير معروف.');
       const file = await inside(q.root, parts(q.path)), st = await fsp.stat(file);
       if (!st.isFile()) throw new Error('ليس ملفاً.');
