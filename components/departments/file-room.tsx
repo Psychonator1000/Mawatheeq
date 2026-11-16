@@ -2,6 +2,7 @@
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Download,FolderInput,FolderOpen,FolderPlus,FolderTree,Inbox,CalendarDays,Scale,Building2,LoaderCircle,RefreshCw,ExternalLink,ShieldCheck,FileText,ArrowLeftRight,MonitorCog,Save,Globe,PencilLine,Wand2,Check,X,FolderDown} from 'lucide-react';
 import {toast} from 'sonner';
+import {createPortal} from 'react-dom';
 import type {CaseSummary} from '@/lib/departments';
 import type {Permissions} from '@/lib/permissions';
 import {clientName,tidyName} from '@/lib/clients';
@@ -307,14 +308,17 @@ function CasesTab({store,cases,canEdit}:{store:Store;cases:CaseSummary[];canEdit
    <PulseTile icon={<FileText size={16} aria-hidden/>} title="تسمية الملفات" sub="تنتهي أسماؤها بالكود" parts={[{label:'سليمة',value:folders.length-misnamed,tone:'green'},{label:'فيها أسماء لا تنتهي بالكود',value:misnamed,tone:'amber',on:show==='misnamed',onClick:pick('misnamed')}]}/>
   </PulseStrip>
   <div className="work-desk-filters"><label className="field"><span>بحث في ملفات القضايا</span><input value={q} onChange={e=>setQ(e.target.value)} placeholder="الكود، الموكل، الخصم أو اسم ملف"/></label></div>
-  {!shown.length?<Empty title="لا مجلدات مطابقة" text="غيّر البحث أو التصفية."/>:<ul className="story-list case-folders" aria-label="مجلدات القضايا"><li className="story-head" aria-hidden><span>الكود</span><span>القضية</span><span>الملفات</span><span>آخر ملف</span><span>باختصار</span></li>
-   {shown.map(({f,c,bad})=><li key={f.name}><button type="button" className={'story-row e-'+(!c?'red':bad?'amber':f.count?'green':'grey')+(open===f.name?' on':'')} onClick={()=>setOpen(open===f.name?'':f.name)} aria-expanded={open===f.name}>
-    <span className="story-name"><FolderOpen size={14} aria-hidden/><b><bdi>{f.name}</bdi></b></span>
+  {!shown.length?<Empty title="لا مجلدات مطابقة" text="غيّر البحث أو التصفية."/>:<ul className="story-list case-folders" aria-label="مجلدات القضايا"><li className="story-head" aria-hidden><span>الكود</span><span>القضية</span><span>الملفات</span><span>آخر ملف</span><span>باختصار</span><span/></li>
+   {shown.map(({f,c,bad})=>{const toggle=()=>setOpen(open===f.name?'':f.name);return <li key={f.name}>
+    {/* The line opens its folder (a click anywhere, or its code as a button), and holds the opened folder's own buttons at its end (owner, 16 November 2026: «in the same line»). */}
+    <div className={'story-row folder-line e-'+(!c?'red':bad?'amber':f.count?'green':'grey')+(open===f.name?' on':'')} onClick={toggle}>
+    <span className="story-name"><button type="button" className="folder-toggle" aria-expanded={open===f.name} aria-label={'مجلد '+f.name} onClick={e=>{e.stopPropagation();toggle()}}><FolderOpen size={14} aria-hidden/><b><bdi>{f.name}</bdi></b></button></span>
     <span>{c?<>{tidyName(clientName(c))} <small className="muted">ضد {tidyName(c.opponent||'—')}</small></>:<span className="muted">لا قضية بهذا الكود في السجل</span>}</span>
     <span className="line-meter m-grey"><i aria-hidden><s className="t-brand" style={{width:f.count/most*100+'%'}}/></i><b>{f.count}</b></span>
     <span className="story-num">{f.latest?formatDate(new Date(f.latest).toISOString().slice(0,10)):'—'}</span>
-    <span className="line-story">{[filesAr(f.count),bad?`${bad===1?'اسم واحد':bad===2?'اسمان':bad+' أسماء'} لا ${bad===1?'ينتهي':'تنتهي'} بالكود`:'',!c?'تحقق من الكود':''].filter(Boolean).join(' · ')}</span></button>
-    {open===f.name&&<CaseFolder folder={f} store={store} canRename={canEdit&&!!store.rename} onRenamed={(from,to)=>setFolders(fs=>fs&&fs.map(g=>g.name!==f.name?g:{...g,files:(g.files||[]).map(y=>y.name===from?{...y,name:to}:y)}))}/>}</li>)}</ul>}
+    <span className="line-story">{[filesAr(f.count),bad?`${bad===1?'اسم واحد':bad===2?'اسمان':bad+' أسماء'} لا ${bad===1?'ينتهي':'تنتهي'} بالكود`:'',!c?'تحقق من الكود':''].filter(Boolean).join(' · ')}</span>
+    <span className="row-actions folder-tools-slot" data-slot={f.name}/></div>
+    {open===f.name&&<CaseFolder folder={f} store={store} canRename={canEdit&&!!store.rename} onRenamed={(from,to)=>setFolders(fs=>fs&&fs.map(g=>g.name!==f.name?g:{...g,files:(g.files||[]).map(y=>y.name===from?{...y,name:to}:y)}))}/>}</li>})}</ul>}
   {rows.length>shown.length&&shown.length===300&&<p className="subtitle">تُعرض أول 300 مجلد؛ ابحث للوصول إلى غيرها.</p>}
  </>;
 }
@@ -325,7 +329,11 @@ function CasesTab({store,cases,canEdit}:{store:Store;cases:CaseSummary[];canEdit
  * names that do not end with the code put right at once, and the whole folder downloaded as one zip.
  */
 function CaseFolder({folder,store,canRename,onRenamed}:{folder:Folder;store:Store;canRename:boolean;onRenamed:(from:string,to:string)=>void}){
- const [editing,setEditing]=useState<{name:string;value:string}|null>(null),[busy,setBusy]=useState('');
+ const [editing,setEditing]=useState<{name:string;value:string}|null>(null),[busy,setBusy]=useState(''),[slot,setSlot]=useState<Element|null>(null);
+ // The folder's buttons sit at the end of its own line, above.
+ useLayoutEffect(()=>{
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the place on the page exists only once it is drawn
+  setSlot(document.querySelector(`.folder-tools-slot[data-slot="${CSS.escape(folder.name)}"]`))},[folder.name]);
  const files=folder.files||[],misnamed=files.filter(x=>!endsWithCode(x.name,folder.name));
  async function rename(x:FileItem,value:string){const to=typedName(x.name,value);if(!to){toast.error('اكتب اسماً للملف.');return}
   if(to===x.name){setEditing(null);return}
@@ -340,10 +348,10 @@ function CaseFolder({folder,store,canRename,onRenamed}:{folder:Folder;store:Stor
  }catch(e){toast.error('تعذر تنزيل المجلد: '+(e as Error).message)}finally{setBusy('')}}
  const open=(x:FileItem)=>{openFile(store,x).catch(e=>toast.error('تعذر فتح الملف: '+(e as Error).message))};
  return <div className="case-folder-open">
-  <div className="case-folder-tools">
+  {slot&&createPortal(<span className="case-folder-tools">
    {canRename&&misnamed.length>0&&<button type="button" className="btn" disabled={!!busy} onClick={()=>void fixAll()} title="ينقل الكود إلى آخر كل اسم لا ينتهي به">{busy==='*'?<LoaderCircle className="spin" size={14}/>:<Wand2 size={14}/>} إصلاح الأسماء ({misnamed.length})</button>}
    {files.length>0&&<button type="button" className="btn" disabled={!!busy} onClick={()=>void downloadAll()}>{busy.startsWith('zip')?<LoaderCircle className="spin" size={14}/>:<FolderDown size={14}/>} {busy.startsWith('zip:')?`جارٍ التجهيز ${busy.slice(4)} من ${files.length}…`:`تنزيل المجلد (${files.length})`}</button>}
-  </div>
+  </span>,slot)}
   {!files.length?<p className="day-empty">لا ملفات في هذا المجلد.</p>:<ul className="story-list case-files" aria-label={'ملفات '+folder.name}>{files.map(x=>{const ok=endsWithCode(x.name,folder.name),edit=editing?.name===x.name;
    return <li key={x.name}><div className={'story-row e-'+(ok?'green':'amber')}>
     <span className="story-name">{edit?<form className="case-file-rename" onSubmit={e=>{e.preventDefault();void rename(x,editing!.value)}}><input aria-label={'الاسم الجديد لـ '+x.name} value={editing!.value} onChange={e=>setEditing({name:x.name,value:e.target.value})} autoFocus disabled={busy===x.name}/>

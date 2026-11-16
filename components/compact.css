@@ -2018,13 +2018,17 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
 .file-helper-steps{margin:0;padding-inline-start:22px;display:flex;flex-direction:column;gap:8px;line-height:1.7}.file-helper-steps .btn{margin-inline-start:6px;min-height:28px;padding:2px 10px}
 .file-helper-more{margin-top:10px}.file-helper-more summary{cursor:pointer;color:var(--muted-foreground);font-size:13px;margin-bottom:8px}
 .file-lines .story-row.on{background:color-mix(in srgb,var(--dept,#2f5d7c) 9%,var(--card));border-color:var(--dept,#2f5d7c)}
-.case-folders{--cols:[code] minmax(110px,.6fr) [case] minmax(180px,1.4fr) [count] minmax(90px,.6fr) [latest] max-content [story] minmax(0,1.4fr)}
+.case-folders{--cols:[code] minmax(110px,.6fr) [case] minmax(180px,1.4fr) [count] minmax(90px,.6fr) [latest] max-content [story] minmax(0,1.4fr) [act] max-content}
+.case-folders .folder-line{cursor:pointer}
+.case-folders .folder-toggle{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-width:0}
+.case-folders .folder-toggle:focus-visible{outline:2px solid var(--brand,#7a2638);outline-offset:2px;border-radius:4px}
+.case-folders .folder-tools-slot:empty{display:none}
 .order-folders{--cols:[name] minmax(160px,1.2fr) [count] minmax(110px,1fr) [latest] max-content [story] minmax(0,1.4fr)}
 .file-inbox{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(320px,1fr);gap:12px;min-height:0;flex:1 1 auto}
 .file-inbox-list{min-width:0;display:flex;flex-direction:column;gap:6px;overflow:auto}
 .file-inbox-side{min-width:0;border:1px solid var(--border);border-radius:12px;background:var(--card);padding:10px;display:flex;flex-direction:column;gap:8px;overflow:auto}
 .file-preview-head{display:flex;align-items:center;gap:8px}.file-preview-head b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.file-preview{width:100%;height:42vh;min-height:240px;border:1px solid var(--border);border-radius:8px;background:#fff;object-fit:contain}
+.file-preview{width:100%;height:72vh;min-height:420px;flex:0 0 auto;border:1px solid var(--border);border-radius:8px;background:#fff;object-fit:contain}
 .file-actions{display:grid;gap:8px}
 .file-action{border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin:0;display:grid;gap:6px}
 .file-action legend{display:inline-flex;align-items:center;gap:5px;font-weight:700;font-size:13px;padding:0 4px}
@@ -2070,8 +2074,8 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
 .story-row.void-row{opacity:.6;text-decoration:line-through}
 /* An opened case folder: its tools, then each file on one full-width line with what can be done with it. */
 .case-folder-open{grid-column:1/-1;margin:2px 0 8px;padding:6px 0 6px 0;padding-inline-start:14px;border-inline-start:2px solid var(--border);display:grid;gap:6px}
-.case-folder-tools{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-start}
-.case-folder-tools .btn{min-height:30px;font-size:12.5px}
+.case-folder-tools{display:inline-flex;flex-wrap:nowrap;gap:6px;justify-content:flex-end}
+.case-folder-tools .btn{min-height:28px;padding:2px 10px;font-size:12px}
 .case-files{--cols:[name] minmax(0,1.6fr) [when] max-content [size] max-content [story] minmax(90px,.6fr) [act] max-content}
 .case-files .story-row{min-height:34px}
 .case-files .story-name .text-link{display:inline-flex;align-items:center;gap:6px;min-width:0;text-align:start}

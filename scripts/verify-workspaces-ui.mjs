@@ -44,7 +44,8 @@ await page.route('https://office-fixture.supabase.co/**',async route=>{
 });
 }
 await configurePage(page);
-const base='http://127.0.0.1:4175/Mawatheeq/';
+// The dev server by default; UI_BASE points the same test at a production build (vite preview).
+const base=process.env.UI_BASE||'http://127.0.0.1:4175/Mawatheeq/';
 const click=async name=>page.getByRole('button',{name,exact:true}).first().click();
 const field=async(label,value)=>page.getByRole('dialog').getByLabel(label,{exact:true}).fill(value);
 const dept=(workspace,action,data={})=>rpc('mawatheeq_department_request',[login.token,action,JSON.stringify({workspace,...data})]);
@@ -490,8 +491,11 @@ try{
   await opened.getByRole('button',{name:'إعادة تسمية صحيفة TEST-1.pdf'}).click();await opened.getByLabel('الاسم الجديد لـ صحيفة TEST-1.pdf').fill('صحيفة الدعوى TEST-1');
   await opened.getByRole('button',{name:'حفظ الاسم'}).click();await opened.getByText('صحيفة الدعوى TEST-1.pdf').waitFor();await screen('file-room-case-folder');
   // Opened inside the page's own viewer, not a new tab (owner, 16 November 2026: «Failed to load PDF document»).
+  // A real document of the person running the test (REAL_PDF, never kept in the repository) opened the same way.
+  if(process.env.REAL_PDF)await page.evaluate(async b64=>{const root=await navigator.storage.getDirectory(),d=await (await root.getDirectoryHandle('cases')).getDirectoryHandle('TEST-1'),w=await (await d.getFileHandle('صحيفة الدعوى TEST-1.pdf')).createWritable();await w.write(new Blob([Uint8Array.from(atob(b64),c=>c.charCodeAt(0))]));await w.close()},fs.readFileSync(process.env.REAL_PDF).toString('base64'));
   await opened.getByRole('button',{name:'فتح صحيفة الدعوى TEST-1.pdf'}).click();const viewer=page.getByRole('dialog',{name:/صحيفة الدعوى TEST-1\.pdf/});
   await viewer.locator('iframe.file-preview').waitFor();assert.equal(await viewer.getByRole('button',{name:'تنزيل'}).isEnabled(),true,'The document arrived');
+  if(process.env.REAL_PDF)await page.waitForTimeout(4000);
   await screen('file-room-viewer');await viewer.getByRole('button',{name:'إغلاق'}).last().click();await viewer.waitFor({state:'detached'});
   assert.deepEqual(await page.evaluate(async()=>{const root=await navigator.storage.getDirectory(),d=await (await root.getDirectoryHandle('cases')).getDirectoryHandle('TEST-1'),o=[];for await(const [n] of d.entries())o.push(n);return o.sort()}),['صحيفة الدعوى TEST-1.pdf','مستند بلا كود TEST-1.pdf'],'Renamed on the share, nothing else');
   await folders.locator('.story-row',{hasText:'TEST-1'}).first().click();

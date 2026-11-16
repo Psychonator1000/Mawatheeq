@@ -356,8 +356,25 @@ export async function openFile(store: Store, item: FileItem) {
   if (!/\.(pdf|png|jpe?g|gif|webp)$/i.test(item.name)) return saveFile(store, item);
   const tell = (v: Viewing | null) => window.dispatchEvent(new CustomEvent<Viewing | null>(VIEW_FILE, { detail: v }));
   tell({ name: item.name });
-  try { const b = await readFile(store, item); tell({ name: item.name, blob: new Blob([b], { type: typeOf(item.name) || b.type }) }); }
+  try { const b = await readWhole(store, item); tell({ name: item.name, blob: new Blob([b], { type: typeOf(item.name) || b.type }) }); }
   catch (e) { tell(null); throw e; }
+}
+/**
+ * A document read whole: as large as the folder says, and a PDF that starts as one. While a tab is still reading
+ * thousands of folders, the share can hand over a file cut short (owner, 16 November 2026: «Failed to load PDF document»
+ * on the cases side): it is read again, up to three times, and a clear reason is given if it never arrives whole.
+ */
+export async function readWhole(store: Store, item: FileItem): Promise<Blob> {
+  let why = '';
+  for (let i = 0; i < 3; i++) {
+    if (i) await new Promise(r => setTimeout(r, 600 * i));
+    const b = await readFile(store, item);
+    const head = /\.pdf$/i.test(item.name) ? new TextDecoder().decode(await b.slice(0, 1024).arrayBuffer()) : '%PDF';
+    if (item.size && b.size !== item.size) { why = `وصل ${b.size} بايت من ${item.size}`; continue; }
+    if (!head.includes('%PDF')) { why = 'محتواه ليس ملف PDF'; continue; }
+    return b;
+  }
+  throw new Error(`لم يُقرأ الملف كاملاً (${why}). أعد المحاولة بعد انتهاء قراءة المجلدات، أو نزّله.`);
 }
 /** Saves a document to this computer's downloads. */
 export async function saveFile(store: Store, item: FileItem) {
