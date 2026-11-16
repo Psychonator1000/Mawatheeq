@@ -1,6 +1,6 @@
 'use client';
-import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {Download,FolderInput,FolderOpen,FolderPlus,FolderTree,Inbox,CalendarDays,Scale,Building2,LoaderCircle,RefreshCw,ExternalLink,ShieldCheck,FileText,ArrowLeftRight,MonitorCog,Save,Globe,PencilLine,Wand2,Check,X,FolderDown} from 'lucide-react';
+import {useCallback,useEffect,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {ChevronDown,Download,FolderInput,FolderOpen,FolderPlus,FolderTree,Inbox,CalendarDays,Scale,Building2,LoaderCircle,RefreshCw,ExternalLink,ShieldCheck,FileText,ArrowLeftRight,MonitorCog,Save,Globe,PencilLine,Wand2,Check,X,FolderDown} from 'lucide-react';
 import {toast} from 'sonner';
 import {createPortal} from 'react-dom';
 import type {CaseSummary} from '@/lib/departments';
@@ -278,8 +278,33 @@ function splitName(name:string,known:(code:string)=>boolean){
  return {title:unnamed(stem)?'':stem,code:''};
 }
 type Hint={title:string;code:string};
+const kindOptions=SCAN_KINDS.map(k=>({value:k}));
+/**
+ * A field to type in or to choose from (owner, 16 November 2026: «you had a dropdown menu before, where did it go?»):
+ * its ▼ always shows and opens the whole list, typing narrows it, the arrows and Enter choose; Enter with nothing chosen
+ * leaves the list to the form (save and next). The same in Chrome and in Zen, unlike the browser's own suggestions.
+ */
+function SuggestBox({label,value,onChange,options,placeholder,disabled,inputRef,numeric=false}:{label:string;value:string;onChange:(v:string)=>void;options:{value:string;hint?:string}[];placeholder?:string;disabled?:boolean;inputRef?:React.RefObject<HTMLInputElement|null>;numeric?:boolean}){
+ const [open,setOpen]=useState(false),[all,setAll]=useState(false),[active,setActive]=useState(-1),listId=useId(),own=useRef<HTMLInputElement|null>(null),closing=useRef<ReturnType<typeof setTimeout>>(undefined);
+ const shown=useMemo(()=>{const q=normalizeSearch(value);if(all||!q)return options.slice(0,80);
+  const hits=options.filter(o=>normalizeSearch(o.value+' '+(o.hint||'')).includes(q)),starts=(o:{value:string})=>normalizeSearch(o.value).startsWith(q)?0:1;
+  return hits.sort((a,b)=>starts(a)-starts(b)||(numeric?(Number(a.value)||0)-(Number(b.value)||0):0)).slice(0,80)},[options,value,all,numeric]);
+ const pick=(v:string)=>{onChange(v);setOpen(false);setAll(false);setActive(-1)};
+ const ref=inputRef??own;
+ return <span className="suggest-box">
+  <input ref={ref} role="combobox" aria-label={label} aria-expanded={open} aria-controls={listId} aria-autocomplete="list" autoComplete="off" value={value} placeholder={placeholder} disabled={disabled}
+   onChange={e=>{onChange(e.target.value);setAll(false);setOpen(true);setActive(-1)}} onClick={()=>setOpen(true)} onBlur={()=>{closing.current=setTimeout(()=>{setOpen(false);setAll(false)},120)}} onFocus={()=>clearTimeout(closing.current)}
+   onKeyDown={e=>{
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(!open){setOpen(true);return}setActive(a=>{const n=shown.length;if(!n)return -1;return e.key==='ArrowDown'?(a+1)%n:(a<=0?n-1:a-1)});return}
+    if(e.key==='Enter'&&open&&active>=0&&shown[active]){e.preventDefault();pick(shown[active].value);return}
+    if(e.key==='Escape'&&open){e.preventDefault();e.stopPropagation();setOpen(false);return}
+    if(e.key==='Enter'||e.key==='Tab')setOpen(false)}}/>
+  <button type="button" className="suggest-chevron" tabIndex={-1} aria-label="عرض القائمة" title="عرض القائمة" disabled={disabled} onMouseDown={e=>e.preventDefault()} onClick={()=>{setAll(true);setOpen(o=>!o);ref.current?.focus()}}><ChevronDown size={15}/></button>
+  {open&&shown.length>0&&<ul id={listId} role="listbox" className="suggest-list">{shown.map((o,i)=><li key={o.value} role="option" aria-selected={i===active} className={i===active?'active':''} onMouseDown={e=>{e.preventDefault();pick(o.value)}} onMouseEnter={()=>setActive(i)}><b><bdi>{o.value}</bdi></b>{o.hint&&<small>{o.hint}</small>}</li>)}</ul>}
+ </span>;
+}
 /** The names suggested for the scans, kept on this computer so a reload does not read them again (owner, 16 November 2026). */
-const HINTS='scan-hints',hintKey=(f:FileItem)=>`${f.dir.join('/')}/${f.name}|${f.size}`;
+const HINTS='scan-hints-2',hintKey=(f:FileItem)=>`${f.dir.join('/')}/${f.name}|${f.size}`;
 async function keptHints(){return (await loadKept<Record<string,Hint&{at:number}>>(HINTS).catch(()=>null))||{}}
 let hintSaving=Promise.resolve();
 function keepHint(f:FileItem,h:Hint){hintSaving=hintSaving.then(async()=>{const all=await keptHints();all[hintKey(f)]={...h,at:Date.now()};
@@ -322,6 +347,7 @@ function DailyTab({store,cases,canEdit,ready}:{store:Store;cases:CaseSummary[];c
   for(const f of folderCodes)m.set(normalizeSearch(f),{code:f,hint:'مجلد موجود في ملفات القضايا',known:false});
   for(const c of cases){const k=caseCode(c);if(k&&!c.archived)m.set(normalizeSearch(k),{code:k,hint:`${tidyName(clientName(c))} ضد ${tidyName(c.opponent||'—')}`,known:true})}
   return m},[cases,folderCodes]);
+ const codeOptions=useMemo(()=>[...codes.values()].map(c=>({value:c.code,hint:c.hint})),[codes]);
  if(!days)return <p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ قراءة المسح اليومي…</p>;
  const keys=[...days.keys()].sort(),total=keys.reduce((n,k)=>n+days.get(k)!.count,0),month=todayISO().slice(0,7);
  const last14=Array.from({length:14},(_,i)=>{const d=new Date(now-(13-i)*86400000).toISOString().slice(0,10);return {label:formatDate(d).slice(0,5),value:days.get(d)?.count||0,tone:(d===day?'amber':'brand') as 'amber'|'brand',on:d===day,onClick:()=>setDay(d)}});
@@ -394,11 +420,9 @@ function DailyTab({store,cases,canEdit,ready}:{store:Store;cases:CaseSummary[];c
     <form className="scan-rename" onSubmit={e=>{e.preventDefault();void save()}} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();start(null)}}}>
      <div className="file-preview-head"><b><bdi>{naming.name}</bdi></b>{position>=0&&<small className="muted">{position+1} من {raw.length} بلا اسم</small>}</div>
      <div className="scan-rename-row">
-      <label className="field scan-title"><span>ما هو المستند</span><input ref={titleInput} list="scan-kinds" value={title} onChange={e=>setTitle(e.target.value)} placeholder="مثل: نوته جلسه 16 11 2026" disabled={busy}/></label>
-      <label className="field scan-code"><span>الكود</span><input list="scan-codes" value={code} onChange={e=>setCode(e.target.value)} placeholder="اكتب الكود أو اختره" disabled={busy} autoComplete="off"/></label>
+      <div className="field scan-title"><span>ما هو المستند</span><SuggestBox label="ما هو المستند" inputRef={titleInput} value={title} onChange={setTitle} options={kindOptions} placeholder="مثل: حافظة مستندات" disabled={busy}/></div>
+      <div className="field scan-code"><span>الكود</span><SuggestBox label="الكود" value={code} onChange={setCode} options={codeOptions} placeholder="اكتب الكود أو اختره" disabled={busy} numeric/></div>
      </div>
-     <datalist id="scan-kinds">{SCAN_KINDS.map(k=><option key={k} value={k}/>)}</datalist>
-     <datalist id="scan-codes">{[...codes.values()].map(c=><option key={c.code} value={c.code} label={c.hint}/>)}</datalist>
      <p className={'scan-code-state '+state.tone} aria-live="polite">{state.text}</p>
      {title.trim()&&<p className="subtitle">يُحفظ باسم: <bdi>{typedName(naming.name,[title.trim(),typed].filter(Boolean).join(' ')).replace(/\.[a-z0-9]{2,5}$/i,'')}</bdi></p>}
      <div className="scan-rename-actions"><button type="submit" className="btn primary" disabled={busy||!title.trim()}>{busy?<LoaderCircle className="spin" size={14}/>:<Check size={15}/>} حفظ والتالي</button>

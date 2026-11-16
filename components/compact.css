@@ -2090,6 +2090,15 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
 .scan-rename-row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(120px,.8fr);gap:8px}
 .scan-rename-row .field{margin:0}
 .scan-rename-row input{box-sizing:border-box;height:var(--control-h,38px)}
+/* A field to type in or choose from: its ▼ always there, the list under it. */
+:root .suggest-box{position:relative;display:block}
+:root .suggest-box input{width:100%;padding-inline-end:36px!important}
+:root .suggest-box .suggest-chevron{position:absolute;z-index:2;inset-inline-end:5px;top:50%;translate:0 -50%;width:28px;height:28px;min-height:0;padding:0;margin:0;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--muted-foreground);cursor:pointer}
+.suggest-chevron:hover{background:color-mix(in srgb,var(--brand) 8%,transparent);color:inherit}
+.suggest-list{position:absolute;z-index:40;inset-inline:0;top:calc(100% + 4px);margin:0;padding:4px;list-style:none;max-height:280px;overflow:auto;background:var(--card);border:1px solid var(--border);border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.14)}
+.suggest-list li{display:flex;align-items:baseline;gap:10px;padding:6px 10px;border-radius:7px;cursor:pointer;font-size:13px}
+.suggest-list li.active,.suggest-list li:hover{background:color-mix(in srgb,var(--brand) 10%,var(--card))}
+.suggest-list small{color:var(--muted-foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .scan-code-state{margin:0;font-size:12.5px;min-height:1.4em}
 .scan-code-state.ok{color:var(--green,#2e7d4f)}.scan-code-state.new{color:#94650f;font-weight:600}.scan-code-state.muted{color:var(--muted-foreground)}
 .scan-rename-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:stretch}

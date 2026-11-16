@@ -49,10 +49,30 @@ export function scanDate(text: string, anyDate = false) {
   return `${day} ${month} ${year}`;
 }
 
-type CaseLike = { code?: unknown; insurance?: unknown; autoNumber?: unknown; opponent?: unknown; archived?: boolean };
+type CaseLike = { code?: unknown; insurance?: unknown; autoNumber?: unknown; opponent?: unknown; client?: unknown; clientEntityName?: unknown; archived?: boolean };
+const wordsOf = (s: unknown) => normalizeSearch(String(s ?? '')).replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(w => w.length > 1);
+// Parts of a name that tell nobody apart.
+const COMMON = new Set(['بن', 'بنت', 'ابن', 'عبد', 'ال', 'شركه', 'شركة', 'مؤسسه', 'للتجاره', 'العامه', 'والمقاولات', 'ذ.م.م', 'ذمم']);
+const bare = (w: string) => w.length > 4 && w.startsWith('ال') ? w.slice(2) : w;
+/** Whether two words differ by at most one letter (the reader's usual slip: a letter missed, added or misread). */
+function near(a: string, b: string) {
+  if (a === b) return true;
+  // Short names are told apart by one letter (محمد, احمد): only longer words are forgiven a slip.
+  if (Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 5) return false;
+  let i = 0, j = 0, slips = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++slips > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return slips + (a.length - i) + (b.length - j) <= 1;
+}
 /**
- * The case a scan is about: its automated number written on the page, else the other party's full name (three names or
- * more, all of them on the page). Only one answer counts: two cases with that name and different codes give none.
+ * The case a scan is about (owner, 16 November 2026: «link the names to an actual existing case, if there is not actual
+ * existing case that has these names then leave the code empty»): the automated number written on the page; else the
+ * other party's name, nearly every part of it on the page (a letter misread forgiven), the client's name on the page
+ * deciding between cases that fit equally. Only one answer counts: two cases that fit as well, with different codes, give
+ * none.
  */
 export function scanCase<C extends CaseLike>(text: string, cases: C[]): C | undefined {
   const withCode = cases.filter(c => !c.archived && caseCode(c));
@@ -62,16 +82,42 @@ export function scanCase<C extends CaseLike>(text: string, cases: C[]): C | unde
     const hit = withCode.filter(c => { const n = digits(String(c.autoNumber ?? '')).replace(/\D/g, ''); return n.length >= 9 && numbers.has(n); });
     if (hit.length) return one(hit);
   }
-  const words = ` ${normalizeSearch(text).replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
-  const hit = withCode.filter(c => {
-    const name = normalizeSearch(String(c.opponent ?? '')).replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(w => w.length > 1);
-    return name.length >= 3 && words.includes(` ${name.join(' ')} `);
-  });
-  return hit.length ? one(hit) : undefined;
+  const page = wordsOf(text), seen = new Map<string, number[]>();
+  // Where a word of a name stands on the page (the places of the words it nearly is).
+  const at = (w: string) => {
+    let hit = seen.get(w);
+    if (!hit) { const b = bare(w); hit = page.flatMap((p, i) => near(bare(p), b) ? [i] : []); seen.set(w, hit); }
+    return hit;
+  };
+  const onPage = (w: string) => at(w).length > 0;
+  // The parts found together, as a name is written (not a first name here and a family name there).
+  const together = (name: string[], need: number) => {
+    const span = name.length + 2;
+    for (const start of name.flatMap(at)) {
+      // Each part on a word of its own.
+      const used = new Set<number>();
+      for (const w of name) { const i = at(w).find(i => i >= start && i < start + span && !used.has(i)); if (i !== undefined) used.add(i); }
+      if (used.size >= need) return true;
+    }
+    return false;
+  };
+  let best: { c: C; score: number; client: boolean }[] = [];
+  for (const c of withCode) {
+    const name = [...new Set(wordsOf(c.opponent).filter(w => !COMMON.has(w)))];
+    if (name.length < 2) continue;
+    const found = name.filter(onPage).length;
+    // Three parts of the name at least (both when it has only two), and no more than one missing.
+    if (found < Math.min(3, name.length) || name.length - found > 1 || !together(name, found)) continue;
+    const score = found / name.length, who = [...new Set([...wordsOf(c.client), ...wordsOf(c.clientEntityName)].filter(w => !COMMON.has(w) && w.length > 2))];
+    const client = who.length > 0 && who.filter(onPage).length >= Math.min(2, who.length);
+    best.push({ c, score, client });
+  }
+  if (!best.length) return undefined;
+  const top = Math.max(...best.map(b => b.score));
+  best = best.filter(b => b.score === top);
+  if (best.some(b => b.client)) best = best.filter(b => b.client);
+  return one(best.map(b => b.c));
 }
 
-/** The name suggested for a scan: its kind and the session's date (the code goes in its own field). */
-export function scanTitle(text: string) {
-  const kind = scanKind(text), date = scanDate(text, kind === 'نوته جلسه');
-  return kind ? (date && /جلسه|مذكرة|حافظة/.test(kind) ? `${kind} ${date}` : kind) : '';
-}
+/** The name suggested for a scan: what it is, no date (owner, 16 November 2026: «ditch the dates»); the code has its own field. */
+export const scanTitle = (text: string) => scanKind(text);

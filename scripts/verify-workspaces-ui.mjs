@@ -500,15 +500,15 @@ try{
   assert.deepEqual(await page.evaluate(async()=>{const root=await navigator.storage.getDirectory(),d=await (await root.getDirectoryHandle('cases')).getDirectoryHandle('TEST-1'),o=[];for await(const [n] of d.entries())o.push(n);return o.sort()}),['صحيفة الدعوى TEST-1.pdf','مستند بلا كود TEST-1.pdf'],'Renamed on the share, nothing else');
   await folders.locator('.story-row',{hasText:'TEST-1'}).first().click();
   await page.getByRole('button',{name:'أوامر الأداء'}).click();await page.getByRole('list',{name:'شركات أوامر الأداء'}).getByText('شركة اختبار').waitFor();
-  await page.getByRole('button',{name:'المسح اليومي'}).click();await page.getByRole('list',{name:/^ملفات /}).getByText('scan-0002.pdf').waitFor();await screen('file-room-daily');
+  await page.getByRole('group',{name:'أقسام الملفات'}).getByRole('button',{name:'المسح اليومي'}).click();await page.getByRole('list',{name:/^ملفات /}).getByText('scan-0002.pdf').waitFor();await screen('file-room-daily');
   // Names suggested before come back after the page is opened again (owner, 16 November 2026: «WEBSITE DOESN'T CACHE
   // NAMES AFTER A RELOAD??»), and one is taken from its line with ✓.
   {await page.evaluate(async()=>{const root=await navigator.storage.getDirectory(),daily=await root.getDirectoryHandle('daily'),hints={};
     for await(const d of daily.values())if(d.kind==='directory')for await(const f of d.values())if(f.kind==='file'){const size=(await f.getFile()).size;
      hints[`${d.name}/${f.name}|${size}`]=f.name==='scan-0002.pdf'?{title:'صحيفة دعوى',code:'TEST-1',at:Date.now()}:{title:'حكم',code:'TEST-1',at:Date.now()}}
     const db=await new Promise((ok,no)=>{const r=indexedDB.open('mawatheeq-file-room',1);r.onupgradeneeded=()=>r.result.createObjectStore('roots');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
-    await new Promise(ok=>{const t=db.transaction('roots','readwrite');t.objectStore('roots').put(hints,'scan-hints');t.oncomplete=ok})});
-   await page.getByRole('button',{name:'الوارد',exact:true}).click();await page.getByRole('button',{name:'المسح اليومي'}).click();
+    await new Promise(ok=>{const t=db.transaction('roots','readwrite');t.objectStore('roots').put(hints,'scan-hints-2');t.oncomplete=ok})});
+   await page.getByRole('button',{name:'الوارد',exact:true}).click();await page.getByRole('group',{name:'أقسام الملفات'}).getByRole('button',{name:'المسح اليومي'}).click();
    const day=page.getByRole('list',{name:/^ملفات /});await day.getByText('صحيفة دعوى · TEST-1').waitFor();await screen('file-room-suggested');
    // Chrome may refuse to rename in place on a network share (owner, 16 November 2026): the file is copied under its new
    // name and the old one removed instead.
@@ -520,6 +520,9 @@ try{
    await page.getByRole('button',{name:'تسمية الملفات (1)'}).click();const bar=page.getByRole('complementary',{name:'تسمية الملف'});
    assert.equal(await bar.getByLabel('ما هو المستند').inputValue(),'حكم','The bar opens with the suggestion');assert.equal(await bar.getByLabel('الكود').inputValue(),'TEST-1');
    await bar.locator('.scan-code-state.ok').waitFor();
+   // Its ▼ opens the whole list, in any browser (owner: «you had a dropdown menu before, where did it go?»).
+   await bar.getByRole('button',{name:'عرض القائمة'}).first().click();await bar.getByRole('option',{name:'حافظة مستندات'}).click();
+   assert.equal(await bar.getByLabel('ما هو المستند').inputValue(),'حافظة مستندات');
    await bar.getByLabel('ما هو المستند').fill('نوته جلسه 16 11 2026');await bar.getByLabel('الكود').fill('99999');await bar.getByText('كود جديد: ليس في سجل القضايا ولا في ملفات القضايا').waitFor();
    await bar.getByText('يُحفظ باسم: نوته جلسه 16 11 2026 99999',{exact:true}).waitFor();await screen('file-room-name');
    await bar.getByLabel('ما هو المستند').press('Enter');await page.getByText('سُمّيت كل ملفات هذا اليوم.',{exact:false}).waitFor();
