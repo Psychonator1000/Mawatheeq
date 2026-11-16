@@ -35,6 +35,7 @@ async function member(username, permissions) {
   return login(username);
 }
 const egypt = await member('egypt_staff', { sections: ['files'], caseScope: 'selected', caseIds: [], canEdit: true, canExport: true });
+const viewer = await member('egypt_viewer', { sections: ['files'], caseScope: 'selected', caseIds: [], canEdit: false, canExport: true });
 const other = await member('no_files', { sections: ['collections'], caseScope: 'selected', caseIds: [], canEdit: true, canExport: true });
 const files = (token, action, data = {}) => rpc('mawatheeq_files_request', [token, action, JSON.stringify(data)]);
 const refused = (p, re) => assert.rejects(p, e => (re ? re.test(e.message) : true) && (e.code === '42501' || e.code === '28000' || !!re));
@@ -119,6 +120,17 @@ try {
   await refused(files(egypt.token, 'ask', { bridgeId: made.id, kind: 'write', root: 'inbox', path: 'x.pdf' }), /طلب غير صالح/);
   assert.deepEqual(fs.readdirSync(roots.inbox).sort(), ['scan-0001.pdf'], 'Nothing written in the folders');
 
+  // Naming the day's scans from afar (owner, 16 November 2026: «can't make me do it in egypt's side?»): the office
+  // computer renames in the day's scans and the case folders, for someone who may change things, and nowhere else.
+  assert.equal(await store.rename('daily', ['14-11-2026'], 'scan-0000.pdf', 'نوته جلسه 14 11 2026 WS-1.pdf'), 'نوته جلسه 14 11 2026 WS-1.pdf');
+  assert.deepEqual(fs.readdirSync(path.join(roots.daily, '14-11-2026')), ['نوته جلسه 14 11 2026 WS-1.pdf'], 'Renamed on the share, nothing else');
+  assert.deepEqual((await store.list('daily', ['14-11-2026'])).map(e => e.name), ['نوته جلسه 14 11 2026 WS-1.pdf'], 'The listing shown follows');
+  await assert.rejects(store.rename('cases', ['WS-1'], 'حكم أول درجة WS-1.pdf', 'كبير WS-1.pdf'), /يوجد ملف بهذا الاسم/);
+  await refused(files(egypt.token, 'ask', { bridgeId: made.id, kind: 'rename', root: 'inbox', path: 'scan-0001.pdf', to: 'x.pdf' }), /المسح اليومي وملفات القضايا فقط/);
+  await refused(files(egypt.token, 'ask', { bridgeId: made.id, kind: 'rename', root: 'daily', path: '14-11-2026/x.pdf', to: '../x.pdf' }), /اسم غير صالح/);
+  await refused(files(viewer.token, 'ask', { bridgeId: made.id, kind: 'rename', root: 'daily', path: '14-11-2026/x.pdf', to: 'y.pdf' }));
+  assert.deepEqual(fs.readdirSync(roots.inbox).sort(), ['scan-0001.pdf'], 'The inbox untouched');
+
   // Listings travel compressed (owner, 16 November 2026: the cases folder was 3 MB each time).
   await db.exec('reset role');
   const kinds = (await db.query("select distinct mime from mawatheeq_private.file_requests where kind='list' and status='done'")).rows.map(r => r.mime);
@@ -189,7 +201,7 @@ try {
   // A short tag after the code still ends with it (owner, 15 November 2026: «كود 1654 م»); another number does not.
   for (const n of ['حكم 1654.pdf', 'كود 1654 م.pdf', 'م تقرير ادارة الخبراء كود 1654.pdf', 'صحيفة 1654 أب (2).pdf']) assert.equal(endsWithCode(n, '1654'), true, n);
   for (const n of ['حكم 16540.pdf', 'حكم 21654.pdf', 'حكم.pdf', '1654 صحيفة الدعوى.pdf']) assert.equal(endsWithCode(n, '1654'), false, n);
-  console.log('Passed remote files: an office computer allowed by the owner answers colleagues with «الملفات» elsewhere (others refused), whole tabs in one question, files in pieces put back whole and cleared from the server, read-only inside its four folders, a record of who opened what, unanswered questions closed, stopped keys refused.');
+  console.log('Passed remote files: an office computer allowed by the owner answers colleagues with «الملفات» elsewhere (others refused), whole tabs in one question, files in pieces put back whole and cleared from the server, read-only inside its four folders but for renames in the daily scans and case folders by those who may edit, a record of who opened what, unanswered questions closed, stopped keys refused.');
 } finally {
   helper.stop(); helper.server.close(); fs.rmSync(tmp, { recursive: true, force: true });
 }

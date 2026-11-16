@@ -546,6 +546,14 @@ try{
   await far.goto(base);await far.getByRole('heading',{name:'اختر مساحة عملك',exact:true}).waitFor();await far.getByRole('button',{name:'فتح الملفات',exact:true}).click();
   await far.getByText('عن بُعد: جهاز مكتب الكويت').waitFor({timeout:30000});
   await far.getByRole('list',{name:'ملفات الوارد'}).getByText('scan-0001.pdf').click({timeout:30000});await far.locator('iframe.file-preview').waitFor({timeout:30000});
+  // A scan named from there (owner, 16 November 2026: «can't make me do it in egypt's side?»): this Chrome renames it.
+  await far.getByRole('group',{name:'أقسام الملفات'}).getByRole('button',{name:'المسح اليومي'}).click();const farDay=far.getByRole('list',{name:/^ملفات /});
+  await farDay.getByRole('button',{name:'تسمية صحيفة دعوى TEST-1.pdf'}).click({timeout:30000});const farBar=far.getByRole('complementary',{name:'تسمية الملف'});
+  assert.equal(await farBar.getByLabel('ما هو المستند').inputValue(),'صحيفة دعوى');assert.equal(await farBar.getByLabel('الكود').inputValue(),'TEST-1');
+  await farBar.getByLabel('ما هو المستند').fill('صحيفة الدعوى');await farBar.getByLabel('ما هو المستند').press('Enter');
+  await far.getByText(/^آخر ما سُمّي: صحيفة الدعوى TEST-1\.pdf/).waitFor({timeout:30000});
+  assert.ok((await page.evaluate(async()=>{const root=await navigator.storage.getDirectory(),daily=await root.getDirectoryHandle('daily'),o=[];
+   for await(const h of daily.values())if(h.kind==='directory')for await(const [n] of h.entries())o.push(n);return o})).includes('صحيفة الدعوى TEST-1.pdf'),'Renamed on the office computer');
   await far.close();
   // Stopped again from this Chrome: nobody elsewhere sees it any more.
   await page.getByRole('button',{name:'إيقاف الوصول'}).click();await page.getByText('أُوقف الوصول من الفروع.').first().waitFor();}

@@ -7,7 +7,7 @@ import { inTurns, ROOT_KEYS, type Entry, type RootKey, type Store } from './file
 
 export type BridgeConn = { url: string; apikey: string; key: string };
 export type BridgeState = { state: 'starting' | 'on' | 'error' | 'revoked'; error: string; name: string };
-type Question = { id: string; kind: 'list' | 'read'; root: RootKey; path: string; depth: number };
+type Question = { id: string; kind: 'list' | 'read' | 'rename'; root: RootKey; path: string; depth: number; to?: string | null };
 /** A piece of an answer, and the largest file sent to another branch (as the program). */
 export const CHUNK = 768 * 1024, MAX_REMOTE_FILE = 50 * 1024 * 1024;
 /** How many entries one listing may hold, and how a compressed one is marked. */
@@ -66,6 +66,15 @@ export function bridgeLoop(conn: BridgeConn, store: Store, has: (k: RootKey) => 
       if (!has(q.root)) throw new Error('هذا المجلد غير متاح على جهاز المكتب الآن.');
       // The whole folder in one answer (a smaller limit left about 70 case folders to be asked for one by one each time).
       if (q.kind === 'list') return await send(q.id, ...await packed(JSON.stringify(await tree(q.root, parts(q.path), Math.min(4, Number(q.depth) || 0), { n: LISTING_LIMIT }))));
+      // A file renamed from afar (owner, 16 November 2026: «can't make me do it in egypt's side?»): in the day's scans or a
+      // case's folder only, within its own folder; the answer is the name it was given.
+      if (q.kind === 'rename') {
+        const p = parts(q.path), to = String(q.to || '').trim();
+        if ((q.root !== 'daily' && q.root !== 'cases') || !p.length || !store.rename) throw new Error('إعادة التسمية عن بُعد غير متاحة هنا.');
+        if (!to || to.startsWith('.') || /[\\/:*?"<>|\u0000-\u001f]/.test(to)) throw new Error('اسم غير صالح.');
+        const name = await store.rename(q.root, p.slice(0, -1), p[p.length - 1], to);
+        return await send(q.id, new TextEncoder().encode(JSON.stringify({ name })), 'application/json');
+      }
       const blob = await store.read(q.root, parts(q.path));
       if (blob.size > MAX_REMOTE_FILE) throw new Error('الملف أكبر من 50 ميغابايت؛ افتحه من جهاز المكتب.');
       await send(q.id, new Uint8Array(await blob.arrayBuffer()), blob.type || 'application/octet-stream');

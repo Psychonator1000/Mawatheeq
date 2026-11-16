@@ -233,9 +233,9 @@ function offlineError(b: Pick<Bridge, 'name' | 'lastSeen'>) {
  */
 export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause, opts: { offline?: boolean } = {}): Store {
   const listed = new Map<string, Entry[]>(), key = (root: RootKey, dir: string[]) => root + '\u0000' + dir.join('/');
-  async function ask(kind: 'list' | 'read', root: RootKey, path: string[], depth = 0): Promise<{ blob: Blob; mime: string }> {
+  async function ask(kind: 'list' | 'read' | 'rename', root: RootKey, path: string[], depth = 0, to?: string): Promise<{ blob: Blob; mime: string }> {
     if (opts.offline) throw offlineError(bridge);
-    const { id } = await call<{ id: string }>('ask', { bridgeId: bridge.id, kind, root, path: path.join('/'), depth });
+    const { id } = await call<{ id: string }>('ask', { bridgeId: bridge.id, kind, root, path: path.join('/'), depth, ...(to ? { to } : {}) });
     // A big folder can take the office computer minutes over the network share: waited for while it is being answered.
     const start = Date.now(); let checked = start;
     for (let gap = 300; ; gap = Math.min(1500, gap + 200)) {
@@ -295,6 +295,22 @@ export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause, opts:
       return listed.get(key(root, dir)) || [];
     },
     read: async (root, path) => (await ask('read', root, path)).blob,
+    // Renamed by the office computer itself (the day's scans and the case folders only); the listing shown and the copy
+    // kept here follow.
+    rename: async (root, dir, from, to) => {
+      const { name } = JSON.parse(await (await ask('rename', root, [...dir, from], 0, to)).blob.text()) as { name: string };
+      const k = key(root, dir), have = listed.get(k);
+      if (have) listed.set(k, have.map(e => e.name === from ? { ...e, name } : e));
+      const kept = await loadKept<{ at: number; text: string }>(remoteKept(bridge.id, root)).catch(() => null);
+      if (kept) {
+        const tree = JSON.parse(kept.text) as Tree[];
+        let level: Tree[] | undefined = tree;
+        for (const part of dir) level = level?.find(e => e.name === part)?.children;
+        const hit = level?.find(e => e.name === from);
+        if (hit) { hit.name = name; await saveKept(remoteKept(bridge.id, root), { at: kept.at, text: JSON.stringify(tree) }); }
+      }
+      return name;
+    },
     copy: async () => { throw new Error('الترتيب والنسخ من جهاز المكتب نفسه فقط.'); },
     note: async () => { throw new Error('الترتيب والنسخ من جهاز المكتب نفسه فقط.'); },
   };

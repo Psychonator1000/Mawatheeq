@@ -24,7 +24,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = '1.2.1';
+export const VERSION = '1.3.0';
 /** A piece of an answer sent to the server, and the largest file sent to another branch. */
 export const CHUNK = 768 * 1024, MAX_REMOTE_FILE = 50 * 1024 * 1024;
 export const ROOT_KEYS = ['inbox', 'daily', 'cases', 'orders'];
@@ -168,6 +168,12 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
     try {
       // The whole folder in one compressed answer (as the browser on the office computer sends it).
       if (q.kind === 'list') return await send(q.id, zlib.gzipSync(Buffer.from(JSON.stringify(await tree(q.root, parts(q.path), Math.min(4, Number(q.depth) || 0), { n: 200000 })))), 'application/json+gzip');
+      // A file renamed from afar (owner, 16 November 2026): in the day's scans or a case's folder only, as from this computer.
+      if (q.kind === 'rename') {
+        const p = parts(q.path);
+        if ((q.root !== 'daily' && q.root !== 'cases') || !p.length) throw new Error('إعادة التسمية عن بُعد في المسح اليومي وملفات القضايا فقط.');
+        return await send(q.id, Buffer.from(JSON.stringify(await rename(q.root, p.slice(0, -1), p[p.length - 1], String(q.to || '').trim()))), 'application/json');
+      }
       if (q.kind !== 'read') throw new Error('طلب غير معروف.');
       const file = await inside(q.root, parts(q.path)), st = await fsp.stat(file);
       if (!st.isFile()) throw new Error('ليس ملفاً.');
