@@ -129,6 +129,15 @@ try {
   await refused(files(egypt.token, 'ask', { bridgeId: made.id, kind: 'rename', root: 'inbox', path: 'scan-0001.pdf', to: 'x.pdf' }), /المسح اليومي وملفات القضايا فقط/);
   await refused(files(egypt.token, 'ask', { bridgeId: made.id, kind: 'rename', root: 'daily', path: '14-11-2026/x.pdf', to: '../x.pdf' }), /اسم غير صالح/);
   await refused(files(viewer.token, 'ask', { bridgeId: made.id, kind: 'rename', root: 'daily', path: '14-11-2026/x.pdf', to: 'y.pdf' }));
+  // And put in its case's folder too, under the same name, the folder made when new (owner: «does pressing save put a
+  // copy in the case file?»); from the day's scans only.
+  const named = { name: 'نوته جلسه 14 11 2026 WS-1.pdf', size: 14, modified: 0, root: 'daily', dir: ['14-11-2026'] };
+  assert.deepEqual(await store.copy(named, 'cases', ['WS-9'], named.name), { name: named.name, copied: true });
+  assert.equal(fs.readFileSync(path.join(roots.cases, 'WS-9', named.name), 'utf8'), '%PDF-1.4 older');
+  assert.deepEqual(await store.copy(named, 'cases', ['WS-9'], named.name), { name: named.name, copied: false }, 'Never twice');
+  await refused(files(egypt.token, 'ask', { bridgeId: made.id, kind: 'copy', root: 'inbox', path: 'scan-0001.pdf', to: 'WS-1' }), /المسح اليومي إلى ملفات القضايا فقط/);
+  await refused(files(viewer.token, 'ask', { bridgeId: made.id, kind: 'copy', root: 'daily', path: '14-11-2026/' + named.name, to: 'WS-1' }));
+  await assert.rejects(store.copy(inbox[0], 'cases', ['WS-1'], 'x.pdf'), /جهاز المكتب نفسه/);
   assert.deepEqual(fs.readdirSync(roots.inbox).sort(), ['scan-0001.pdf'], 'The inbox untouched');
 
   // Listings travel compressed (owner, 16 November 2026: the cases folder was 3 MB each time).

@@ -233,7 +233,7 @@ function offlineError(b: Pick<Bridge, 'name' | 'lastSeen'>) {
  */
 export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause, opts: { offline?: boolean } = {}): Store {
   const listed = new Map<string, Entry[]>(), key = (root: RootKey, dir: string[]) => root + '\u0000' + dir.join('/');
-  async function ask(kind: 'list' | 'read' | 'rename', root: RootKey, path: string[], depth = 0, to?: string): Promise<{ blob: Blob; mime: string }> {
+  async function ask(kind: 'list' | 'read' | 'rename' | 'copy', root: RootKey, path: string[], depth = 0, to?: string): Promise<{ blob: Blob; mime: string }> {
     if (opts.offline) throw offlineError(bridge);
     const { id } = await call<{ id: string }>('ask', { bridgeId: bridge.id, kind, root, path: path.join('/'), depth, ...(to ? { to } : {}) });
     // A big folder can take the office computer minutes over the network share: waited for while it is being answered.
@@ -311,7 +311,16 @@ export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause, opts:
       }
       return name;
     },
-    copy: async () => { throw new Error('الترتيب والنسخ من جهاز المكتب نفسه فقط.'); },
+    // From afar, only a named scan of the day into its case's folder (under the same name), done by the office computer.
+    copy: async (item, root, dir, name) => {
+      if (item.root !== 'daily' || root !== 'cases' || dir.length !== 1 || name !== item.name) throw new Error('الترتيب والنسخ من جهاز المكتب نفسه فقط.');
+      const r = JSON.parse(await (await ask('copy', 'daily', [...item.dir, item.name], 0, dir[0])).blob.text()) as { name: string; copied: boolean };
+      // The listing shown follows: the file in its folder, and the folder itself when it is new.
+      const k = key('cases', dir), have = listed.get(k) || [], top = listed.get(key('cases', []));
+      if (!have.some(e => e.name === r.name)) listed.set(k, [...have, { name: r.name, kind: 'file', size: item.size, modified: item.modified }]);
+      if (top && !top.some(e => e.name === dir[0])) listed.set(key('cases', []), [...top, { name: dir[0], kind: 'dir', size: 0, modified: Date.now() }]);
+      return r;
+    },
     note: async () => { throw new Error('الترتيب والنسخ من جهاز المكتب نفسه فقط.'); },
   };
 }
@@ -387,6 +396,32 @@ export const caseFileName = (title: string, code: string, original: string) => `
 export function dayParts(t: number) { const d = new Date(t); return [`${d.getDate()}-${d.getMonth() + 1}-${d.getFullYear()}`]; }
 export const fileToDaily = (store: Store, item: FileItem) => store.copy(item, 'daily', dayParts(item.modified), item.name);
 export const fileToCase = (store: Store, item: FileItem, code: string, title: string) => store.copy(item, 'cases', [safeName(code)], caseFileName(title, code, item.name));
+/**
+ * A scan of the day renamed (owner, 16 November 2026), the inbox's note following it, so the day's copy is still known as
+ * that scan's and can be filed into its case afterwards.
+ */
+export async function renameDaily(store: Store, dir: string[], from: string, to: string) {
+  const got = await store.rename!('daily', dir, from, to);
+  if (got !== from) {
+    const placed = await loadPlaced(store), was = [...dir, from].join('/'), now = [...dir, got].join('/');
+    let changed = false;
+    for (const v of Object.values(placed)) for (const p of v.to) if (p.where === 'daily' && p.path === was) { p.path = now; changed = true; }
+    if (changed) await store.note('inbox', PLACED_NOTE, JSON.stringify(placed)).catch(() => {});
+  }
+  return got;
+}
+/**
+ * A named scan of the day put in its case's folder too, under the same name (owner, 16 November 2026: «does pressing
+ * save put a copy in the case file?»); the folder is made when it is not there yet. The inbox's note then tells that the
+ * scan it came from is in that case. Never copied twice.
+ */
+export async function dailyToCase(store: Store, item: FileItem, code: string) {
+  const dir = [safeName(code)], r = await store.copy(item, 'cases', dir, item.name);
+  const placed = await loadPlaced(store), path = [...item.dir, item.name].join('/');
+  const from = Object.entries(placed).find(([, v]) => v.to.some(p => p.where === 'daily' && p.path === path));
+  if (from) await notePlaced(store, [{ item: { name: from[0], size: from[1].size, modified: 0, root: 'inbox', dir: [] }, where: 'cases', dir, name: r.name }]).catch(() => {});
+  return r;
+}
 export const fileToOrders = (store: Store, item: FileItem, company: string) => store.copy(item, 'orders', [safeName(company)], item.name);
 export const readFile = (store: Store, item: FileItem) => store.read(item.root, [...item.dir, item.name]);
 /**

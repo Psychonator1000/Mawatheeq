@@ -2100,6 +2100,7 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
 .suggest-list li.active,.suggest-list li:hover{background:color-mix(in srgb,var(--brand) 10%,var(--card))}
 .suggest-list small{color:var(--muted-foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .scan-code-state{margin:0;font-size:12.5px;min-height:1.4em}
+.scan-copy{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12.5px;color:inherit;cursor:pointer}.scan-copy input{width:15px;height:15px;margin:0}
 .scan-code-state.ok{color:var(--green,#2e7d4f)}.scan-code-state.new{color:#94650f;font-weight:600}.scan-code-state.muted{color:var(--muted-foreground)}
 .scan-rename-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:stretch}
 .scan-rename-actions .btn{height:var(--control-h,38px);min-height:var(--control-h,38px);margin:0;padding-block:0}

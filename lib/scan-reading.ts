@@ -1,0 +1,73 @@
+// Reading the day's scans for their names in the background (owner, 16 November 2026: «noticed I gotta stay on that
+// specific tab in order for it to run»): the first page of each scan is read here, outside any one tab, so moving to
+// another tab or page of the app does not stop it; what each scan is and its case's code are kept on this computer as
+// they are found, and come back after a reload. Nothing is renamed here: the person accepts each name.
+import { useSyncExternalStore } from 'react';
+import { loadKept, readFile, saveKept, type FileItem, type Store } from './file-room';
+import { caseCode } from './domain';
+import { scanCase, scanTitle } from './scan-names';
+
+export type Hint = { title: string; code: string };
+type CaseLike = Parameters<typeof scanCase>[1][number];
+type State = { hints: Map<string, Hint>; reading: { done: number; total: number } | null };
+
+/** Kept by day folder, name and size: a scan renamed or replaced is a new one. */
+export const hintKey = (f: FileItem) => `${f.dir.join('/')}/${f.name}|${f.size}`;
+const KEPT = 'scan-hints-2', LIMIT = 3000;
+
+let state: State = { hints: new Map(), reading: null };
+let stopper: AbortController | null = null, loaded: Promise<void> | null = null, saving = Promise.resolve();
+const listeners = new Set<() => void>(), found = new Set<(f: FileItem, h: Hint) => void>();
+const set = (next: Partial<State>) => { state = { ...state, ...next }; listeners.forEach(l => l()); };
+
+const kept = async () => (await loadKept<Record<string, Hint & { at: number }>>(KEPT).catch(() => null)) || {};
+// Read again each time the day's scans are shown (another tab of this browser may have read some); never twice at once.
+function load() {
+  return loaded ??= (async () => {
+    try {
+      const all = await kept(), hints = new Map(state.hints); let added = false;
+      for (const [k, h] of Object.entries(all)) if (!hints.has(k)) { hints.set(k, { title: h.title, code: h.code }); added = true; }
+      if (added) set({ hints });
+    } finally { loaded = null; }
+  })();
+}
+function keep(k: string, h: Hint) {
+  saving = saving.then(async () => {
+    const all = await kept(); all[k] = { ...h, at: Date.now() };
+    // The latest few thousand only.
+    const keys = Object.keys(all);
+    if (keys.length > LIMIT) for (const old of keys.sort((a, b) => all[a].at - all[b].at).slice(0, keys.length - LIMIT)) delete all[old];
+    await saveKept(KEPT, all);
+  }).catch(() => {});
+}
+
+export const scanReading = {
+  /** Reads the scans not read yet (one at a time, with one reader for all of them); a second call while reading is ignored. */
+  async start(store: Store, files: FileItem[], cases: CaseLike[]) {
+    if (state.reading) return;
+    await load();
+    const todo = files.filter(f => /\.pdf$/i.test(f.name) && !state.hints.has(hintKey(f)));
+    if (!todo.length) return;
+    const ctrl = new AbortController(); stopper = ctrl; set({ reading: { done: 0, total: todo.length } });
+    const { extractPDF, createOcrEngine } = await import('./pdf-reader'), engine = createOcrEngine();
+    try {
+      for (let i = 0; i < todo.length && !ctrl.signal.aborted; i++) {
+        const f = todo[i];
+        try {
+          const pages = await extractPDF(await readFile(store, f), () => {}, ctrl.signal, 1, engine, { pages: [1] });
+          const text = pages.map(p => p.text).join('\n'), c = scanCase(text, cases), h: Hint = { title: scanTitle(text), code: c ? caseCode(c) : '' };
+          set({ hints: new Map(state.hints).set(hintKey(f), h) }); keep(hintKey(f), h);
+          found.forEach(l => l(f, h));
+        } catch { if (ctrl.signal.aborted) break; }
+        if (!ctrl.signal.aborted) set({ reading: { done: i + 1, total: todo.length } });
+      }
+    } finally { await engine.close().catch(() => {}); stopper = null; set({ reading: null }); }
+  },
+  stop() { stopper?.abort(); },
+  /** Told of each scan as its name is found. */
+  onFound(l: (f: FileItem, h: Hint) => void) { found.add(l); return () => { found.delete(l); }; },
+};
+
+export function useScanReading() {
+  return useSyncExternalStore(l => { listeners.add(l); void load(); return () => { listeners.delete(l); }; }, () => state, () => state);
+}

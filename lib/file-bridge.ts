@@ -3,11 +3,11 @@
 // Chrome there already holds the four folders (lib/file-room.ts browserStore), so it answers what a colleague elsewhere
 // asks with nothing to install: the same questions and pieces as «برنامج الملفات» (public/helper/mawatheeq-files.mjs),
 // through the server's mawatheeq_files_bridge. Seeing and downloading only; nothing is written from afar.
-import { inTurns, ROOT_KEYS, type Entry, type RootKey, type Store } from './file-room';
+import { dailyToCase, inTurns, renameDaily, ROOT_KEYS, type Entry, type RootKey, type Store } from './file-room';
 
 export type BridgeConn = { url: string; apikey: string; key: string };
 export type BridgeState = { state: 'starting' | 'on' | 'error' | 'revoked'; error: string; name: string };
-type Question = { id: string; kind: 'list' | 'read' | 'rename'; root: RootKey; path: string; depth: number; to?: string | null };
+type Question = { id: string; kind: 'list' | 'read' | 'rename' | 'copy'; root: RootKey; path: string; depth: number; to?: string | null };
 /** A piece of an answer, and the largest file sent to another branch (as the program). */
 export const CHUNK = 768 * 1024, MAX_REMOTE_FILE = 50 * 1024 * 1024;
 /** How many entries one listing may hold, and how a compressed one is marked. */
@@ -72,8 +72,16 @@ export function bridgeLoop(conn: BridgeConn, store: Store, has: (k: RootKey) => 
         const p = parts(q.path), to = String(q.to || '').trim();
         if ((q.root !== 'daily' && q.root !== 'cases') || !p.length || !store.rename) throw new Error('إعادة التسمية عن بُعد غير متاحة هنا.');
         if (!to || to.startsWith('.') || /[\\/:*?"<>|\u0000-\u001f]/.test(to)) throw new Error('اسم غير صالح.');
-        const name = await store.rename(q.root, p.slice(0, -1), p[p.length - 1], to);
+        const name = q.root === 'daily' ? await renameDaily(store, p.slice(0, -1), p[p.length - 1], to) : await store.rename(q.root, p.slice(0, -1), p[p.length - 1], to);
         return await send(q.id, new TextEncoder().encode(JSON.stringify({ name })), 'application/json');
+      }
+      // A named scan of the day put in its case's folder too, under the same name (the folder made when it is not there).
+      if (q.kind === 'copy') {
+        const p = parts(q.path), code = String(q.to || '').trim();
+        if (q.root !== 'daily' || !p.length) throw new Error('النسخ عن بُعد من المسح اليومي إلى ملفات القضايا فقط.');
+        if (!code || code.startsWith('.') || /[\\/:*?"<>|\u0000-\u001f]/.test(code)) throw new Error('كود غير صالح.');
+        const r = await dailyToCase(store, { name: p[p.length - 1], size: 0, modified: 0, root: 'daily', dir: p.slice(0, -1) }, code);
+        return await send(q.id, new TextEncoder().encode(JSON.stringify(r)), 'application/json');
       }
       const blob = await store.read(q.root, parts(q.path));
       if (blob.size > MAX_REMOTE_FILE) throw new Error('الملف أكبر من 50 ميغابايت؛ افتحه من جهاز المكتب.');

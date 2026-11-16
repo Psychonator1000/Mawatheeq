@@ -24,7 +24,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = '1.3.0';
+export const VERSION = '1.4.0';
 /** A piece of an answer sent to the server, and the largest file sent to another branch. */
 export const CHUNK = 768 * 1024, MAX_REMOTE_FILE = 50 * 1024 * 1024;
 export const ROOT_KEYS = ['inbox', 'daily', 'cases', 'orders'];
@@ -173,6 +173,12 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
         const p = parts(q.path);
         if ((q.root !== 'daily' && q.root !== 'cases') || !p.length) throw new Error('إعادة التسمية عن بُعد في المسح اليومي وملفات القضايا فقط.');
         return await send(q.id, Buffer.from(JSON.stringify(await rename(q.root, p.slice(0, -1), p[p.length - 1], String(q.to || '').trim()))), 'application/json');
+      }
+      // A named scan of the day put in its case's folder too, under the same name, as from this computer.
+      if (q.kind === 'copy') {
+        const p = parts(q.path);
+        if (q.root !== 'daily' || !p.length) throw new Error('النسخ عن بُعد من المسح اليومي إلى ملفات القضايا فقط.');
+        return await send(q.id, Buffer.from(JSON.stringify(await copy({ root: 'daily', path: p.join('/') }, { root: 'cases', path: safePart(String(q.to || '').trim()) }, p[p.length - 1]))), 'application/json');
       }
       if (q.kind !== 'read') throw new Error('طلب غير معروف.');
       const file = await inside(q.root, parts(q.path)), st = await fsp.stat(file);

@@ -501,6 +501,16 @@ try{
   await folders.locator('.story-row',{hasText:'TEST-1'}).first().click();
   await page.getByRole('button',{name:'أوامر الأداء'}).click();await page.getByRole('list',{name:'شركات أوامر الأداء'}).getByText('شركة اختبار').waitFor();
   await page.getByRole('group',{name:'أقسام الملفات'}).getByRole('button',{name:'المسح اليومي'}).click();await page.getByRole('list',{name:/^ملفات /}).getByText('scan-0002.pdf').waitFor();await screen('file-room-daily');
+  // The scans are read for their names in the background (owner, 16 November 2026: «noticed I gotta stay on that
+  // specific tab in order for it to run»): leaving the tab does not stop it. A slow share is played by slowing each read.
+  {const tabs=page.getByRole('group',{name:'أقسام الملفات'});
+   await page.evaluate(()=>{const g=FileSystemFileHandle.prototype.getFile;window.__getFile=g;FileSystemFileHandle.prototype.getFile=async function(){await new Promise(r=>setTimeout(r,2500));return g.call(this)}});
+   await page.getByRole('button',{name:'اقتراح الأسماء تلقائياً'}).click();await page.getByRole('button',{name:/^قراءة 0 من 2/}).waitFor();
+   await tabs.getByRole('button',{name:'الوارد',exact:true}).click();await tabs.getByRole('button',{name:'المسح اليومي'}).click();
+   await page.getByRole('button',{name:/^قراءة \d من 2/}).waitFor({timeout:3000});
+   await page.evaluate(()=>{FileSystemFileHandle.prototype.getFile=window.__getFile});
+   // These synthetic scans give no name: once read, the button is back for them.
+   await page.getByRole('button',{name:'اقتراح الأسماء تلقائياً'}).waitFor({timeout:60000});}
   // Names suggested before come back after the page is opened again (owner, 16 November 2026: «WEBSITE DOESN'T CACHE
   // NAMES AFTER A RELOAD??»), and one is taken from its line with ✓.
   {await page.evaluate(async()=>{const root=await navigator.storage.getDirectory(),daily=await root.getDirectoryHandle('daily'),hints={};
@@ -515,6 +525,9 @@ try{
    await page.evaluate(()=>{const m=FileSystemFileHandle.prototype.move;window.__move=m;FileSystemFileHandle.prototype.move=()=>Promise.reject(new DOMException('The request is not allowed by the user agent or the platform in the current context.','NotAllowedError'))});
    await day.getByRole('button',{name:'اعتماد الاسم المقترح لـ scan-0002.pdf'}).click();await page.getByText(/^آخر ما سُمّي: صحيفة دعوى TEST-1\.pdf/).waitFor();
    await page.evaluate(()=>{FileSystemFileHandle.prototype.move=window.__move});
+   // Its case's folder is there: a copy goes in too, under the same name (owner: «does pressing save put a copy in the case file?»).
+   const inCase=code=>page.evaluate(async c=>{const root=await navigator.storage.getDirectory(),o=[];try{for await(const [n] of (await (await root.getDirectoryHandle('cases')).getDirectoryHandle(c)).entries())o.push(n)}catch{return null}return o.sort()},code);
+   assert.ok((await inCase('TEST-1')).includes('صحيفة دعوى TEST-1.pdf'),'Copied into its case folder');
    // The rest one after another: what the document is, then its code in its own field; a known code tells its case, a
    // new one says so quietly, and Enter saves.
    await page.getByRole('button',{name:'تسمية الملفات (1)'}).click();const bar=page.getByRole('complementary',{name:'تسمية الملف'});
@@ -524,11 +537,20 @@ try{
    await bar.getByRole('button',{name:'عرض القائمة'}).first().click();await bar.getByRole('option',{name:'حافظة مستندات'}).click();
    assert.equal(await bar.getByLabel('ما هو المستند').inputValue(),'حافظة مستندات');
    await bar.getByLabel('ما هو المستند').fill('نوته جلسه 16 11 2026');await bar.getByLabel('الكود').fill('99999');await bar.getByText('كود جديد: ليس في سجل القضايا ولا في ملفات القضايا').waitFor();
-   await bar.getByText('يُحفظ باسم: نوته جلسه 16 11 2026 99999',{exact:true}).waitFor();await screen('file-room-name');
+   // A new code: whether to make its folder is asked beside it, not ticked until the person says so.
+   const make=bar.getByRole('checkbox',{name:'إنشاء مجلد 99999 ووضع نسخة فيه؟'});assert.equal(await make.isChecked(),false,'No folder made unless asked');
+   await bar.getByText('يُحفظ باسم: نوته جلسه 16 11 2026 99999',{exact:true}).waitFor();await make.check();
+   await bar.getByText('يُحفظ باسم: نوته جلسه 16 11 2026 99999 · ونسخة في مجلد القضية 99999',{exact:true}).waitFor();await screen('file-room-name');
    await bar.getByLabel('ما هو المستند').press('Enter');await page.getByText('سُمّيت كل ملفات هذا اليوم.',{exact:false}).waitFor();
    assert.equal(await page.getByRole('complementary',{name:'تسمية الملف'}).count(),0,'The bar closes once every scan of the day has a name');
    assert.deepEqual(await page.evaluate(async()=>{const root=await navigator.storage.getDirectory(),daily=await root.getDirectoryHandle('daily'),o=[];
-    for await(const h of daily.values())if(h.kind==='directory')for await(const [n] of h.entries())o.push(n);return o.sort()}),['صحيفة دعوى TEST-1.pdf','نوته جلسه 16 11 2026 99999.pdf'],'Scans renamed in their day folder, nothing else');}
+    for await(const h of daily.values())if(h.kind==='directory')for await(const [n] of h.entries())o.push(n);return o.sort()}),['صحيفة دعوى TEST-1.pdf','نوته جلسه 16 11 2026 99999.pdf'],'Scans renamed in their day folder, nothing else');
+   assert.deepEqual(await inCase('99999'),['نوته جلسه 16 11 2026 99999.pdf'],'The new code\'s folder made, as asked, with the copy');
+   // The inbox knows where its scans went.
+   await page.getByRole('group',{name:'أقسام الملفات'}).getByRole('button',{name:'الوارد',exact:true}).click();
+   await page.getByRole('button',{name:/^في ملف قضية/}).click();
+   await page.getByRole('list',{name:'ملفات الوارد'}).getByText('في القضية TEST-1').first().waitFor();await page.getByRole('list',{name:'ملفات الوارد'}).getByText('في القضية 99999').first().waitFor();
+   await page.getByRole('group',{name:'أقسام الملفات'}).getByRole('button',{name:'المسح اليومي'}).click();}
   // From the print page, a file that cannot print yet is read again from its payment order's PDF, found by its automatic
   // number in «أوامر الأداء» (owner, 15 November 2026: «quick access to files for easier rescan»).
   {await db.exec('reset role');const autos=(await db.query("select distinct coalesce(nullif(payload->>'fileAutoNumber',''),payload->>'orderAuto') n from mawatheeq_private.department_records where workspace='collections' and kind='file' and not archived and coalesce(nullif(payload->>'fileAutoNumber',''),payload->>'orderAuto') ~ '^[0-9]{9}$'")).rows.map(r=>r.n);await db.exec('set role anon');
@@ -548,7 +570,8 @@ try{
   await far.addInitScript(`delete window.showDirectoryPicker;delete Window.prototype.showDirectoryPicker;window.__mawatheeqFilesHelper='http://127.0.0.1:9';`);
   await far.goto(base);await far.getByRole('heading',{name:'اختر مساحة عملك',exact:true}).waitFor();await far.getByRole('button',{name:'فتح الملفات',exact:true}).click();
   await far.getByText('عن بُعد: جهاز مكتب الكويت').waitFor({timeout:30000});
-  await far.getByRole('list',{name:'ملفات الوارد'}).getByText('scan-0001.pdf').click({timeout:30000});await far.locator('iframe.file-preview').waitFor({timeout:30000});
+  // Both scans are in a case by now: the inbox shows them under «في الوارد» (all), not among those still to place.
+  await far.getByRole('button',{name:/^في الوارد/}).first().click({timeout:30000});await far.getByRole('list',{name:'ملفات الوارد'}).getByText('scan-0001.pdf').click({timeout:30000});await far.locator('iframe.file-preview').waitFor({timeout:30000});
   // A scan named from there (owner, 16 November 2026: «can't make me do it in egypt's side?»): this Chrome renames it.
   await far.getByRole('group',{name:'أقسام الملفات'}).getByRole('button',{name:'المسح اليومي'}).click();const farDay=far.getByRole('list',{name:/^ملفات /});
   await farDay.getByRole('button',{name:'تسمية صحيفة دعوى TEST-1.pdf'}).click({timeout:30000});const farBar=far.getByRole('complementary',{name:'تسمية الملف'});
