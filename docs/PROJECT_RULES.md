@@ -2,6 +2,13 @@
 
 The owner requested on 25 September 2026 that Mawatheeq run through GitHub with shared records, independently of the previous hosting. This supersedes the previous deployment workflow.
 
+## Background (owner, 16 November 2026)
+
+- Mawatheeq replaces the office's earlier tools: an older desktop program used for years («the previous program»), and a commercial system bought from another firm that the office uses today («the current commercial system»). It has to follow how the office works, and problems shown are fixed quickly and tested before going out.
+- **Never name other programs or their makers** in the app, the code, commits or documents (owner: «don't be naming that in the app. we don't need lawsuits»). Refer to them only as above, and do not judge them.
+- **Case codes follow the previous program** (the boss's order, to stay in sync with it): the «كود» in Mawatheeq is that program's code. The current commercial system's numbering is left out of sync for now; its reports never «correct» codes (its session roll, LegalRollReport.xls, is still imported for sessions, matched by automated number).
+- The boss compares Mawatheeq's printed roll with that system's: it must carry at least the same details and say plainly what is to be done at each session.
+
 ## Delivery
 
 - Make the GitHub Pages frontend and Supabase backend the primary application. Approved members share server records and private documents within administrator-assigned permissions; do not substitute browser-only storage.

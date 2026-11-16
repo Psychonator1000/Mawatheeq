@@ -169,7 +169,7 @@ export function printHtml(html: string): boolean {
   return true;
 }
 
-export type RollRow = { time: string; title: string; location: string; caseRef: string; parties: string; caseNumber: string; level: string; assignee: string; notes: string; client?: string; opponent?: string; autoNumber?: string };
+export type RollRow = { time: string; title: string; location: string; caseRef: string; parties: string; caseNumber: string; level: string; assignee: string; notes: string; client?: string; opponent?: string; autoNumber?: string; required?: string };
 /** The day's hearings roll (رول الجلسات), grouped by court or expert office, in time order. */
 /** One case on a roll, as a band: who's who in a headline, every number under its name, the office code large. */
 /** A fact left blank on purpose, printed as a line to write on (e.g. the next session, decided at this one). */
@@ -183,7 +183,7 @@ const ROLL_CARD_STYLE = `<style>
 .rc-head{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto;align-items:baseline;gap:2px 8px;font-size:11px;padding-bottom:2px;border-bottom:1px solid #efe7dd;line-height:1.35}
 .rc-head small,.rc-facts dt,.rc-code small,.rc-write small{color:#8a7a70;font-size:8px;font-weight:600}
 .rc-head b{font-size:11.5px}.rc-head em{font-style:normal;color:#6b5a50;font-size:9.5px}.rc-vs{color:#a08f84;font-weight:700}.rc-lawyer{white-space:nowrap;padding-inline-start:8px;border-inline-start:1px solid #efe7dd}
-.rc-facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));grid-auto-flow:row dense;gap:1px 8px;margin:0;line-height:1.3}.rc-facts div{display:grid;align-content:start;min-width:0}.rc-facts .w{grid-column:span 2}.rc-facts dd{margin:0;font-weight:600;font-size:10px;direction:auto;overflow-wrap:anywhere}.rc-facts dd.blank{border-bottom:1px dotted #b9ab9f;min-height:13px}
+.rc-facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));grid-auto-flow:row dense;gap:1px 14px;margin:0;line-height:1.3}.rc-facts div{display:grid;align-content:start;min-width:0}.rc-facts .w{grid-column:span 2}.rc-facts dd{margin:0;font-weight:600;font-size:10px;direction:auto;overflow-wrap:anywhere}.rc-facts dd.blank{border-bottom:1px dotted #b9ab9f;min-height:13px}
 .rc-facts dd small{display:block;font-weight:400;color:#6b5a50;font-size:8.5px}
 .rc-code{display:grid;align-content:center;justify-items:center;border-inline-start:1px solid #e6ddd2;padding-inline-start:6px;line-height:1.2}.rc-code{min-width:52px}.rc-code b{font-size:16px;letter-spacing:.3px;white-space:nowrap}
 .rc-write{display:grid;grid-template-columns:auto 1fr auto 1fr;align-items:end;gap:2px 8px;font-size:9.5px}.rc-write span{border-bottom:1px dotted #b9ab9f;min-height:13px}
@@ -209,7 +209,7 @@ export function hearingRollHtml(date: string, rows: RollRow[], printedAt: string
   for (const r of [...rows].sort((a, b) => (a.location + a.time).localeCompare(b.location + b.time))) groups.set(r.location || 'المكان غير محدد', [...(groups.get(r.location || 'المكان غير محدد') || []), r]);
   const cards: [string, RollCard[]][] = [...groups].map(([place, list]) => [place, list.map(r => {
     const [client, opponent] = r.client !== undefined ? [r.client, r.opponent || ''] : [r.parties.split(' ضد ')[0] || r.parties, r.parties.split(' ضد ')[1] || ''];
-    return { code: r.caseRef, client, opponent, lawyer: r.assignee, facts: [['وقت الجلسة', r.time || '—'], ['الرقم الآلي', r.autoNumber || ''], ['رقم القضية', r.caseNumber, r.level], ['الجلسة', r.title], ['القرار السابق / ملاحظات', r.notes]], writeIn: ['قرار الجلسة', 'الجلسة القادمة'] };
+    return { code: r.caseRef, client, opponent, lawyer: r.assignee, facts: [['وقت الجلسة', r.time || '—'], ['الرقم الآلي', r.autoNumber || ''], ['رقم القضية', r.caseNumber, r.level], ['الجلسة', r.title], ...(r.required ? [['المطلوب', r.required] as [string, string]] : []), ['القرار السابق / ملاحظات', r.notes]], writeIn: r.required?.startsWith('حضور النطق') ? ['منطوق الحكم'] : ['قرار الجلسة', 'الجلسة القادمة'] };
   })]);
   return rollCardsHtml('رول الجلسات ' + dmy(date), dmy(date), cards, printedAt, printedBy, false, 'جلسة');
 }

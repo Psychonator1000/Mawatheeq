@@ -7,7 +7,7 @@ import {currentLevel,LEVEL_TITLE} from '@/lib/case-stages';
 const ClientSummary=lazy(()=>import('./client-summary'));
 import {type ClientEntity,clientName,enrichCase} from '@/lib/clients';
 import {DECISIONS,EXPERT_DECISIONS,sessionProcedure,type Venue} from '@/lib/sessions';
-import {type DeskPage,CONSULTATION_STATUSES,CONSULTATION_TYPES,POSTING_ERRORS,dueForPosting,judgmentsBetween,lastSitting,nextSitting,postingErrors,renewalDeadline,shiftDays,sittingsBetween,stayOf,withoutContract,workflowOf,type ConsultationStatus} from '@/lib/case-desk';
+import {type DeskPage,CONSULTATION_STATUSES,CONSULTATION_TYPES,POSTING_ERRORS,dueForPosting,forJudgment,judgmentsBetween,lastSitting,nextSitting,postingErrors,renewalDeadline,shiftDays,sittingsBetween,stayOf,withoutContract,workflowOf,type ConsultationStatus} from '@/lib/case-desk';
 import {ROLL_BLANK,judgmentRollHtml,printHtml,rollCardsHtml} from '@/lib/print';
 import {Field,DateField,Empty,api} from './shared';
 import {OfficeSelect} from './office-shared';
@@ -161,13 +161,17 @@ function useRollFields(items:RollItem[]){
  return {button,panel,match,sort,title:title.trim()};
 }
 /** The facts printed for one sitting on the sessions roll, laid out like the office's long-standing roll. */
+// The case's kind: the court's own (from its roll) when kept, else read from the circuit, abbreviations spelled out
+// (owner: the roll printed «ت» for «ت م جزئي»).
+const KIND_WORDS:[RegExp,string][]=[[/^(ت|تجاري|تجارى)(\s|$)/,'تجاري'],[/^(م|مدني|مدنى)(\s|$)/,'مدني'],[/^(ع|عمالي|عمالى)(\s|$)/,'عمالي'],[/^(اداري|إداري)/,'إداري'],[/^(احوال|أحوال|اسره|أسرة)/,'أحوال شخصية'],[/^(ج|جزائي|جنائي|جنح)/,'جزائي'],[/^(مستعجل)/,'مستعجل']];
+function caseTypeOf(c:CaseRecord,kind:string){const own=String(c.caseType||'').trim();if(own)return own;const k=kind.trim();return KIND_WORDS.find(([re])=>re.test(k))?.[1]||k.split(' ')[0]||'—'}
 function rollFacts(r:{c:CaseRecord;date:string;time:string;court:string;venue:string;last?:{date?:unknown;decision?:unknown};required:string;staff?:string}):[string,string,string?][]{
  const c=r.c,sameAsCase=!r.court||r.court===c.court,circuit=splitCircuit(sameAsCase?'':r.court);
  const courthouse=String(c.court||'')+(r.venue&&r.venue!=='المحكمة'?' · '+r.venue:'');
  return [
   ['المحكمة',courthouse||'—'],['الدائرة',circuit.kind||(sameAsCase?'':r.court)||'—'],['رقم الدائرة',circuit.number||'—'],['الغرفة',circuit.room||'—'],['الدور',circuit.floor||'—'],
   ['درجة القضية',LEVEL_TITLE[currentLevel(c)]],['الرقم الآلي',String(c.autoNumber||'')],['رقم القضية',String(c.caseNumber||'')],
-  ['نوع القضية',circuit.kind.split(' ')[0]||'—'],['حالة القضية',caseState(c).status],['الموضوع',String(c.subject||'—')],
+  ['نوع القضية',caseTypeOf(c,circuit.kind)],['حالة القضية',caseState(c).status],['الموضوع',String(c.subject||'—')],
   ['الجلسة السابقة',r.last?.date?formatDate(String(r.last.date)):'—',String(r.last?.decision||'')],['تاريخ الجلسة',formatDate(r.date),r.time||''],['الجلسة القادمة',ROLL_BLANK],
   ['المطلوب',r.required],...(r.staff?[['المكلف بالحضور',r.staff] as [string,string]]:[]),
  ];
@@ -186,7 +190,9 @@ function Roll(p:Props){
   // Every detail the office's printed roll has always carried: the courthouse, the circuit and its number, hall and
   // floor, the case's level, kind and status, its subject, and the previous sitting with the decision taken there.
   facts:rollFacts(r) as [string,string,string?][],
-  writeIn:['قرار الجلسة','منطوق الحكم']}))]),formatDate(todayISO()),p.printedBy,true,'جلسة');
+  // A line to write on that fits the sitting: the judgment's words at a judgment sitting, the decision otherwise
+  // (owner: «it should be already clear what to do»).
+  writeIn:forJudgment(r.required)?['منطوق الحكم']:['قرار الجلسة']}))]),formatDate(todayISO()),p.printedBy,true,'جلسة');
  return <Panel title="مواعيد الجلسات (رول)" note="الجلسات القادمة حسب آخر ترحيل لكل قضية، مجمعة باليوم.">
   <div className="roll-top desk-roll-top"><div className="desk-toolbar"><DateField label="تاريخ الجلسة (من)" value={from} onChange={setFrom}/><DateField label="تاريخ الجلسة (إلى)" value={to} onChange={setTo}/>{law.select}{fields.button}{adv.button}</div>
    <div className="roll-count" role="status"><b>{rows.length}</b><span>جلسة ستُطبع</span></div></div>

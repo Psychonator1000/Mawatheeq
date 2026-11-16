@@ -576,10 +576,17 @@ try{
   await far.getByRole('group',{name:'أقسام الملفات'}).getByRole('button',{name:'المسح اليومي'}).click();const farDay=far.getByRole('list',{name:/^ملفات /});
   await farDay.getByRole('button',{name:'تسمية صحيفة دعوى TEST-1.pdf'}).click({timeout:30000});const farBar=far.getByRole('complementary',{name:'تسمية الملف'});
   assert.equal(await farBar.getByLabel('ما هو المستند').inputValue(),'صحيفة دعوى');assert.equal(await farBar.getByLabel('الكود').inputValue(),'TEST-1');
-  await farBar.getByLabel('ما هو المستند').fill('صحيفة الدعوى');await farBar.getByLabel('ما هو المستند').press('Enter');
-  await far.getByText(/^آخر ما سُمّي: صحيفة الدعوى TEST-1\.pdf/).waitFor({timeout:30000});
+  // A session note of a case in the register: its decision, typed from the paper, is recorded in the case on saving
+  // (owner, 16 November 2026: «change the current status in the background to the current info viewed»).
+  await farBar.getByLabel('ما هو المستند').fill('نوته جلسه');const rec=farBar.getByRole('checkbox',{name:'تسجيل قرار هذه الجلسة في القضية TEST-1'});await rec.check();
+  await farBar.getByLabel('ما هو المستند').press('Enter');await far.getByText('اختر قرار الجلسة، أو ألغِ «تسجيل القرار».').first().waitFor();
+  await farBar.getByRole('combobox',{name:'قرار الجلسة'}).selectOption('صدور الحكم');await farBar.getByLabel('التفاصيل (كما كُتبت)').fill('بالطلبات');
+  await farBar.getByLabel('ما هو المستند').press('Enter');
+  await far.getByText(/^آخر ما سُمّي: نوته جلسه TEST-1\.pdf · سُجل قرار الجلسة في TEST-1/).waitFor({timeout:30000});
+  {await db.exec('reset role');const procs=(await db.query("select p from public.mawatheeq_cases c, jsonb_array_elements(c.payload->'procedures') p where c.payload->>'code'='TEST-1' and p->>'decision'='صدور الحكم' and p->>'source'='إدخال يدوي'")).rows;await db.exec('set role anon');
+   assert.equal(procs.length,1,'The decision recorded once in the case');assert.match(procs[0].p.text,/صدور الحكم — بالطلبات/);}
   assert.ok((await page.evaluate(async()=>{const root=await navigator.storage.getDirectory(),daily=await root.getDirectoryHandle('daily'),o=[];
-   for await(const h of daily.values())if(h.kind==='directory')for await(const [n] of h.entries())o.push(n);return o})).includes('صحيفة الدعوى TEST-1.pdf'),'Renamed on the office computer');
+   for await(const h of daily.values())if(h.kind==='directory')for await(const [n] of h.entries())o.push(n);return o})).includes('نوته جلسه TEST-1.pdf'),'Renamed on the office computer');
   await far.close();
   // Stopped again from this Chrome: nobody elsewhere sees it any more.
   await page.getByRole('button',{name:'إيقاف الوصول'}).click();await page.getByText('أُوقف الوصول من الفروع.').first().waitFor();}

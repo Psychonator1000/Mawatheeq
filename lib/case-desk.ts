@@ -70,17 +70,36 @@ export function postingErrors(c: CaseRecord, today: string): PostingError[] {
 
 export type Sitting = { c: CaseRecord; date: string; time: string; court: string; venue: string; last?: Procedure; required: string };
 /** What the court asked for at the last sitting, for preparing the next one. */
+// Said as what to do (owner, 16 November 2026: «he says it should be already clear what to do»): the court's own words
+// from its roll («لورود التقرير», «للاطلاع منا», «اول جلسه (تم الاعلان)»…) and the app's own decisions alike, checked
+// against the decisions actually in the register; anything else is shown as the decision itself.
+const plain = (s: string) => s.replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\u064B-\u065Fـ]/g, '').replace(/\s+/g, ' ').trim();
+const ACTIONS: [RegExp, string | ((d: string) => string)][] = [
+  [/للشطب/, 'تُترك للشطب (لا حضور)'],
+  [/صدور الحكم/, 'راجع: صدر الحكم ولا تزال للقضية جلسة'],
+  [/حجز للحكم|للحكم|النطق|مد اجل/, 'حضور النطق بالحكم وتدوين المنطوق'],
+  [/مذكرات الختاميه|المذكرات الختاميه|مذكرات ختاميه/, 'تقديم المذكرة الختامية'],
+  [/تعقيب.*شهود|اقوال الشهود/, 'التعقيب على أقوال الشهود'],
+  [/شهود/, 'إحضار الشهود'],
+  [/ادخال خصم/, 'إدخال الخصم الجديد وإعلانه'],
+  [/الامانه|امانه الخبير/, 'سداد أمانة الخبير'],
+  [/ورود التقرير|للتقرير|بورود التقرير/, 'متابعة ورود تقرير الخبير، والاطلاع عليه والتعقيب'],
+  [/ورود الملف/, 'متابعة ورود الملف'],
+  [/اطلاع/, d => /منهم/.test(d) && !/منا/.test(d) ? 'حضور واستلام رد الخصم (الأجل لهم)' : 'إعداد مذكرة الرد (الأجل لنا)'],
+  [/مستندات/, 'تقديم المستندات المطلوبة'],
+  [/اعلان|اخطار/, d => /منا/.test(d) && !/تم الاعلان/.test(d) ? 'إعلان الخصم (الإعلان علينا)' : /اول جلسه/.test(d) ? '' : 'متابعة إعلان الخصم'],
+  [/خبراء|معاينه|حضور الاطراف|احاله/, 'حضور جلسة الخبراء'],
+  [/اداري/, 'حضور (تأجيل إداري)'],
+  [/اول جلسه/, d => /تم الاعلان/.test(d) ? 'الخصم معلن: حضور أول جلسة وتقديم المستندات' : 'حضور أول جلسة وتقديم الصحيفة والمستندات'],
+];
 export function requiredAction(p?: Procedure) {
-  const d = p ? decisionOf(p) : '';
-  if (!p) return 'الجلسة الأولى';
-  if (/مستندات/.test(d)) return 'تقديم المستندات المطلوبة';
-  if (/الاطلاع والرد/.test(d)) return 'إعداد المذكرة والرد';
-  if (/إعلان/.test(d)) return 'متابعة إعلان الخصم';
-  if (/شهود/.test(d)) return 'إحضار الشهود';
-  if (/حجز للحكم|النطق/.test(d)) return 'حضور النطق بالحكم';
-  if (/خبراء|معاينة|حضور الأطراف/.test(d)) return 'حضور جلسة الخبراء';
-  return d || 'متابعة';
+  if (!p) return 'حضور أول جلسة وتقديم الصحيفة والمستندات';
+  const d = decisionOf(p), t = plain(d);
+  for (const [re, what] of ACTIONS) if (re.test(t)) { const a = typeof what === 'string' ? what : what(t); if (a) return a; }
+  return d ? 'حسب القرار: ' + d : 'متابعة';
 }
+/** Whether a sitting is for pronouncing judgment (its roll line is then for the judgment's words). */
+export const forJudgment = (required: string) => required.startsWith('حضور النطق');
 /** Sittings from `from` to `to` (inclusive), by date then court: the sessions roll and its follow-up. */
 export function sittingsBetween(records: CaseRecord[], from: string, to: string): Sitting[] {
   return records.filter(live).flatMap(c => {

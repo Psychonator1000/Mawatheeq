@@ -5,9 +5,10 @@
 import { useSyncExternalStore } from 'react';
 import { loadKept, readFile, saveKept, type FileItem, type Store } from './file-room';
 import { caseCode } from './domain';
-import { scanCase, scanTitle } from './scan-names';
+import { scanCase, scanDate, scanTitle } from './scan-names';
 
-export type Hint = { title: string; code: string };
+/** What a scan is, its case's code, and for a session note the session's date (yyyy-mm-dd) when written on it. */
+export type Hint = { title: string; code: string; session?: string };
 type CaseLike = Parameters<typeof scanCase>[1][number];
 type State = { hints: Map<string, Hint>; reading: { done: number; total: number } | null };
 
@@ -26,7 +27,7 @@ function load() {
   return loaded ??= (async () => {
     try {
       const all = await kept(), hints = new Map(state.hints); let added = false;
-      for (const [k, h] of Object.entries(all)) if (!hints.has(k)) { hints.set(k, { title: h.title, code: h.code }); added = true; }
+      for (const [k, h] of Object.entries(all)) if (!hints.has(k)) { hints.set(k, { title: h.title, code: h.code, ...(h.session ? { session: h.session } : {}) }); added = true; }
       if (added) set({ hints });
     } finally { loaded = null; }
   })();
@@ -55,7 +56,9 @@ export const scanReading = {
         const f = todo[i];
         try {
           const pages = await extractPDF(await readFile(store, f), () => {}, ctrl.signal, 1, engine, { pages: [1] });
-          const text = pages.map(p => p.text).join('\n'), c = scanCase(text, cases), h: Hint = { title: scanTitle(text), code: c ? caseCode(c) : '' };
+          const text = pages.map(p => p.text).join('\n'), c = scanCase(text, cases), title = scanTitle(text);
+          const d = title === 'نوته جلسه' ? scanDate(text, true).split(' ') : [], session = d.length === 3 ? `${d[2]}-${d[1].padStart(2, '0')}-${d[0].padStart(2, '0')}` : '';
+          const h: Hint = { title, code: c ? caseCode(c) : '', ...(session ? { session } : {}) };
           set({ hints: new Map(state.hints).set(hintKey(f), h) }); keep(hintKey(f), h);
           found.forEach(l => l(f, h));
         } catch { if (ctrl.signal.aborted) break; }
