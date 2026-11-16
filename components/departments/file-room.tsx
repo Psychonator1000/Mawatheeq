@@ -8,8 +8,8 @@ import {clientName,tidyName} from '@/lib/clients';
 import {normalizeSearch} from '@/lib/case-browse';
 import {formatDate,todayISO,caseCode} from '@/lib/domain';
 import {assetUrl} from '@/lib/asset-url';
-import {HELPER_FILES,ROOTS,ROOT_KEYS,allowed,autoDaily,browserStore,canPick,dailyCounts,endsWithCode,fileToCase,fileToOrders,filesIn,folderSummaries,foldersIn,helperStatus,helperStore,loadPlaced,loadRoots,notePlaced,openFile,pickRoot,placesOf,readFile,remoteStore,saveFile,suggestName,typedName,saveRoots,setHelperBridge,setHelperRoots,
- type Bridge,type FileItem,type Folder,type HelperStatus,type Placed,type RootKey,type Roots,type Store} from '@/lib/file-room';
+import {HELPER_FILES,ROOTS,ROOT_KEYS,allowed,autoDaily,browserStore,canPick,dailyCounts,endsWithCode,fileToCase,fileToOrders,filesIn,folderSummaries,foldersIn,helperStatus,helperStore,loadPlaced,loadRoots,notePlaced,openFile,pickRoot,placesOf,readFile,remoteStore,VIEW_FILE,saveFile,suggestName,typedName,saveRoots,setHelperBridge,setHelperRoots,
+ type Bridge,type FileItem,type Viewing,type Folder,type HelperStatus,type Placed,type RootKey,type Roots,type Store} from '@/lib/file-room';
 import {filesRequest} from '@/lib/local-auth';
 import {backendAddress} from '@/lib/supabase-client';
 import {allowBrowserBridge,keptBridge,onBridgeState,startBrowserBridge,stopBrowserBridge,type KeptBridge} from '@/lib/file-bridge-browser';
@@ -17,6 +17,7 @@ import type {BridgeState} from '@/lib/file-bridge';
 import {DayBars,PulseStrip,PulseTile} from '../pulse';
 import {FilterBox} from '../filter-select';
 import {Empty,saveBlob} from '../shared';
+import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from '../ui/dialog';
 import {zipFileName} from '@/lib/zip-names';
 
 type Tab='inbox'|'daily'|'cases'|'orders'|'setup';
@@ -80,7 +81,7 @@ export default function FileRoom({cases,access}:{cases:CaseSummary[];access:Perm
    {tab==='daily'&&(ready('daily')?<DailyTab key={tick} store={store}/>:need('daily'))}
    {tab==='cases'&&(ready('cases')?<CasesTab key={tick} store={store} cases={cases} canEdit={access.canEdit&&!remote}/>:need('cases'))}
    {tab==='orders'&&(ready('orders')?<OrdersTab key={tick} store={store}/>:need('orders'))}
-  </div></section>;
+  </div><FileViewer/></section>;
 }
 
 function NeedRoot({k,onSetup}:{k:RootKey;onSetup:()=>void}){return <div className="file-room-need"><Empty title={'لم يُحدد مجلد «'+ROOTS[k].label+'»'} text={ROOTS[k].hint}/><button type="button" className="btn primary" onClick={onSetup}><FolderPlus size={15}/> تحديد المجلدات</button></div>}
@@ -181,6 +182,23 @@ function PdfFrame({title,src}:{title:string;src:string}){
  const ref=useRef<HTMLIFrameElement>(null);
  useLayoutEffect(()=>{const f=ref.current;return()=>{if(f)f.src='about:blank'}},[]);
  return <iframe ref={ref} className="file-preview" title={title} src={src}/>;
+}
+/** The page's own viewer for a document opened from any list: shown inside Mawatheeq, printed or downloaded from there. */
+function FileViewer(){
+ const [v,setV]=useState<Viewing|null>(null),[url,setUrl]=useState('');
+ useEffect(()=>{const on=(e:Event)=>setV((e as CustomEvent<Viewing|null>).detail);addEventListener(VIEW_FILE,on);return()=>removeEventListener(VIEW_FILE,on)},[]);
+ useEffect(()=>{if(!v?.blob){
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- nothing arrived yet: nothing to show
+  setUrl('');return}const u=URL.createObjectURL(v.blob);setUrl(u);
+  // Released a while after: the PDF viewer may still be reading it.
+  return()=>{setTimeout(()=>URL.revokeObjectURL(u),30000)}},[v?.blob]);
+ if(!v)return null;
+ const save=()=>{const a=document.createElement('a');a.href=url;a.download=v.name;document.body.append(a);a.click();a.remove()};
+ return <Dialog open onOpenChange={o=>{if(!o)setV(null)}}><DialogContent dir="rtl" className="office-dialog file-viewer-dialog">
+  <DialogHeader><DialogTitle><FileText size={17} aria-hidden/> <bdi>{v.name}</bdi></DialogTitle><DialogDescription>للطباعة استخدم زر الطباعة في أعلى المستند، أو نزّله لفتحه في برنامجه.</DialogDescription></DialogHeader>
+  {!url?<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ فتح الملف…</p>:/\.pdf$/i.test(v.name)?<PdfFrame title={'عرض '+v.name} src={url}/>:<img className="file-preview" alt={'عرض '+v.name} src={url}/>}
+  <div className="actions"><button type="button" className="btn primary" disabled={!url} onClick={save}><Download size={15}/> تنزيل</button><button type="button" className="btn" onClick={()=>setV(null)}>إغلاق</button></div>
+ </DialogContent></Dialog>;
 }
 type Show='pending'|'case'|'orders'|'all';
 /** «الوارد»: what the scanner put on the share; each scan copied by day by itself, then into a case or a company's payment orders. */

@@ -111,9 +111,9 @@ export function browserStore(roots: Roots): Store {
     async list(root, dir) {
       const handles: FileSystemHandle[] = [];
       for await (const e of values(await at(root, dir))) handles.push(e);
-      // Each file's size and date is a question to the network share: sixteen at a time, not one after another (a folder
+      // Each file's size and date is a question to the network share: eight at a time, not one after another (more at once and Chrome refuses: «too many calls are being made on file resources») (a folder
       // of a thousand scans took seconds, and a whole tab minutes).
-      const found = await inTurns(handles, 16, async e => {
+      const found = await inTurns(handles, 8, async e => {
         if (e.kind === 'directory') return { name: e.name, kind: 'dir', size: 0, modified: 0 } as Entry;
         const f = await (e as FileSystemFileHandle).getFile().catch(() => null);
         return f ? { name: e.name, kind: 'file', size: f.size, modified: f.lastModified } as Entry : null;
@@ -294,7 +294,7 @@ export async function folderSummaries(store: Store, root: RootKey, onProgress?: 
     const folder: Folder = { name: d, count: files.length, latest: files[0]?.modified || 0, ...(keep ? { files } : {}) };
     out.push(folder); onProgress?.(++done, subs.length, folder);
   } };
-  await Promise.all(Array.from({ length: 6 }, worker));
+  await Promise.all(Array.from({ length: 4 }, worker));
   return out;
 }
 /** The daily scanning folder: how many documents each day holds. A day is the office's own folder «15-11-2026»; the
@@ -344,16 +344,20 @@ export async function findOrderPdfs(store: Store, autos: string[]): Promise<Map<
   await look([], 2);
   return out;
 }
-/** Opens a document in a new tab (the browser's own viewer). */
+/** A document being shown in the page's own viewer (components/departments/file-room.tsx FileViewer). */
+export const VIEW_FILE = 'mawatheeq-view-file';
+export type Viewing = { name: string; blob?: Blob };
+/**
+ * Opens a document in the page's own viewer (owner, 16 November 2026: «Failed to load PDF document» in a new tab): the
+ * viewer opens at the click and shows the document when it has arrived. What a browser cannot show (Word, Excel) is
+ * downloaded instead, to open in its program.
+ */
 export async function openFile(store: Store, item: FileItem) {
-  // The tab opens at the click, and the document goes into it when it has arrived: a tab opened seconds later (a file
-  // fetched from another branch) is stopped by the browser as a pop-up.
-  const tab = window.open('', '_blank');
-  try {
-    const url = URL.createObjectURL(await readFile(store, item));
-    if (tab) { tab.opener = null; tab.location.href = url; } else window.open(url, '_blank', 'noopener');
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  } catch (e) { tab?.close(); throw e; }
+  if (!/\.(pdf|png|jpe?g|gif|webp)$/i.test(item.name)) return saveFile(store, item);
+  const tell = (v: Viewing | null) => window.dispatchEvent(new CustomEvent<Viewing | null>(VIEW_FILE, { detail: v }));
+  tell({ name: item.name });
+  try { const b = await readFile(store, item); tell({ name: item.name, blob: new Blob([b], { type: typeOf(item.name) || b.type }) }); }
+  catch (e) { tell(null); throw e; }
 }
 /** Saves a document to this computer's downloads. */
 export async function saveFile(store: Store, item: FileItem) {

@@ -489,6 +489,10 @@ try{
   await page.getByRole('button',{name:'إصلاح الأسماء (1)'}).click();await page.getByText('صُحح اسم ملف واحد.').first().waitFor();await opened.getByText('مستند بلا كود TEST-1.pdf').waitFor();
   await opened.getByRole('button',{name:'إعادة تسمية صحيفة TEST-1.pdf'}).click();await opened.getByLabel('الاسم الجديد لـ صحيفة TEST-1.pdf').fill('صحيفة الدعوى TEST-1');
   await opened.getByRole('button',{name:'حفظ الاسم'}).click();await opened.getByText('صحيفة الدعوى TEST-1.pdf').waitFor();await screen('file-room-case-folder');
+  // Opened inside the page's own viewer, not a new tab (owner, 16 November 2026: «Failed to load PDF document»).
+  await opened.getByRole('button',{name:'فتح صحيفة الدعوى TEST-1.pdf'}).click();const viewer=page.getByRole('dialog',{name:/صحيفة الدعوى TEST-1\.pdf/});
+  await viewer.locator('iframe.file-preview').waitFor();assert.equal(await viewer.getByRole('button',{name:'تنزيل'}).isEnabled(),true,'The document arrived');
+  await screen('file-room-viewer');await viewer.getByRole('button',{name:'إغلاق'}).last().click();await viewer.waitFor({state:'detached'});
   assert.deepEqual(await page.evaluate(async()=>{const root=await navigator.storage.getDirectory(),d=await (await root.getDirectoryHandle('cases')).getDirectoryHandle('TEST-1'),o=[];for await(const [n] of d.entries())o.push(n);return o.sort()}),['صحيفة الدعوى TEST-1.pdf','مستند بلا كود TEST-1.pdf'],'Renamed on the share, nothing else');
   await folders.locator('.story-row',{hasText:'TEST-1'}).first().click();
   await page.getByRole('button',{name:'أوامر الأداء'}).click();await page.getByRole('list',{name:'شركات أوامر الأداء'}).getByText('شركة اختبار').waitFor();

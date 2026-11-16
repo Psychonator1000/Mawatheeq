@@ -2079,3 +2079,6 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
 .case-files .row-actions .icon-btn{width:28px;height:28px;display:inline-grid;place-items:center;margin:0}
 .case-file-rename{display:flex;align-items:center;gap:4px;width:100%}
 .case-file-rename input{flex:1;min-width:0;min-height:28px;border:1px solid var(--border);border-radius:8px;padding:2px 8px;background:var(--card);color:inherit;font:inherit;font-size:13px}
+/* A document opened from the file room, shown inside the page. */
+.file-viewer-dialog{width:min(1100px,96vw);max-width:96vw}
+.file-viewer-dialog .file-preview{width:100%;height:min(74vh,900px);border:1px solid var(--border);border-radius:10px;background:#fff;object-fit:contain}
