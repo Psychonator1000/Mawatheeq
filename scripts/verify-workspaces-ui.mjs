@@ -501,21 +501,31 @@ try{
   await folders.locator('.story-row',{hasText:'TEST-1'}).first().click();
   await page.getByRole('button',{name:'أوامر الأداء'}).click();await page.getByRole('list',{name:'شركات أوامر الأداء'}).getByText('شركة اختبار').waitFor();
   await page.getByRole('button',{name:'المسح اليومي'}).click();await page.getByRole('list',{name:/^ملفات /}).getByText('scan-0002.pdf').waitFor();await screen('file-room-daily');
-  // The day's scans named one after another (owner, 16 November 2026): what the document is, then its code in its own
-  // field; a known code tells its case, a new one says so quietly, and Enter saves and opens the next scan.
-  {await page.getByRole('button',{name:'تسمية الملفات (2)'}).click();const bar=page.getByRole('complementary',{name:'تسمية الملف'});
-   await bar.getByLabel('ما هو المستند').fill('حكم');await bar.getByLabel('الكود').fill('TEST-1');await bar.locator('.scan-code-state.ok').waitFor();
+  // Names suggested before come back after the page is opened again (owner, 16 November 2026: «WEBSITE DOESN'T CACHE
+  // NAMES AFTER A RELOAD??»), and one is taken from its line with ✓.
+  {await page.evaluate(async()=>{const root=await navigator.storage.getDirectory(),daily=await root.getDirectoryHandle('daily'),hints={};
+    for await(const d of daily.values())if(d.kind==='directory')for await(const f of d.values())if(f.kind==='file'){const size=(await f.getFile()).size;
+     hints[`${d.name}/${f.name}|${size}`]=f.name==='scan-0002.pdf'?{title:'صحيفة دعوى',code:'TEST-1',at:Date.now()}:{title:'حكم',code:'TEST-1',at:Date.now()}}
+    const db=await new Promise((ok,no)=>{const r=indexedDB.open('mawatheeq-file-room',1);r.onupgradeneeded=()=>r.result.createObjectStore('roots');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+    await new Promise(ok=>{const t=db.transaction('roots','readwrite');t.objectStore('roots').put(hints,'scan-hints');t.oncomplete=ok})});
+   await page.getByRole('button',{name:'الوارد',exact:true}).click();await page.getByRole('button',{name:'المسح اليومي'}).click();
+   const day=page.getByRole('list',{name:/^ملفات /});await day.getByText('صحيفة دعوى · TEST-1').waitFor();
    // Chrome may refuse to rename in place on a network share (owner, 16 November 2026): the file is copied under its new
    // name and the old one removed instead.
    await page.evaluate(()=>{const m=FileSystemFileHandle.prototype.move;window.__move=m;FileSystemFileHandle.prototype.move=()=>Promise.reject(new DOMException('The request is not allowed by the user agent or the platform in the current context.','NotAllowedError'))});
-   await bar.getByLabel('الكود').press('Enter');await page.getByText(/^آخر ما سُمّي: حكم TEST-1\.pdf/).waitFor();
+   await day.getByRole('button',{name:'اعتماد الاسم المقترح لـ scan-0002.pdf'}).click();await page.getByText(/^آخر ما سُمّي: صحيفة دعوى TEST-1\.pdf/).waitFor();
    await page.evaluate(()=>{FileSystemFileHandle.prototype.move=window.__move});
+   // The rest one after another: what the document is, then its code in its own field; a known code tells its case, a
+   // new one says so quietly, and Enter saves.
+   await page.getByRole('button',{name:'تسمية الملفات (1)'}).click();const bar=page.getByRole('complementary',{name:'تسمية الملف'});
+   assert.equal(await bar.getByLabel('ما هو المستند').inputValue(),'حكم','The bar opens with the suggestion');assert.equal(await bar.getByLabel('الكود').inputValue(),'TEST-1');
+   await bar.locator('.scan-code-state.ok').waitFor();
    await bar.getByLabel('ما هو المستند').fill('نوته جلسه 16 11 2026');await bar.getByLabel('الكود').fill('99999');await bar.getByText('كود جديد: ليس في سجل القضايا ولا في ملفات القضايا').waitFor();
    await bar.getByText('يُحفظ باسم: نوته جلسه 16 11 2026 99999',{exact:true}).waitFor();await screen('file-room-name');
    await bar.getByLabel('ما هو المستند').press('Enter');await page.getByText('سُمّيت كل ملفات هذا اليوم.',{exact:false}).waitFor();
    assert.equal(await page.getByRole('complementary',{name:'تسمية الملف'}).count(),0,'The bar closes once every scan of the day has a name');
    assert.deepEqual(await page.evaluate(async()=>{const root=await navigator.storage.getDirectory(),daily=await root.getDirectoryHandle('daily'),o=[];
-    for await(const h of daily.values())if(h.kind==='directory')for await(const [n] of h.entries())o.push(n);return o.sort()}),['حكم TEST-1.pdf','نوته جلسه 16 11 2026 99999.pdf'],'Scans renamed in their day folder, nothing else');}
+    for await(const h of daily.values())if(h.kind==='directory')for await(const [n] of h.entries())o.push(n);return o.sort()}),['صحيفة دعوى TEST-1.pdf','نوته جلسه 16 11 2026 99999.pdf'],'Scans renamed in their day folder, nothing else');}
   // From the print page, a file that cannot print yet is read again from its payment order's PDF, found by its automatic
   // number in «أوامر الأداء» (owner, 15 November 2026: «quick access to files for easier rescan»).
   {await db.exec('reset role');const autos=(await db.query("select distinct coalesce(nullif(payload->>'fileAutoNumber',''),payload->>'orderAuto') n from mawatheeq_private.department_records where workspace='collections' and kind='file' and not archived and coalesce(nullif(payload->>'fileAutoNumber',''),payload->>'orderAuto') ~ '^[0-9]{9}$'")).rows.map(r=>r.n);await db.exec('set role anon');

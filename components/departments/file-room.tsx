@@ -9,7 +9,7 @@ import {clientName,tidyName} from '@/lib/clients';
 import {normalizeSearch} from '@/lib/case-browse';
 import {formatDate,todayISO,caseCode} from '@/lib/domain';
 import {assetUrl} from '@/lib/asset-url';
-import {HELPER_FILES,ROOTS,ROOT_KEYS,allowed,autoDaily,browserStore,canPick,dailyCounts,endsWithCode,fileToCase,fileToOrders,filesIn,folderSummaries,foldersIn,helperStatus,helperStore,loadPlaced,loadRoots,notePlaced,openFile,pickRoot,placesOf,readFile,remoteStore,remoteKept,REMOTE_FRESH,loadKept,VIEW_FILE,saveFile,suggestName,typedName,saveRoots,setHelperBridge,setHelperRoots,
+import {HELPER_FILES,ROOTS,ROOT_KEYS,allowed,autoDaily,browserStore,canPick,dailyCounts,endsWithCode,fileToCase,fileToOrders,filesIn,folderSummaries,foldersIn,helperStatus,helperStore,loadPlaced,loadRoots,notePlaced,openFile,pickRoot,placesOf,readFile,remoteStore,remoteKept,REMOTE_FRESH,loadKept,saveKept,VIEW_FILE,saveFile,suggestName,typedName,saveRoots,setHelperBridge,setHelperRoots,
  type Bridge,type FileItem,type Viewing,type Folder,type HelperStatus,type Placed,type RootKey,type Roots,type Store} from '@/lib/file-room';
 import {filesRequest} from '@/lib/local-auth';
 import {backendAddress} from '@/lib/supabase-client';
@@ -278,6 +278,14 @@ function splitName(name:string,known:(code:string)=>boolean){
  return {title:unnamed(stem)?'':stem,code:''};
 }
 type Hint={title:string;code:string};
+/** The names suggested for the scans, kept on this computer so a reload does not read them again (owner, 16 November 2026). */
+const HINTS='scan-hints',hintKey=(f:FileItem)=>`${f.dir.join('/')}/${f.name}|${f.size}`;
+async function keptHints(){return (await loadKept<Record<string,Hint&{at:number}>>(HINTS).catch(()=>null))||{}}
+let hintSaving=Promise.resolve();
+function keepHint(f:FileItem,h:Hint){hintSaving=hintSaving.then(async()=>{const all=await keptHints();all[hintKey(f)]={...h,at:Date.now()};
+ // The latest few thousand only.
+ const keys=Object.keys(all);if(keys.length>3000)for(const k of keys.sort((a,b)=>all[a].at-all[b].at).slice(0,keys.length-3000))delete all[k];
+ await saveKept(HINTS,all)}).catch(()=>{})}
 /**
  * «المسح اليومي»: a folder per day. The day's scans are named here one after another (owner, 16 November 2026: «add a
  * seperate bar where I can type the code in. if the code is already there then it's choosing from the dropdown menu, if
@@ -295,7 +303,10 @@ function DailyTab({store,cases,canEdit,ready}:{store:Store;cases:CaseSummary[];c
  useEffect(()=>{let live=true;dailyCounts(store).then(d=>{if(live){setDays(d);const last=[...d.keys()].sort().at(-1);if(last)setDay(last)}}).catch(e=>{if(live)setDays(new Map());toast.error((e as Error).message)});return()=>{live=false}},[store]);
  useEffect(()=>{const dir=day&&days?.get(day)?.dir;if(!dir){
   // eslint-disable-next-line react-hooks/set-state-in-effect -- no day chosen: nothing to list
-  setFiles([]);return}let live=true;filesIn(store,'daily',dir).then(f=>{if(live)setFiles(f)}).catch(()=>{if(live)setFiles([])});return()=>{live=false}},[store,day,days]);
+  setFiles([]);return}let live=true;filesIn(store,'daily',dir).then(async f=>{if(!live)return;setFiles(f);
+   // The suggestions read before for these scans come back with them.
+   const kept=await keptHints(),back=new Map<string,Hint>();for(const x of f){const h=kept[hintKey(x)];if(h)back.set(x.name,{title:h.title,code:h.code})}
+   if(live&&back.size)setHints(m=>new Map([...back,...m]))}).catch(()=>{if(live)setFiles([])});return()=>{live=false}},[store,day,days]);
  // The case folders' names count as known codes too (a folder made before its case was entered).
  useEffect(()=>{if(!canRename||!ready('cases'))return;let live=true;foldersIn(store,'cases').then(f=>{if(live)setFolderCodes(f)}).catch(()=>{});return()=>{live=false}},[store,canRename,ready]);
  useEffect(()=>()=>stopper.current?.abort(),[]);
@@ -348,7 +359,7 @@ function DailyTab({store,cases,canEdit,ready}:{store:Store;cases:CaseSummary[];c
   const {extractPDF,createOcrEngine}=await import('@/lib/pdf-reader'),engine=createOcrEngine();
   try{for(let i=0;i<todo.length&&!ctrl.signal.aborted;i++){const f=todo[i];
    try{const pages=await extractPDF(await readFile(store,f),()=>{},ctrl.signal,1,engine,{pages:[1]}),text=pages.map(p=>p.text).join('\n'),c=scanCase(text,cases),h={title:scanTitle(text),code:c?caseCode(c):''};
-    setHints(m=>new Map(m).set(f.name,h));
+    setHints(m=>new Map(m).set(f.name,h));keepHint(f,h);
     // The scan open in the bar gets what was found, unless something was already typed there.
     if(namingRef.current?.name===f.name){setTitle(t=>t||h.title);setCode(v=>v||h.code)}}
    catch{if(ctrl.signal.aborted)break}
