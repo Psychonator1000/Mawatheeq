@@ -23,7 +23,7 @@ async function allRows(table: string, light = false, expected?: Promise<number>)
   const action = table === 'mawatheeq_cases' ? 'cases_page' : 'documents_page', ask = (offset: number) => localRequest<StoredRow[] | null>(action, light ? { offset, light } : { offset }).then(r => r || []),
     // A page cut off by a busy database is asked once more after a moment before the read gives up.
     page = (offset: number) => ask(offset).catch(() => new Promise(r => setTimeout(r, 700 + Math.random() * 600)).then(() => ask(offset)));
-  // Four pages at a time, each asked for as soon as one returns, so a slow database answers several at once instead
+  // Two pages at a time, each asked for as soon as one returns, so a slow database answers several at once instead
   // of one round after another. Pages are read until one comes back short; once the number of records is known, no
   // page past the end is asked for (a full last page still asks for the one after it).
   const pages: StoredRow[][] = [];
@@ -37,7 +37,8 @@ async function allRows(table: string, light = false, expected?: Promise<number>)
       if (rows.length < 500) end = Math.min(end, i + 1); else if (i + 1 >= limit) limit = i + 2;
     }
   };
-  await Promise.all([worker(), worker(), worker(), worker()]);
+  // Two at a time: four at once from each open page overran the small database when two computers started together.
+  await Promise.all([worker(), worker()]);
   return pages.slice(0, end).flat();
 }
 
