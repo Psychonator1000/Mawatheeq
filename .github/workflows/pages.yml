@@ -76,6 +76,29 @@ jobs:
         if: github.event_name != 'pull_request'
         with:
           path: dist-pages
+      # Cloudflare Pages (owner, 16 November 2026: private repository, free hosting): the same site built for the root of its
+      # own address and published there too, while the GitHub address stays until the new one is confirmed. Runs only when
+      # the repository holds the two Cloudflare secrets; the key reaches this step only.
+      - name: Cloudflare configured?
+        id: cf
+        if: github.event_name != 'pull_request'
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: echo "on=$([ -n "$CF_TOKEN" ] && [ -n "$CF_ACCOUNT" ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+      - name: Build for Cloudflare Pages
+        if: steps.cf.outputs.on == 'yes'
+        run: pnpm run build:pages
+        env:
+          PAGES_BASE_PATH: /
+      - name: Publish to Cloudflare Pages
+        if: steps.cf.outputs.on == 'yes'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npx --yes wrangler@4 pages project list | grep -qw mawatheeq || npx --yes wrangler@4 pages project create mawatheeq --production-branch=main
+          npx --yes wrangler@4 pages deploy dist-pages --project-name=mawatheeq --branch=main --commit-dirty=true
 
   deploy:
     if: github.event_name != 'pull_request'
