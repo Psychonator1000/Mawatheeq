@@ -86,7 +86,13 @@ assert.deepEqual(of('roll-known').map(h => [h.dueDate, h.status, h.dueTime, h.as
 assert.equal(of('roll-known').find(h => h.dueDate === past).completionNote, 'تأجيل للإعلان — للاعلان');
 const freshId = all.find(c => c.payload.autoNumber === '900100400').id;
 assert.deepEqual(of(freshId).map(h => [h.dueDate, h.priority]), [[later, 'urgent']], 'Past dates are skipped; judgment days are urgent');
-assert.equal(of(all.find(c => c.payload.autoNumber === '900100500').id)[0].assigneeId, ownerId, 'An unknown lawyer leaves the hearing with the importer');
+// A lawyer with no account: nobody responsible yet, not the importer (owner, 17 November 2026: «just leave it empty»).
+const unassigned = of(all.find(c => c.payload.autoNumber === '900100500').id)[0];
+assert.equal(unassigned.assigneeId, '', 'An unknown lawyer leaves the hearing with nobody');
+{ await db.exec('reset role'); const rev = (await db.query('select revision from mawatheeq_private.work_items where id=$1', [unassigned.id])).rows[0].revision; await db.exec('set role anon');
+  const saved = await office(owner, 'save_work', { item: { ...unassigned, revision: rev, location: 'قاعة 3' } });
+  assert.equal((saved.item || saved).assigneeId, '', 'A hearing with nobody responsible can be saved');
+  await assert.rejects(() => office(owner, 'save_work', { item: { id: crypto.randomUUID(), revision: 0, caseId: '', title: 'مهمة بلا مسؤول', kind: 'task', dueDate: soon, dueTime: '', assigneeId: '', priority: 'normal', status: 'open', location: '', notes: '', completionNote: '' } }), /اختر موظفاً/, 'A task still needs someone'); }
 
 // Importing the same roll again adds nothing.
 const again = await roll(owner, cases, false);

@@ -68,7 +68,7 @@ export default function RollImport({onImported}:{onImported:()=>void}){
     </dl>
     {(s.sessionsKnown>0||s.hearingsKnown>0)&&<p className="muted">موجود من قبل ولن يتكرر: {s.sessionsKnown} جلسة مسجلة و{s.hearingsKnown} موعد.</p>}
     {s.newClients.length>0&&<p className="muted">سيُنشأ ملف موكل لكل اسم غير موجود في سجل الموكلين ({s.newClients.length}) ويُعلَّم للمراجعة؛ يمكن دمج المكرر لاحقاً.</p>}
-    {s.unknownLawyers.length>0&&<p className="muted">لا يوجد حساب باسم هؤلاء المحامين، فتُسند جلساتهم إليك: {s.unknownLawyers.join('، ')}.</p>}
+    {s.unknownLawyers.length>0&&<p className="muted">لا يوجد حساب باسم هؤلاء المحامين، فتبقى جلساتهم «بلا مسؤول» حتى تُوزع: {s.unknownLawyers.join('، ')}.</p>}
     {s.takenCodes.length>0&&<p className="muted">{s.takenCodes.length} قضية جديدة يحمل «ترقيمها الخاص» كود قضية أخرى، فتُضاف بلا كود: {s.takenCodes.slice(0,8).map(t=>t.code+' (آلي '+t.autoNumber+')').join('، ')}{s.takenCodes.length>8?'…':''}</p>}
     {s.ambiguous>0&&<p className="notice">{s.ambiguous} رقم آلي مسجل لأكثر من قضية في الدرجة نفسها، فتُرك دون تغيير: {s.ambiguousRows.slice(0,8).map(r=>r.autoNumber).join('، ')}</p>}
     {parsed.withoutNumber.length>0&&<p className="notice">{parsed.withoutNumber.length} جلسة بلا رقم آلي لا يمكن ربطها: {parsed.withoutNumber.map(w=>`${w.client||'—'} (${formatDate(w.date)})`).join('، ')}</p>}
