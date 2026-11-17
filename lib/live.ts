@@ -7,8 +7,8 @@ import { loadBackend } from './supabase-client';
  * hears it refreshes that part at once, fetching through its own permissions; the ping carries only which part
  * changed, never the content. The timed checks stay as the fallback when the channel is unavailable.
  */
-export type LiveTopic = 'chat' | 'paper' | 'comments' | 'cases' | 'office';
-export const LIVE_EVENT: Record<LiveTopic, string> = { chat: 'mawatheeq-live-chat', paper: 'mawatheeq-paper-files', comments: 'mawatheeq-live-comments', cases: 'mawatheeq-live-cases', office: 'mawatheeq-live-office' };
+export type LiveTopic = 'chat' | 'paper' | 'comments' | 'cases' | 'office' | 'tickets';
+export const LIVE_EVENT: Record<LiveTopic, string> = { chat: 'mawatheeq-live-chat', paper: 'mawatheeq-paper-files', comments: 'mawatheeq-live-comments', cases: 'mawatheeq-live-cases', office: 'mawatheeq-live-office', tickets: 'mawatheeq-tickets' };
 
 let channel: RealtimeChannel | null = null, ready = false;
 const queued = new Set<LiveTopic>();
@@ -79,6 +79,7 @@ export function liveTopicOf(endpoint: string, action: string, data: Record<strin
   if (endpoint === 'mawatheeq_office_request') return OFFICE_READS.includes(action) || /_page$|_history$|^export/.test(action) ? null : 'office';
   if (endpoint === 'mawatheeq_chat_request') return READS[endpoint].includes(action) ? null : 'chat';
   if (endpoint === 'mawatheeq_comment_request') return READS[endpoint].includes(action) || action === 'mark_mentions_read' ? null : 'comments';
+  if (endpoint === 'mawatheeq_ticket_request') return ['create', 'note', 'status'].includes(action) ? 'tickets' : null;
   if (endpoint === 'mawatheeq_department_request' && data.workspace === 'archive')
     return ['records_page', 'people', 'cases_page', 'check_export', 'history', 'desk_mine', 'desk_case', 'desk_journeys', 'log_clears'].includes(action) ? null : 'paper';
   return null;

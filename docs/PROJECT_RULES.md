@@ -72,6 +72,11 @@ The owner requested on 25 September 2026 that Mawatheeq run through GitHub with 
 - Conversations are one-to-one or groups; any employee may start either. Members read and write; the owner or an admin with the chat power may review any conversation read-only, and the panel says so.
 - References (people, cases, clients, work) are filtered on the server for both sender and reader; a reader without access sees only the typed label. Edits and deletions are allowed for 15 minutes. Attachments are ≤5 MB in the private `mawatheeq-chat` bucket via the local-files function. Polling only (no Realtime). Run `test:chat` when changing this.
 
+## Requests («الطلبات»)
+
+- Owner, 17 November 2026: everything asked of the office's support (the app, computers and network, errands, other) goes into one queue, from the 🎫 button beside the chat. Everyone sees only their own requests and the answers; holders of the `tickets` admin power (the owner always; the boss when given it on «فريق المكتب») see every request, reply, and move it through جديد → قيد العمل → تم or مرفوض. The asker may withdraw a request while it is new. Switched sessions carry no queue.
+- Each request carries where it was asked from (page, workspace, screen, browser, the last error shown in the past ten minutes), shown to the queue only. Attachments are ≤5 MB, five a request, in the private `mawatheeq-tickets` bucket via the local-files function; large screenshots are shrunk before upload. Run `test:local-auth` (verify-tickets-db) and the tools browser test when changing this.
+
 ## Office workflows and source verification
 
 - The 4 October 2026 clarification makes new case entry form-based. PDFs were for building the initial database; attachments remain optional for entry and verification. Never require a PDF to add a case or approve a source-based review.

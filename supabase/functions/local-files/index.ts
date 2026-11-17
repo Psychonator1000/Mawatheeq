@@ -29,7 +29,7 @@ async function answer(req: Request): Promise<Response> {
     const text = await req.text();
     if (text.length > 4096) return reply({ error: 'Request too large' }, 413);
     const body = JSON.parse(text);
-    if (!['upload', 'download', 'cleanup', 'chat_upload', 'chat_download', 'case_upload', 'case_download', 'case_delete'].includes(body.action) || !/^[a-f0-9]{64}$/.test(body.sessionToken || '')) return reply({ error: 'سجل الدخول أولاً.' }, 401);
+    if (!['upload', 'download', 'cleanup', 'chat_upload', 'chat_download', 'case_upload', 'case_download', 'case_delete', 'ticket_upload', 'ticket_download'].includes(body.action) || !/^[a-f0-9]{64}$/.test(body.sessionToken || '')) return reply({ error: 'سجل الدخول أولاً.' }, 401);
     const secrets = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}');
     const key = secrets.default || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
     if (!key) return reply({ error: 'Storage is not configured' }, 503);
@@ -49,6 +49,24 @@ async function answer(req: Request): Promise<Response> {
         return reply({ path: access.path, token: data.token });
       }
       const { data, error } = await chat.createSignedUrl(access.path, 60, body.download ? { download: String(body.name || true) } : undefined);
+      if (error) throw error;
+      return reply({ path: access.path, url: data.signedUrl });
+    }
+    // Requests («الطلبات»): the request checks it is the person's own or the queue's, and the size and type.
+    if (body.action === 'ticket_upload' || body.action === 'ticket_download') {
+      const upload = body.action === 'ticket_upload';
+      const { data: access, error: denied } = await admin.rpc('mawatheeq_ticket_request', {
+        p_token: body.sessionToken, p_action: upload ? 'file_upload' : 'file_download',
+        p_data: upload ? { id: body.ticketId, name: body.name, size: body.size, mime: body.mime } : { path: body.path },
+      });
+      if (denied || !access?.path) return reply({ error: denied?.message || 'لا تملك صلاحية الوصول إلى الملف.' }, 403);
+      const tickets = admin.storage.from('mawatheeq-tickets');
+      if (upload) {
+        const { data, error } = await tickets.createSignedUploadUrl(access.path, { upsert: false });
+        if (error) throw error;
+        return reply({ path: access.path, token: data.token });
+      }
+      const { data, error } = await tickets.createSignedUrl(access.path, 300, body.download ? { download: String(access.name || true) } : undefined);
       if (error) throw error;
       return reply({ path: access.path, url: data.signedUrl });
     }

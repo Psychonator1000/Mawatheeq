@@ -16,3 +16,4 @@ function headerSlot(className:string){
 
 export const [ChatSlot,useChatSlot]=headerSlot('chat-slot');
 export const [PaperSlot,usePaperSlot]=headerSlot('chat-slot paper-slot');
+export const [TicketSlot,useTicketSlot]=headerSlot('chat-slot ticket-slot');

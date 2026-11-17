@@ -9,6 +9,7 @@ import { lazy, Suspense } from 'react';
 // Chat loads after sign-in, not with the login page.
 const Chat = lazy(() => import('@/components/chat'));
 const PaperFiles = lazy(() => import('@/components/paper-files'));
+const Tickets = lazy(() => import('@/components/tickets'));
 const MotionLayer = lazy(() => import('@/components/motion-layer'));
 import ConnectionStatus from '@/components/connection-status';
 import {workspaceStorageKey} from '@/lib/departments';
@@ -18,6 +19,9 @@ import { cachedUser, cachedAccess, rememberUser, rememberAccess } from '@/lib/bo
 import { canSee, effectiveView, toolOff } from '@/lib/view-map';
 import BrandLogo from '@/components/brand-logo';
 import { userIdle } from '@/lib/live';
+import { noteErrors } from '@/lib/tickets';
+// The last error shown is remembered from the start, so a request («الطلبات») can say what went wrong.
+if (typeof window !== 'undefined') noteErrors();
 
 /** After leaving a staff account, the owner lands back on the staff list they switched from. */
 function backToStaffList() { sessionStorage.setItem(workspaceStorageKey, 'legal'); history.replaceState(null, '', '#settings'); }
@@ -130,7 +134,7 @@ export default function SharedApp() {
   const passwordForm = user && (passwordRequired || changingPassword);
   if (ready && user && !passwordForm) return <AccountContext.Provider value={{ username: user.username, busy, onChangePassword: () => { setChangingPassword(true); setMessage(''); setError(''); }, onLogout: () => void logout() }}>
     <Suspense fallback={null}><MotionLayer /></Suspense>
-    <Suspense fallback={null}>{!toolOff(cachedAccess(),'chat')&&<Chat userId={user.id} />}{canSee(effectiveView(cachedAccess()||{}),'page:paper')&&<PaperFiles userId={user.id} />}</Suspense>
+    <Suspense fallback={null}>{!toolOff(cachedAccess(),'chat')&&<Chat userId={user.id} />}{canSee(effectiveView(cachedAccess()||{}),'page:paper')&&<PaperFiles userId={user.id} />}<Tickets userId={user.id} /></Suspense>
     <ConnectionStatus />
     {user.role !== 'owner' && isSwitchedSession() && <div className="switch-banner" role="status"><span>أنت الآن داخل حساب <b dir="ltr">{user.username}</b> بصلاحياته فقط.</span><button className="btn" disabled={busy} onClick={() => { setBusy(true); backToStaffList(); void returnToOwner().finally(() => setBusy(false)); }}>العودة إلى حسابي</button></div>}
     <AuthorizedWorkspace key={user.id} owner={user.role==='owner'} />

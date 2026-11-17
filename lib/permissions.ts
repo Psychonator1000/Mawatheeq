@@ -32,13 +32,14 @@ export function canOpen(access: Permissions, section: string, admin = false) {
   if (section === 'daily') return admin || access.sections.some(s => s === 'daily' || s === 'work' || s === 'cases' || s === 'deadlines') || readsAllReports(access.adminPowers || []);
   return section === 'help' || (section === 'settings' ? admin : access.sections.includes(section as Section));
 }
-export type AdminPower = 'staff' | 'reviews' | 'settings' | 'backup' | 'chat';
+export type AdminPower = 'staff' | 'reviews' | 'settings' | 'backup' | 'chat' | 'tickets';
 export const ADMIN_POWERS: Record<AdminPower, { label: string; hint: string }> = {
   staff: { label: 'إدارة الموظفين والصلاحيات', hint: 'إضافة الحسابات وتعديل صلاحياتها وكلمات مرورها، والدخول بحساباتهم، ومنح صلاحيات الإدارة التي يملكها.' },
   reviews: { label: 'الاعتماد وتصحيح الدرجات', hint: 'اعتماد مراجعات المصادر، وتصحيح درجات التقاضي المغلقة أو التراجع عن النقل.' },
   settings: { label: 'إعدادات المكتب والاستيراد', hint: 'مدد المواعيد، واستيراد السجلات من Excel، ودمج ملفات الموكلين.' },
   backup: { label: 'النسخة الكاملة للبيانات', hint: 'لحساب مالك التطبيق فقط: تنزيل نسخة احتياطية كاملة لكل السجلات.' },
   chat: { label: 'مراجعة المحادثات والتعليقات', hint: 'قراءة كل محادثات الموظفين للمراجعة، وحذف التعليقات.' },
+  tickets: { label: 'استقبال الطلبات', hint: 'رؤية كل طلبات الموظفين (البرنامج والأجهزة والمهام) والرد عليها وتغيير حالتها.' },
 };
 export const ALL_POWERS = Object.keys(ADMIN_POWERS) as AdminPower[];
 export function powersOf(access: Pick<Permissions, 'adminPowers'>, owner = false): AdminPower[] { return owner ? ALL_POWERS : access.adminPowers || []; }

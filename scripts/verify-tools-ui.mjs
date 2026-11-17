@@ -74,7 +74,7 @@ async function wireFixture(ctx){
    try{const r=await rpc('mawatheeq_chat_request',[body.sessionToken,upload?'file_upload':'file_download',JSON.stringify(upload?{conversationId:body.conversationId,name:body.name,size:body.size,mime:body.mime}:{path:body.path})]);
     return route.fulfill({json:upload?{path:r.path,token:'synthetic'}:{path:r.path,url:'https://office-fixture.supabase.co/storage/v1/object/sign/mawatheeq-chat/'+r.path+'?token=synthetic'}})}
    catch(e){return route.fulfill({json:{error:e.message}})}}
-  if(!['mawatheeq_local_login','mawatheeq_appearance_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_department_request','mawatheeq_comment_request','mawatheeq_chat_request','mawatheeq_case_file_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
+  if(!['mawatheeq_local_login','mawatheeq_appearance_request','mawatheeq_ticket_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_department_request','mawatheeq_comment_request','mawatheeq_chat_request','mawatheeq_case_file_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
   const args=name==='mawatheeq_local_login'?[body.p_username,body.p_password]:[body.p_token,body.p_action,JSON.stringify(body.p_data||{})];
   try{await route.fulfill({json:await rpc(name,args)})}catch(e){await route.fulfill({status:400,json:{message:e.message,code:e.code||'P0001'}})}
  });
@@ -473,6 +473,29 @@ await page.locator('.people-lines .story-head').filter({hasText:`إجازات ${
 await page.getByRole('button',{name:/^الإجازات/}).click();
 await page.locator('.leave-lines').getByText(/3 أيام/).first().waitFor();
 await page.screenshot({path:artifacts+'/hr.png'});
+// «الطلبات» (owner, 17 November 2026): a request asked from the header, carried with the page it came from, then
+// worked from the queue; the one who asked sees its status.
+{await page.getByRole('button',{name:/^الطلبات/}).first().click();
+ const panel=page.getByRole('dialog',{name:'الطلبات'});
+ await panel.getByRole('radio',{name:'الأجهزة والشبكة'}).click();
+ assert.ok(await panel.getByRole('button',{name:'إرسال'}).isDisabled(),'Nothing to send yet');
+ await panel.getByLabel('ماذا تحتاج؟').fill('الطابعة في الطابق الثاني لا تطبع');
+ await panel.getByRole('button',{name:'إرسال'}).click();
+ await page.getByText(/أُرسل طلبك رقم \d+/).waitFor();
+ await panel.locator('.ticket-mine').getByText('الطابعة في الطابق الثاني لا تطبع').waitFor();
+ await panel.getByRole('button',{name:/^كل الطلبات/}).click();
+ const win=page.locator('.ticket-window');await win.getByRole('heading',{name:'الطلبات',exact:true}).waitFor();
+ await win.locator('.ticket-line').filter({hasText:'الطابعة في الطابق الثاني'}).click();
+ await win.locator('.ticket-facts').getByText('الصفحة').waitFor();
+ await win.getByRole('button',{name:'قيد العمل'}).click();
+ await win.locator('.ticket-full .tag').filter({hasText:'قيد العمل'}).waitFor();
+ await win.getByLabel('الرد').fill('سأرسل الفني');await win.getByRole('button',{name:'تم'}).click();
+ await win.locator('.ticket-thread').getByText('سأرسل الفني').waitFor();
+ await win.locator('.ticket-full .tag').filter({hasText:'تم'}).waitFor();
+ await page.screenshot({path:artifacts+'/tickets.png'});
+ await page.keyboard.press('Escape');await win.waitFor({state:'detached'});
+ const mine=await rpc('mawatheeq_ticket_request',[login.token,'list',JSON.stringify({status:'closed'})]);
+ assert.equal(mine.tickets[0].status,'done');assert.equal(mine.tickets[0].kind,'it');}
 // With full motion, effects never block work: ripples, view transitions, tabs and workspace switches stay interactive.
 const lively=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'no-preference',timezoneId:'Asia/Kuwait'});
 await lively.addInitScript(()=>{try{const k='mawatheeq.appearance.v1',a=JSON.parse(localStorage.getItem(k)||'{}');if(!a.performance){a.performance='full';localStorage.setItem(k,JSON.stringify(a))}}catch{/* test setup */}});
