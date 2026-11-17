@@ -4,11 +4,15 @@ import type { Conn } from './protocol.ts';
 import { ACTIONS, friendlyError, handle, type Deps, type Parsed, type Storage } from './core.ts';
 
 const cors = {
-  'Access-Control-Allow-Origin': 'https://psychonator1000.github.io',
+  'Access-Control-Allow-Origin': 'https://mawatheeq.pages.dev',
+  'Vary': 'Origin',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Cache-Control': 'no-store',
 };
+// The app's address, and its former one until it is taken down (owner, 17 November 2026: the move to Cloudflare Pages);
+// each answer names the address that asked, when it is one of these.
+const ORIGINS = ['https://mawatheeq.pages.dev', 'https://psychonator1000.github.io'];
 const reply = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
 function wrap(c: Deno.TcpConn | Deno.TlsConn, host: string): Conn {
@@ -40,10 +44,16 @@ async function connect(host: string, port: number, tls: boolean) {
 
 // JWT verification is disabled: like «local-files», every action is checked in Postgres against the app's session token.
 Deno.serve(async (req: Request) => {
+  const res = await answer(req), origin = req.headers.get('origin');
+  if (origin && ORIGINS.includes(origin)) res.headers.set('Access-Control-Allow-Origin', origin);
+  return res;
+});
+
+async function answer(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
   if (req.method !== 'POST') return reply({ error: 'Method not allowed' }, 405);
   const origin = req.headers.get('origin');
-  if (origin && origin !== cors['Access-Control-Allow-Origin']) return reply({ error: 'Origin not allowed' }, 403);
+  if (origin && !ORIGINS.includes(origin)) return reply({ error: 'Origin not allowed' }, 403);
   try {
     const text = await req.text();
     if (text.length > 400000) return reply({ error: 'الرسالة كبيرة جداً.' }, 413);
@@ -72,4 +82,4 @@ Deno.serve(async (req: Request) => {
   } catch (e) {
     return reply({ error: friendlyError(e) }, 500);
   }
-});
+}

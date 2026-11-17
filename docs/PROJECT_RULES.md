@@ -11,22 +11,22 @@ The owner requested on 25 September 2026 that Mawatheeq run through GitHub with 
 
 ## Delivery
 
-- Make the GitHub Pages frontend and Supabase backend the primary application. Approved members share server records and private documents within administrator-assigned permissions; do not substitute browser-only storage.
-- Validate requested changes and synchronize them to `Psychonator1000/Mawatheeq` on `main`. The GitHub Pages workflow publishes successful, configured builds automatically.
+- Make the Cloudflare Pages frontend (https://mawatheeq.pages.dev) and Supabase backend the primary application. Approved members share server records and private documents within administrator-assigned permissions; do not substitute browser-only storage.
+- Validate requested changes and synchronize them to `Psychonator1000/Mawatheeq` on `main`. The «Publish» workflow checks every change and publishes successful builds to Cloudflare Pages automatically.
 - Read the current branch and changed files before writing. Preserve unrelated edits and use fast-forward updates only.
 - Do not publish future changes to the previous hosting. Preserve the previous private database and files until an explicit, verified migration; never put them in GitHub.
 - Distinguish prepared source, configured backend, and successful deployment. Never describe the app as live unless deployment succeeds.
 
 ## Cost constraint
 
-- The owner requires this application to remain free. Keep the repository public, use standard GitHub-hosted runners and GitHub Pages, and keep the Supabase organization on the Free plan.
+- The owner requires this application to remain free. Since 17 November 2026 the repository is private (the boss: the code must not be where anybody could download it), the site is on Cloudflare Pages' free plan, builds use standard GitHub-hosted runners within the private repository's free monthly minutes (batch changes; never weaken the checks to save minutes), and the Supabase organization stays on the Free plan.
 - Do not upgrade plans, buy domains, add paid compute/storage/backups, enable paid email services, or start paid trials. Do not add payment details. If a free quota is exhausted, reduce usage or explain the limitation; do not introduce charges.
-- Use the default GitHub Pages address. The owner requires local usernames and passwords only. Do not add email addresses, email verification/recovery, Google sign-in, or SMTP services to the application.
+- Use the default Cloudflare Pages address (`mawatheeq.pages.dev`). The owner requires local usernames and passwords only. Do not add email addresses, email verification/recovery, Google sign-in, or SMTP services to the application.
 
 ## Data and access
 
 - Keep the public source free of case records, original PDFs, backups, credentials, and private deployment addresses. Keep `lib/data/seed.json` empty.
-- The GitHub page is public, but shared case data and PDFs require a valid local username session and approved office membership. Start with one admin account; there is no public registration. Never embed a password or session token in public files. Store only bcrypt password hashes and SHA-256 session hashes in the private database schema.
+- The site is public to visit, but shared case data and PDFs require a valid local username session and approved office membership. Start with one admin account; there is no public registration. Never embed a password or session token in public files. Store only bcrypt password hashes and SHA-256 session hashes in the private database schema.
 - Use only the Supabase project URL and publishable key in public frontend configuration. Never include a service-role key, secret key, password, or management token.
 - Keep database grants, row policies, custom session checks, and private storage policies in migrations. Test login failure, token expiry/revocation, data denial, and authorized access. The local-files Edge Function must validate the opaque session before using its server-only storage credentials.
 - Preserve conflict checks when more than one person edits a record.
@@ -34,8 +34,8 @@ The owner requested on 25 September 2026 that Mawatheeq run through GitHub with 
 
 ## Links
 
-- Link the README to the verified GitHub Pages deployment after activation. Do not use a misleading domain label or redirect readers to the previous hosting.
-- Only configure `mawatheeq.site` after ownership and DNS setup are confirmed. A custom domain is optional for the GitHub Pages address.
+- Link the README to the verified Cloudflare Pages deployment. Do not use a misleading domain label or redirect readers to the previous hosting.
+- Only configure `mawatheeq.site` after ownership and DNS setup are confirmed. A custom domain is optional for the Cloudflare Pages address.
 
 ## Office server and document direction
 

@@ -1,4 +1,4 @@
-name: GitHub Pages
+name: Publish
 
 on:
   push:
@@ -66,19 +66,9 @@ jobs:
           path: |
             ${{ runner.temp }}/office-ui
             ${{ runner.temp }}/office-vite.log
-      - run: pnpm run build:pages
-        env:
-          PAGES_BASE_PATH: /Mawatheeq/
-      - name: Check shared backend is configured
-        if: github.event_name != 'pull_request'
-        run: pnpm run check:pages-config
-      - uses: actions/upload-pages-artifact@v4
-        if: github.event_name != 'pull_request'
-        with:
-          path: dist-pages
-      # Cloudflare Pages (owner, 16 November 2026: private repository, free hosting): the same site built for the root of its
-      # own address and published there too, while the GitHub address stays until the new one is confirmed. Runs only when
-      # the repository holds the two Cloudflare secrets; the key reaches this step only.
+      # The site lives on Cloudflare Pages (owner, 16–17 November 2026: private repository, free hosting), built for the
+      # root of its own address and published when the repository holds the two Cloudflare secrets; the key reaches the
+      # publishing step only. GitHub's own hosting, which needs a public repository, is no longer used.
       - name: Cloudflare configured?
         id: cf
         if: github.event_name != 'pull_request'
@@ -87,10 +77,12 @@ jobs:
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: echo "on=$([ -n "$CF_TOKEN" ] && [ -n "$CF_ACCOUNT" ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
       - name: Build for Cloudflare Pages
-        if: steps.cf.outputs.on == 'yes'
         run: pnpm run build:pages
         env:
           PAGES_BASE_PATH: /
+      - name: Check shared backend is configured
+        if: github.event_name != 'pull_request'
+        run: pnpm run check:pages-config
       - name: Publish to Cloudflare Pages
         if: steps.cf.outputs.on == 'yes'
         env:
@@ -100,18 +92,3 @@ jobs:
           npx --yes wrangler@4 pages project list | grep -qw mawatheeq || npx --yes wrangler@4 pages project create mawatheeq --production-branch=main
           npx --yes wrangler@4 pages deploy dist-pages --project-name=mawatheeq --branch=main --commit-dirty=true
 
-  deploy:
-    if: github.event_name != 'pull_request'
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - uses: actions/configure-pages@v5
-      - name: Deploy
-        id: deployment
-        uses: actions/deploy-pages@v4

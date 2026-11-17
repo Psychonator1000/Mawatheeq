@@ -61,7 +61,7 @@ const fetchImpl = async (url, init) => {
   try { return { ok: true, status: 200, text: async () => JSON.stringify(await rpc('mawatheeq_files_bridge', [b.p_key, b.p_action, JSON.stringify(b.p_data)])) }; }
   catch (e) { return { ok: false, status: 400, text: async () => JSON.stringify({ message: e.message, code: e.code }) }; }
 };
-const APP = 'https://psychonator1000.github.io';
+const APP = 'https://mawatheeq.pages.dev';
 const helper = createFilesServer({ configPath: path.join(tmp, 'mawatheeq-files.json'), port: 0, fetchImpl, bridgeLoop: false });
 const port = await helper.listen();
 const local = (method, url, body) => new Promise((resolve, reject) => {

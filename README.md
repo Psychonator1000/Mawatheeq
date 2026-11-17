@@ -2,19 +2,19 @@
 
 Arabic, right-to-left legal case management with shared office records, PDF reading, and Word generation.
 
-## GitHub hosting
+## Hosting
 
-This version uses **GitHub Pages for the application** and **Supabase for shared records, private PDFs, and sign-in**.
+This version uses **Cloudflare Pages for the application** and **Supabase for shared records, private PDFs, and sign-in**. The source is kept in a private GitHub repository.
 
-**[Open Mawatheeq](https://psychonator1000.github.io/Mawatheeq/)**
+**[Open Mawatheeq](https://mawatheeq.pages.dev/)**
 
-The GitHub Pages deployment and public sign-in screen are verified. The shared Supabase backend is connected on the Free plan. Sign-in uses a local username and password, with one initial admin account. No email address, Google sign-in, or email verification is required. See [the setup guide](docs/GITHUB_PAGES_SETUP.md).
+The Cloudflare Pages deployment and sign-in screen are verified. The shared Supabase backend is connected on the Free plan. Sign-in uses a local username and password, with one initial admin account. No email address, Google sign-in, or email verification is required. See [the setup guide](docs/GITHUB_PAGES_SETUP.md).
 
-Share this repository or the app link. Approved members see and edit the same office records from any device. Accounts are provisioned privately; there is no public registration. The password is checked on the server and is never included in the public source.
+Share the app link. Approved members see and edit the same office records from any device. Accounts are provisioned privately; there is no public registration. The password is checked on the server and is never included in the source.
 
-The GitHub Actions workflow checks and builds every update on `main`, then deploys configured builds automatically. Pull requests run the checks without publishing.
+The «Publish» GitHub Actions workflow checks and builds every update on `main`, then publishes it to Cloudflare Pages automatically. Pull requests run the checks without publishing.
 
-The owner requires a free-only setup: keep the public repository, standard GitHub Actions runners, GitHub Pages address, and Supabase Free plan. Do not purchase domains, upgrade plans, or add paid services. Free quotas and inactivity restrictions can limit availability; see the setup guide.
+The owner requires a free-only setup: a private repository within GitHub's free build minutes, Cloudflare Pages' free plan, and the Supabase Free plan. Do not purchase domains, upgrade plans, or add paid services. Free quotas and inactivity restrictions can limit availability; see the setup guide.
 
 ## Features
 
@@ -44,7 +44,7 @@ The owner requires a free-only setup: keep the public repository, standard GitHu
 
 ## Data
 
-The public repository contains **empty case data** and parameterized Word templates. Client records, original PDFs, credentials, and private database exports are never stored in GitHub.
+The repository contains **empty case data** and parameterized Word templates. Client records, original PDFs, credentials, and private database exports are never stored in GitHub.
 
 The previous case records, procedure histories, insurance records, and original uploaded PDF have been restored to the private shared backend. Record counts and the original PDF download were verified. Incomplete legacy OCR text was not treated as a complete document draft; the restored original remains available for review. The case-data JSON download contains cases, procedures, and rules; original PDFs and saved document drafts require a separate storage/database backup.
 

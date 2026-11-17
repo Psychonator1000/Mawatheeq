@@ -15,7 +15,7 @@ fs.writeFileSync(path.join(dirs.inbox, 'scan-0002.pdf'), '%PDF-1.4 two two');
 fs.writeFileSync(path.join(dirs.outside, 'secret.pdf'), 'not for the app');
 fs.symlinkSync(dirs.outside, path.join(dirs.inbox, 'escape'));
 const configPath = path.join(tmp, 'mawatheeq-files.json');
-const APP = 'https://psychonator1000.github.io';
+const APP = 'https://mawatheeq.pages.dev';
 const { server, listen } = createFilesServer({ configPath, port: 0 });
 const port = await listen();
 
