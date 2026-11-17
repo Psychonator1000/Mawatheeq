@@ -1,9 +1,9 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {Download,FileText,LoaderCircle,Printer} from 'lucide-react';
+import {AArrowDown,AArrowUp,Download,FileText,LoaderCircle,Printer} from 'lucide-react';
 import {toast} from 'sonner';
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from '../ui/dialog';
 import {saveBlob} from '../shared';
-import {collectWord,openWord,printWords,renderWord,safeFileName,wordBlob,type WordDoc} from '@/lib/word-preview';
+import {collectWord,openWord,printWords,renderWord,resizeText,safeFileName,wordBlob,type WordDoc} from '@/lib/word-preview';
 import {zipFileName} from '@/lib/zip-names';
 
 export type WordItem={id:string;name:string;kind:'claim'|'bundle';blob:Blob};
@@ -64,6 +64,19 @@ export default function WordPreview({items,onClose}:{items:WordItem[];onClose:()
    toast.success(`نُزّل ${list.length} ملفات Word في مجلد واحد.`);
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
+ // The text selected on the page (or the whole paper) one point larger or smaller; drawn again at once, the same text
+ // still selected so another click goes on from there.
+ function resize(step:number){
+  const d=docs.current.get(shown.current),page=body.current;if(!d||!page)return;
+  keep();
+  const sel=window.getSelection(),inPage=!!sel&&!sel.isCollapsed&&page.contains(sel.anchorNode);
+  const picked=inPage?[...new Set(Array.from(page.querySelectorAll<HTMLElement>('[data-t]')).filter(el=>sel!.containsNode(el,true)).map(el=>Number(el.dataset.t)))]:null;
+  resizeText(d,page,picked&&picked.length?picked:null,step);
+  renderWord(d,page);
+  setEdited(s=>s.has(shown.current)?s:new Set(s).add(shown.current));
+  if(picked?.length){const spans=Array.from(page.querySelectorAll<HTMLElement>('[data-t]')).filter(el=>picked.includes(Number(el.dataset.t)));
+   if(spans.length){const r=document.createRange();r.setStartBefore(spans[0]);r.setEndAfter(spans[spans.length-1]);sel!.removeAllRanges();sel!.addRange(r)}}
+ }
  // Straight to the printer, as drawn here (with the corrections), one paper or all of them.
  async function print(list:WordItem[]){
   setBusy(true);
@@ -82,6 +95,11 @@ export default function WordPreview({items,onClose}:{items:WordItem[];onClose:()
     <button type="button" onClick={()=>pick(it.id)} aria-current={it.id===item?.id}><b><bdi>{final[it.id]}</bdi></b><small>{KIND_LABEL[it.kind]}{edited.has(it.id)?' · معدّل':''}</small></button></li>)}</ol>}
    <div className="word-preview-main">
     <label className="field word-preview-name"><span>اسم ملف Word</span><span className="word-preview-name-row"><input aria-label="اسم ملف Word" value={names[item?.id]??''} maxLength={120} onChange={e=>{const v=e.target.value;setNames(n=>({...n,[item.id]:v}))}} placeholder="اسم الملف"/><em>.docx</em></span></label>
+    <div className="word-preview-tools" role="toolbar" aria-label="حجم الخط">
+     <button type="button" className="btn" disabled={busy||loading} onMouseDown={e=>e.preventDefault()} onClick={()=>resize(-1)} title="حدد نصاً لتصغيره وحده، أو صغّر الصفحة كلها"><AArrowDown size={16}/> تصغير الخط</button>
+     <button type="button" className="btn" disabled={busy||loading} onMouseDown={e=>e.preventDefault()} onClick={()=>resize(1)} title="حدد نصاً لتكبيره وحده، أو كبّر الصفحة كلها"><AArrowUp size={16}/> تكبير الخط</button>
+     <small className="muted">حدد نصاً لتغيير حجمه وحده؛ بلا تحديد يتغير حجم الصفحة كلها.</small>
+    </div>
     <div className="word-preview-area" ref={area} onInput={()=>setEdited(s=>s.has(item.id)?s:new Set(s).add(item.id))}
      onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();document.execCommand('insertLineBreak')}}}>
      {loading&&<p className="word-preview-wait" role="status"><LoaderCircle className="spin" size={16}/> جارٍ تجهيز المعاينة…</p>}

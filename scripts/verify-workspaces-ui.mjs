@@ -137,6 +137,13 @@ try{
  assert.equal(await page.locator('#wd-print-root [contenteditable]').count(),0,'Nothing is editable on the printed sheets');
  await page.emulateMedia({media:'print'});await page.pdf({path:artifacts+'/printed-papers.pdf',format:'A4',printBackground:true,preferCSSPageSize:true});await page.emulateMedia({media:'screen'});
  await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));await page.locator('#wd-print-root').waitFor({state:'detached'});
+ // The font made larger on the text selected, there only (owner's boss, 17 November 2026: «حجم الخط ما قادر يعدله»).
+ {const sized=dlg.locator('[data-t]').filter({hasText:'مصحح قبل الطباعة'}).first(),other=dlg.locator('[data-t]').filter({hasNotText:'مصحح قبل الطباعة'}).first();
+  const px=async l=>l.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)),before=await px(sized),otherBefore=await px(other);
+  await sized.evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);const s=getSelection();s.removeAllRanges();s.addRange(r)});
+  await dlg.getByRole('button',{name:'تكبير الخط'}).click();await dlg.getByRole('button',{name:'تكبير الخط'}).click();
+  const after=await px(dlg.locator('[data-t]').filter({hasText:'مصحح قبل الطباعة'}).first());
+  assert.ok(Math.abs(after-before-2*4/3)<0.6,`Two points larger on screen (${before} → ${after})`);assert.equal(await px(other),otherBefore,'The rest keeps its size');}
  await dlg.getByLabel('اسم ملف Word',{exact:true}).fill('صحيفة مخصصة');
  // Several papers download as one folder (a zip): a «حافظة» folder and a «صحيفة دعوى» folder when both are printed.
  page.on('download',onDownload);await dlg.getByRole('button',{name:'تنزيل الكل (2)'}).click();
@@ -145,7 +152,9 @@ try{
  {const chunks=[];for await(const c of await files[0].createReadStream())chunks.push(c);const PizZip=(await import('pizzip')).default,zip=new PizZip(Buffer.concat(chunks));
   assert.deepEqual(Object.keys(zip.files).filter(n=>n.endsWith('.docx')).sort(),['حافظة/خصم اختبار التحصيل - حافظة.docx','صحيفة دعوى/صحيفة مخصصة.docx'].sort());
   const claim=zip.file('صحيفة دعوى/صحيفة مخصصة.docx').asUint8Array(),xml=new PizZip(claim).file('word/document.xml').asText();
-  assert.ok(xml.includes('مصحح قبل الطباعة'),'The correction made on the page is in the downloaded claim');assert.match(xml,/<w:br\/><w:t[^>]*>سطر جديد<\/w:t>/,'The new line follows a Word line break');assert.equal(xml.includes('\uE000'),false,'No preview marks left in the file');}
+  assert.ok(xml.includes('مصحح قبل الطباعة'),'The correction made on the page is in the downloaded claim');assert.match(xml,/<w:br\/><w:t[^>]*>سطر جديد<\/w:t>/,'The new line follows a Word line break');assert.equal(xml.includes('\uE000'),false,'No preview marks left in the file');
+  {const run=[...xml.matchAll(/<w:r\b[^>]*>(?:(?!<\/w:r>).)*?<\/w:r>/gs)].map(m=>m[0]).find(r=>r.includes('مصحح قبل الطباعة'))||'';
+   assert.match(run,/<w:sz w:val="\d+"\/>/,'The new size is in the Word file, on that text: '+run.slice(0,300));assert.ok(run.indexOf('<w:sz ')<run.indexOf('<w:szCs '),'In the order Word expects');}}
  await page.setViewportSize({width:390,height:844});await screen('word-preview-mobile');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true,'The preview fits a phone');await page.setViewportSize({width:1440,height:1000});
  await dlg.getByRole('button',{name:'إغلاق'}).last().click();await dlg.waitFor({state:'detached'});}
  await screen('collections-batch-desktop');await click('ملفات التحصيل');

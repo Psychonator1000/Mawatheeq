@@ -94,6 +94,44 @@ export function collectWord(doc: WordDoc, body: HTMLElement) {
   for (const [i, text] of final) if (doc.texts[i] && textOf(doc, i) !== text) writeText(doc, i, text);
 }
 
+// Word keeps a run's properties in a fixed order; the size goes after these and before the rest, or Word calls the file
+// damaged.
+const AFTER_SIZE = ['highlight', 'u', 'effect', 'bdr', 'shd', 'fitText', 'vertAlign', 'rtl', 'cs', 'em', 'lang', 'eastAsianLayout', 'specVanish', 'oMath', 'rPrChange'];
+const childW = (el: Element, name: string) => Array.from(el.children).find(c => c.namespaceURI === W && c.localName === name);
+function setSize(doc: WordDoc, run: Element, halfPoints: number) {
+  let rPr = childW(run, 'rPr');
+  if (!rPr) { rPr = doc.dom.createElementNS(W, 'w:rPr'); run.insertBefore(rPr, run.firstChild); }
+  let at: Element | null = Array.from(rPr.children).find(c => AFTER_SIZE.includes(c.localName)) || null;
+  for (const name of ['szCs', 'sz']) {
+    let el = childW(rPr, name);
+    if (!el) { el = doc.dom.createElementNS(W, 'w:' + name); rPr.insertBefore(el, at); }
+    el.setAttributeNS(W, 'w:val', String(halfPoints));
+    at = el;
+  }
+}
+/**
+ * The text made larger or smaller by `step` points (owner's boss, 17 November 2026: «حجم الخط ما قادر يعدله»): the pieces
+ * given, or every piece when none are; each from the size it is drawn at now, between 6 and 72 points. Written into the
+ * Word file, so the download and the print both carry it.
+ */
+export function resizeText(doc: WordDoc, body: HTMLElement, pieces: number[] | null, step: number) {
+  const drawnAt = new Map<number, number>();
+  for (const span of Array.from(body.querySelectorAll<HTMLElement>('[data-t]'))) {
+    const i = Number(span.dataset.t);
+    if (!drawnAt.has(i)) drawnAt.set(i, parseFloat(getComputedStyle(span).fontSize) * 0.75);
+  }
+  const done = new Set<Element>();
+  for (const i of pieces ?? [...drawnAt.keys()]) {
+    const pt = drawnAt.get(i); if (!pt) continue;
+    const half = Math.round(Math.max(6, Math.min(72, Math.round(pt) + step)) * 2);
+    for (const j of [i, ...(doc.twins.get(i) || [])]) {
+      const run = doc.texts[j]?.parentElement;
+      if (!run || run.localName !== 'r' || done.has(run)) continue;
+      done.add(run); setSize(doc, run, half);
+    }
+  }
+}
+
 /** The clean Word file, with every edit made so far. */
 export function wordBlob(doc: WordDoc): Blob {
   doc.zip.file('word/document.xml', new XMLSerializer().serializeToString(doc.dom));

@@ -1340,6 +1340,7 @@ fieldset.ve-locked :is(input,textarea,select,button,[role=combobox]){cursor:not-
 .word-preview-page .word-edit:hover{background:rgb(255 230 150/.35)}
 .word-preview-page .word-edit:focus{background:rgb(255 230 150/.5);box-shadow:0 0 0 1px #d9a400}
 .word-preview-actions{margin:0}
+.word-preview-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.word-preview-tools .btn{min-height:32px;padding:4px 10px}.word-preview-tools small{font-size:12px}
 @media(max-width:760px){.word-preview.many{grid-template-columns:1fr;grid-template-rows:minmax(0,120px) 1fr}}
 /* «مهام اليوم والتقرير»: a bar for the day and the person, then the missions and the report side by side, each scrolling inside. */
 .day-desk{display:flex;flex-direction:column;gap:0;height:calc(100dvh - var(--legal-desk-offset,150px));min-height:460px}
