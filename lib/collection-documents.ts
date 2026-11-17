@@ -9,10 +9,11 @@ export const COLLECTION_LABELS=Object.fromEntries(COLLECTION_FIELDS.flatMap(([,f
 // The papers are prepared before the lawsuit is filed («تحت الرفع»): its number, court, circuit and hearing date are
 // written in after filing, so they are not required here (the server checks the same lists).
 const required={
-// Only what the office's own claims carry (owner's example, 11 November 2026), the subscription line included (owner,
-// 14 November 2026: «a must»): identity numbers, the payment order's court and rejection date and the statement's date
-// are left as a dotted blank to fill in by hand when unknown.
- claim:['company','defendant','nationality','address','amount','amountWords','account','phone','orderNumber','demandDate'],
+// Only what the office's own claims carry (owner's example, 11 November 2026): identity numbers, the payment order's
+// court and rejection date are left as a dotted blank to fill in by hand when unknown. The subscription line and the
+// statement's date are no longer in the claim (owner, 17 November 2026), so the subscription number no longer holds a
+// claim back; it is still read and kept on the file.
+ claim:['company','defendant','nationality','address','amount','amountWords','account','orderNumber','demandDate'],
  bundle:['company','defendant'],
 };
 /** Empty fields each document still needs, by field key: which documents ask for it. */

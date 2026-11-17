@@ -1,3 +1,4 @@
+import { stopAppearanceSync, syncAppearance } from '@/lib/appearance-sync';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { RefreshCw } from 'lucide-react';
 import WorkspaceHub from '@/components/workspace-hub';
@@ -45,6 +46,12 @@ export default function SharedApp() {
     const timer = window.setInterval(ping, 60000);
     document.addEventListener('visibilitychange', ping);
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', ping); };
+  }, [userId]);
+  // The look of the app kept with the account (lib/appearance-sync.ts); not while the owner works inside a staff account.
+  useEffect(() => {
+    if (!userId || isSwitchedSession()) return;
+    void syncAppearance(userId);
+    return () => stopAppearanceSync();
   }, [userId]);
 
   useEffect(() => {

@@ -41,6 +41,8 @@ try {
   assert.equal(r.status, 200); assert.equal(r.data.app, 'mawatheeq-files'); assert.equal(r.data.roots.inbox.ok, false);
   assert.equal((await call('GET', '/list?root=inbox', { origin: null })).status, 403, 'No origin: only the status');
   assert.equal((await call('GET', '/status', { origin: 'https://evil.example' })).status, 403, 'Another site is refused');
+  assert.equal((await call('GET', '/status', { origin: 'https://mawatheeq.pages.dev' })).status, 200, 'The office site on Cloudflare is answered');
+  assert.equal((await call('GET', '/status', { origin: 'https://someone-else.pages.dev' })).status, 403, 'Another Cloudflare site is not');
   assert.equal((await call('GET', '/status', { host: 'evil.example:' + port })).status, 421, 'Another host name (DNS rebinding) is refused');
   r = await call('OPTIONS', '/copy');
   assert.equal(r.status, 204); assert.equal(r.headers['access-control-allow-origin'], APP); assert.equal(r.headers['access-control-allow-private-network'], 'true');

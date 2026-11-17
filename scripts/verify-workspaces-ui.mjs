@@ -38,7 +38,7 @@ await page.route('https://office-fixture.supabase.co/**',async route=>{
  const req=route.request();const url=new URL(req.url());
  if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'}});
  const name=url.pathname.split('/').pop();const body=req.postDataJSON();calls.push({name,action:body?.p_action});
- if(!['mawatheeq_local_login','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_department_request','mawatheeq_books_request','mawatheeq_files_request','mawatheeq_files_bridge'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
+ if(!['mawatheeq_local_login','mawatheeq_appearance_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_department_request','mawatheeq_books_request','mawatheeq_files_request','mawatheeq_files_bridge'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
  const args=name==='mawatheeq_local_login'?[body.p_username,body.p_password]:name==='mawatheeq_files_bridge'?[body.p_key,body.p_action,JSON.stringify(body.p_data||{})]:[body.p_token,body.p_action,JSON.stringify(body.p_data||{})];
  try{await route.fulfill({json:await rpc(name,args)})}catch(e){await route.fulfill({status:400,json:{message:e.message,code:e.code||'P0001'}})}
 });
@@ -545,7 +545,8 @@ try{
    assert.equal(await bar.getByLabel('ما هو المستند').inputValue(),'حكم','The bar opens with the suggestion');assert.equal(await bar.getByLabel('الكود').inputValue(),'TEST-1');
    await bar.locator('.scan-code-state.ok').waitFor();
    // Its ▼ opens the whole list, in any browser (owner: «you had a dropdown menu before, where did it go?»).
-   await bar.getByRole('button',{name:'عرض القائمة'}).first().click();await bar.getByRole('option',{name:'حافظة مستندات'}).click();
+   await bar.getByRole('button',{name:'عرض القائمة'}).first().click();
+   assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('.suggest-list [role=option]')].filter(o=>{const r=o.getBoundingClientRect(),l=o.closest('.suggest-list').getBoundingClientRect();return r.bottom<=l.bottom&&r.top>=l.top&&r.bottom<innerHeight&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('[role=option]')!==o}).map(o=>o.textContent)),[],'The list is on top: nothing below it covers a choice');await bar.getByRole('option',{name:'حافظة مستندات'}).click();
    assert.equal(await bar.getByLabel('ما هو المستند').inputValue(),'حافظة مستندات');
    await bar.getByLabel('ما هو المستند').fill('نوته جلسه 16 11 2026');await bar.getByLabel('الكود').fill('99999');await bar.getByText('كود جديد: ليس في سجل القضايا ولا في ملفات القضايا').waitFor();
    // A new code: whether to make its folder is asked beside it, not ticked until the person says so.

@@ -152,11 +152,18 @@ function applyThemedCursor(theme: string, dark: boolean) {
   root.style.setProperty('--cursor-arrow', svgUrl(normal, 6, 3, 'auto'));
   root.style.setProperty('--cursor-hand', svgUrl(hand, 6, 3, 'pointer'));
 }
-export function saveAppearance(a: Appearance) {
+// Told of each change the person makes, to keep it with their account too (lib/appearance-sync.ts).
+let savedHook: ((a: Appearance) => void) | undefined;
+export function onAppearanceSaved(hook: ((a: Appearance) => void) | undefined) { savedHook = hook; }
+/** `fromAccount`: the look brought back from the person's account, not a change to send back to it. */
+export function saveAppearance(a: Appearance, fromAccount = false) {
   applyAppearance(a);
   try { localStorage.setItem(key, JSON.stringify(a)); } catch { /* Preferences still apply for this visit. */ }
   window.dispatchEvent(new Event('mawatheeq-appearance'));
+  if (!fromAccount) savedHook?.(a);
 }
+/** Whether this browser has a look of its own already (chosen here before, or brought from the account). */
+export const hasSavedAppearance = () => { try { return localStorage.getItem(key) !== null; } catch { return false; } };
 /** Any animation at all: not switched off here and not reduced by the device. */
 export const motionAllowed = () => document.documentElement.dataset.motion !== 'off' && document.documentElement.dataset.perf !== 'lite' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SLOW_KEY = 'mawatheeq.slow-device';

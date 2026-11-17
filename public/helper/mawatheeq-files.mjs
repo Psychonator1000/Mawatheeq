@@ -24,12 +24,13 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = '1.4.0';
+export const VERSION = '1.4.1';
 /** A piece of an answer sent to the server, and the largest file sent to another branch. */
 export const CHUNK = 768 * 1024, MAX_REMOTE_FILE = 50 * 1024 * 1024;
 export const ROOT_KEYS = ['inbox', 'daily', 'cases', 'orders'];
 const DEFAULT_PORT = 47821;
-const DEFAULT_ORIGINS = ['https://psychonator1000.github.io', 'http://localhost:8080', 'http://127.0.0.1:8080', 'http://localhost:4175', 'http://127.0.0.1:4175'];
+// The office's site on Cloudflare (owner, 17 November 2026) and, until it is retired, its first address on GitHub.
+const DEFAULT_ORIGINS = ['https://mawatheeq.pages.dev', 'https://psychonator1000.github.io', 'http://localhost:8080', 'http://127.0.0.1:8080', 'http://localhost:4175', 'http://127.0.0.1:4175'];
 const TYPES = { '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.tif': 'image/tiff', '.tiff': 'image/tiff', '.json': 'application/json' };
 
 /** A folder or file name that stays inside its folder: no separators, no «.» or «..», nothing Windows refuses. */

@@ -210,6 +210,8 @@ export function helperStore(status: HelperStatus): Store {
 export type Bridge = { id: string; name: string; online: boolean; lastSeen: string | null; version: string | null; roots: Partial<Record<RootKey, { label: string; ok: boolean }>> };
 export type FilesCall = <T>(action: string, data?: Record<string, unknown>) => Promise<T>;
 const pause = (ms: number) => new Promise(r => setTimeout(r, ms));
+/** Told (on window) when another office computer answers in place of the one this page uses. */
+export const REMOTE_SWITCH = 'mawatheeq:remote-switch';
 /** Told (on window) when a newer listing of a folder arrived from the office computer than the one shown. */
 export const REMOTE_FRESH = 'mawatheeq:remote-fresh';
 /** The last listing of each of an office computer's folders, kept on this computer. */
@@ -254,8 +256,15 @@ export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause, opts:
       // Nobody took the question yet: is the office computer still there?
       if (r.status === 'waiting' && Date.now() - checked > 15000) {
         checked = Date.now();
-        const now = (await call<{ bridges: Bridge[] }>('bridges').catch(() => null))?.bridges.find(x => x.id === bridge.id);
-        if (now && !now.online) throw offlineError(now);
+        const all = (await call<{ bridges: Bridge[] }>('bridges').catch(() => null))?.bridges || [], now = all.find(x => x.id === bridge.id);
+        if (now && !now.online) {
+          // Another office computer answers now (the same one set up again on the new address): the page moves to it.
+          if (all.some(x => x.online && x.id !== bridge.id)) {
+            if (typeof window !== 'undefined') window.dispatchEvent(new Event(REMOTE_SWITCH));
+            throw new Error('جهاز المكتب متصل من عنوان آخر؛ تنتقل الصفحة إليه الآن. أعد المحاولة بعد لحظة.');
+          }
+          throw offlineError(now);
+        }
       }
       if (Date.now() - start > 16 * 60000) throw new Error('لم يُجب جهاز المكتب. تأكد أنه يعمل ومواثيق مفتوح عليه.');
       await wait(gap);

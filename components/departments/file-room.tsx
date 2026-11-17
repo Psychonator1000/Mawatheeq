@@ -13,7 +13,7 @@ import {lastSitting} from '@/lib/case-desk';
 import {fullCase} from '@/lib/shared-backend';
 import {cachedUser} from '@/lib/boot-cache';
 import {assetUrl} from '@/lib/asset-url';
-import {HELPER_FILES,ROOTS,ROOT_KEYS,allowed,autoDaily,browserStore,canPick,dailyCounts,endsWithCode,fileToCase,fileToOrders,filesIn,folderSummaries,foldersIn,helperStatus,helperStore,loadPlaced,loadRoots,notePlaced,openFile,pickRoot,placesOf,readFile,remoteStore,remoteKept,renameDaily,dailyToCase,safeName,REMOTE_FRESH,loadKept,VIEW_FILE,saveFile,suggestName,typedName,saveRoots,setHelperBridge,setHelperRoots,
+import {HELPER_FILES,ROOTS,ROOT_KEYS,allowed,autoDaily,browserStore,canPick,dailyCounts,endsWithCode,fileToCase,fileToOrders,filesIn,folderSummaries,foldersIn,helperStatus,helperStore,loadPlaced,loadRoots,notePlaced,openFile,pickRoot,placesOf,readFile,remoteStore,remoteKept,REMOTE_SWITCH,renameDaily,dailyToCase,safeName,REMOTE_FRESH,loadKept,VIEW_FILE,saveFile,suggestName,typedName,saveRoots,setHelperBridge,setHelperRoots,
  type Bridge,type FileItem,type Viewing,type Folder,type HelperStatus,type Placed,type RootKey,type Roots,type Store} from '@/lib/file-room';
 import {filesRequest} from '@/lib/local-auth';
 import {backendAddress} from '@/lib/supabase-client';
@@ -46,6 +46,9 @@ export default function FileRoom({cases,access}:{cases:CaseSummary[];access:Perm
  // A newer listing from the office computer than the one shown: offered, never swapped in under the person's hands.
  useEffect(()=>{const on=()=>setFresh(true);addEventListener(REMOTE_FRESH,on);return()=>removeEventListener(REMOTE_FRESH,on)},[]);
  const reload=useCallback(()=>setTick(t=>t+1),[]);
+ // Another office computer answering in place of this one (owner, 17 November 2026: the Kuwait PC set up again on the
+ // new address kept its old, silent twin): the page moves to it by itself.
+ useEffect(()=>{const on=()=>reload();addEventListener(REMOTE_SWITCH,on);return()=>removeEventListener(REMOTE_SWITCH,on)},[reload]);
  useEffect(()=>{let live=true;void (async()=>{
   // The helper first (any browser); then the browser's own folder access; else how to start the helper.
   const roots=canPick()?await loadRoots().catch(()=>({} as Roots)):null,given=!!(window as unknown as {__mawatheeqFileRoots?:unknown}).__mawatheeqFileRoots;
@@ -67,6 +70,9 @@ export default function FileRoom({cases,access}:{cases:CaseSummary[];access:Perm
  },[tick]);
 // Steady for as long as the way in is the same: the tabs read their folders again only when it changes (a new
  // function at each drawing made the inbox ask the office computer three and four times over).
+ // Showing an office computer that is away: every half minute, whether one is back; the page then opens it.
+ const awayFrom=way?.kind==='remote'&&way.offline?way.bridge.id:'';
+ useEffect(()=>{if(!awayFrom)return;const t=setInterval(()=>{filesRequest<{bridges:Bridge[]}>('bridges').then(r=>{if(r.bridges.some(b=>b.online))reload()}).catch(()=>{})},30000);return()=>clearInterval(t)},[awayFrom,reload]);
  const ready=useCallback((k:RootKey)=>!way||way.kind==='none'?false:way.kind==='helper'?!!way.status.roots[k]?.ok:way.kind==='remote'?!!way.bridge.roots[k]?.ok:!!way.roots[k]&&!!way.ok[k],[way]);
  const store=useMemo<Store|null>(()=>way?.kind==='helper'?helperStore(way.status):way?.kind==='browser'?browserStore(way.roots):way?.kind==='remote'?remoteStore(way.bridge,(a,d)=>filesRequest(a,d),undefined,{offline:way.offline}):null,[way]);
  if(!way)return <p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ تجهيز الملفات…</p>;

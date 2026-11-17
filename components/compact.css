@@ -1864,6 +1864,8 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
 .collection-table>tbody>tr>td{background:var(--card);border-top:1px solid var(--border)!important;border-bottom:1px solid var(--border)!important;padding-block:5px!important}
 .collection-table>tbody>tr>td:first-child{border-inline-start:3px solid #9a958f;border-start-start-radius:8px;border-end-start-radius:8px}
 .collection-table>tbody>tr>td:last-child{border-inline-end:1px solid var(--border);border-start-end-radius:8px;border-end-end-radius:8px}
+/* «فتح الملف» inside its row's band, the column as wide as the button (owner, 17 November 2026: «the buttons being outside the line's end»). */
+.collection-table>:is(thead,tbody)>tr>:last-child{width:1%;white-space:nowrap}.collection-table>tbody>tr>td:last-child{padding-inline:10px!important;vertical-align:middle}.collection-table>tbody>tr>td:last-child>.btn{margin:0}
 .collection-table>tbody>tr.edge-red>td:first-child{border-inline-start-color:#c0392b}
 .collection-table>tbody>tr.edge-amber>td:first-child{border-inline-start-color:#c98a1a}
 .collection-table>tbody>tr.edge-green>td:first-child{border-inline-start-color:#2f7d57}
@@ -2042,6 +2044,8 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
 .file-branch-access .story-row{grid-template-columns:minmax(130px,.6fr) minmax(0,1.6fr) auto;gap:10px}
 .file-branch-access .story-row>.btn{justify-self:end;width:auto}
 .file-branch-allow{margin:0}
+/* The files page before any office folder is reached: its button and the notice under it kept apart (owner, 17 November 2026). */
+.panel.file-room:not(.work-desk)>.work-desk-head{margin-bottom:14px}.panel.file-room:not(.work-desk)>.notice+.file-helper-more{margin-top:12px}
 .file-branch-allow .file-day-row input{flex:1 1 240px;min-width:0}
 .file-sublist{list-style:none;margin:2px 0 6px;padding:4px 14px;display:grid;gap:3px;border-inline-start:2px solid var(--border)}
 .file-sublist li{display:flex;align-items:center;gap:8px;font-size:12.5px}.file-sublist small{margin-inline-start:auto}
@@ -2097,6 +2101,8 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
 .scan-rename-row input{box-sizing:border-box;height:var(--control-h,38px)}
 /* A field to type in or choose from: its ▼ always there, the list under it. */
 :root .suggest-box{position:relative;display:block}
+/* Its list over the buttons below it (owner, 17 November 2026: «overlapping ui»: «حفظ والتالي» drew over the list). */
+:root .suggest-box:focus-within{z-index:60}
 :root .suggest-box input{width:100%;padding-inline-end:36px!important}
 :root .suggest-box .suggest-chevron{position:absolute;z-index:2;inset-inline-end:5px;top:50%;translate:0 -50%;width:28px;height:28px;min-height:0;padding:0;margin:0;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--muted-foreground);cursor:pointer}
 .suggest-chevron:hover{background:color-mix(in srgb,var(--brand) 8%,transparent);color:inherit}

@@ -74,7 +74,7 @@ async function wireFixture(ctx){
    try{const r=await rpc('mawatheeq_chat_request',[body.sessionToken,upload?'file_upload':'file_download',JSON.stringify(upload?{conversationId:body.conversationId,name:body.name,size:body.size,mime:body.mime}:{path:body.path})]);
     return route.fulfill({json:upload?{path:r.path,token:'synthetic'}:{path:r.path,url:'https://office-fixture.supabase.co/storage/v1/object/sign/mawatheeq-chat/'+r.path+'?token=synthetic'}})}
    catch(e){return route.fulfill({json:{error:e.message}})}}
-  if(!['mawatheeq_local_login','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_department_request','mawatheeq_comment_request','mawatheeq_chat_request','mawatheeq_case_file_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
+  if(!['mawatheeq_local_login','mawatheeq_appearance_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_department_request','mawatheeq_comment_request','mawatheeq_chat_request','mawatheeq_case_file_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
   const args=name==='mawatheeq_local_login'?[body.p_username,body.p_password]:[body.p_token,body.p_action,JSON.stringify(body.p_data||{})];
   try{await route.fulfill({json:await rpc(name,args)})}catch(e){await route.fulfill({status:400,json:{message:e.message,code:e.code||'P0001'}})}
  });
@@ -484,6 +484,13 @@ await motion.route('https://office-fixture.supabase.co/**',async route=>{const r
 await motion.goto(base);
 await motion.getByLabel('اسم المستخدم',{exact:true}).fill('tools_owner');await motion.getByLabel('كلمة المرور',{exact:true}).fill('Synthetic-password-123');
 await motion.getByRole('button',{name:'فتح مساحة العمل',exact:true}).click();
+// A fresh browser takes the look kept with the account (owner, 17 November 2026): the follower hidden in the first one.
+{const kept=(await rpc('mawatheeq_appearance_request',[login.token,'get','{}'])).appearance;
+ assert.ok(kept.theme&&kept.follower,'The first browser\'s look was kept with the account');
+ await motion.waitForFunction(k=>document.documentElement.dataset.follower===k.follower&&document.documentElement.dataset.backdrop===k.backdrop,kept,{timeout:15000});
+ assert.equal(await motion.evaluate(()=>JSON.parse(localStorage.getItem('mawatheeq.appearance.v1')).performance),'full','The performance choice stays this computer\'s own');}
+// Then its own choices again for what follows here.
+await motion.evaluate(()=>{const k='mawatheeq.appearance.v1',a=JSON.parse(localStorage.getItem(k)||'{}');localStorage.setItem(k,JSON.stringify({...a,follower:'ring'}));document.documentElement.dataset.follower='ring'});
 for(let round=1;round<=2;round++){
  await motion.getByRole('button',{name:'فتح القضايا'}).click();
  await motion.getByRole('heading',{name:'كل قضاياك، في مكان واحد'}).waitFor();

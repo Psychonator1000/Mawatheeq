@@ -59,6 +59,8 @@ export async function booksRequest<T = unknown>(action: string, data: Record<str
 export const sessionToken = () => token || localStorage.getItem(storageKey) || '';
 /** «الملفات» from another branch: the office computers that answer, and questions to them (lib/file-room.ts remoteStore). */
 export const filesRequest = <T = unknown>(action: string, data: Record<string, unknown> = {}) => sessionRequest<T>('mawatheeq_files_request', action, data);
+/** Each person's look of the app, kept with their account (owner, 17 November 2026). */
+export const appearanceRequest = <T = unknown>(action: string, data: Record<string, unknown> = {}) => sessionRequest<T>('mawatheeq_appearance_request', action, data);
 export const mailRequest = <T = unknown>(action: string, data: Record<string, unknown> = {}) => sessionRequest<T>('mawatheeq_mail_request', action, data);
 export async function restoreSession(): Promise<LocalUser | null> {
   await checkConfig();
