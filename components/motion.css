@@ -315,3 +315,17 @@ input[type=checkbox]:checked,input[type=radio]:checked{animation:check-pop .3s c
 :root[data-mode=dark][data-backdrop=calligraphy] .ambient-calli.far{opacity:.08}:root[data-mode=dark][data-backdrop=calligraphy] .ambient-calli.near{opacity:.1}
 :root:is([data-motion=off],[data-motion=calm],[data-perf=lite]) .ambient-calli{translate:none;transition:none}
 @media (prefers-reduced-motion:reduce){.ambient-calli{translate:none;transition:none}}
+/* «موجات» as wave bands, like its preview (owner, 18 November 2026: «it doesn't show the waves»): the blurred blobs it was
+   made of read as a faint wash, and weak computers hid them altogether. Three soft bands in the theme's glow colours, each
+   a repeating wave slid sideways by the compositor (no blur); still, not hidden, when motion is off or the computer is weak. */
+.ambient-wave{display:none;left:0;width:200vw;will-change:translate;
+ -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 200' preserveAspectRatio='none'%3E%3Cpath d='M0 70C250 0 250 140 500 70S750 0 1000 70V200H0Z'/%3E%3C/svg%3E") 0 0/50% 100% repeat-x;
+ mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 200' preserveAspectRatio='none'%3E%3Cpath d='M0 70C250 0 250 140 500 70S750 0 1000 70V200H0Z'/%3E%3C/svg%3E") 0 0/50% 100% repeat-x}
+.ambient-wave.w1{bottom:0;height:34vh;background:linear-gradient(var(--glow-1),transparent 95%);opacity:.55;animation:wave-slide 46s linear infinite}
+.ambient-wave.w2{bottom:0;height:22vh;background:linear-gradient(var(--glow-2),transparent 95%);opacity:.6;animation:wave-slide 62s linear infinite reverse}
+.ambient-wave.w3{top:0;height:26vh;transform:scaleY(-1);background:linear-gradient(var(--glow-3),transparent 95%);opacity:.45;animation:wave-slide 80s linear infinite}
+@keyframes wave-slide{to{translate:-100vw 0}}
+:root[data-backdrop=waves] .ambient-wave{display:block}
+:root[data-backdrop=waves] .ambient-blob{display:none}
+:root:is([data-motion=off],[data-motion=calm],[data-perf=lite]) .ambient-wave{animation:none}
+@media (prefers-reduced-motion:reduce){.ambient-wave{animation:none}}

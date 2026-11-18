@@ -1371,6 +1371,9 @@
 :root[data-mode=dark][data-follower=dot] .cursor-halo[data-hover]{background:var(--brand-hover)}
 :root[data-mode=dark][data-follower=diamond] .cursor-halo{background:color-mix(in srgb,var(--brand) 12%,transparent)}
 :root[data-mode=dark] .ambient-calli{background:var(--brand)}
+:root[data-mode=dark] .ambient-wave.w1{background:linear-gradient(var(--glow-1),transparent 95%)}
+:root[data-mode=dark] .ambient-wave.w2{background:linear-gradient(var(--glow-2),transparent 95%)}
+:root[data-mode=dark] .ambient-wave.w3{background:linear-gradient(var(--glow-3),transparent 95%)}
 :root[data-mode=dark][data-theme=sunflower]{--sidebar:#897322;--sidebar-foreground:#f7e9c5;--sidebar-primary:#f7e9c5;--sidebar-primary-foreground:#6d5d1b;--sidebar-accent:#705d1c;--sidebar-accent-foreground:#f7ebca;--sidebar-border:#ededed14;--sidebar-ring:#f2daa3;--primary-foreground:#f7ecc9}
 :root[data-mode=dark][data-theme=sunflower] [data-slot=sidebar-container]{background:linear-gradient(180deg,#806c20,#917824)}
 :root[data-mode=dark][data-theme=sunflower] .brand-en{color:#f7ebca}

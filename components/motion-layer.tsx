@@ -207,7 +207,7 @@ export default function MotionLayer() {
  },[]);
  const jump=(m:Mark)=>{const top=m.el.getBoundingClientRect().top+scrollY-96;scrollTo({top,behavior:motionAllowed()?'smooth':'auto'})};
  return <>
-  <div className="ambient" aria-hidden="true"><span className="ambient-blob one"/><span className="ambient-blob two"/><span className="ambient-blob three"/><span className="ambient-spot"/><span className="ambient-grain"/><span className="ambient-calli far"/><span className="ambient-calli near"/><canvas ref={ambient} className="ambient-canvas"/></div>
+  <div className="ambient" aria-hidden="true"><span className="ambient-blob one"/><span className="ambient-blob two"/><span className="ambient-blob three"/><span className="ambient-spot"/><span className="ambient-grain"/><span className="ambient-calli far"/><span className="ambient-calli near"/><span className="ambient-wave w1"/><span className="ambient-wave w2"/><span className="ambient-wave w3"/><canvas ref={ambient} className="ambient-canvas"/></div>
   <canvas ref={burst} className="burst-canvas" aria-hidden="true"/>
   {splash==='rose'&&<div className="egg-splash sakura-splash" aria-hidden="true">{Array.from({length:28},(_,i)=><i key={i} style={{'--i':i} as CSSProperties}/>)}<b>桜</b></div>}
   {splash==='sky'&&<div className="egg-splash aero-splash" aria-hidden="true">{Array.from({length:14},(_,i)=><i key={i} style={{'--i':i} as CSSProperties}/>)}<b>Aero</b></div>}
