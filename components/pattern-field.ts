@@ -100,7 +100,8 @@ export function createPatternSheet() {
   const root = document.documentElement, windows = new Map<HTMLElement, Window>(), placed = new WeakMap<HTMLElement, string>();
   const ripples: Ripple[] = [];
   let frame = 0, placeFrame = 0, hovering = false, strength = 0, mx = -999, my = -999;
-  const kind = () => (root.dataset.pattern || 'pinstripe') as PatternKind | 'none';
+  // The calligraphy is a picture, not lines: nothing to light on it.
+  const kind = () => (root.dataset.pattern === 'calligraphy' ? 'none' : root.dataset.pattern || 'pinstripe') as PatternKind | 'none';
   // Each window's place on the screen, which the still pattern is shifted by (--vx/--vy) so the windows line up.
   const place = () => {
     placeFrame = 0;

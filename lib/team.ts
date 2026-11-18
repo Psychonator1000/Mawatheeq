@@ -20,7 +20,8 @@ export type TeamChart = { lines: TeamLine[]; areas: TeamArea[]; extras?: TeamExt
 /** Online: the app said so within the last two and a half minutes. */
 export const isOnline = (chart: TeamChart, userId: string) => { const t = chart.seen?.[userId]; return !!t && Date.parse(chart.now || new Date().toISOString()) - Date.parse(t) < 150000; };
 /** What an account oversees (`below`, at any depth), and the whole chart for whoever may change it or reads every report. */
-export type TeamInfo = TeamChart & { all: boolean; leads: boolean; canManage: boolean; below: string[] };
+/** `lead`: the nearest person above, whom the account's report goes to (`name` empty when he has no display name). */
+export type TeamInfo = TeamChart & { all: boolean; leads: boolean; canManage: boolean; below: string[]; lead?: { id: string; name: string } | null };
 export const EMPTY_CHART: TeamChart = { lines: [], areas: [], extras: [] };
 
 /** Each node's parent ('u:…' or 'a:…'); a node missing from the map sits at the top. */

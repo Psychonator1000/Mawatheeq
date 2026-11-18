@@ -72,6 +72,15 @@ The owner requested on 25 September 2026 that Mawatheeq run through GitHub with 
 - Conversations are one-to-one or groups; any employee may start either. Members read and write; the owner or an admin with the chat power may review any conversation read-only, and the panel says so.
 - References (people, cases, clients, work) are filtered on the server for both sender and reader; a reader without access sees only the typed label. Edits and deletions are allowed for 15 minutes. Attachments are ≤5 MB in the private `mawatheeq-chat` bucket via the local-files function. Polling only (no Realtime). Run `test:chat` when changing this.
 
+## Daily report form (18 November 2026)
+
+- Staff typed results into the work box and repeated lines. The form now keeps each column's name above it, shows an example in each empty box (`LINE_EXAMPLES`), moves «تم …» typed as the work into an empty result on leaving the box (`splitDone`, work parts only), marks repeated lines «مكرر», and before sending lists lines with no result or repeated (`reportGaps`) with «أكمل التقرير» / «أرسل كما هو» — it never blocks.
+- Buttons: «حفظ مسودة» before sending; the send button names the nearest person above in «الهيكل الوظيفي» (`team_lead`, by display name; none, «إرسال التقرير»); once sent, one «حفظ التعديلات» (the lead already reads the saved report). Run `test:browse`, `test:departments` and the case-desk browser test when changing this.
+
+## Brand calligraphy
+
+- The office's calligraphy (from its designer, 18 November 2026) is the default backdrop «خط عربي» and the default pattern of the coloured panels, as see-through masks (`components/brand/*.webp`) coloured by the theme. Still pictures shifted by the pointer only: no drawing loop, still when motion is off or the computer is weak. Accounts that chose another look keep it.
+
 ## Requests («الطلبات»)
 
 - Owner, 17 November 2026: everything asked of the office's support (the app, computers and network, errands, other) goes into one queue, from the 🎫 button beside the chat. Everyone sees only their own requests and the answers; holders of the `tickets` admin power (the owner always; the boss when given it on «فريق المكتب») see every request, reply, and move it through جديد → قيد العمل → تم or مرفوض. The asker may withdraw a request while it is new. Switched sessions carry no queue.

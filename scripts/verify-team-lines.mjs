@@ -73,6 +73,11 @@ await daily(owner.token,'set_manager',{userId:b.id,areaId:area.id});
 assert.ok((await seen(head)).reports.includes('lawyer_b'),'Whoever a section sits under oversees everyone inside it');
 assert.ok(!(await seen(lead)).reports.includes('lawyer_b'));
 await denied(()=>daily(b.token,'list',{from:day,to:day}));
+// Whom each report goes to: the nearest person above, through the sections between; nobody at the top.
+await office(owner.token,'set_display_name',{id:head.id,displayName:'رئيس القسم'}).catch(async()=>{await db.exec('reset role');await db.query("update mawatheeq_private.accounts set display_name='رئيس القسم' where id=$1",[head.id]);await db.exec('set role anon')});
+assert.deepEqual((await daily(b.token,'team')).lead,{id:head.id,name:'رئيس القسم'},'Through the section to the head');
+assert.deepEqual((await daily(a.token,'team')).lead,{id:lead.id,name:''},'Straight to his lead; no display name, no name');
+assert.equal((await daily(head.token,'team')).lead,null,'The top answers to the office');
 // Sections move: under lawyer_a, lawyer_a now oversees lawyer_b; a section cannot go under someone inside it.
 chart=await daily(owner.token,'save_area',{id:area.id,name:'المحامون',role:'lawyer',parentUser:a.id});
 assert.ok((await seen(a)).reports.includes('lawyer_b'));

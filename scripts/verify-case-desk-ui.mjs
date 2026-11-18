@@ -109,7 +109,25 @@ try{
  await page.getByText('رُحّلت جلسة DESK-STUDY').waitFor();await page.waitForFunction(()=>document.querySelector('.mission:has(.mission-main b)')&&[...document.querySelectorAll('.mission')].some(m=>m.textContent.includes('DESK-STUDY')&&m.classList.contains('done')));
  assert.equal((await caseOf('desk-study')).procedures.at(-1).decision,'شطب الدعوى','Posted into the case');
  await page.getByLabel('تقرير من').selectOption('me');const mine=page.getByRole('region',{name:'تقريري اليومي'});await mine.getByText('لم يُحفظ بعد').waitFor();
- await mine.getByRole('button',{name:'إضافة سطر: الأعمال الإدارية داخل المحاكم'}).click();await mine.getByPlaceholder('العمل المنجز ورقم الملف').fill('قيد صحيفة دعوى');await mine.getByPlaceholder('النتيجة أو الإجراء المتخذ').fill('تم القيد');
+ await mine.getByRole('button',{name:'إضافة سطر: الأعمال الإدارية داخل المحاكم'}).click();await mine.getByLabel('العمل المنجز ورقم الملف',{exact:true}).fill('قيد صحيفة دعوى');await mine.getByLabel('النتيجة أو الإجراء المتخذ',{exact:true}).fill('تم القيد');
+ // Lines kept where they belong (owner, 18 November 2026): each column keeps its name above it; «تم …» typed as the
+ // work moves to the result on leaving the box; the same line twice says «مكرر»; sending points out what is missing.
+ await mine.locator('[data-part="admin"] .report-cols').getByText('النتيجة أو الإجراء المتخذ').waitFor();
+ await mine.getByRole('button',{name:'إضافة سطر: المهام المنجزة'}).click();
+ {const work=mine.locator('[data-part="tasks"] [data-line="0"]').getByLabel('المهمة',{exact:true});await work.fill('تم دفع رسوم تظلم');await work.press('Tab');
+  assert.equal(await work.inputValue(),'دفع رسوم تظلم');assert.equal(await mine.locator('[data-part="tasks"] [data-line="0"]').getByLabel('النتيجة',{exact:true}).inputValue(),'تم','«تم» moved to the result');}
+ await mine.getByRole('button',{name:'إضافة سطر: المهام المنجزة'}).click();await mine.locator('[data-part="tasks"] [data-line="1"]').getByLabel('المهمة',{exact:true}).fill('تسجيل دعوى');
+ await mine.getByRole('button',{name:'إضافة سطر: المهام المنجزة'}).click();
+ {const third=mine.locator('[data-part="tasks"] [data-line="2"]');await third.getByLabel('المهمة',{exact:true}).fill('دفع رسوم تظلم');await third.getByLabel('النتيجة',{exact:true}).fill('تم');
+  await third.locator('.report-dup').getByText('مكرر').waitFor();}
+ await mine.getByRole('button',{name:'إرسال التقرير'}).click();
+ {const check=page.getByRole('alertdialog');await check.getByText('سطر واحد بلا نتيجة').waitFor();await check.getByText('سطر مكرر').waitFor();await screen('daily-check');
+  await check.getByRole('button',{name:'أكمل التقرير'}).click();await check.waitFor({state:'detached'});
+  const empty=mine.locator('[data-part="tasks"] [data-line="1"]').getByLabel('النتيجة',{exact:true});assert.equal(await empty.getAttribute('aria-invalid'),'true','The empty result is marked');
+  await page.waitForFunction(()=>document.activeElement?.closest('[data-line="1"]'),null,{timeout:3000});
+  await empty.fill('سُجّلت برقم 55');assert.equal(await empty.getAttribute('aria-invalid'),null);
+  await mine.locator('[data-part="tasks"] [data-line="2"]').getByRole('button',{name:'حذف السطر المكرر'}).click();
+  assert.equal(await mine.locator('[data-part="tasks"] .report-dup').count(),0);}
  // A hearing added by hand names its case by picking it (typing part of the code finds it), and takes its court from it;
  // the court is one from the list, and words typed into it that match nothing are not kept.
  await mine.getByRole('button',{name:'إضافة سطر: الجلسات التي تم حضورها'}).click();const pickCase=mine.getByRole('combobox',{name:'كود القضية'}).last();
@@ -120,10 +138,10 @@ try{
  assert.equal(await pickCourt.getAttribute('data-value'),(await caseOf('desk-missed')).court||'','The court comes from the case');
  await pickCourt.click();await pickCourt.fill('كلام حر لا يطابق');await page.getByText('لا توجد نتيجة مطابقة في القائمة').waitFor();await page.keyboard.press('Tab');
  assert.equal(await pickCourt.getAttribute('data-value'),(await caseOf('desk-missed')).court||'','Free wording is not kept');
- await mine.getByPlaceholder('ما تم في الجلسة / القرار').last().fill('تأجيل');
+ await mine.getByLabel('ما تم في الجلسة / القرار',{exact:true}).last().fill('تأجيل');
  await mine.getByRole('button',{name:'إرسال التقرير'}).click();await page.getByText('أُرسل التقرير').waitFor();await mine.getByText(/^أُرسل /).waitFor();await screen('daily-mine');
  const stored=(await rpc('mawatheeq_daily_request',[login.token,'mine',JSON.stringify({date:today})])).report;
- assert.deepEqual(stored.payload.admin,[{text:'قيد صحيفة دعوى',result:'تم القيد'}]);assert.ok(stored.payload.hearings.some(l=>l.caseId==='desk-missed'&&l.text==='DESK-MISSED'),'Saved with its case');assert.ok(stored.submittedAt,'Sent');
+ assert.deepEqual(stored.payload.admin,[{text:'قيد صحيفة دعوى',result:'تم القيد'}]);assert.deepEqual(stored.payload.tasks.map(l=>[l.text,l.result]),[['دفع رسوم تظلم','تم'],['تسجيل دعوى','سُجّلت برقم 55']]);assert.ok(stored.payload.hearings.some(l=>l.caseId==='desk-missed'&&l.text==='DESK-MISSED'),'Saved with its case');assert.ok(stored.submittedAt,'Sent');
  assert.equal(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+2),true,'The day fits one screen');
  // An account holding only the report section: the report and nothing else, no case at all.
  {const other=await context.browser().newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});const p2=await other.newPage();await configurePage(p2);
@@ -136,12 +154,35 @@ try{
    await pick.click();await pick.fill('DESK-MI');await p2.getByRole('option',{name:/DESK-MISSED/}).click();
    assert.equal(await pick.getAttribute('data-value'),'desk-missed','Linked to the case');
    assert.equal(await own.getByRole('combobox',{name:'المحكمة / الدائرة'}).last().getAttribute('data-value'),(await caseOf('desk-missed')).court||'','Its court and circuit');}
-  await own.getByRole('button',{name:'إضافة سطر: الأعمال والمراجعات الخارجية'}).click();await own.getByPlaceholder('الجهة التي تمت مراجعتها').fill('وزارة العدل — شهادة');await own.getByRole('button',{name:'حفظ',exact:true}).click();await own.getByText('مسودة محفوظة').waitFor();
+  await own.getByRole('button',{name:'إضافة سطر: الأعمال والمراجعات الخارجية'}).click();await own.getByPlaceholder('الجهة التي تمت مراجعتها').fill('وزارة العدل — شهادة');await own.getByRole('button',{name:'حفظ مسودة',exact:true}).click();await own.getByText('مسودة محفوظة — لم تُرسل').waitFor();
   await p2.screenshot({path:artifacts+'/daily-reporter.png'});
   // «تقويمي»: his own month, the tasks given to him, though he opens no tasks page.
   await rpc('mawatheeq_office_request',[login.token,'save_work',JSON.stringify({item:{id:crypto.randomUUID(),revision:0,caseId:'',title:'زيارة تجريبية للموكل',kind:'task',dueDate:today,dueTime:'10:00',assigneeId:reporterId,priority:'normal',status:'open',location:'',notes:'',completionNote:''}})]);
   await p2.getByRole('tab',{name:'تقويمي'}).click();await p2.locator('.day-cal-cell.today').getByText('زيارة تجريبية للموكل').waitFor();
   await p2.screenshot({path:artifacts+'/daily-reporter-calendar.png'});await other.close();}
+ // An account limited to some cases sees the scope notice above the page; the report's bar still sits whole on screen
+ // (owner, 18 November 2026: it was cut off at the bottom), and its send button names whom the report goes to.
+ {await db.exec('reset role');
+  for(const [u,n] of [['ui_scoped',''],['ui_head','مسؤول تجريبي']])await db.query("insert into mawatheeq_private.accounts(username,password_hash,must_change_password,display_name) values ($1,extensions.crypt('Synthetic-password-123',extensions.gen_salt('bf',4)),false,$2)",[u,n]);
+  await db.exec("insert into public.mawatheeq_members(user_id,role) select id,'editor' from mawatheeq_private.accounts where username in ('ui_scoped','ui_head');set role anon");
+  const ids=(await rpc('mawatheeq_office_request',[login.token,'context','{}'])).members;const idOf=u=>ids.find(m=>m.username===u).id;
+  for(const u of ['ui_scoped','ui_head'])await rpc('mawatheeq_office_request',[login.token,'set_member_access',JSON.stringify({id:idOf(u),revision:0,permissions:{sections:['daily','cases'],caseScope:'selected',caseIds:['desk-due'],canEdit:true,canExport:false}})]);
+  await rpc('mawatheeq_daily_request',[login.token,'set_manager',JSON.stringify({userId:idOf('ui_scoped'),managerId:idOf('ui_head')})]);
+  const ctx=await context.browser().newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});const p3=await ctx.newPage();await configurePage(p3);
+  await p3.goto(base);await p3.getByLabel('اسم المستخدم',{exact:true}).fill('ui_scoped');await p3.getByLabel('كلمة المرور',{exact:true}).fill('Synthetic-password-123');await p3.getByRole('button',{name:'فتح مساحة العمل',exact:true}).click();
+  const open=p3.getByRole('button',{name:'فتح القضايا',exact:true});if(await open.count())await open.click();
+  await p3.locator('.access-scope').waitFor();await p3.evaluate(()=>{location.hash='daily'});
+  const own=p3.getByRole('region',{name:'تقريري اليومي'});await own.waitFor();
+  await own.getByRole('button',{name:'إضافة سطر: أعمال أخرى'}).click();await own.getByLabel('العمل المنجز',{exact:true}).fill('اتصال بالموكل');
+  const send=p3.getByRole('button',{name:'إرسال إلى أ/ مسؤول تجريبي'});await send.waitFor();
+  const box=await p3.evaluate(()=>{const b=document.querySelector('.day-bar').getBoundingClientRect();return {bottom:Math.round(b.bottom),height:innerHeight,page:document.documentElement.scrollHeight}});
+  await p3.screenshot({path:artifacts+'/daily-scoped.png'});
+  assert.ok(box.bottom<=box.height,`The bar sits whole on screen (${box.bottom} > ${box.height})`);assert.ok(box.page<=box.height+2,'The page itself does not scroll');
+  // A screen that draws the top of the page taller (another system's fonts): the day still fits, its bar in view.
+  await p3.addStyleTag({content:'.main .access-scope{margin-bottom:220px!important}'});await p3.setViewportSize({width:1440,height:901});
+  await p3.waitForFunction(()=>{const ws=document.querySelector('.workspace'),bar=document.querySelector('.day-bar').getBoundingClientRect();
+   return document.documentElement.scrollHeight<=innerHeight+2&&ws.scrollHeight<=ws.clientHeight+2&&bar.bottom<=ws.getBoundingClientRect().bottom},null,{timeout:5000});
+  await ctx.close();}
  await page.getByLabel('تقرير من').selectOption('team');const sent=page.locator('.team-story',{hasText:'ui_reporter'});await sent.getByText('مسودة').waitFor();
  // Each card tells the person's day: what the report holds so far, and the sittings and tasks as bars.
  await sent.locator('.team-story-line',{hasText:/^التقرير: .*خارجي 1/}).waitFor();assert.equal(await sent.locator('.team-meter').count(),2,'Sittings and tasks bars');

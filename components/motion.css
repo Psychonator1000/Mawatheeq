@@ -302,3 +302,16 @@ input[type=checkbox]:checked,input[type=radio]:checked{animation:check-pop .3s c
 :root[data-perf=lite] body{background-attachment:scroll!important}
 :root[data-perf=lite] [data-tilt]{transform:none!important}
 :root[data-perf=lite] :is(.my-work-item,.agenda-item,.client-card,.person-card,.collection-card,.timeline-item,.doc-row,.legend-row,.bar-item){transform:none!important}
+/* «خط عربي» (owner, 18 November 2026: the office's own calligraphy, from its designer): two still layers in the theme's
+   colour, the far one across the screen and the near one beside the content, each drifting a different distance with the
+   mouse for depth. Pictures moved by the compositor only: no drawing loop. Still when motion is off or the computer is weak. */
+.ambient-calli{display:none;position:absolute;pointer-events:none;background:var(--brand);transition:translate 1.4s cubic-bezier(.16,1,.3,1)}
+.ambient-calli.far{inset:-5%;opacity:.05;-webkit-mask:url(./brand/calli-wide.webp) center/cover no-repeat;mask:url(./brand/calli-wide.webp) center/cover no-repeat;
+ translate:calc((var(--ax,.5) - .5)*-12px) calc((var(--ay,.5) - .5)*-8px)}
+.ambient-calli.near{inset:auto auto -6% -4%;width:min(46vw,640px);aspect-ratio:480/750;opacity:.07;-webkit-mask:url(./brand/calli-tall.webp) center/contain no-repeat;mask:url(./brand/calli-tall.webp) center/contain no-repeat;
+ translate:calc((var(--ax,.5) - .5)*-34px) calc((var(--ay,.5) - .5)*-24px)}
+:root[data-backdrop=calligraphy] .ambient-calli{display:block}
+:root[data-backdrop=calligraphy] :is(.ambient-blob,.ambient-spot,.ambient-grain){opacity:0}
+:root[data-mode=dark][data-backdrop=calligraphy] .ambient-calli.far{opacity:.08}:root[data-mode=dark][data-backdrop=calligraphy] .ambient-calli.near{opacity:.1}
+:root:is([data-motion=off],[data-motion=calm],[data-perf=lite]) .ambient-calli{translate:none;transition:none}
+@media (prefers-reduced-motion:reduce){.ambient-calli{translate:none;transition:none}}

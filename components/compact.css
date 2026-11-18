@@ -264,7 +264,7 @@ button.link{background:none;border:0;padding:0;color:var(--dept,inherit);text-de
 .mail-seen{display:flex;gap:8px;align-items:flex-start;margin:14px 0 4px;font-size:13.5px;line-height:1.8}.mail-seen input{margin-top:5px;width:17px;height:17px;accent-color:var(--brand);flex-shrink:0}
 /* The secretary's desk: everything on one screen, the lists scrolling inside their panels. */
 .department-content.desk-page{padding-top:12px;padding-bottom:12px}.department-content.desk-page .mail-switch{margin-bottom:10px}.department-shell:has(.desk-page) .department-footer{display:none}.department-shell:has(.desk-page){padding-bottom:0!important;min-height:0}
-.work-desk-grid{display:grid;grid-template-columns:minmax(260px,330px) minmax(0,1fr);gap:14px;height:calc(100dvh - var(--desk-offset,192px));min-height:460px}
+.work-desk-grid{display:grid;grid-template-columns:minmax(260px,330px) minmax(0,1fr);gap:14px;height:calc(100dvh - var(--desk-offset,192px) - var(--scope-h,0px));min-height:460px}
 .sec-roll{min-height:38px;padding:6px 12px;font-size:13px}
 .work-desk-aside{min-height:0;display:flex}
 .sec-agenda{display:flex;flex-direction:column;min-height:0;flex:1;padding:14px;gap:10px}
@@ -327,7 +327,7 @@ button.link{background:none;border:0;padding:0;color:var(--dept,inherit);text-de
 .desk-scan{display:flex;align-items:flex-end;gap:6px;padding:0;margin:0;border:0;background:none}.desk-scan>svg{display:none}.desk-scan .field{flex:1;min-width:0}.desk-scan input{min-height:38px;height:38px}.desk-scan .btn{min-height:38px;padding:6px 12px}
 .sec-agenda-list .agenda-item.late{border-inline-start-color:#a32e38}.work-desk .archive-missing{margin:0;padding:8px 12px}.work-desk .archive-missing .btn{min-height:36px}
 .sec-agenda .archive-scan.desk-scan{border:0;padding:0;background:none;box-shadow:none;margin:0}.sec-agenda .desk-scan .field>span{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.work-desk.desk-full{height:calc(100dvh - var(--desk-offset,202px));min-height:460px}.work-desk.desk-full>.books-tabs{margin-top:-2px}
+.work-desk.desk-full{height:calc(100dvh - var(--desk-offset,202px) - var(--scope-h,0px));min-height:460px}.work-desk.desk-full>.books-tabs{margin-top:-2px}
 .work-desk-body .att-section>.panel,.work-desk-body .att-section .panel{box-shadow:none}.work-desk-body>.att-section{padding:12px 0}
 .desk-balance{display:grid;gap:2px;padding:10px 12px;border-radius:10px}.desk-balance b{font-size:20px}.ledger-totals.desk-stats b{font-size:14px}
 @media(max-width:1000px){.work-desk.desk-full{height:auto}}
@@ -336,7 +336,7 @@ button.link{background:none;border:0;padding:0;color:var(--dept,inherit);text-de
 .work-desk-body>.att-section>.panel{padding:12px 14px}.work-desk-body .department-toolbar h2{font-size:15.5px}
 
 /* Overview on one screen: totals on top, two columns that scroll by themselves. */
-.overview-desk{display:flex;flex-direction:column;gap:12px;height:calc(100dvh - var(--ov-offset,184px));min-height:520px}
+.overview-desk{display:flex;flex-direction:column;gap:12px;height:calc(100dvh - var(--ov-offset,184px) - var(--scope-h,0px));min-height:520px}
 .ov-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.ov-head .greeting{margin:0;font-size:13px}.ov-head .page-head{flex:1;margin:0;padding:0;align-items:center}.ov-head .page-head .eyebrow,.ov-head .page-head .subtitle{display:none}.ov-head .page-head h1{font-size:24px;margin:0}
 .ov-stats.stats{margin:0;gap:12px}.ov-stats .stat{padding:12px 16px;min-height:0;gap:2px}.ov-stats .stat-num{font-size:30px;line-height:1.3;margin:0}.ov-stats .stat-foot{font-size:11.5px}
 .ov-grid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px}
@@ -347,9 +347,9 @@ button.link{background:none;border:0;padding:0;color:var(--dept,inherit);text-de
 .main .page-head{margin-bottom:12px;align-items:center}.main .page-head .eyebrow{display:none}.main .page-head h1{font-size:26px;line-height:1.5;margin:0}.main .page-head .subtitle{font-size:13px;margin:0}
 .main .page-help{margin-bottom:10px}.main .page-help>summary{padding:6px 12px;font-size:13px}
 .main .stats:not(.ov-stats){gap:12px;margin-bottom:14px}.main .stats:not(.ov-stats) .stat{padding:12px 16px;min-height:0}.main .stats:not(.ov-stats) .stat-num{font-size:30px;line-height:1.3}
-.work-desk-grid.solo{grid-template-columns:minmax(0,1fr)}.main .work-desk-grid{height:calc(100dvh - var(--legal-desk-offset,228px))}
+.work-desk-grid.solo{grid-template-columns:minmax(0,1fr)}.main .work-desk-grid{height:calc(100dvh - var(--legal-desk-offset,228px) - var(--scope-h,0px))}
 .main .page-head .actions{flex-wrap:wrap;justify-content:flex-end}
-.list-desk{display:flex;flex-direction:column;height:calc(100dvh - var(--list-offset,228px));min-height:560px}.list-desk>*{flex-shrink:0}
+.list-desk{display:flex;flex-direction:column;height:calc(100dvh - var(--list-offset,228px) - var(--scope-h,0px));min-height:560px}.list-desk>*{flex-shrink:0}
 .list-desk>.list-desk-panel{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;margin:0}.list-desk-panel>*{flex-shrink:0}
 .list-desk-panel>.table-wrap{flex:1 1 auto;min-height:160px;overflow:auto}.list-desk-panel>.table-wrap [data-slot=table-container]{overflow:visible}
 .list-desk-panel>.table-wrap thead th{position:sticky;top:0;z-index:2;background:var(--card)}
@@ -1343,7 +1343,7 @@ fieldset.ve-locked :is(input,textarea,select,button,[role=combobox]){cursor:not-
 .word-preview-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.word-preview-tools .btn{min-height:32px;padding:4px 10px}.word-preview-tools small{font-size:12px}
 @media(max-width:760px){.word-preview.many{grid-template-columns:1fr;grid-template-rows:minmax(0,120px) 1fr}}
 /* «مهام اليوم والتقرير»: a bar for the day and the person, then the missions and the report side by side, each scrolling inside. */
-.day-desk{display:flex;flex-direction:column;gap:0;height:calc(100dvh - var(--legal-desk-offset,150px));min-height:460px}
+.day-desk{display:flex;flex-direction:column;gap:0;height:calc(100dvh - var(--legal-desk-offset,150px) - var(--scope-h,0px));min-height:460px}
 .day-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .day-nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.day-nav .date-picker,.day-nav .field{margin:0}
 .day-title{font-size:16px;white-space:nowrap}.day-who{min-width:170px}
@@ -2171,3 +2171,23 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
 .ticket-reply{display:flex;flex-direction:column;gap:6px;padding-top:6px;border-top:1px solid var(--border)}
 .ticket-actions{display:flex;flex-wrap:wrap;gap:4px}.ticket-actions .btn{min-height:32px;padding:3px 10px;font-size:12.5px}
 @media(max-width:760px){.ticket-body{grid-template-columns:1fr}.ticket-list{max-height:38dvh;border-inline-end:0;padding-inline-end:0;border-bottom:1px solid var(--border)}}
+/* The scope notice for accounts limited to some cases (owner, 18 November 2026: the report's bar was cut off at the
+   bottom for them): one compact line, and the full-height pages give up exactly its height. */
+:root .main .access-scope{box-sizing:border-box;height:32px;margin:0 0 6px;padding:0 12px;display:flex;align-items:center;font-size:12.5px;line-height:1.3;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.main:has(.access-scope){--scope-h:38px}
+/* The daily report keeps lines where they belong (owner, 18 November 2026): each column's name stays above it, a line
+   written twice says so, and after «إرسال» a result left empty is marked. */
+.report-cols{display:grid;grid-template-columns:repeat(var(--n,2),minmax(0,1fr)) 30px;gap:6px;margin-top:4px;padding:0 6px;font-size:11.5px;font-weight:600;color:var(--muted-foreground)}
+.report-cols>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.report-line{position:relative}
+.report-line.dup{outline:1.5px dashed #b4741f;outline-offset:-1px}
+.report-dup{position:absolute;top:-7px;inset-inline-end:40px;padding:0 6px;border-radius:999px;background:#b4741f;color:#fff;font-size:10.5px;font-weight:700;line-height:15px;pointer-events:none}
+.report-line input.missing{border-color:#a32e38;box-shadow:0 0 0 2px color-mix(in srgb,#a32e38 18%,transparent)}
+.report-gaps{display:flex;flex-direction:column;gap:6px;font-size:13.5px;line-height:1.7}.report-gaps p{margin:0}
+@media(max-width:1000px){.report-cols{display:none}}
+/* «خط عربي» as the pattern of the coloured panels (the sidebar, featured figures): the calligraphy in white, faint,
+   drifting a little toward the mouse like the other patterns. */
+:root[data-pattern=calligraphy] :is(.sec-agenda.panel,[data-sidebar=sidebar],.stat.featured,.ledger-balance,.payroll-totals>div)::before{background:#fff;
+ -webkit-mask:url(./brand/calli-tall.webp) center/cover no-repeat;mask:url(./brand/calli-tall.webp) center/cover no-repeat;opacity:.14;animation:none;translate:calc(var(--sx,0px)*.6) calc(var(--sy,0px)*.6)}
+:root[data-pattern=calligraphy][data-pointer] :is(.sec-agenda.panel,[data-sidebar=sidebar],.stat.featured,.ledger-balance,.payroll-totals>div):hover::before{opacity:.19}
+:root[data-pattern=calligraphy] :is(.btn.primary,.case-category.active)::after{display:none}

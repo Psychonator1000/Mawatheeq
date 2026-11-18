@@ -1,8 +1,9 @@
-import {useEffect,useMemo,useRef,useState} from 'react';
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {titled} from '@/lib/staff-accounts';
 import {ChevronRight,ChevronLeft,Check,Save,Send,Printer,Copy,Plus,X,ArrowUpLeft,LoaderCircle,Gavel,ListChecks,CalendarClock,Hourglass,CalendarCheck,Info,UsersRound} from 'lucide-react';
 import {openWorkspace} from '@/lib/open-record';
 import {toast} from 'sonner';
+import {AlertDialog,AlertDialogAction,AlertDialogCancel,AlertDialogContent,AlertDialogDescription,AlertDialogFooter,AlertDialogHeader,AlertDialogTitle} from './ui/alert-dialog';
 import {type CaseRecord,type Rules,caseCode,formatDate,todayISO} from '@/lib/domain';
 import {type ClientEntity,clientName,enrichCase} from '@/lib/clients';
 import {DECISIONS,EXPERT_DECISIONS,sessionProcedure,type Venue} from '@/lib/sessions';
@@ -10,7 +11,7 @@ import {lastSitting,shiftDays} from '@/lib/case-desk';
 import {type Member,type WorkItem,monthGrid,shiftMonth} from '@/lib/office';
 import {dailyRequest,officeRequest} from '@/lib/local-auth';
 import {printHtml} from '@/lib/print';
-import {MISSION_FILTERS,MISSION_KINDS,REPORT_PARTS,STATUS_LABELS,cleanReport,emptyReport,memberLabel,missionsFor,namesPerson,performance,periods,performanceHtml,type PersonStats,daySummary,lineText,ORDINALS,NOTES,type ReportPart,datesAhead,DATES_FILTERS,passesDates,agendaBetween,type DatesFilter,type AgendaDay,passesFilter,readReport,lineCase,ref as caseRef,type LineField,reportCount,reportText,reportsHtml,teamDay,type TeamDayRow,withDone,
+import {LINE_EXAMPLES,duplicateLines,reportGaps,splitDone,MISSION_FILTERS,MISSION_KINDS,REPORT_PARTS,STATUS_LABELS,cleanReport,emptyReport,memberLabel,missionsFor,namesPerson,performance,periods,performanceHtml,type PersonStats,daySummary,lineText,ORDINALS,NOTES,type ReportPart,datesAhead,DATES_FILTERS,passesDates,agendaBetween,type DatesFilter,type AgendaDay,passesFilter,readReport,lineCase,ref as caseRef,type LineField,reportCount,reportText,reportsHtml,teamDay,type TeamDayRow,withDone,
  type DailyPayload,type Mission,type MissionFilter,type Person,type ReportLine,type StoredReport} from '@/lib/daily-report';
 import {DateField,api} from './shared';
 import {FilterBox,SelectList} from './filter-select';
@@ -40,6 +41,17 @@ const clock=(iso?:string|null)=>iso?new Intl.DateTimeFormat('ar-KW-u-nu-latn',{h
  * the rest by hand. The owner and admins reading reports pick a colleague, or the whole team to see who has sent.
  */
 export default function DayDesk(p:Props){
+ // The page is sized to the screen; where the screen draws the parts above it taller than expected (Windows fonts, a
+ // notice), the bottom bar was cut off (owner, 18 November 2026). After drawing, any overflow is taken off its height.
+ const fit=useRef<HTMLDivElement>(null);
+ useLayoutEffect(()=>{const el=fit.current;if(!el)return;
+  // The overflow is measured where it scrolls: the page's own scrolling area, or the window.
+  let box:HTMLElement|null=el.parentElement;while(box&&!/auto|scroll/.test(getComputedStyle(box).overflowY))box=box.parentElement;
+  const adjust=()=>{el.style.height='';const extra=Math.max(document.documentElement.scrollHeight-innerHeight,box?box.scrollHeight-box.clientHeight:0);
+   if(extra>0)el.style.height=Math.max(380,el.getBoundingClientRect().height-extra)+'px'};
+  adjust();let frame=0;const later=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(adjust)};
+  addEventListener('resize',later);void document.fonts?.ready.then(later);const t=setTimeout(later,600);
+  return()=>{removeEventListener('resize',later);cancelAnimationFrame(frame);clearTimeout(t)}},[]);
  const today=todayISO(),[date,setDate]=useState(today),[who,setWho]=useState<string>(p.reviewer?'team':'me'),[filter,setFilter]=useState<MissionFilter>('all');
  // «الهيكل الوظيفي»: an account with people under it does its own day and also reads their reports and performance, and
  // those of everyone under them (the owner and admins read everyone's). The server sends a lead nobody else's report.
@@ -137,7 +149,7 @@ export default function DayDesk(p:Props){
    {!list?<p role="status" className="day-empty"><LoaderCircle className="spin" size={14}/> جارٍ التحميل…</p>:colleague?<ReportReader r={colleague} printedBy={p.printedBy}/>:<p className="day-empty">لم يكتب تقريراً لهذا اليوم.</p>}</section></>;
  const dayPath=<section className={'panel day-path'+(team?' team-day':'')} aria-label={team?'يوم الفريق':self?(p.canReport?'تقريري اليومي':'يومي'):'يوم '+name}>
   <div className="day-path-body">{sections}</div>
-  {self&&p.canReport&&<ReportBar r={report} date={date} today={today} name={memberLabel(me)} printedBy={p.printedBy}/>}</section>;
+  {self&&p.canReport&&<ReportBar r={report} date={date} today={today} name={memberLabel(me)} printedBy={p.printedBy} to={scope?.lead?.name?titled(scope.lead.name):''}/>}</section>;
  const mainCol=mode==='perf'?<Performance p={p} onPick={id=>{setWho(id===p.user.id?'me':id);setMode('day')}}/>:mode==='posting'?postingCol:mode==='dates'?datesCol:mode==='calendar'?calendarCol:dayPath;
  // Under the head of every view, one line that says what the view is for and what to press.
  const PURPOSE:Record<Mode,string>={
@@ -152,7 +164,7 @@ export default function DayDesk(p:Props){
  const purpose=<p className="day-purpose"><Info size={15} aria-hidden/><span>{PURPOSE[mode]}</span>
   {mode==='day'&&!self&&!team&&reviewer&&<button type="button" className="btn day-purpose-act" onClick={()=>pick('team')}><ChevronRight size={15}/> رجوع إلى الفريق</button>}</p>;
  const sub=mode==='perf'?'أداء الفريق':mode==='calendar'?monthName(date):mode==='dates'?'المواعيد القادمة والفائتة':`${weekday(date)} ${formatDate(date)} · ${mode==='posting'?'ترحيل جلسات المكتب':team?'الفريق':self?(p.missionsOn?'قائمتك وتقريرك':'تقريرك'):name}`;
- return <div className="day-desk">
+ return <div className="day-desk" ref={fit}>
   <div className="page-head day-head"><h1>مهام اليوم والتقرير</h1><p className="subtitle" title={sub}>{sub}</p>
    {<div className="day-modes" role="tablist" aria-label="العرض">{((p.missionsOn?[['day','اليوم'],...(p.canPost?[['posting','ترحيل الجلسات']]:[]),['dates','المواعيد'],['calendar','التقويم'],...(reviewer?[['perf','الأداء']]:[])]:[['day','اليوم'],['calendar','تقويمي']]) as [Mode,string][]).map(([k,l])=><button key={k} role="tab" aria-selected={mode===k} title={TAB_HINTS[k]} className={'work-chip'+(mode===k?' on':'')} onClick={()=>{void report.flush();setMode(k)}}>{l}</button>)}</div>}
    <div className={'day-controls'+(reviewer?'':' solo')}>
@@ -227,6 +239,8 @@ type OwnReport=ReturnType<typeof useOwnReport>;
 /** The signed-in person's report of `date`: loaded, kept with what was done, saved and sent. */
 function useOwnReport(on:boolean,date:string,today:string,missions:Mission[]){
  const [state,setState]=useState<{date:string;payload:DailyPayload;saved:string;revision:number;submittedAt:string|null;loading:boolean;busy:boolean;error:string}>({date,payload:emptyReport(),saved:'',revision:0,submittedAt:null,loading:on,busy:false,error:''});
+ // After «إرسال» found lines with no result, those lines are marked until they are filled.
+ const [checked,setChecked]=useState(false);
  const cur=useRef(state);useEffect(()=>{cur.current=state});
  // eslint-disable-next-line react-hooks/set-state-in-effect -- the loader resets its state before fetching
  useEffect(()=>{if(!on)return;let live=true;setState(s=>({...s,date,loading:true,error:''}));
@@ -243,7 +257,7 @@ function useOwnReport(on:boolean,date:string,today:string,missions:Mission[]){
    setState(x=>x.date!==s.date?x:{...x,busy:false,revision:r.revision,submittedAt:r.submittedAt,saved:JSON.stringify(cleanReport(payload))});if(submit)toast.success('أُرسل التقرير');}
   catch(e){setState(x=>({...x,busy:false}));toast.error((e as Error).message)}
  }
- return {...state,on,dirty,today,
+ return {...state,on,dirty,today,checked,setChecked,
   set:(payload:DailyPayload)=>setState(s=>({...s,payload})),
   save,flush:async()=>{if(cur.current.loading)return;const c=cleanReport(cur.current.payload);if(JSON.stringify(c)!==cur.current.saved&&reportCount(c))await save(false)},
   /** A line from a mission just done, saved at once so it is not lost. */
@@ -320,7 +334,11 @@ function ReportEditor({r,date,today,n,others,records,first}:{r:OwnReport;date:st
    onChange={v=>{const c=caseInfo(v);if(c)setLine(k,j,{caseId:v,text:c.label,court:c.court||l.court||''})}}/>}
   if(k==='hearings'&&f==='court'){const own=caseInfo(lineCase(l))?.court;return <FilterBox key={f} label={label} placeholder={label} value={l.court||''} disabled={ro}
    options={own&&!courts.some(o=>o.value===own)?[{value:own,label:own},...courts]:courts} onChange={v=>setLine(k,j,{court:v})}/>}
-  return <input key={f} aria-label={label} placeholder={label} value={l[f]||''} disabled={ro} onChange={e=>setLine(k,j,{[f]:e.target.value})}/>};
+  const missing=f==='result'&&r.checked&&!!(l.text||'').trim()&&!(l.result||'').trim();
+  return <input key={f} aria-label={label} placeholder={LINE_EXAMPLES[k]?.[f]||label} title={label} value={l[f]||''} disabled={ro} className={missing?'missing':undefined} aria-invalid={missing||undefined}
+   onChange={e=>setLine(k,j,{[f]:e.target.value})}
+   // «تم دفع رسوم تظلم» written as the work: the work keeps «دفع رسوم تظلم» and «تم» goes to the result.
+   onBlur={f==='text'?()=>{const fixed=splitDone(k,l);if(fixed){setLine(k,j,fixed);toast.message(`نُقلت «${fixed.result}» إلى خانة النتيجة`,{id:'split-'+k+j,description:'الخانة الأولى للعمل نفسه، والثانية لما حدث.'})}}:undefined}/>};
  const setLine=(k:ReportPart,i:number,v:Partial<ReportLine>)=>r.set({...r.payload,[k]:r.payload[k].map((l,j)=>j===i?{...l,...v}:l)});
  const addLine=(k:ReportPart)=>{r.set({...r.payload,[k]:[...r.payload[k],{text:'',result:''}]});setTimeout(()=>document.querySelector<HTMLInputElement>(`[data-part="${k}"] .report-line:last-of-type input`)?.focus(),30)};
  const showNotes=notes||!!r.payload.notes;
@@ -332,26 +350,52 @@ function ReportEditor({r,date,today,n,others,records,first}:{r:OwnReport;date:st
    {!showNotes&&<button type="button" className="part-add" disabled={ro} onClick={()=>setNotes(true)}><Plus size={13}/> ملاحظة أو معوق</button>}</div>
   <div className="day-report-body">{REPORT_PARTS.map(({key,title,fields},i)=>r.payload[key].length?<div key={key} className="report-part" data-part={key}>
    <div className="report-part-head"><b>{ORDINALS[i]}: {title}</b><span className="report-count">{r.payload[key].length}</span></div>
-   {r.payload[key].map((l,j)=><div key={j} className="report-line" style={{'--n':fields.length} as React.CSSProperties}>
+   <div className="report-cols" aria-hidden style={{'--n':fields.length} as React.CSSProperties}>{fields.map(([f,label])=><span key={f}>{label}</span>)}<span/></div>
+   {(dups=>r.payload[key].map((l,j)=><div key={j} data-line={j} className={'report-line'+(dups.has(j)?' dup':'')} title={dups.has(j)?'هذا السطر مكرر: احذفه بزر ×':undefined} style={{'--n':fields.length} as React.CSSProperties}>
     {fields.map(([f,label])=>lineField(key,j,l,f,label))}
-    <button className="icon-btn" aria-label="حذف السطر" disabled={ro} onClick={()=>r.set({...r.payload,[key]:r.payload[key].filter((_,x)=>x!==j)})}><X size={14}/></button></div>)}</div>:null)}
+    {dups.has(j)&&<span className="report-dup" role="status">مكرر</span>}
+    <button className="icon-btn" aria-label={dups.has(j)?'حذف السطر المكرر':'حذف السطر'} disabled={ro} onClick={()=>r.set({...r.payload,[key]:r.payload[key].filter((_,x)=>x!==j)})}><X size={14}/></button></div>))(duplicateLines(r.payload[key]))}</div>:null)}
    {showNotes&&<label className="report-part report-notes"><b>{ORDINALS[REPORT_PARTS.length]}: {NOTES.title}</b><textarea rows={2} autoFocus={notes&&!r.payload.notes} value={r.payload.notes} disabled={ro} onChange={e=>r.set({...r.payload,notes:e.target.value})} placeholder={NOTES.hint}/></label>}
    {!reportCount(r.payload)&&!showNotes&&<p className="day-empty">لا شيء في التقرير بعد.</p>}</div></>}
  </section>;
 }
-/** The bar at the bottom of one's own day: where the report stands, what it holds, and save, send, copy, print. */
-function ReportBar({r,date,today,name,printedBy}:{r:OwnReport;date:string;today:string;name:string;printedBy:string}){
+/**
+ * The bar at the bottom of one's own day: where the report stands, what it holds, and save, send, copy, print.
+ * Before sending, «حفظ مسودة» keeps the work for later and «إرسال» hands the day's report in, to the person named when
+ * the chart says whom (owner, 18 November 2026: «what's the difference between save and send»). Once sent, one button
+ * saves the changes, which reach him at once. Lines with no result or written twice are pointed out before either.
+ */
+function ReportBar({r,date,today,name,printedBy,to}:{r:OwnReport;date:string;today:string;name:string;printedBy:string;to:string}){
+ const [gaps,setGaps]=useState<ReturnType<typeof reportGaps>|null>(null);
  if(date>today||r.error)return null;
- const status=r.loading?'جارٍ التحميل…':r.dirty?'تعديلات غير محفوظة':r.submittedAt?'أُرسل '+clock(r.submittedAt):r.revision?'مسودة محفوظة':'لم يُحفظ بعد';
+ const sent=!!r.submittedAt;
+ const status=r.loading?'جارٍ التحميل…':r.dirty?(sent?'تعديلات لم تُحفظ بعد':'تعديلات غير محفوظة'):sent?'أُرسل '+clock(r.submittedAt!):r.revision?'مسودة محفوظة — لم تُرسل':'لم يُحفظ بعد';
  const full=reportCount(cleanReport(r.payload))>0;
  const copy=()=>{void navigator.clipboard?.writeText(reportText(cleanReport(r.payload),name,formatDate(date))).then(()=>toast.success('نُسخ التقرير المكتمل'),()=>toast.error('تعذر النسخ.'))};
  const print=()=>{if(!printHtml(reportsHtml([{name,date:formatDate(date),payload:cleanReport(r.payload),sent:r.submittedAt?'أُرسل '+clock(r.submittedAt):'مسودة'}],printedBy,formatDate(today))))toast.error('تعذر فتح الطباعة.')};
+ // Sending (or, once sent, saving the changes) first points out lines with no result and lines written twice.
+ const go=(force=false)=>{const g=reportGaps(cleanReport(r.payload));if(!force&&(g.empty.length||g.repeated.length)){setGaps(g);r.setChecked(true);return}
+  setGaps(null);r.setChecked(false);void r.save(!sent)};
+ const fill=()=>{const first=gaps?.empty[0]||gaps?.repeated[0];setGaps(null);if(!first)return;
+  requestAnimationFrame(()=>{const line=document.querySelector<HTMLElement>(`[data-part="${first.part}"] [data-line="${first.index}"]`);if(!line)return;line.scrollIntoView({block:'center'});
+   (line.querySelector<HTMLInputElement>('input.missing')||line.querySelector<HTMLInputElement>('input'))?.focus()})};
+ const sendLabel=sent?'حفظ التعديلات':to?`إرسال إلى ${to}`:'إرسال التقرير';
+ const sendTitle=sent?`أُرسل التقرير؛ ما تعدّله يصل ${to?'إلى '+to:'لمسؤولك'} فور حفظه.`:`يُسلَّم تقرير اليوم ${to?'إلى '+to:'لمسؤولك'} ويظهر له مُرسلاً.`;
+ const list=(items:{text:string}[])=>items.slice(0,4).map(x=>'«'+(x.text.length>40?x.text.slice(0,40)+'…':x.text)+'»').join('، ')+(items.length>4?` و${items.length-4} غيرها`:'');
  return <div className="day-bar" role="group" aria-label="التقرير">
-  <span className={'tag '+(r.dirty?'amber':r.submittedAt?'green':'')} role="status">{status}</span><DaySummary payload={r.payload}/>
+  <span className={'tag '+(r.dirty?'amber':sent?'green':'')} role="status">{status}</span><DaySummary payload={r.payload}/>
   <div className="actions"><button className="icon-btn" aria-label="طباعة التقرير" title="طباعة" disabled={!full} onClick={print}><Printer size={15}/></button>
    <button className="icon-btn" aria-label="نسخ التقرير المكتمل" title="نسخ التقرير المكتمل" disabled={!full} onClick={copy}><Copy size={15}/></button>
-   <button className="btn" disabled={r.busy||r.loading||!r.dirty} onClick={()=>void r.save(false)}><Save size={15}/> حفظ</button>
-   <button className="btn primary" disabled={r.busy||r.loading||!full} onClick={()=>void r.save(true)}>{r.busy?<LoaderCircle className="spin" size={15}/>:<Send size={15}/>} {r.submittedAt?'إعادة الإرسال':'إرسال التقرير'}</button></div></div>;
+   {!sent&&<button className="btn" title="يحفظ ما كتبته لتكمله لاحقاً. لا يُعدّ مُرسلاً." disabled={r.busy||r.loading||!r.dirty} onClick={()=>void r.save(false)}><Save size={15}/> حفظ مسودة</button>}
+   <button className="btn primary" title={sendTitle} disabled={r.busy||r.loading||!full||(sent&&!r.dirty)} onClick={()=>go()}>{r.busy?<LoaderCircle className="spin" size={15}/>:sent?<Save size={15}/>:<Send size={15}/>} {sendLabel}</button></div>
+  <AlertDialog open={!!gaps} onOpenChange={o=>{if(!o)setGaps(null)}}><AlertDialogContent dir="rtl">
+   <AlertDialogHeader><AlertDialogTitle>قبل {sent?'الحفظ':'الإرسال'}: راجع هذه الأسطر</AlertDialogTitle>
+    <AlertDialogDescription asChild><div className="report-gaps">
+     {!!gaps?.empty.length&&<p><b>{gaps.empty.length===1?'سطر واحد بلا نتيجة':`عدد الأسطر بلا نتيجة: ${gaps.empty.length}`}</b> {list(gaps.empty)}. اكتب ماذا حدث في خانة النتيجة.</p>}
+     {!!gaps?.repeated.length&&<p><b>{gaps.repeated.length===1?'سطر مكرر':`عدد الأسطر المكررة: ${gaps.repeated.length}`}</b> {list(gaps.repeated)}. احذف المكرر.</p>}
+    </div></AlertDialogDescription></AlertDialogHeader>
+   <AlertDialogFooter><AlertDialogCancel onClick={fill}>أكمل التقرير</AlertDialogCancel><AlertDialogAction onClick={()=>go(true)}>{sent?'احفظ كما هو':'أرسل كما هو'}</AlertDialogAction></AlertDialogFooter>
+  </AlertDialogContent></AlertDialog></div>;
 }
 
 function ReportReader({r,printedBy}:{r:StoredReport;printedBy:string}){

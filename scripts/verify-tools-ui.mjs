@@ -256,7 +256,10 @@ await page.getByRole('radio',{name:'أزرق سماوي'}).check();await page.ge
 assert.deepEqual(await page.evaluate(()=>[document.documentElement.dataset.theme,document.documentElement.dataset.backdrop]),['sky','fireflies']);
 await page.getByRole('button',{name:'استعادة الافتراضي'}).click();await page.getByRole('button',{name:'تم'}).click();
 assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'burgundy');
-assert.equal(await page.evaluate(()=>document.documentElement.dataset.backdrop),'constellation','The living dot network is the default backdrop');
+assert.equal(await page.evaluate(()=>document.documentElement.dataset.backdrop),'calligraphy','The office\'s calligraphy is the default backdrop');
+assert.equal(await page.evaluate(()=>document.documentElement.dataset.pattern),'calligraphy','and the coloured panels\' pattern');
+// Still pictures in the theme's colour, no drawing loop under them.
+assert.equal(await page.locator('.ambient-calli.far').isVisible(),true);assert.equal(await page.locator('.ambient-canvas').isVisible(),false,'No canvas under the calligraphy');
 // Client profiles open in the same window as cases: pinned summary, quick actions, previous/next.
 {const cards=page.locator('.client-card');if(await cards.count()>1){const first=(await cards.first().locator('h3').innerText()).trim();await cards.first().click();
  const win=page.locator('[data-record-window]');await win.locator('.case-facts').getByText('القضايا النشطة',{exact:true}).waitFor();
@@ -531,7 +534,8 @@ await motion.getByRole('tabpanel').waitFor();
  await motion.keyboard.press('Alt+ArrowRight');await motion.waitForTimeout(500);assert.equal(await code(),first,'Alt+→ returns to the previous case');}
 await motion.waitForTimeout(1300);
 assert.equal(await motion.locator('.ripple-host').count(),0,'Press ripples remove themselves');
-await motion.locator('canvas.burst-canvas').waitFor({state:'attached'});assert.equal(await motion.locator('canvas.burst-canvas').count(),1);assert.equal(await motion.locator('.ambient-canvas').isVisible(),true,'The constellation backdrop is drawn');
+await motion.locator('canvas.burst-canvas').waitFor({state:'attached'});assert.equal(await motion.locator('canvas.burst-canvas').count(),1);{const bd=await motion.evaluate(()=>document.documentElement.dataset.backdrop);
+ assert.equal(await motion.locator(bd==='calligraphy'?'.ambient-calli.far':'.ambient-canvas').isVisible(),true,'The backdrop is drawn: '+bd);}
 // Rows scrolled into view rise in as one piece, then drop the effect class.
 await motion.keyboard.press('Escape');await motion.setViewportSize({width:1280,height:620});await motion.goto(base+'#cases');await motion.reload();await motion.getByRole('button',{name:/فتح القضية/}).first().waitFor({state:'attached'});
 // A short list box, so some of the fixture's few (compact) rows start out of view, as in a real register; the list is

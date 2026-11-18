@@ -31,6 +31,7 @@ export const FONTS = {
 export const DENSITIES = { comfortable: { label: 'مريحة' }, compact: { label: 'مضغوطة', hint: 'صفوف أقل ارتفاعاً لعرض سجلات أكثر' } } as const;
 export const isHidden = (t: string) => !!(THEMES as Record<string, ThemeInfo>)[t]?.hidden;
 export const BACKDROPS = {
+  calligraphy: { label: 'خط عربي', hint: 'خط المكتب بلون السمة، بعمق خفيف يتبع المؤشر' },
   constellation: { label: 'شبكة نقاط حية', hint: 'نقاط متصلة تتجنب المؤشر وتتموج مع الضغط والتمرير' },
   fireflies: { label: 'يراعات مضيئة', hint: 'أضواء صغيرة تطفو وتنجذب إلى المؤشر' },
   aurora: { label: 'شفق متحرك', hint: 'هالات لونية ناعمة تتبع المؤشر' },
@@ -63,6 +64,7 @@ export const PERFORMANCE = {
   full: { label: 'كامل', hint: 'كل المؤثرات دائماً' },
 } as const;
 export const PATTERNS = {
+  calligraphy: { label: 'خط عربي', hint: 'خط المكتب على اللوحات الملونة بدل النقش' },
   pinstripe: { label: 'خطوط مائلة', hint: 'خطوط رفيعة كقماش البدلة الرسمية' },
   grid: { label: 'شبكة دقيقة', hint: 'مربعات مسطرة بعلامات صغيرة كمخطط هندسي' },
   columns: { label: 'أعمدة', hint: 'خطوط عمودية كأعمدة قاعة المحكمة' },
@@ -76,7 +78,7 @@ export const CURSORS = {
   system: { label: 'مؤشر النظام' },
 } as const;
 export type Appearance = { theme: keyof typeof THEMES; backdrop: keyof typeof BACKDROPS; motion: keyof typeof MOTION_LEVELS; text: keyof typeof TEXT_SIZES; font: keyof typeof FONTS; density: keyof typeof DENSITIES; mode: keyof typeof MODES; performance: keyof typeof PERFORMANCE; follower: keyof typeof FOLLOWERS; cursor: keyof typeof CURSORS; pattern: keyof typeof PATTERNS; unlocked: string[]; previous?: keyof typeof THEMES };
-export const DEFAULT_APPEARANCE: Appearance = { theme: 'burgundy', backdrop: 'constellation', motion: 'full', text: 'normal', font: 'gulf', density: 'comfortable', mode: 'auto', performance: 'auto', follower: 'ring', cursor: 'themed', pattern: 'pinstripe', unlocked: [] };
+export const DEFAULT_APPEARANCE: Appearance = { theme: 'burgundy', backdrop: 'calligraphy', motion: 'full', text: 'normal', font: 'gulf', density: 'comfortable', mode: 'auto', performance: 'auto', follower: 'ring', cursor: 'themed', pattern: 'calligraphy', unlocked: [] };
 /** Themes whose own look is dark. */
 const DARK_NATIVE = new Set<string>(['noir']);
 /**

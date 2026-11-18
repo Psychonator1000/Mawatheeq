@@ -114,4 +114,15 @@ assert.deepEqual(periods('2026-11-09').map(p => p.slice(2)), [['2026-11-08', '20
 for (const n of ['ا/ احمد ابواليزيد', 'أ/ احمد ابواليزيد', 'ا. احمد ابواليزيد', 'الأستاذ احمد ابواليزيد', 'احمد ابواليزيد']) { assert.equal(plainName(n), 'احمد ابواليزيد', n); assert.equal(titled(n), 'أ/ احمد ابواليزيد', n); }
 assert.equal(titled('المحامى يوسف الشطى'), 'أ/ يوسف الشطى'); assert.equal(plainName('المحاسب'), 'المحاسب'); assert.equal(titled(''), '');
 assert.equal(matchLawyer('احمد ابواليزيد', ['ا/ احمد ابواليزيد', 'ا/ اسلام محمد']), 'ا/ احمد ابواليزيد', 'A plain account name still finds the cases written with the title');
+// Lines kept where they belong (owner, 18 November 2026): «تم …» typed as the work moves to the result; repeats and
+// missing results are found before sending.
+{const m = await import('../lib/daily-report.ts');
+ assert.deepEqual(m.splitDone('tasks', { text: 'تم دفع رسوم تظلم', result: '' }), { text: 'دفع رسوم تظلم', result: 'تم' });
+ assert.deepEqual(m.splitDone('admin', { text: 'تمت مراجعة الإدارة', result: '' }), { text: 'مراجعة الإدارة', result: 'تمت' });
+ assert.equal(m.splitDone('tasks', { text: 'تم دفع رسوم تظلم', result: 'سُدّدت' }), null, 'A result already written is kept');
+ assert.equal(m.splitDone('tasks', { text: 'تمديد المهلة', result: '' }), null, 'A word that only starts the same is left');
+ assert.equal(m.splitDone('hearings', { text: 'تم الحضور', result: '' }), null, 'Not in a hearing\'s case box');
+ assert.deepEqual([...m.duplicateLines([{ text: 'تم دفع رسوم تظلم', result: '' }, { text: 'تم دفع  رسوم تظلم', result: '' }, { text: '', result: '' }, { text: '', result: '' }])], [1]);
+ const gaps = m.reportGaps({ ...emptyReport(), tasks: [{ text: 'تسجيل دعوى', result: '' }, { text: 'دفع', result: 'تم' }, { text: 'دفع', result: 'تم' }] });
+ assert.deepEqual(gaps.empty.map(g => g.text), ['تسجيل دعوى']); assert.deepEqual(gaps.repeated.map(g => g.index), [2]);}
 console.log('Passed daily report: missions by person (named lawyer, assigned attendee, own cases), late and done states, filters, the report filling itself once, safe reading, text and print, team status, names shown with «أ/».');

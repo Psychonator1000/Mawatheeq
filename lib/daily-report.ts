@@ -353,3 +353,41 @@ export function performanceHtml(rows: PersonStats[], period: string, _printedBy:
 
 /** The case a hearing line is about: the one picked for it, or the one its posted sitting came from. */
 export const lineCase = (l: ReportLine) => l.caseId || /^h:(.+):\d{4}-\d{2}-\d{2}$/.exec(l.key || '')?.[1] || '';
+
+// Keeping lines where they belong (owner, 18 November 2026: results typed into the work box, the same line twice).
+/** What each box asks, with an example, shown while it is empty; its name stays above the column. */
+export const LINE_EXAMPLES: Partial<Record<ReportPart, Partial<Record<LineField, string>>>> = {
+  hearings: { result: 'ماذا تم؟ (مثال: أُجّلت للمستندات)', next: 'ما المطلوب بعدها؟ (مثال: تقديم مذكرة)' },
+  tasks: { text: 'ماذا فعلت؟ (مثال: دفع رسوم تظلم — كود 3292)', result: 'ماذا حدث؟ (مثال: سُدّدت والإيصال في الملف)' },
+  admin: { text: 'ماذا فعلت؟ (مثال: قيد صحيفة — كود 1114)', result: 'ماذا حدث؟ (مثال: قُيّدت برقم …)' },
+  external: { result: 'ماذا حدث؟' },
+  other: { text: 'ماذا فعلت؟', result: 'ماذا حدث؟' },
+};
+/** Parts whose first box is the work itself, where «تم …» belongs in the result instead. */
+const WORK_PARTS: ReportPart[] = ['tasks', 'admin', 'other'];
+/**
+ * «تم دفع رسوم تظلم» typed as the work, with no result: the work is «دفع رسوم تظلم» and the result «تم».
+ * Returns the corrected line, or null when nothing needs moving.
+ */
+export function splitDone(part: ReportPart, l: ReportLine): ReportLine | null {
+  if (!WORK_PARTS.includes(part) || (l.result || '').trim()) return null;
+  const m = /^\s*(تمت?|تمّ?)\s+(.+)$/.exec(l.text || '');
+  if (!m || m[2].trim().length < 3) return null;
+  return { ...l, text: m[2].trim(), result: m[1] };
+}
+const sameLine = (l: ReportLine) => normalizeSearch(lineValues(l).join('|'));
+/** The lines that repeat an earlier line of the same part word for word (spacing and spelling variants aside). */
+export function duplicateLines(lines: ReportLine[]): Set<number> {
+  const seen = new Set<string>(), out = new Set<number>();
+  lines.forEach((l, i) => { if (!lineValues(l).some(Boolean)) return; const k = sameLine(l); if (seen.has(k)) out.add(i); else seen.add(k); });
+  return out;
+}
+/** Before sending: lines with the work written and no result, and repeated lines, by part. */
+export function reportGaps(r: DailyPayload) {
+  const empty: { part: ReportPart; index: number; text: string }[] = [], repeated: { part: ReportPart; index: number; text: string }[] = [];
+  for (const { key } of REPORT_PARTS) {
+    r[key].forEach((l, i) => { if ((l.text || '').trim() && !(l.result || '').trim()) empty.push({ part: key, index: i, text: l.text.trim() }); });
+    for (const i of duplicateLines(r[key])) repeated.push({ part: key, index: i, text: (r[key][i].text || '').trim() });
+  }
+  return { empty, repeated };
+}
