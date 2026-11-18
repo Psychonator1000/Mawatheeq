@@ -616,3 +616,4 @@ label.chat-row{grid-template-columns:auto minmax(0,1fr)}.chat-row:hover,.chat-ro
 @keyframes pv-hop{from{translate:-30px 12px}to{translate:0 0}}
 @keyframes pv-hop-calm{from{translate:-14px 2px}to{translate:0 0}}
 @media (prefers-reduced-motion:reduce){.choice .pv-ball{animation:none!important}}
+.choice-pv .pv-calli{position:relative;width:100%;height:100%;display:block}.choice-pv .pv-calli i{position:absolute;inset:0;-webkit-mask-size:cover;mask-size:cover;-webkit-mask-position:center;mask-position:center;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}

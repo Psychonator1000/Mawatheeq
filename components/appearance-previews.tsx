@@ -1,5 +1,7 @@
 import type {ReactNode} from 'react';
 import {build,type PatternKind} from './pattern-field';
+import calliTall from './brand/calli-tall.svg';
+import calliWide from './brand/calli-wide.svg';
 
 /** A small picture on each appearance choice showing what it does. */
 const W=48,H=34;
@@ -24,6 +26,9 @@ const BACKDROP:Record<string,ReactNode>={
  none:svg(null),
 };
 // Patterns are drawn at half size so a whole tile or two fits.
+// The office's calligraphy (owner, 18 November 2026): its picture as it shows, not a drawing standing in for it.
+const calligraphy=(src:string,ink:string,paper:string,strength:number)=><span className="pv-calli" style={{background:paper}}>
+ <i style={{background:ink,opacity:strength,WebkitMaskImage:`url(${src})`,maskImage:`url(${src})`}}/></span>;
 const patternTile=(k:PatternKind)=><svg viewBox={`0 0 ${W*2} ${H*2}`} aria-hidden><rect width={W*2} height={H*2} fill="var(--brand)"/><g stroke="#fff" fill="none">{build(k,0,0,W*2,H*2).map((g,i)=><path key={i} d={g.lines.map(pathOf).join(' ')} strokeOpacity={.6*g.alpha} strokeWidth={g.width*1.6}/>)}</g></svg>;
 const arrow=(fill:string,stroke:string)=><path d="M20 7 L20 26 L25 21.5 L28.5 29 L31.5 27.6 L28 20.3 L34 20 Z" fill={fill} stroke={stroke} strokeWidth="1.1" strokeLinejoin="round"/>;
 const gauge=(t:number)=>{const a=Math.PI*(1-t),x=24+11*Math.cos(a),y=26-11*Math.sin(a);return svg(<><path d="M11 26 A13 13 0 0 1 37 26" fill="none" stroke="var(--border)" strokeWidth="3" strokeLinecap="round"/><path d={`M11 26 A13 13 0 0 1 ${(24+13*Math.cos(a)).toFixed(1)} ${(26-13*Math.sin(a)).toFixed(1)}`} fill="none" stroke="var(--brand)" strokeWidth="3" strokeLinecap="round"/><line x1="24" y1="26" x2={x} y2={y} stroke="var(--foreground)" strokeWidth="1.3" strokeLinecap="round"/><circle cx="24" cy="26" r="1.8" fill="var(--foreground)"/></>)};
@@ -32,8 +37,8 @@ const FONT_FACE:Record<string,string>={gulf:"'Tajawal'",office:"'Noto Naskh Arab
 
 const PREVIEWS:Record<string,(id:string)=>ReactNode>={
  mode:id=>svg(<><rect x="0" y="0" width={W} height={H} fill={id==='dark'?'#1d1a18':'var(--pv-paper)'}/>{id==='auto'&&<path d={`M${W} 0 V${H} H0Z`} fill="#1d1a18"/>}<rect x="7" y="7" width="20" height="4" rx="2" fill="var(--brand)"/><rect x="7" y="15" width="30" height="3" rx="1.5" fill={id==='dark'?'#ffffff40':'#00000026'}/><rect x="7" y="21" width="24" height="3" rx="1.5" fill={id==='light'?'#00000026':'#ffffff40'}/></>),
- backdrop:id=>BACKDROP[id]??null,
- pattern:id=>id==='none'?svg(null,'var(--brand)'):patternTile(id as PatternKind),
+ backdrop:id=>id==='calligraphy'?calligraphy(calliWide,'var(--brand)','var(--pv-paper)',.55):BACKDROP[id]??null,
+ pattern:id=>id==='none'?svg(null,'var(--brand)'):id==='calligraphy'?calligraphy(calliTall,'#fff','var(--brand)',.5):patternTile(id as PatternKind),
  motion:id=>svg(<>{id!=='off'&&<path d={id==='full'?'M8 24 Q16 6 24 17 T40 10':'M12 20 Q20 15 28 18'} fill="none" stroke="var(--brand)" strokeOpacity=".35" strokeWidth="1.4" strokeLinecap="round" strokeDasharray={id==='full'?'0':'2 2.5'}/>}<circle className={'pv-ball '+id} cx={id==='off'?24:id==='full'?40:28} cy={id==='off'?17:id==='full'?10:18} r="3.4" fill="var(--brand)"/></>),
  performance:id=>gauge(id==='lite'?.22:id==='full'?1:.6),
  cursor:id=>svg(arrow(id==='themed'?'var(--brand)':'#fff',id==='themed'?'#fff':'#111')),
