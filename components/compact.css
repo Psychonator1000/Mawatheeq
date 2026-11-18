@@ -2191,3 +2191,5 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
  -webkit-mask:url(./brand/calli-tall.webp) center/cover no-repeat;mask:url(./brand/calli-tall.webp) center/cover no-repeat;opacity:.14;animation:none;translate:calc(var(--sx,0px)*.6) calc(var(--sy,0px)*.6)}
 :root[data-pattern=calligraphy][data-pointer] :is(.sec-agenda.panel,[data-sidebar=sidebar],.stat.featured,.ledger-balance,.payroll-totals>div):hover::before{opacity:.19}
 :root[data-pattern=calligraphy] :is(.btn.primary,.case-category.active)::after{display:none}
+/* Online but away (the app in the background or untouched): amber instead of green. */
+.org-online.away{background:#c98a1b;box-shadow:0 0 0 2px var(--card),0 0 0 4px rgb(201 138 27/.25)}

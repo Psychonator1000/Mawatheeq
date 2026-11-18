@@ -147,6 +147,10 @@ chart=await daily(owner.token,'add_boss',{userId:other.id,managerId:head.id});ch
 await daily(a.token,'ping');await daily(b.token,'ping');
 chart=await daily(owner.token,'team');assert.ok(chart.seen[a.id]&&chart.seen[b.id],'Seen after a ping');assert.ok(chart.now,'With the server time');
 assert.equal((await daily(lead.token,'team')).seen,undefined,'A lead is not told who is online');
+// Away (the app open in the background or untouched): told with the ping, said at once when it changes, cleared on return.
+assert.deepEqual(chart.away,{},'Nobody away yet');
+await daily(a.token,'ping',{away:true});chart=await daily(owner.token,'team');assert.deepEqual(chart.away,{[a.id]:true},'Away, though seen moments ago');
+await daily(a.token,'ping',{away:false});chart=await daily(owner.token,'team');assert.deepEqual(chart.away,{},'Back at work');
 // A branch: a holder box with any name, holding sections and people.
 chart=await daily(owner.token,'save_area',{name:'فرع الكويت',role:'branch'});const branch=chart.areas.find(x=>x.name==='فرع الكويت');assert.equal(branch.role,'branch');
 chart=await daily(owner.token,'save_area',{id:branch.id,name:'فرع الكويت الرئيسي',role:'branch'});assert.equal(chart.areas.find(x=>x.id===branch.id).name,'فرع الكويت الرئيسي','Renamed');

@@ -16,9 +16,13 @@ export type TeamBoss = { userId: string; managerId: string };
 export type TeamChart = { lines: TeamLine[]; areas: TeamArea[]; extras?: TeamExtra[]; order?: Record<string, number>;
   layout?: Record<string, [number, number]>; flow?: Record<string, 'left' | 'right'>; bosses?: TeamBoss[];
   /** When each person's app last said it was open (the owner and admins only), and the server's time to compare with. */
-  seen?: Record<string, string>; now?: string };
-/** Online: the app said so within the last two and a half minutes. */
-export const isOnline = (chart: TeamChart, userId: string) => { const t = chart.seen?.[userId]; return !!t && Date.parse(chart.now || new Date().toISOString()) - Date.parse(t) < 150000; };
+  seen?: Record<string, string>; now?: string;
+  /** Those whose app is open but who are away: the app in the background, or untouched for ten minutes. */
+  away?: Record<string, boolean> };
+/** Online: the open app said so within the last three and a half minutes (a background tab may be slowed to once a minute). */
+export const isOnline = (chart: TeamChart, userId: string) => { const t = chart.seen?.[userId]; return !!t && Date.parse(chart.now || new Date().toISOString()) - Date.parse(t) < 210000; };
+/** Online but away. */
+export const isAway = (chart: TeamChart, userId: string) => isOnline(chart, userId) && !!chart.away?.[userId];
 /** What an account oversees (`below`, at any depth), and the whole chart for whoever may change it or reads every report. */
 /** `lead`: the nearest person above, whom the account's report goes to (`name` empty when he has no display name). */
 export type TeamInfo = TeamChart & { all: boolean; leads: boolean; canManage: boolean; below: string[]; lead?: { id: string; name: string } | null };

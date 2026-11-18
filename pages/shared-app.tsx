@@ -40,16 +40,21 @@ export default function SharedApp() {
   const [message, setMessage] = useState('');
   const generation = useRef(0);
 
-  // «Online» on «فريق المكتب»: the open app says it is here once a minute while it is in front of the person (not when the
-  // owner is looking through someone else's account). Older servers without it are simply not told.
+  // «Online» on «فريق المكتب»: the open app says it is here once a minute while it is open at all (owner, 18 November
+  // 2026: people showed offline while the app sat behind another window), and whether the person is away — the app in the
+  // background or untouched for ten minutes. Not when the owner is looking through someone else's account.
   const userId = user?.id;
   useEffect(() => {
     if (!userId || isSwitchedSession()) return;
-    const ping = () => { if (!document.hidden) void dailyRequest('ping').catch(() => undefined); };
-    ping();
-    const timer = window.setInterval(ping, 60000);
-    document.addEventListener('visibilitychange', ping);
-    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', ping); };
+    let last = '';
+    const ping = (force = false) => { const away = document.hidden || userIdle(); const now = String(away);
+      // A change between at work and away is said at once; otherwise once a minute.
+      if (!force && now === last) return; last = now; void dailyRequest('ping', { away }).catch(() => undefined); };
+    ping(true);
+    const timer = window.setInterval(() => ping(true), 60000), check = window.setInterval(() => ping(), 15000);
+    const change = () => ping();
+    document.addEventListener('visibilitychange', change); addEventListener('focus', change);
+    return () => { window.clearInterval(timer); window.clearInterval(check); document.removeEventListener('visibilitychange', change); removeEventListener('focus', change); };
   }, [userId]);
   // The look of the app kept with the account (lib/appearance-sync.ts); not while the owner works inside a staff account.
   useEffect(() => {

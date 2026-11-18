@@ -5,7 +5,7 @@ import type {Member} from '@/lib/office';
 import {WORKSPACE_LABELS,rolesLabel,type JobRole} from '@/lib/permissions';
 import {inferRoles,ROLE_ICONS} from './permission-editor';
 import {normalizeSearch} from '@/lib/case-browse';
-import {isOnline,nodesBelow,parents,peopleBelow,peopleCount,type TeamArea,type TeamChart} from '@/lib/team';
+import {isAway,isOnline,nodesBelow,parents,peopleBelow,peopleCount,type TeamArea,type TeamChart} from '@/lib/team';
 import {BOX_W,freeSpot,layoutBoard,obstacles,snap,type Flow} from '@/lib/org-layout';
 
 const name=(m:Member)=>m.displayName||m.username;
@@ -128,7 +128,7 @@ export default function OrgTree({members,chart,search,selected,onPick,onPickArea
    title={movable?'اضغط لعرض خياراته. اسحبه إلى أي مكان، أو إلى وسط صندوق شخص ليتبعه، أو إلى وسط قسم ليدخله':'اضغط لعرض خياراته'}>
    
    {team>0&&<UsersRound size={14} aria-hidden className="org-icon"/>}
-   {isOnline(chart,m.id)&&<span className="org-online" title="متصل الآن" aria-label="متصل الآن"/>}
+   {isOnline(chart,m.id)&&(isAway(chart,m.id)?<span className="org-online away" title="البرنامج مفتوح لديه، لكنه بعيد عنه الآن" aria-label="متصل، بعيد"/>:<span className="org-online" title="يعمل على البرنامج الآن" aria-label="متصل الآن"/>)}
    <b>{name(m)}</b><small dir="ltr">{m.username}</small>
    <span className="org-meta">{roles.length?rolesLabel(roles):'بلا دور'}{!m.enabled&&' · موقوف'}</span>
    {team>0&&<span className="org-team">مسؤول عن {peopleCount(team)}</span>}{also.length>0&&<span className="org-also">أيضاً في: {also.join('، ')}</span>}
