@@ -92,9 +92,18 @@ export function resolveTheme(a: Pick<Appearance, 'theme' | 'mode'>): { theme: st
 }
 const key = 'mawatheeq.appearance.v1';
 
+/**
+ * Looks saved before the office's calligraphy became the default (owner, 18 November 2026: «make the default the
+ * caligraphy») still on the old defaults — the dot network and the slanted lines — take the calligraphy. Looks saved
+ * since carry `v: 2`, so a person who picks the old ones again keeps them.
+ */
+export function upgrade<T extends { v?: number; backdrop?: string; pattern?: string }>(saved: T): T {
+  if (!saved || saved.v === 2) return saved;
+  return { ...saved, ...(saved.backdrop === 'constellation' ? { backdrop: 'calligraphy' } : {}), ...(saved.pattern === 'pinstripe' ? { pattern: 'calligraphy' } : {}) };
+}
 export function loadAppearance(): Appearance {
   try {
-    const saved = JSON.parse(localStorage.getItem(key) || '{}');
+    const saved = upgrade(JSON.parse(localStorage.getItem(key) || '{}'));
     return {
       // The former separate white-and-gold theme is now the gold theme in light mode.
       theme: saved.theme === 'ivory' ? 'noir' : saved.theme in THEMES ? saved.theme : DEFAULT_APPEARANCE.theme,
@@ -160,7 +169,7 @@ export function onAppearanceSaved(hook: ((a: Appearance) => void) | undefined) {
 /** `fromAccount`: the look brought back from the person's account, not a change to send back to it. */
 export function saveAppearance(a: Appearance, fromAccount = false) {
   applyAppearance(a);
-  try { localStorage.setItem(key, JSON.stringify(a)); } catch { /* Preferences still apply for this visit. */ }
+  try { localStorage.setItem(key, JSON.stringify({ ...a, v: 2 })); } catch { /* Preferences still apply for this visit. */ }
   window.dispatchEvent(new Event('mawatheeq-appearance'));
   if (!fromAccount) savedHook?.(a);
 }

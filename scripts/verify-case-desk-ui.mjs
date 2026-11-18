@@ -197,6 +197,15 @@ try{
   await p4.locator('.department-shell.theme-collections').waitFor({timeout:15000});
   assert.equal(await p4.getByText('هذا القسم غير متاح لحسابك').count(),0,'Never the empty page');
   await p4.screenshot({path:artifacts+'/hidden-pages.png'});await ctx.close();}
+ // A look saved before the calligraphy became the default, still on the old defaults, opens with the calligraphy; a look
+ // chosen since (marked v: 2) is kept, the old dot network included (owner, 18 November 2026).
+ {const ctx=await context.browser().newContext({viewport:{width:1200,height:800},reducedMotion:'reduce'});
+  await ctx.addInitScript(()=>{if(!sessionStorage.getItem('seeded')){sessionStorage.setItem('seeded','1');localStorage.setItem('mawatheeq.appearance.v1',JSON.stringify({theme:'emerald',backdrop:'constellation',pattern:'pinstripe'}))}});
+  const p5=await ctx.newPage();await configurePage(p5);await p5.goto(base);await p5.getByLabel('اسم المستخدم',{exact:true}).waitFor();
+  assert.deepEqual(await p5.evaluate(()=>{const d=document.documentElement.dataset;return [d.theme,d.backdrop,d.pattern]}),['emerald','calligraphy','calligraphy'],'Old defaults become the calligraphy; the theme chosen stays');
+  await p5.evaluate(()=>localStorage.setItem('mawatheeq.appearance.v1',JSON.stringify({theme:'emerald',backdrop:'constellation',pattern:'pinstripe',v:2})));await p5.reload();await p5.getByLabel('اسم المستخدم',{exact:true}).waitFor();
+  assert.deepEqual(await p5.evaluate(()=>[document.documentElement.dataset.backdrop,document.documentElement.dataset.pattern]),['constellation','pinstripe'],'Chosen since: kept');
+  await ctx.close();}
 
  await page.getByLabel('تقرير من').selectOption('team');const sent=page.locator('.team-story',{hasText:'ui_reporter'});await sent.getByText('مسودة').waitFor();
  // Each card tells the person's day: what the report holds so far, and the sittings and tasks as bars.

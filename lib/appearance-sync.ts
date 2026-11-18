@@ -1,7 +1,7 @@
 // Each person's look of the app kept with their account (owner, 17 November 2026: on the new address everyone started
 // again from the defaults): brought back after signing in on any computer or address, and sent to the account each time
 // it is changed. The performance setting is not sent: it suits one computer, not another.
-import { type Appearance, hasSavedAppearance, loadAppearance, onAppearanceSaved, saveAppearance } from './appearance';
+import { type Appearance, hasSavedAppearance, loadAppearance, onAppearanceSaved, saveAppearance, upgrade } from './appearance';
 import { appearanceRequest } from './local-auth';
 
 // When the look was last changed here, for each account (two people may share a computer).
@@ -18,7 +18,7 @@ function send(a: Appearance) {
   clearTimeout(timer);
   // A few changes in a row (trying themes) go as one.
   timer = setTimeout(() => {
-    appearanceRequest<{ at: string }>('save', { appearance: shared(a) }).then(r => { const at = Date.parse(r.at); if (at) setStamp(at); }).catch(() => {});
+    appearanceRequest<{ at: string }>('save', { appearance: { ...shared(a), v: 2 } }).then(r => { const at = Date.parse(r.at); if (at) setStamp(at); }).catch(() => {});
   }, 1500);
 }
 
@@ -34,7 +34,7 @@ export async function syncAppearance(userId: string) {
   const theirs = r.at ? Date.parse(r.at) : 0, mine = stamp(), kept = Object.keys(r.appearance || {}).length > 0;
   if (kept && (theirs > mine || !hasSavedAppearance())) {
     const here = loadAppearance();
-    saveAppearance({ ...here, ...r.appearance, performance: here.performance } as Appearance, true);
+    saveAppearance({ ...here, ...upgrade(r.appearance as Partial<Shared> & { v?: number }), performance: here.performance } as Appearance, true);
     setStamp(theirs);
   } else if (hasSavedAppearance() && (!kept || mine > theirs)) send(loadAppearance());
 }
