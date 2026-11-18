@@ -3,7 +3,7 @@
 // Chrome there already holds the four folders (lib/file-room.ts browserStore), so it answers what a colleague elsewhere
 // asks with nothing to install: the same questions and pieces as «برنامج الملفات» (public/helper/mawatheeq-files.mjs),
 // through the server's mawatheeq_files_bridge. Seeing and downloading only; nothing is written from afar.
-import { dailyToCase, inTurns, renameDaily, ROOT_KEYS, type Entry, type RootKey, type Store } from './file-room';
+import { dailyToCase, inTurns, renameDaily, ROOT_KEYS, type Entry, type RootKey, type Store } from './file-room.ts';
 
 export type BridgeConn = { url: string; apikey: string; key: string };
 export type BridgeState = { state: 'starting' | 'on' | 'error' | 'revoked'; error: string; name: string };
@@ -12,6 +12,8 @@ type Question = { id: string; kind: 'list' | 'read' | 'rename' | 'copy'; root: R
 export const CHUNK = 768 * 1024, MAX_REMOTE_FILE = 50 * 1024 * 1024;
 /** How many entries one listing may hold, and how a compressed one is marked. */
 export const LISTING_LIMIT = 200000, LISTING_GZIP = 'application/json+gzip';
+/** How many answers the office computer works on at once. */
+const ANSWERING = 4;
 
 const base64 = (bytes: Uint8Array) => {
   let s = '';
@@ -27,11 +29,15 @@ function parts(path: string) {
 
 /**
  * The answering loop: one round says it is here (each minute, with which folders it has), takes what is waiting and
- * answers it; then waits a second while someone is browsing, a few seconds otherwise, longer after an error.
+ * starts answering it; then waits a second while someone is browsing, a few seconds otherwise, longer after an error.
+ * Answers run beside the loop (owner, 19 November 2026: «I am connected yet it keeps on failing»): a whole cases folder
+ * read from the network share took over a minute, and while the loop waited for it the computer looked away from Egypt
+ * and the file asked for after it waited too. A few answers at a time; while they run it still says it is here.
  */
 export function bridgeLoop(conn: BridgeConn, store: Store, has: (k: RootKey) => boolean, onState: (s: BridgeState) => void, fetchImpl: typeof fetch = (...a) => fetch(...a)) {
   const state: BridgeState = { state: 'starting', error: '', name: '' };
   let hello = 0, timer: ReturnType<typeof setTimeout> | null = null, stopped = false;
+  const running = new Set<Promise<void>>();
   const tell = () => onState({ ...state });
   async function call<T>(action: string, data: Record<string, unknown> = {}): Promise<T> {
     const r = await fetchImpl(`${conn.url}/rest/v1/rpc/mawatheeq_files_bridge`, { method: 'POST',
@@ -93,15 +99,16 @@ export function bridgeLoop(conn: BridgeConn, store: Store, has: (k: RootKey) => 
   }
   async function tick(): Promise<number> {
     try {
-      if (Date.now() - hello > 60000) {
+      if (Date.now() - hello > (running.size ? 15000 : 60000)) {
         const roots: Record<string, { label: string; ok: boolean }> = {};
         for (const k of ROOT_KEYS) roots[k] = { label: store.label(k), ok: has(k) };
         state.name = (await call<{ name?: string }>('hello', { roots }))?.name || ''; hello = Date.now();
       }
+      if (running.size >= ANSWERING) return 1000;
       const r = await call<{ requests?: Question[]; busy?: boolean }>('next');
       if (state.state !== 'on' || state.error) { state.state = 'on'; state.error = ''; tell(); }
-      await Promise.all((r?.requests || []).map(answer));
-      return r?.busy ? 1000 : 4000;
+      for (const q of r?.requests || []) { const p: Promise<void> = answer(q).catch(() => {}).finally(() => { running.delete(p); }); running.add(p); }
+      return r?.busy || running.size ? 1000 : 4000;
     } catch (e) {
       const err = e as Error & { code?: string };
       const next: BridgeState['state'] = err.code === '28000' ? 'revoked' : 'error';
@@ -112,6 +119,8 @@ export function bridgeLoop(conn: BridgeConn, store: Store, has: (k: RootKey) => 
   const loop = async () => { const wait = await tick(); if (!stopped) timer = setTimeout(loop, wait); };
   return {
     tick,
+    /** Until every answer started so far is sent. */
+    async settled() { while (running.size) await Promise.all([...running]); },
     start() { if (!timer && !stopped) { tell(); timer = setTimeout(loop, 0); } },
     stop() { stopped = true; if (timer) clearTimeout(timer); timer = null; },
   };

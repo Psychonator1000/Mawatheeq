@@ -146,7 +146,7 @@ try {
   await db.exec('set role anon');
   assert.deepEqual(kinds, ['application/json+gzip']);
   // An office computer that went away: a question fails within seconds with when it was last seen, not after minutes;
-  // and a store told it is offline asks nothing at all.
+  // and a store told it is offline asks the office computer nothing (only whether it is back).
   {await db.exec("reset role; update mawatheeq_private.file_bridges set last_seen=now()-interval '10 minutes'; set role anon");
    const realNow = Date.now; let fake = realNow(), polls = 0;
    Date.now = () => fake;
@@ -213,4 +213,28 @@ try {
   console.log('Passed remote files: an office computer allowed by the owner answers colleagues with «الملفات» elsewhere (others refused), whole tabs in one question, files in pieces put back whole and cleared from the server, read-only inside its four folders but for renames in the daily scans and case folders by those who may edit, a record of who opened what, unanswered questions closed, stopped keys refused.');
 } finally {
   helper.stop(); helper.server.close(); fs.rmSync(tmp, { recursive: true, force: true });
+}
+
+// The office computer's browser keeps taking questions while a slow answer is still on its way (owner, 19 November 2026:
+// «I am connected yet it keeps on failing»: a cases folder took over a minute, and meanwhile it looked away and the file
+// asked after it waited): the next round does not wait for it, and it says it is there while answers run.
+{
+  const { bridgeLoop } = await import('../lib/file-bridge.ts');
+  const asked = [];
+  let release; const slow = new Promise(r => { release = r; });
+  const queue = [[{ id: 'q1', kind: 'list', root: 'cases', path: '', depth: 4 }], [{ id: 'q2', kind: 'read', root: 'inbox', path: 'a.pdf', depth: 0 }], []];
+  const fetchImpl = async (_url, init) => {
+    const { p_action, p_data } = JSON.parse(init.body); asked.push(p_action + (p_data.id ? ':' + p_data.id : ''));
+    const body = p_action === 'next' ? { requests: queue.shift() || [], busy: true } : p_action === 'hello' ? { name: 'x' } : {};
+    return new Response(JSON.stringify(body), { status: 200 });
+  };
+  const store = { label: k => k, list: async () => { await slow; return []; }, read: async () => new Blob(['pdf'], { type: 'application/pdf' }) };
+  const loop = bridgeLoop({ url: 'https://x', apikey: 'k', key: 'k' }, store, () => true, () => {}, fetchImpl);
+  assert.equal(await loop.tick(), 1000, 'A slow listing taken: it looks again within a second');
+  await loop.tick(); await new Promise(r => setTimeout(r, 20));
+  assert.ok(asked.includes('done:q2'), 'The file asked after the slow folder is answered before it: ' + asked.join(' '));
+  assert.ok(!asked.includes('done:q1'));
+  release(); await loop.settled();
+  assert.ok(asked.includes('done:q1'));
+  console.log('Passed remote files: the office computer answers a file while a slow folder listing is still being read.');
 }

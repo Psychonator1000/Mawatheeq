@@ -236,7 +236,11 @@ function offlineError(b: Pick<Bridge, 'name' | 'lastSeen'>) {
 export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause, opts: { offline?: boolean } = {}): Store {
   const listed = new Map<string, Entry[]>(), key = (root: RootKey, dir: string[]) => root + '\u0000' + dir.join('/');
   async function ask(kind: 'list' | 'read' | 'rename' | 'copy', root: RootKey, path: string[], depth = 0, to?: string): Promise<{ blob: Blob; mime: string }> {
-    if (opts.offline) throw offlineError(bridge);
+    // Shown as away: looked again before refusing, since it may have come back since the page opened.
+    if (opts.offline) {
+      const now = (await (async () => call<{ bridges: Bridge[] }>('bridges'))().catch(() => null))?.bridges.find(x => x.id === bridge.id);
+      if (!now?.online) throw offlineError(now || bridge);
+    }
     const { id } = await call<{ id: string }>('ask', { bridgeId: bridge.id, kind, root, path: path.join('/'), depth, ...(to ? { to } : {}) });
     // A big folder can take the office computer minutes over the network share: waited for while it is being answered.
     const start = Date.now(); let checked = start;
