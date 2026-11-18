@@ -62,6 +62,7 @@ async function downloadWord(button,expected,name){
  assert.equal(download.suggestedFilename(),name+'.docx');const xml=await wordXml(download);
  assert.ok(xml.includes(expected),'Word contains entered party data');assert.equal(xml.includes('{{'),false,'No unresolved template placeholders');
  await dlg.getByRole('button',{name:'إغلاق'}).last().click();await dlg.waitFor({state:'detached'});
+ return xml;
 }
 try{
  await page.goto(base);await page.getByLabel('اسم المستخدم',{exact:true}).fill('ui_owner');await page.getByLabel('كلمة المرور',{exact:true}).fill('Synthetic-password-123');await click('فتح مساحة العمل');
@@ -100,7 +101,10 @@ try{
  await page.getByRole('tab',{name:/^الحافظة والمستندات/}).click();await click('إضافة مستند للحافظة');await field('وصف المستند 1','عقد تجريبي تمت مراجعته');await click('حفظ ملف التحصيل');
  // No source review any more (owner, 11 November 2026): a saved file with its fields filled makes its papers at once.
  assert.equal(await page.getByRole('heading',{name:'مراجعة المصدر',exact:true}).count(),0);
- await downloadWord('إنشاء صحيفة Word','شركة اختبار التحصيل','خصم اختبار التحصيل - صحيفة دعوى');await downloadWord('إنشاء حافظة Word','عقد تجريبي تمت مراجعته','خصم اختبار التحصيل - حافظة');
+ {const claim=await downloadWord('إنشاء صحيفة Word','شركة اختبار التحصيل','خصم اختبار التحصيل - صحيفة دعوى');
+  // The hearing entered on the file is printed in full (blanks for one not known yet: verify-order-import).
+  const text=claim.replace(/<[^>]+>/g,''),line=text.slice(text.indexOf('ستنعقد علناً'),text.indexOf('الساعة الثامنة'));
+  assert.match(line,/في يوم \S+ الموافق \d{2}\/\d{2}\/\d{4} الدائرة \(تجاري كلي \/ 1\)/,'The hearing line: '+JSON.stringify(line));}await downloadWord('إنشاء حافظة Word','عقد تجريبي تمت مراجعته','خصم اختبار التحصيل - حافظة');
  await screen('collections-review-desktop');
  // File statements (إفادات): a call that is not done yet becomes a due follow-up.
  await page.getByRole('tab',{name:/^إفادات الملف/}).click();await page.getByRole('combobox',{name:'إجراء التحصيل أو التنفيذ'}).click();await page.getByRole('option',{name:'اتصال بالخصم',exact:true}).click();

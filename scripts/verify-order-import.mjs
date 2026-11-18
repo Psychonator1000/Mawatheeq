@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { clientNameOnFiles, fallbackClient, fieldsToCheck, filesPerClient, fillEmpty, guessClient, orderPayload, pagesText } from '../lib/order-import.ts';
-import { blankDocument } from '../lib/document-fields.ts';
+import { blankDocument , handwrittenBlanks } from '../lib/document-fields.ts';
 import { isOrderList, mapOrderList } from '../lib/collections.ts';
 const good = { ...blankDocument(), orderAuto: '251234567', orderNumber: '612345/2025', company: 'شركة الاختبار', defendant: 'خالد سالم عبدالله', civilId: '290010100123',
   address: 'حولي - ق 1', amount: '512.25', account: '1234567890', demandDate: '2024-11-06', statementDate: '2024-04-08', receiptNumber: 'F0123456', receiptFee: '12.806', receiptDate: '2025-04-23', court: 'جزئي العاصمة' };
@@ -68,4 +68,8 @@ assert.equal(fillEmpty({ ...fromList, evidence: [{ id: 'x', included: true, date
 // The claim's page footer carries the page number only, no typist's mark (owner, 14 November 2026: «remove that footer»).
 {const PizZip=createRequire(import.meta.url)('pizzip');const zip=new PizZip(JSON.parse(fs.readFileSync('lib/data/templates.json','utf8')).claim,{base64:true});
  const footer=zip.file('word/footer1.xml').asText().replace(/<[^>]+>/g,'');assert.equal(/[\u0621-\u064A]/.test(footer),false,'No Arabic mark in the claim footer');assert.ok(footer.includes('PAGE'),'The page number stays');}
+// The hearing's day, date and circuit not known yet: blank space to write by hand, not dots (owner, 18 November 2026).
+{const nb = n => '\u00a0'.repeat(n);
+ assert.deepEqual(handwrittenBlanks({ hearingDay: '', hearingDate: '', hearingCircuit: '' }, '2026'), { hearingDay: nb(16), hearingDate: nb(8) + '/' + nb(8) + '/2026', hearingCircuit: nb(14) });
+ assert.deepEqual(handwrittenBlanks({ hearingDay: 'الأربعاء', hearingDate: '2026-11-18', hearingCircuit: 'تجاري كلي / 1' }, '2026'), {}, 'What is known is printed');}
 console.log('Passed order import: fields to check, client from the creditor\'s name, new file details and bundle documents, client lists of payment orders, completing files made from a list, the claim\'s company lines in order.');

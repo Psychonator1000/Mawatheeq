@@ -264,3 +264,16 @@ export const partyLabel = (first: string, more: CollectionParty[] = []) => { con
 /** The papers name every plaintiff and every defendant. */
 export const withAllParties = <T extends DocumentData & { plaintiffs?: CollectionParty[]; defendants?: CollectionParty[] }>(d: T): T =>
   ({ ...d, company: joinNames(partyNames(d.company, d.plaintiffs)), defendant: joinNames(partyNames(d.defendant, d.defendants)) });
+
+/**
+ * The hearing's day, date and circuit are written by hand once the lawsuit is filed (owner, 18 November 2026: the boss
+ * wants «an empty area because it would be hand written»): blank space where they are not known yet, the date's slashes
+ * and year kept, instead of dots. Returns only the blanks to use.
+ */
+export function handwrittenBlanks(d: Partial<Record<'hearingDay' | 'hearingDate' | 'hearingCircuit', string>>, year: string): Record<string, string> {
+  const gap = (n: number) => '\u00a0'.repeat(n), out: Record<string, string> = {};
+  if (!String(d.hearingDay || '').trim()) out.hearingDay = gap(16);
+  if (!String(d.hearingDate || '').trim()) out.hearingDate = gap(8) + '/' + gap(8) + '/' + year;
+  if (!String(d.hearingCircuit || '').trim()) out.hearingCircuit = gap(14);
+  return out;
+}
