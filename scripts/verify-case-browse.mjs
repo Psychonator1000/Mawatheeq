@@ -6,7 +6,7 @@ import { fils, kwd, kwdPlain, position, dueStatements, FILE_STATUSES, mapCollect
 import { custodyOf, isOverdue, nextNumber, code39, code39Ready, code39Svg, daysBetween, MOVEMENTS } from '../lib/archive.ts';
 import { clampPage, pageNumbers, parsePage } from '../lib/pagination.ts';
 import { suggestUsername, generatePassword, PASSWORD_SETS } from '../lib/staff-accounts.ts';
-import { workflowOf, isFiled, lastSitting, nextSitting, dueForPosting, postingErrors, sittingsBetween, judgmentsBetween, stayOf, renewalDeadline, withoutContract, isWeekend, requiredAction } from '../lib/case-desk.ts';
+import { workflowOf, isFiled, lastSitting, nextSitting, dueForPosting, postingErrors, sittingsBetween, judgmentsBetween, stayOf, renewalDeadline, withoutContract, isWeekend, requiredAction, rollSittings, placeParts } from '../lib/case-desk.ts';
 
 const fixture = (id, fields) => ({ ...emptyCase(), id, ...fields });
 const records = [
@@ -217,6 +217,19 @@ assert.ok(FILE_STATUSES.includes('تحصيل ودي'));
   assert.ok(isWeekend('2026-10-17') && !isWeekend('2026-10-18'));
   assert.deepEqual(sittingsBetween(all, '2026-10-13', '2026-10-20').map(s => [s.c.id, s.date, s.required]), [['A', '2026-10-13', 'متابعة إعلان الخصم'], ['D', '2026-10-16', 'حضور (تأجيل إداري)']]);
   assert.equal(requiredAction(undefined), 'حضور أول جلسة وتقديم الصحيفة والمستندات');
+  // The hearings roll also takes the calendar's hearings brought from the court's roll, once each, with their place:
+  // courthouse, circuit and number, floor and room (owner, 18 November 2026: «ذكر رقم الدور والقاعة الدائرة»).
+  assert.deepEqual(placeParts('الأحمدى · ت جزئى / 7 · الدور 1 · غرفة 8'), { courthouse: 'الأحمدى', kind: 'ت جزئى', number: '7', floor: '1', room: '8' });
+  assert.deepEqual(placeParts('الرقعى · ت كلى / 26 · قاعة 51 · الدور 12'), { courthouse: 'الرقعى', kind: 'ت كلى', number: '26', floor: '12', room: '51' });
+  const cal = [
+   { caseId: 'D', kind: 'hearing', dueDate: '2026-10-16', dueTime: '', status: 'open', location: 'الرقعى · ت كلى / 3 · الدور 2 · غرفة 9', notes: 'من رول الجلسات' },
+   { caseId: 'E', kind: 'hearing', dueDate: '2026-10-18', dueTime: '', status: 'open', location: 'الأحمدى · ت جزئى / 7 · الدور 1 · غرفة 8', notes: 'من رول الجلسات · الغرض: لورود التقرير' },
+   { caseId: 'I', kind: 'hearing', dueDate: '2026-10-18', dueTime: '', status: 'open', location: '', notes: '' },
+   { caseId: 'F', kind: 'hearing', dueDate: '2026-10-19', dueTime: '', status: 'cancelled', location: '', notes: '' }];
+  const rolled = rollSittings(all, cal, '2026-10-13', '2026-10-20');
+  assert.deepEqual(rolled.map(s => [s.c.id, s.date]), [['A', '2026-10-13'], ['D', '2026-10-16'], ['E', '2026-10-18']], 'Once each; archived cases and cancelled hearings left out');
+  assert.equal(rolled[1].place.room, '9', 'A sitting from the log takes the calendar place of the same day');
+  assert.deepEqual([rolled[2].court, rolled[2].place.floor, rolled[2].required], ['ت جزئى / 7', '1', 'لورود التقرير'], 'From the calendar: its circuit, floor and the court\'s own purpose');
   // What to do, from the court's own words as they are in the register (owner: «it should be already clear what to do»).
   const said = d => requiredAction({ id: 'x', date: '2026-11-01', kind: 'جلسة', decision: d, followup: '2026-11-20' });
   for (const [d, want] of [

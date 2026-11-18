@@ -35,13 +35,13 @@ try {
  assert.deepEqual(parsed.withoutNumber,[{seq:'4',date:'2026-10-07',client:'موكل بلا رقم'}]);
  const [a,b]=parsed.cases;
  assert.deepEqual([a.autoNumber,a.special,a.fileNumber,a.client,a.opponent,a.role,a.caseNumber,a.building,a.level,a.circuit,a.room,a.lawyer,a.caseType,a.status],
-  ['900000011','7001','5101','شركة اختبار الرول','خصم اختبار الرول','مدعي','2026/111','الرقعى','ابتدائي','ت كلى / 26 · الدور 12','51','محامٍ تجريبي','تجارى','متداول']);
+  ['900000011','7001','5101','شركة اختبار الرول','خصم اختبار الرول','مدعي','2026/111','الرقعى','ابتدائي','ت كلى / 26 · قاعة 51 · الدور 12','51','محامٍ تجريبي','تجارى','متداول']);
  assert.deepEqual(a.hearings.map(h=>[h.date,h.purpose,h.outcome,h.nextDate]),[['2026-10-01','للاطلاع','للحكم','2026-11-19'],['2026-10-20','للحكم','','']]);
  assert.deepEqual([b.level,b.role,b.fileNumber,b.hearings[0].expert,b.hearings[0].time,b.hearings[0].order,b.hearings[0].expertName],['استئناف','مستأنف ضده','4120',true,'10:00','7','خبير تجريبي']);
  // What is sent to the database on 15 October.
  const pa=rollPayload(a,'2026-10-15'),pb=rollPayload(b,'2026-10-15');
- assert.deepEqual(pa.sessions.map(s=>[s.date,s.kind,s.decision,s.text,s.followup,s.court]),[['2026-10-01','جلسة','حجز للحكم','حجز للحكم — للحكم','2026-11-19','ت كلى / 26 · الدور 12']],'Held sessions enter the session log with their adjournment');
- assert.deepEqual(pa.upcoming.map(u=>[u.dueDate,u.title,u.location]),[['2026-10-20','النطق بالحكم · أول درجة · 900000011','الرقعى · ت كلى / 26 · الدور 12 · غرفة 51'],['2026-11-19','النطق بالحكم · أول درجة · 900000011','الرقعى · ت كلى / 26 · الدور 12 · غرفة 51']]);
+ assert.deepEqual(pa.sessions.map(s=>[s.date,s.kind,s.decision,s.text,s.followup,s.court]),[['2026-10-01','جلسة','حجز للحكم','حجز للحكم — للحكم','2026-11-19','ت كلى / 26 · قاعة 51 · الدور 12']],'Held sessions enter the session log with their adjournment');
+ assert.deepEqual(pa.upcoming.map(u=>[u.dueDate,u.title,u.location]),[['2026-10-20','النطق بالحكم · أول درجة · 900000011','الرقعى · ت كلى / 26 · قاعة 51 · الدور 12'],['2026-11-19','النطق بالحكم · أول درجة · 900000011','الرقعى · ت كلى / 26 · قاعة 51 · الدور 12']]);
  assert.deepEqual(pa.held,[{date:'2026-10-01',note:'حجز للحكم — للحكم'}]);
  assert.deepEqual([pb.sessions.length,pb.upcoming.map(u=>[u.dueDate,u.dueTime,u.title])],[0,[['2026-10-25','10:00','جلسة خبراء · الاستئناف · 900000022']]],'A coming expert session keeps its time');
  // Wording.

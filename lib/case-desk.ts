@@ -109,6 +109,40 @@ export function sittingsBetween(records: CaseRecord[], from: string, to: string)
   }).sort((a, b) => a.date.localeCompare(b.date) || a.court.localeCompare(b.court) || a.time.localeCompare(b.time));
 }
 
+/**
+ * Where a hearing in the office calendar sits, from its place as the court roll gives it («الأحمدى · ت جزئى / 7 ·
+ * الدور 1 · غرفة 8»): the courthouse, the circuit's kind and number, the floor and the room (owner, 18 November 2026:
+ * the roll should say the floor, the room and the circuit).
+ */
+export function placeParts(location: string) {
+  const parts = (location || '').split('·').map(p => p.trim()).filter(Boolean);
+  const floor = /الدور\s*([^\s·]+)/.exec(location || '')?.[1] || '', room = /(?:غرفة|قاعة|الغرفة|القاعة)\s*([^\s·]+)/.exec(location || '')?.[1] || '';
+  const circuit = parts.find(p => p.includes('/') && !/الدور|غرفة|قاعة/.test(p)) || '';
+  const m = /^(.*?)\s*\/\s*([^/]+)$/.exec(circuit);
+  const courthouse = parts.find(p => p !== circuit && !/الدور|غرفة|قاعة/.test(p)) || '';
+  return { courthouse, kind: m ? m[1].trim() : '', number: m ? m[2].trim() : '', floor, room };
+}
+type CalendarHearing = { caseId: string; kind: string; dueDate: string; dueTime: string; status: string; location: string; notes?: string };
+// What the court's roll says the hearing is for, kept in the calendar entry's note («الغرض: لورود التقرير»).
+const purposeOf = (notes = '') => /الغرض:\s*([^·]+)/.exec(notes)?.[1].trim() || '';
+/**
+ * The hearings roll: each case's next sitting from its session log, and the hearings in the office calendar that the log
+ * does not have (those brought in from the court's roll), each with its calendar place when there is one.
+ */
+export function rollSittings(records: CaseRecord[], work: CalendarHearing[], from: string, to: string): (Sitting & { place?: ReturnType<typeof placeParts> })[] {
+  const own = sittingsBetween(records, from, to), byId = new Map(records.map(c => [c.id, c]));
+  const booked = work.filter(w => w.kind === 'hearing' && w.status !== 'cancelled' && w.dueDate >= from && w.dueDate <= to && byId.has(w.caseId));
+  const at = new Map(booked.map(w => [w.caseId + '|' + w.dueDate, w]));
+  const seen = new Set(own.map(s => s.c.id + '|' + s.date));
+  const extra = booked.filter(w => !seen.has(w.caseId + '|' + w.dueDate) && live(byId.get(w.caseId)!)).map(w => {
+    const c = byId.get(w.caseId)!, last = lastSitting(c), place = placeParts(w.location);
+    seen.add(w.caseId + '|' + w.dueDate);
+    return { c, date: w.dueDate, time: w.dueTime || '', court: [place.kind, place.number].filter(Boolean).join(' / ') || String(last?.court || c.court || ''), venue: String(last?.venue || 'المحكمة'), last, required: purposeOf(w.notes) || requiredAction(last), place };
+  });
+  return [...own.map(s => { const w = at.get(s.c.id + '|' + s.date); return w?.location ? { ...s, place: placeParts(w.location) } : s; }), ...extra]
+    .sort((a, b) => a.date.localeCompare(b.date) || a.court.localeCompare(b.court) || a.time.localeCompare(b.time));
+}
+
 export type Judgment = { c: CaseRecord; level: string; date: string; outcome: string; ruling: string; caseNumber: string; court: string; current: boolean };
 /** Every judgment issued, at every court level, between two dates (empty bounds are open). */
 export function judgmentsBetween(records: CaseRecord[], from = '', to = ''): Judgment[] {

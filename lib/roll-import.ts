@@ -70,10 +70,11 @@ export function parseRollRows(raw: unknown[][]): RollParse {
       subject: g(B, 43), lawyer: g(B, 0), caseType: g(C, 46), status: g(C, 31), hearings: [],
     };
     // The circuit number sits beside the circuit's kind.
-    c.circuit = joinCircuit({ kind: c.circuit, number: g(A, 64), floor: c.floor });
+    // The circuit keeps its room and floor too (owner, 18 November 2026: the roll should say them).
+    c.circuit = joinCircuit({ kind: c.circuit, number: g(A, 64), room: c.room, floor: c.floor });
     const h: RollHearing = {
       seq: g(A, 80), date, time: t, order, expert, purpose: g(B, 8), outcome: g(C, 8), nextDate: rollDate(g(C, 21)),
-      prevDate: rollDate(g(A, 21)), prevPurpose: g(A, 8), place: [c.building, c.circuit, c.room && 'غرفة ' + c.room].filter(Boolean).join(' · '),
+      prevDate: rollDate(g(A, 21)), prevPurpose: g(A, 8), place: [c.building, c.circuit].filter(Boolean).join(' · '),
       expertName, expertRoom,
     };
     hearings++;

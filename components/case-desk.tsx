@@ -7,7 +7,7 @@ import {currentLevel,LEVEL_TITLE} from '@/lib/case-stages';
 const ClientSummary=lazy(()=>import('./client-summary'));
 import {type ClientEntity,clientName,enrichCase} from '@/lib/clients';
 import {DECISIONS,EXPERT_DECISIONS,sessionProcedure,type Venue} from '@/lib/sessions';
-import {type DeskPage,CONSULTATION_STATUSES,CONSULTATION_TYPES,POSTING_ERRORS,dueForPosting,forJudgment,judgmentsBetween,lastSitting,nextSitting,postingErrors,renewalDeadline,shiftDays,sittingsBetween,stayOf,withoutContract,workflowOf,type ConsultationStatus} from '@/lib/case-desk';
+import {type DeskPage,CONSULTATION_STATUSES,CONSULTATION_TYPES,POSTING_ERRORS,dueForPosting,forJudgment,judgmentsBetween,lastSitting,nextSitting,postingErrors,renewalDeadline,shiftDays,sittingsBetween,rollSittings,placeParts,stayOf,withoutContract,workflowOf,type ConsultationStatus} from '@/lib/case-desk';
 import {ROLL_BLANK,judgmentRollHtml,printHtml,rollCardsHtml} from '@/lib/print';
 import {Field,DateField,Empty,api} from './shared';
 import {OfficeSelect} from './office-shared';
@@ -165,9 +165,12 @@ function useRollFields(items:RollItem[]){
 // (owner: the roll printed «ت» for «ت م جزئي»).
 const KIND_WORDS:[RegExp,string][]=[[/^(ت|تجاري|تجارى)(\s|$)/,'تجاري'],[/^(م|مدني|مدنى)(\s|$)/,'مدني'],[/^(ع|عمالي|عمالى)(\s|$)/,'عمالي'],[/^(اداري|إداري)/,'إداري'],[/^(احوال|أحوال|اسره|أسرة)/,'أحوال شخصية'],[/^(ج|جزائي|جنائي|جنح)/,'جزائي'],[/^(مستعجل)/,'مستعجل']];
 function caseTypeOf(c:CaseRecord,kind:string){const own=String(c.caseType||'').trim();if(own)return own;const k=kind.trim();return KIND_WORDS.find(([re])=>re.test(k))?.[1]||k.split(' ')[0]||'—'}
-function rollFacts(r:{c:CaseRecord;date:string;time:string;court:string;venue:string;last?:{date?:unknown;decision?:unknown};required:string;staff?:string}):[string,string,string?][]{
- const c=r.c,sameAsCase=!r.court||r.court===c.court,circuit=splitCircuit(sameAsCase?'':r.court);
- const courthouse=String(c.court||'')+(r.venue&&r.venue!=='المحكمة'?' · '+r.venue:'');
+function rollFacts(r:{c:CaseRecord;date:string;time:string;court:string;venue:string;last?:{date?:unknown;decision?:unknown};required:string;staff?:string;place?:ReturnType<typeof placeParts>}):[string,string,string?][]{
+ const c=r.c,sameAsCase=!r.court||r.court===c.court,own=splitCircuit(sameAsCase?'':r.court),pl=r.place;
+ // The circuit, its number, the room and the floor: the case's own when kept, else the hearing's place on the court's
+ // roll (owner, 18 November 2026: «ذكر رقم الدور والقاعة الدائرة»).
+ const circuit={kind:own.kind||pl?.kind||'',number:own.number||pl?.number||'',room:own.room||pl?.room||'',floor:own.floor||pl?.floor||''};
+ const courthouse=String(c.court||pl?.courthouse||'')+(r.venue&&r.venue!=='المحكمة'?' · '+r.venue:'');
  return [
   ['المحكمة',courthouse||'—'],['الدائرة',circuit.kind||(sameAsCase?'':r.court)||'—'],['رقم الدائرة',circuit.number||'—'],['الغرفة',circuit.room||'—'],['الدور',circuit.floor||'—'],
   ['درجة القضية',LEVEL_TITLE[currentLevel(c)]],['الرقم الآلي',String(c.autoNumber||'')],['رقم القضية',String(c.caseNumber||'')],
@@ -181,7 +184,7 @@ function Roll(p:Props){
  // Who attends each sitting, from the hearing assigned in «المهام والجلسات».
  const staffOf=(c:CaseRecord,date:string)=>{const w=p.work.find(x=>x.caseId===c.id&&x.kind==='hearing'&&x.dueDate===date&&x.status!=='cancelled'),m=w?.assigneeId?p.members.find(x=>x.id===w.assigneeId):undefined;return attendsCourt(m)?m!.displayName||m!.username:''};
  const today=todayISO();
- const inRange=sittingsBetween(p.records,from,to||from).filter(s=>law.match(s.c)).map(s=>({...s,staff:staffOf(s.c,s.date),today}));
+ const inRange=rollSittings(p.records,p.work,from,to||from).filter(s=>law.match(s.c)).map(s=>({...s,staff:staffOf(s.c,s.date),today}));
  const fields=useRollFields(inRange),adv=useRollRules(inRange);
  const rows=sortRoll(inRange.filter(r=>fields.match(r)&&adv.match(r)),fields.sort);
  const days=[...new Set(rows.map(r=>r.date))].sort();

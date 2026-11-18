@@ -77,6 +77,11 @@ The owner requested on 25 September 2026 that Mawatheeq run through GitHub with 
 - Staff typed results into the work box and repeated lines. The form now keeps each column's name above it, shows an example in each empty box (`LINE_EXAMPLES`), moves «تم …» typed as the work into an empty result on leaving the box (`splitDone`, work parts only), marks repeated lines «مكرر», and before sending lists lines with no result or repeated (`reportGaps`) with «أكمل التقرير» / «أرسل كما هو» — it never blocks.
 - Buttons: «حفظ مسودة» before sending; the send button names the nearest person above in «الهيكل الوظيفي» (`team_lead`, by display name; none, «إرسال التقرير»); once sent, one «حفظ التعديلات» (the lead already reads the saved report). Run `test:browse`, `test:departments` and the case-desk browser test when changing this.
 
+## Court rolls (18 November 2026)
+
+- The hearings roll («رول الجلسات» on the cases desk) lists each case's next sitting from its log and also the hearings in the office calendar brought from the court's roll (`rollSittings`), once each; the circuit, its number, the room and the floor come from the case's circuit or else the hearing's place (owner: «ذكر رقم الدور والقاعة الدائرة»). The roll importer keeps the room in the circuit («ت كلى / 26 · قاعة 51 · الدور 12»).
+- The court's «ترقيم 1» is the office code; «رقم الملف» is the old program's file number. Rolls received as PDF (LegalRollReport) were imported through `import_roll` after a backup (`backup_2026_11_11`, reason «before importing the rolls of 22-26 November and December 2026»); cases filed without numbers took their automatic and case numbers from the roll by code and opponent. Cases whose code already belongs to a case with another automatic number are left for the owner to decide.
+
 ## Brand calligraphy
 
 - The office's calligraphy (from its designer, 18 November 2026) is the default backdrop «خط عربي» and the default pattern of the coloured panels, as see-through masks (`components/brand/*.svg`, vector, traced from the designer's pictures) coloured by the theme. Still pictures shifted by the pointer only: no drawing loop, still when motion is off or the computer is weak. Accounts that chose another look keep it.
