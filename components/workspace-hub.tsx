@@ -1,6 +1,6 @@
 import {Suspense,lazy,useContext,useEffect,useState} from 'react';
-import {effectiveView} from '@/lib/view-map';
-import {OPEN_EVENT,OPEN_MAIL_EVENT,OPEN_WORKSPACE_EVENT,pendingOpen} from '@/lib/open-record';
+import {canSee,effectiveView} from '@/lib/view-map';
+import {EMPTY_WORKSPACE_EVENT,OPEN_EVENT,OPEN_MAIL_EVENT,OPEN_WORKSPACE_EVENT,pendingOpen} from '@/lib/open-record';
 import {ArrowUpLeft,Scale,CalendarDays,Files,Wallet,UsersRound,Archive,UserCog,FolderTree} from 'lucide-react';
 import {flushSync} from 'react-dom';
 import AccountMenu,{AccountContext} from './account-menu';
@@ -18,11 +18,15 @@ import './office.css';
 import './workspaces.css';
 import BrandLogo from './brand-logo';
 type HubId=WorkspaceId|'team';
+// The case workspace's pages: with every one hidden in the account's page settings, it is not offered (owner, 18 November 2026).
+const LEGAL_PAGES=['overview','cases','study','consultations','stayed','noContract','verification','conflicts','daily','postingErrors','clients','summary','analytics','deadlines','work','mail','paper'];
 const icons={legal:Scale,secretary:CalendarDays,collections:Files,accounting:Wallet,hr:UsersRound,archive:Archive,files:FolderTree,team:UserCog};
 // Staff accounts and permissions are an admin page of their own, not part of any workspace.
 const TEAM={name:'فريق المكتب',description:'الموظفون وأعمالهم وصفحاتهم وقضاياهم وصلاحيات الإدارة'};
 export default function WorkspaceHub({access,owner}:{access:Permissions;owner:boolean}) {
- const allowed:HubId[]=[...(Object.keys(WORKSPACES) as WorkspaceId[]).filter(id=>owner||(id==='legal'?access.sections.some(s=>LEGAL_SECTIONS.includes(s))||isAdmin(powersOf(access)):access.sections.includes(id)&&effectiveView(access)['ws:'+id]!=='hide')),
+ // Workspaces found to have no page this account may see are left out (they said so when opened).
+ const [empty,setEmpty]=useState<HubId[]>([]);
+ const allowed:HubId[]=[...(Object.keys(WORKSPACES) as WorkspaceId[]).filter(id=>!empty.includes(id)).filter(id=>owner||(id==='legal'?access.sections.some(s=>LEGAL_SECTIONS.includes(s))&&LEGAL_PAGES.some(p=>canSee(effectiveView(access),'page:'+p))||isAdmin(powersOf(access)):access.sections.includes(id)&&effectiveView(access)['ws:'+id]!=='hide')),
   ...(owner||canManageStaff(powersOf(access))?['team' as const]:[])];
  // An account with a single page opens it directly, without the chooser.
  const only=allowed.length===1?allowed[0]:null;
@@ -34,6 +38,10 @@ export default function WorkspaceHub({access,owner}:{access:Permissions;owner:bo
  useEffect(()=>{const on=(e:Event)=>{const w=(e as CustomEvent<{workspace:HubId}>).detail?.workspace;if(w&&allowed.includes(w)&&selected!==w)choose(w)};addEventListener(OPEN_MAIL_EVENT,on);return()=>removeEventListener(OPEN_MAIL_EVENT,on)});
  // A page's own button to another workspace («فريق المكتب» from an empty team list, for example).
  useEffect(()=>{const on=(e:Event)=>{const w=(e as CustomEvent<{workspace:HubId}>).detail?.workspace;if(w&&allowed.includes(w)&&selected!==w)choose(w)};addEventListener(OPEN_WORKSPACE_EVENT,on);return()=>removeEventListener(OPEN_WORKSPACE_EVENT,on)});
+ // An opened workspace with nothing to show for this account: the next one the account uses opens instead.
+ useEffect(()=>{const on=(e:Event)=>{const w=(e as CustomEvent<{workspace:HubId}>).detail?.workspace;if(!w||empty.includes(w))return;
+  const rest=allowed.filter(x=>x!==w);setEmpty(x=>[...x,w]);if(selected===w||!selected)choose(rest[0]||null)};
+  addEventListener(EMPTY_WORKSPACE_EVENT,on);return()=>removeEventListener(EMPTY_WORKSPACE_EVENT,on)});
  const account=useContext(AccountContext);
  const current=selected&&allowed.includes(selected)?selected:only;
  if(current)return <AccountContext.Provider value={account&&{...account,onSwitchWorkspace:only?undefined:()=>choose(null)}}><Suspense fallback={<p className="page-loading" role="status">جارٍ تحميل مساحة العمل…</p>}>{current==='legal'?<Workspace access={access} owner={owner}/>:current==='team'?<TeamWorkspace access={access} owner={owner}/>:<DepartmentWorkspace key={current} workspace={current} access={access}/>}</Suspense></AccountContext.Provider>;

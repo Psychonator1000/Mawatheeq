@@ -183,6 +183,21 @@ try{
   await p3.waitForFunction(()=>{const ws=document.querySelector('.workspace'),bar=document.querySelector('.day-bar').getBoundingClientRect();
    return document.documentElement.scrollHeight<=innerHeight+2&&ws.scrollHeight<=ws.clientHeight+2&&bar.bottom<=ws.getBoundingClientRect().bottom},null,{timeout:5000});
   await ctx.close();}
+ // An account whose case pages are all hidden in its page settings, the case workspace remembered from before (as when
+ // the owner switches into it): it opens straight into the workspace it uses, never «هذا القسم غير متاح لحسابك».
+ {await db.exec('reset role');
+  await db.query("insert into mawatheeq_private.accounts(username,password_hash,must_change_password) values ('ui_hidden',extensions.crypt('Synthetic-password-123',extensions.gen_salt('bf',4)),false)");
+  await db.exec("insert into public.mawatheeq_members(user_id,role) select id,'editor' from mawatheeq_private.accounts where username='ui_hidden';set role anon");
+  const id=(await rpc('mawatheeq_office_request',[login.token,'context','{}'])).members.find(m=>m.username==='ui_hidden').id;
+  const pages=['overview','cases','study','consultations','stayed','noContract','verification','conflicts','daily','postingErrors','clients','summary','analytics','deadlines','work','mail','paper','settings'];
+  await rpc('mawatheeq_office_request',[login.token,'set_member_access',JSON.stringify({id,revision:0,permissions:{sections:['cases','collections'],caseScope:'all',caseIds:[],canEdit:true,canExport:false,view:Object.fromEntries(pages.map(p=>['page:'+p,'hide']))}})]);
+  const ctx=await context.browser().newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});await ctx.addInitScript(()=>sessionStorage.setItem('mawatheeq.workspace.v1','legal'));
+  const p4=await ctx.newPage();await configurePage(p4);
+  await p4.goto(base);await p4.getByLabel('اسم المستخدم',{exact:true}).fill('ui_hidden');await p4.getByLabel('كلمة المرور',{exact:true}).fill('Synthetic-password-123');await p4.getByRole('button',{name:'فتح مساحة العمل',exact:true}).click();
+  await p4.locator('.department-shell.theme-collections').waitFor({timeout:15000});
+  assert.equal(await p4.getByText('هذا القسم غير متاح لحسابك').count(),0,'Never the empty page');
+  await p4.screenshot({path:artifacts+'/hidden-pages.png'});await ctx.close();}
+
  await page.getByLabel('تقرير من').selectOption('team');const sent=page.locator('.team-story',{hasText:'ui_reporter'});await sent.getByText('مسودة').waitFor();
  // Each card tells the person's day: what the report holds so far, and the sittings and tasks as bars.
  await sent.locator('.team-story-line',{hasText:/^التقرير: .*خارجي 1/}).waitFor();assert.equal(await sent.locator('.team-meter').count(),2,'Sittings and tasks bars');

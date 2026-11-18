@@ -52,7 +52,7 @@ import ShortcutsDialog from './shortcuts-dialog';
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from './ui/dialog';
 import {setCaseOrigin} from '@/lib/case-origin';
 import {readSnapshot,writeSnapshot} from '@/lib/boot-cache';
-import {OPEN_EVENT,pendingOpen,takeOpen} from '@/lib/open-record';
+import {OPEN_EVENT,emptyWorkspace,pendingOpen,takeOpen} from '@/lib/open-record';
 import {lawyerLabels,lawyerKey} from '@/lib/lawyer-match';
 import {recentCaseIds,rememberCase} from '@/lib/recent';
 import QuickSearch from './quick-search';
@@ -210,6 +210,10 @@ export default function Workspace({access=sharedBackend?NO_ACCESS:FULL_ACCESS,ow
  // never shown as an error: the first page of its menu opens instead. Mail waits for the server's answer unless it is switched off.
  const firstPage=['overview','cases','study','consultations','stayed','noContract','verification','conflicts','daily','postingErrors','clients','summary','analytics','deadlines','work','mail','paper','settings'].find(allowed);
  if(!loading&&!error&&firstPage&&!allowed(view)&&!(view==='mail'&&!toolOff(access,'mail'))){setView(firstPage);history.replaceState(null,'',location.pathname+location.search+'#'+firstPage)}
+ // No page here for this account at all (every one hidden in its page settings): the workspace steps aside for one the
+ // account uses, rather than showing «هذا القسم غير متاح لحسابك» with an empty list (owner, 18 November 2026).
+ const nothingHere=!loading&&!error&&!firstPage&&!allowed(view);
+ useEffect(()=>{if(nothingHere)emptyWorkspace('legal')},[nothingHere]);
  const go=(v:string,initialFilters:Partial<CaseFilters>={})=>{if(['execution','insurance','telecom'].includes(v)){initialFilters={...initialFilters,category:v};v='cases'}if(!allowed(v)){toast.error('لا تملك صلاحية هذا القسم.');return}scrollMemory.current[view]=scrollY;setView(v);location.hash=v==='cases'?caseFiltersHash(initialFilters):v;setFilters({...EMPTY_CASE_FILTERS,...initialFilters});setOutcome('');setType('');setLawyer('');setPage(1);setArchive(false)};
  const active=useMemo(()=>records.filter(c=>!c.archived),[records]),computed=useMemo(()=>new Map(records.map(c=>[c.id,caseState(c,rules)])),[records,rules]);const state=(c:CaseRecord)=>computed.get(c.id)!;
  // Counts over every open case, worked out once per change of the cases or rules, not on every redraw.
