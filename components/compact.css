@@ -1880,7 +1880,9 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
 .collection-table :is(th,td):nth-last-child(5){width:150px}
 .collection-table :is(th,td):nth-last-child(4){width:170px}
 .collection-table :is(th,td):nth-last-child(3){width:84px}
-.collection-table :is(th,td):nth-last-child(1){width:96px}
+.collection-table :is(th,td):nth-last-child(1),.collection-table>:is(thead,tbody)>tr>:last-child{width:96px}
+/* Wider than the «1%» of the rule above, which beat this one and cut each line's «فتح» to its first letter (owner,
+   19 November 2026: «buttons are bugged»). */
 .collection-table td.collection-story{width:auto;max-width:none}
 .collection-table>tbody>tr>td{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .collection-table>tbody>tr>td :is(b,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
