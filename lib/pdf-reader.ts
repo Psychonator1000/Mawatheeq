@@ -32,7 +32,9 @@ export type ReadOptions={digits?:()=>Promise<Worker>;shared?:boolean;drop?:()=>v
 // The same renderer/OCR pipeline is used by the browser and the source-PDF regression check.
 // `maxPages` reads only the first pages, for bundles whose data is at the front (a payment order's first four pages).
 export async function readPDFPages(pdf:PDFDocumentProxy,canvasFactory:()=>HTMLCanvasElement,getWorker:(progress:(value:number)=>void)=>Promise<Worker>,onProgress:Progress,signal:AbortSignal,maxPages=Infinity,opts:ReadOptions={}){
-  if(pdf.numPages>100)throw new Error('الحد الأقصى 100 صفحة لكل ملف.');
+  // The limit is on reading a whole document; a few pages of a long one are read as asked (owner, 19 November 2026: two
+  // scans of 108 and 110 pages in the day's batch got no name, though only their first page is read for it).
+  if(pdf.numPages>100&&!opts.pages&&maxPages>100)throw new Error('الحد الأقصى 100 صفحة لكل ملف.');
   const pages:PDFPageText[]=[];let worker:Worker|undefined;
   let ocrProgress:((value:number)=>void)=()=>{};
   let renderTask:ReturnType<Awaited<ReturnType<PDFDocumentProxy['getPage']>>['render']>|undefined;

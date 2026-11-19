@@ -18,9 +18,12 @@ const KINDS: [string, RegExp][] = [
   ['صحيفة دعوى', /صحيفه/],
   ['طلب أمر أداء', /استصدار|امر\s*اداء/],
   ['بيانات مدنية', /المعلومات\s*المدنيه|civil information|بيانات\s*فرد/],
-  ['بيانات القضية', /e[sc]?[sc]rvices|معلومات\s*القضيه|بيانات\s*القضيه|بيا\S*\s*القضيه/],
+  // The court's case page; its print from the court's schedule («جدول المحكمة الكلية … اسم السكرتير»); and the office's
+  // own case sheet (its heading lost: «اسم الخصم … موضوع الدعوى … تاريخ الورود»).
+  ['بيانات القضية', /e[sc]?[sc]rvices|معلومات\s*القضيه|بيانات\s*القضيه|بيا\S*\s*القضيه|جد\s*ول\s*المحكمه\s*الكليه|اسم\s*السكرتير|اسم\s*الخصم[\s\S]{0,200}موضوع\s*الدعوي/],
   ['حكم استئناف', /court of appeal|محكمه\s*الاستئناف/],
-  ['حكم', /صدر\s*الحكم|بالجلسه\s*المنعقده|باسم\s*حضره\s*صاحب\s*السمو/],
+  // A judgment's heading misread («باسم حضرة صاحب pad)», «المتعقدة علنا», «مدر الحكم»): the Amir's name under it still tells.
+  ['حكم', /صدر\s*الحكم|بالجلسه\s*المنعقده|باسم\s*حضره\s*صاحب\s*السمو|امير\s*دوله\s*الكوي|الشي[خح]\s*\/?\s*مشعل\s*الاحمد|المت?[نت]عقده\s*علنا/],
   ['إعلان', /اعلان/],
   // Its heading lost altogether: the bundle's table columns still tell it.
   ['حافظة مستندات', /موضوع\s*المستند|تاريخ\s*المستند|عدد\s*الاوراق|بيان\s*المستند/],
@@ -117,6 +120,18 @@ export function scanCase<C extends CaseLike>(text: string, cases: C[]): C | unde
   best = best.filter(b => b.score === top);
   if (best.some(b => b.client)) best = best.filter(b => b.client);
   return one(best.map(b => b.c));
+}
+
+/**
+ * A session note's date checked against the day it was scanned (owner's batch of 18 November 2026: «2026/11/18» with the
+ * month gone over in pen read as «2026/4/18»): the same day of the month but months away from the scan is the scan's own
+ * day; anything else is kept as written. Both as yyyy-mm-dd; `scanned` is when the scanner saved the file.
+ */
+export function sessionNearScan(session: string, scanned: number) {
+  const m = session.match(/^(\d{4})-(\d{2})-(\d{2})$/); if (!m || !scanned) return session;
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuwait' }).format(new Date(scanned));
+  const gap = Math.abs(Date.parse(session) - Date.parse(day)) / 864e5;
+  return gap > 62 && m[3] === day.slice(8, 10) ? day : session;
 }
 
 /** The name suggested for a scan: what it is, no date (owner, 16 November 2026: «ditch the dates»); the code has its own field. */

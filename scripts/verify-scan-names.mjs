@@ -2,7 +2,7 @@
 // first page tells what the document is and the session's date, and the case register gives the code from the court's
 // automated number or the other party's full name. Texts below are as the reader gives them from real scans (misreadings kept).
 import assert from 'node:assert/strict';
-import { scanCase, scanDate, scanKind, scanTitle } from '../lib/scan-names.ts';
+import { scanCase, scanDate, scanKind, scanTitle, sessionNearScan } from '../lib/scan-names.ts';
 
 const note = 'MAWATHEEQ_ LEGAL CONSULTANTS & LAW FIRM للاستشارات القانونبة وأعمال المحاماة نوتة حضور عن يوم 2026/11/16 أمام الخبرة | شركة الاتصالات المتنقلة مدعية الخصسسم | مريم سعدون مبارك سعدون مدعى عليه | موضوع الدعوى: مطالبة يمبلغ 4381/446 د.ك قرار آخر جلسة: نحضر بتوكيل ونقدم مذكرة دفاع وحافظة مستندات';
 assert.equal(scanKind(note), 'نوته جلسه', 'A session note that mentions a memo and a bundle is still a session note');
@@ -55,4 +55,13 @@ assert.equal(scanCase('مقدمة من بيت التمويل الكويتي ضد
 assert.equal(scanCase('ضد سارة خالد ناصر العجمي', register), undefined, 'Two with that name and no client on the page: no guess');
 assert.equal(scanCase('حضر المحامي محمد عن الشركة. قرار احمد في الجلسة. بحضور علي', register), undefined, 'Parts of a name scattered on the page are not the name');
 assert.equal(scanCase('الخصم: خالد يوسف عبدالله المطيري', register), undefined, 'Nobody in the register: the code stays empty');
+// Learnt from the day's batch of 18 November 2026: judgments whose heading was misread, a judgment that mentions a payment
+// order, the court's schedule print and the office's own case sheet without its heading, and a session date gone over in pen.
+assert.equal(scanKind('بسم الله الرحمن الرحيم\nباسم حضرة صاحب pad) أمير دولة الكويت\nالشيخ مشعل الأحمد الجابر الصباح\nبالجلسة المتعقدة'), 'حكم');
+assert.equal(scanKind('باسم صاهحب السمو pol دولة الكوية\nالمتعقدة علنا بالمحكمة الكلية\n' + 'x '.repeat(200) + 'وقدم حافظة مستندات'), 'حكم');
+assert.equal(scanKind('بسم الله الرحمن الرحيم\nباسم Bas صاحب السمو أمير دولة Capel\nالشيخ/ مشعل الأحمد الجابر\n' + 'x '.repeat(200) + 'بموجب أمر أداء'), 'حكم');
+assert.equal(scanKind('جد ول المحكمة الكلية\nتاريخ تسجيلها\nرقم القاعة\nاسم السكرتير'), 'بيانات القضية');
+assert.equal(scanKind('مكتب مواثيق للاستشارات القانونية\nإسم الخصم : مشارى خالد\nموضوع الدعوى : مطالبه\nتاريخ الورود : 12/01/2026'), 'بيانات القضية');
+const day = Date.parse('2026-11-18T09:00:00+03:00');
+assert.deepEqual([sessionNearScan('2026-04-18', day), sessionNearScan('2026-11-17', day), sessionNearScan('2026-10-18', day)], ['2026-11-18', '2026-11-17', '2026-10-18']);
 console.log('Passed scan names: kinds, session dates, codes from the automated number or the full name, no guesses.');

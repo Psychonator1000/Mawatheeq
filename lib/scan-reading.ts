@@ -5,7 +5,7 @@
 import { useSyncExternalStore } from 'react';
 import { loadKept, readFile, saveKept, type FileItem, type Store } from './file-room';
 import { caseCode } from './domain';
-import { scanCase, scanDate, scanTitle } from './scan-names';
+import { scanCase, scanDate, scanTitle, sessionNearScan } from './scan-names';
 
 /** What a scan is, its case's code, and for a session note the session's date (yyyy-mm-dd) when written on it. */
 export type Hint = { title: string; code: string; session?: string };
@@ -57,7 +57,7 @@ export const scanReading = {
         try {
           const pages = await extractPDF(await readFile(store, f), () => {}, ctrl.signal, 1, engine, { pages: [1] });
           const text = pages.map(p => p.text).join('\n'), c = scanCase(text, cases), title = scanTitle(text);
-          const d = title === 'نوته جلسه' ? scanDate(text, true).split(' ') : [], session = d.length === 3 ? `${d[2]}-${d[1].padStart(2, '0')}-${d[0].padStart(2, '0')}` : '';
+          const d = title === 'نوته جلسه' ? scanDate(text, true).split(' ') : [], session = d.length === 3 ? sessionNearScan(`${d[2]}-${d[1].padStart(2, '0')}-${d[0].padStart(2, '0')}`, f.modified) : '';
           const h: Hint = { title, code: c ? caseCode(c) : '', ...(session ? { session } : {}) };
           set({ hints: new Map(state.hints).set(hintKey(f), h) }); keep(hintKey(f), h);
           found.forEach(l => l(f, h));
