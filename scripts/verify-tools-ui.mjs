@@ -328,16 +328,20 @@ await page.keyboard.press('Escape');await lv.waitFor({state:'hidden'});
 // Sessions: an adjournment is logged in the case's level, closes today's hearing, schedules the next one (pinned and in the timeline), and the day's roll prints it.
 {await page.keyboard.press('Control+k');const qs=page.getByRole('dialog',{name:'بحث سريع'});await qs.getByRole('combobox').fill('TOOL-1');await qs.getByRole('option',{name:/TOOL-1/}).first().click();
  const sw=page.locator('[data-record-window]');await sw.locator('.case-pin').getByText('TOOL-1',{exact:true}).waitFor();
+ // Who made the case, on its own panel (owner, 19 November 2026: «tell who created the files and who made each change»).
+ await sw.locator('.case-authors').getByText(/^أنشأها /).waitFor({timeout:15000});assert.match(await sw.locator('.case-authors').innerText(),/أنشأها\s+\S+/);
  await sw.locator('.case-quick').getByRole('button',{name:/تسجيل جلسة/}).click();
  // The circuit is picked from a list of kinds, with its number beside it.
- await sw.getByRole('combobox',{name:'نوع الدائرة'}).click();await page.getByRole('option',{name:'تجاري كلي',exact:true}).click();await sw.getByLabel('رقم الدائرة',{exact:true}).fill('5');await sw.getByLabel('رقم القاعة',{exact:true}).fill('30');
+ await sw.getByRole('combobox',{name:'نوع الدائرة'}).click();await page.getByRole('option',{name:'تجاري كلي',exact:true}).click();await sw.getByLabel('رقم الدائرة',{exact:true}).fill('5');await sw.getByLabel('رقم القاعة',{exact:true}).fill('30');await sw.getByLabel('الدور',{exact:true}).fill('3');
  await sw.getByRole('combobox',{name:'قرار الجلسة'}).click();await page.getByRole('option',{name:'تأجيل للإعلان',exact:true}).click();
  assert.equal(await sw.getByRole('button',{name:'تسجيل الجلسة'}).isDisabled(),true,'An adjournment needs the next session date');
  await sw.getByRole('button',{name:/^موعد الجلسة القادمة/}).click();await page.locator('.date-popover').getByRole('button',{name:'اليوم',exact:true}).click();
  await sw.getByLabel('الوقت (اختياري)',{exact:true}).fill('10:30');await sw.getByRole('button',{name:'تسجيل الجلسة'}).click();
- await sw.locator('.session-table').getByText('تأجيل للإعلان').waitFor();await sw.locator('.next-hearing').getByText(/10:30/).waitFor({timeout:8000});
+ await sw.locator('.session-table').getByText('تأجيل للإعلان').waitFor();await sw.locator('.case-authors').getByText(/^آخر تعديل: /).waitFor({timeout:15000});await sw.locator('.next-hearing').getByText(/10:30/).waitFor({timeout:8000});
  const saved=(await rpc('mawatheeq_local_request',[login.token,'cases_page','{"offset":0}'])).find(c=>c.id==='tools-case-1').payload;
- const logged=saved.procedures.find(p=>p.kind==='جلسة');assert.equal(logged.decision,'تأجيل للإعلان');assert.equal(logged.court,'تجاري كلي / 5 · قاعة 30','The circuit is saved as kind, number and hall');assert.equal(logged.followup,today);assert.equal(logged.recordedBy,'tools_owner');
+ const logged=saved.procedures.find(p=>p.kind==='جلسة');assert.equal(logged.decision,'تأجيل للإعلان');assert.equal(logged.court,'تجاري كلي / 5 · قاعة 30 · الدور 3','The circuit is saved as kind, number, hall and floor');
+ // The hall and floor typed for the session are the case's own too (owner, 19 November 2026: «floor and court numbers do not save»).
+ assert.equal(saved.court,'تجاري كلي / 5 · قاعة 30 · الدور 3','The case keeps them');assert.equal(logged.followup,today);assert.equal(logged.recordedBy,'tools_owner');
  await page.screenshot({path:artifacts+'/sessions.png'});
  await sw.getByRole('tab',{name:'السير الزمني'}).click();await sw.locator('.tl-item.session').getByText('جلسة: تأجيل للإعلان').waitFor();
  assert.ok(await sw.locator('.tl-item.hearing').filter({hasText:'جلسة · أول درجة'}).count()>=1,'The scheduled session is on the timeline');
@@ -356,6 +360,8 @@ await page.keyboard.press('Escape');await lv.waitFor({state:'hidden'});
 // An admin can correct a recorded session (its next hearing follows) or delete it (cancelling the hearing it scheduled).
 {await page.keyboard.press('Control+k');const qs=page.getByRole('dialog',{name:'بحث سريع'});await qs.getByRole('combobox').fill('TOOL-1');await qs.getByRole('option',{name:/TOOL-1/}).first().click();
  const sw=page.locator('[data-record-window]');await sw.locator('.case-pin').getByText('TOOL-1',{exact:true}).waitFor();
+ // Who made the case, on its own panel (owner, 19 November 2026: «tell who created the files and who made each change»).
+ await sw.locator('.case-authors').getByText(/^أنشأها /).waitFor({timeout:15000});assert.match(await sw.locator('.case-authors').innerText(),/أنشأها\s+\S+/);
  await sw.locator('.case-quick').getByRole('button',{name:/تسجيل جلسة/}).click();
  await sw.locator('.session-table').getByRole('button',{name:/^تعديل جلسة/}).click();await sw.getByRole('heading',{name:/تعديل جلسة/}).waitFor();
  assert.equal(await sw.getByLabel('رقم الدائرة',{exact:true}).inputValue(),'5','Editing loads the recorded session');
@@ -376,6 +382,8 @@ await page.keyboard.press('Escape');await lv.waitFor({state:'hidden'});
 // Case documents: several files chosen at once, each with a title, category and date; filtered by category, previewed, edited and deleted.
 {await page.keyboard.press('Control+k');const qs=page.getByRole('dialog',{name:'بحث سريع'});await qs.getByRole('combobox').fill('TOOL-1');await qs.getByRole('option',{name:/TOOL-1/}).first().click();
  const sw=page.locator('[data-record-window]');await sw.locator('.case-pin').getByText('TOOL-1',{exact:true}).waitFor();
+ // Who made the case, on its own panel (owner, 19 November 2026: «tell who created the files and who made each change»).
+ await sw.locator('.case-authors').getByText(/^أنشأها /).waitFor({timeout:15000});assert.match(await sw.locator('.case-authors').innerText(),/أنشأها\s+\S+/);
  await sw.getByRole('tab',{name:/^المستندات/}).click();await sw.getByText('لا توجد مستندات مرفوعة لهذه القضية بعد.').waitFor();
  const pdf=Buffer.from('%PDF-1.4 synthetic');
  await sw.getByLabel('اختيار ملفات للقضية').setInputFiles([{name:'مذكرة دفاع.pdf',mimeType:'application/pdf',buffer:pdf},{name:'حافظة مستندات خبرة.pdf',mimeType:'application/pdf',buffer:pdf},

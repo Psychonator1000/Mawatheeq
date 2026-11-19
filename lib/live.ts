@@ -73,7 +73,7 @@ const READS: Record<string, string[]> = {
 };
 /** Which part a successful request changed, if others should hear about it. */
 const CASE_WRITES = ['save_case', 'import_cases', 'import_register', 'import_roll', 'import_workbook', 'save_rules', 'save_document'];
-const OFFICE_READS = ['context', 'access_history', 'work_history', 'case_file'];
+const OFFICE_READS = ['context', 'access_history', 'work_history', 'case_file', 'case_authors'];
 export function liveTopicOf(endpoint: string, action: string, data: Record<string, unknown>): LiveTopic | null {
   if (endpoint === 'mawatheeq_local_request') return CASE_WRITES.includes(action) ? 'cases' : null;
   if (endpoint === 'mawatheeq_office_request') return OFFICE_READS.includes(action) || /_page$|_history$|^export/.test(action) ? null : 'office';

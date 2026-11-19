@@ -254,6 +254,8 @@ function CollectionEditor({opponents,initial,cases:loadedCases,access,statements
  {!saved.revision&&<p className="subtitle">تُفتح «إفادات الملف» و«الوضع المالي» و«السجل» بعد حفظ الملف أول مرة.</p>}
  <TabsContent value="file"><fieldset className="readonly-fields" disabled={busy||!editable}>
   <p className="subtitle">حالة الملف وتوزيعه وأقساطه.</p>
+  {/* Who made the file and who changed it last (owner, 19 November 2026); each change is in «سجل التغييرات». */}
+  {!!saved.revision&&saved.createdAt&&<p className="case-authors file-authors">أنشأه <b>{saved.createdBy||'استيراد'}</b> · {officeTime(saved.createdAt)}{saved.revision>1&&saved.updatedAt?<> · آخر تعديل: <b>{saved.updatedBy||'تحديث تلقائي'}</b> · {officeTime(saved.updatedAt)}</>:null}</p>}
   <FollowFields p={draft.payload} set={(k,v)=>set(k,v)} assignees={assignees} batches={batches} tags={tags}/>
  </fieldset></TabsContent>
  <TabsContent value="parties"><fieldset className="readonly-fields" disabled={busy||!editable}>

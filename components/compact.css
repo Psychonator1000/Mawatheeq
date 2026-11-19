@@ -2206,3 +2206,8 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
 /* The report's own bar holds the page's main button at the bottom; the way back to the top sits above it, not on it
    (owner, 19 November 2026: on a phone it covered «حفظ التعديلات»). */
 body:has(.day-bar) .back-to-top{bottom:88px}
+
+/* Who made the case and who changed it last, on the case's panel. */
+.case-authors{display:flex;flex-direction:column;gap:2px;padding:6px 2px;font-size:12px;color:var(--muted-foreground)}
+.case-authors p{margin:0}.case-authors b{color:var(--foreground);font-weight:700}
+.case-authors .text-link{align-self:flex-start;display:inline-flex;align-items:center;gap:4px;font-size:12px}
