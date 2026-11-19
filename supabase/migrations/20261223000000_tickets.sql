@@ -195,8 +195,14 @@ begin
  end case;
 end $$;
 
+-- «Changed elsewhere» returned once as a conflict, never retried without end by the API layer (see 20261105000000_no_retry_loops).
 create or replace function public.mawatheeq_ticket_request(p_token text,p_action text,p_data jsonb default '{}') returns jsonb
-language sql security invoker set search_path='' as $$ select mawatheeq_private.ticket_request(p_token,p_action,p_data); $$;
+language plpgsql security invoker set search_path='' as $$
+begin
+ return mawatheeq_private.ticket_request(p_token,p_action,p_data);
+exception when serialization_failure or deadlock_detected then
+ raise exception '%', sqlerrm using errcode='PT409';
+end $$;
 revoke all on function mawatheeq_private.ticket_admin(text,uuid),mawatheeq_private.ticket_row(mawatheeq_private.tickets,uuid),
  mawatheeq_private.ticket_request(text,text,jsonb),public.mawatheeq_ticket_request(text,text,jsonb) from public,anon,authenticated;
 grant execute on function mawatheeq_private.ticket_request(text,text,jsonb),public.mawatheeq_ticket_request(text,text,jsonb) to anon,authenticated,service_role;

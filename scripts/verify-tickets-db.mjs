@@ -122,4 +122,8 @@ for (const table of ['tickets', 'ticket_notes', 'ticket_files', 'ticket_seen']) 
   await assert.rejects(db.query(`set role anon; select * from mawatheeq_private.${table}`), `${table} is closed`);
   await db.exec('reset role');
 }
+// Every entry point returns «changed elsewhere» once as a conflict instead of letting the API layer retry it without end
+// (owner, 19 November 2026: one stale save of a day's report kept the database at full load for hours).
+{const open=(await db.query("select p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname like 'mawatheeq\\_%' and pg_get_function_identity_arguments(p.oid) like '%p_action text%' and p.prosrc not like '%serialization_failure%' order by 1")).rows.map(r=>r.proname);
+ assert.deepEqual(open, [], 'Entry points without the conflict guard: ' + open.join(', '));}
 console.log('Passed tickets: own requests only, the queue for the tickets power, status by the queue, replies, five checked attachments, switched sessions excluded, tables closed.');
