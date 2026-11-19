@@ -2186,9 +2186,9 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
 .report-gaps{display:flex;flex-direction:column;gap:6px;font-size:13.5px;line-height:1.7}.report-gaps p{margin:0}
 @media(max-width:1000px){.report-cols{display:none}}
 /* «خط عربي» as the pattern of the coloured panels (the sidebar, featured figures): the calligraphy in white, faint,
-   drifting a little toward the mouse like the other patterns. */
+   drifting a little toward the mouse like the other patterns. A picture, not the vector file (see motion.css). */
 :root[data-pattern=calligraphy] :is(.sec-agenda.panel,[data-sidebar=sidebar],.stat.featured,.ledger-balance,.payroll-totals>div)::before{background:#fff;
- -webkit-mask:url(./brand/calli-tall.svg) center/cover no-repeat;mask:url(./brand/calli-tall.svg) center/cover no-repeat;opacity:.14;animation:none;translate:calc(var(--sx,0px)*.6) calc(var(--sy,0px)*.6);will-change:translate}
+ mask:url(./brand/calli-tall.webp) center/cover no-repeat luminance;opacity:.14;animation:none;translate:calc(var(--sx,0px)*.6) calc(var(--sy,0px)*.6);will-change:translate}
 :root[data-pattern=calligraphy][data-pointer] :is(.sec-agenda.panel,[data-sidebar=sidebar],.stat.featured,.ledger-balance,.payroll-totals>div):hover::before{opacity:.19}
 :root[data-pattern=calligraphy] :is(.btn.primary,.case-category.active)::after{display:none}
 /* Online but away (the app in the background or untouched): amber instead of green. */

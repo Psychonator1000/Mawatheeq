@@ -304,11 +304,13 @@ input[type=checkbox]:checked,input[type=radio]:checked{animation:check-pop .3s c
 :root[data-perf=lite] :is(.my-work-item,.agenda-item,.client-card,.person-card,.collection-card,.timeline-item,.doc-row,.legend-row,.bar-item){transform:none!important}
 /* «خط عربي» (owner, 18 November 2026: the office's own calligraphy, from its designer): two still layers in the theme's
    colour, the far one across the screen and the near one beside the content, each drifting a different distance with the
-   mouse for depth. Pictures moved by the compositor only: no drawing loop. Still when motion is off or the computer is weak. */
+   mouse for depth. Pictures moved by the compositor only: no drawing loop. Still when motion is off or the computer is weak.
+   Drawn from pictures made once from the vector files (scripts/build-calligraphy.mjs), not from the vectors themselves: the
+   office's 2012 graphics chip slowed down drawing those live (owner, 19 November 2026). */
 .ambient-calli{display:none;position:absolute;pointer-events:none;background:var(--brand);transition:translate 1.4s cubic-bezier(.16,1,.3,1);will-change:translate;contain:strict}
-.ambient-calli.far{inset:-5%;opacity:.05;-webkit-mask:url(./brand/calli-wide.svg) center/cover no-repeat;mask:url(./brand/calli-wide.svg) center/cover no-repeat;
+.ambient-calli.far{inset:-5%;opacity:.05;mask:url(./brand/calli-wide.webp) center/cover no-repeat luminance;
  translate:calc((var(--ax,.5) - .5)*-12px) calc((var(--ay,.5) - .5)*-8px)}
-.ambient-calli.near{inset:auto auto -6% -4%;width:min(46vw,640px);aspect-ratio:480/750;opacity:.07;-webkit-mask:url(./brand/calli-tall.svg) center/contain no-repeat;mask:url(./brand/calli-tall.svg) center/contain no-repeat;
+.ambient-calli.near{inset:auto auto -6% -4%;width:min(46vw,640px);aspect-ratio:480/750;opacity:.07;mask:url(./brand/calli-tall.webp) center/contain no-repeat luminance;
  translate:calc((var(--ax,.5) - .5)*-34px) calc((var(--ay,.5) - .5)*-24px)}
 :root[data-backdrop=calligraphy] .ambient-calli{display:block}
 :root[data-backdrop=calligraphy] :is(.ambient-blob,.ambient-spot,.ambient-grain){opacity:0}

@@ -179,22 +179,29 @@ export const hasSavedAppearance = () => { try { return localStorage.getItem(key)
 export const motionAllowed = () => document.documentElement.dataset.motion !== 'off' && document.documentElement.dataset.perf !== 'lite' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SLOW_KEY = 'mawatheeq.slow-device';
 /** A device that is likely to struggle with the full effects: few cores, little memory, or data saver. */
-let softwareGraphics: boolean | null = null;
-/** Chrome draws without the graphics card (software rendering) when the driver is blocked or missing. */
-function noGraphicsCard(): boolean {
-  if (softwareGraphics !== null) return softwareGraphics;
+let graphics: { none: boolean; old: boolean } | null = null;
+/**
+ * Chrome draws without the graphics card (software rendering) when the driver is blocked or missing; and an Intel
+ * graphics chip of 2011–2012 (owner, 19 November 2026, the office's PC: «Intel(R) HD Graphics», device 0x0152) draws
+ * every effect slowly even with the card in use.
+ */
+function graphicsCard(): { none: boolean; old: boolean } {
+  if (graphics) return graphics;
   try {
     const gl = document.createElement('canvas').getContext('webgl') as WebGLRenderingContext | null;
-    if (!gl) return (softwareGraphics = true);
+    if (!gl) return (graphics = { none: true, old: false });
     const info = gl.getExtension('WEBGL_debug_renderer_info');
     const renderer = String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
     gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return (softwareGraphics = /swiftshader|llvmpipe|software|basic render|microsoft basic/i.test(renderer));
-  } catch { return (softwareGraphics = false); }
+    return (graphics = { none: /swiftshader|llvmpipe|software|basic render|microsoft basic/i.test(renderer), old: oldGraphics(renderer) });
+  } catch { return (graphics = { none: false, old: false }); }
 }
+/** Intel's first «HD Graphics» (no model number, or 2000/2500/3000/4000) and the GMA chips before them. */
+export const oldGraphics = (renderer: string) => /intel\(r\) hd graphics(?! [a-z]?\d)|hd graphics (2000|2500|3000|4000)\b|\bgma\b/i.test(renderer);
+const noGraphicsCard = () => graphicsCard().none;
 export function weakDevice(): boolean {
   const n = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
-  return (n.hardwareConcurrency || 8) <= 4 || (n.deviceMemory || 8) <= 4 || !!n.connection?.saveData || noGraphicsCard();
+  return (n.hardwareConcurrency || 8) <= 4 || (n.deviceMemory || 8) <= 4 || !!n.connection?.saveData || noGraphicsCard() || graphicsCard().old;
 }
 /**
  * Remembered when the app measured repeated slow frames or graphics resets on this device, so later visits start
@@ -211,6 +218,7 @@ export const clearSlow = () => { try { localStorage.removeItem(SLOW_KEY); } catc
 export function liteReason(): string {
   const n = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
   if (noGraphicsCard()) return 'المتصفح يعمل دون بطاقة الرسوميات (تسريع الأجهزة متوقف في إعدادات المتصفح).';
+  if (graphicsCard().old) return 'بطاقة الرسوميات في هذا الجهاز قديمة وتبطئ المؤثرات.';
   if ((n.hardwareConcurrency || 8) <= 4) return `المعالج بعدد أنوية قليل (${n.hardwareConcurrency}).`;
   if ((n.deviceMemory || 8) <= 4) return `ذاكرة الجهاز قليلة (${n.deviceMemory} GB).`;
   if (n.connection?.saveData) return 'وضع توفير البيانات مفعّل في المتصفح.';

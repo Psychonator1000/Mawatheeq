@@ -84,7 +84,7 @@ The owner requested on 25 September 2026 that Mawatheeq run through GitHub with 
 
 ## Brand calligraphy
 
-- The office's calligraphy (from its designer, 18 November 2026) is the default backdrop «خط عربي» and the default pattern of the coloured panels, as see-through masks (`components/brand/*.svg`, vector, traced from the designer's pictures) coloured by the theme. Still pictures shifted by the pointer only: no drawing loop, still when motion is off or the computer is weak. Accounts that chose another look keep it.
+- The office's calligraphy (from its designer, 18 November 2026) is the default backdrop «خط عربي» and the default pattern of the coloured panels, as see-through masks coloured by the theme. The vector files (`components/brand/*.svg`, traced from the designer's pictures) are the source; the screen uses pictures made from them (`node scripts/build-calligraphy.mjs` after changing one), because the office's 2012 Intel graphics chip slowed down drawing the vectors live (19 November 2026). Such old chips start in light mode automatically. Still pictures shifted by the pointer only: no drawing loop, still when motion is off or the computer is weak. Accounts that chose another look keep it.
 
 ## Requests («الطلبات»)
 

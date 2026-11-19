@@ -1,7 +1,7 @@
 import type {ReactNode} from 'react';
 import {build,type PatternKind} from './pattern-field';
-import calliTall from './brand/calli-tall.svg';
-import calliWide from './brand/calli-wide.svg';
+import calliTall from './brand/calli-tall.webp';
+import calliWide from './brand/calli-wide.webp';
 
 /** A small picture on each appearance choice showing what it does. */
 const W=48,H=34;
@@ -28,7 +28,7 @@ const BACKDROP:Record<string,ReactNode>={
 // Patterns are drawn at half size so a whole tile or two fits.
 // The office's calligraphy (owner, 18 November 2026): its picture as it shows, not a drawing standing in for it.
 const calligraphy=(src:string,ink:string,paper:string,strength:number)=><span className="pv-calli" style={{background:paper}}>
- <i style={{background:ink,opacity:strength,WebkitMaskImage:`url(${src})`,maskImage:`url(${src})`}}/></span>;
+ <i style={{background:ink,opacity:strength,maskImage:`url(${src})`,maskMode:'luminance'}}/></span>;
 const patternTile=(k:PatternKind)=><svg viewBox={`0 0 ${W*2} ${H*2}`} aria-hidden><rect width={W*2} height={H*2} fill="var(--brand)"/><g stroke="#fff" fill="none">{build(k,0,0,W*2,H*2).map((g,i)=><path key={i} d={g.lines.map(pathOf).join(' ')} strokeOpacity={.6*g.alpha} strokeWidth={g.width*1.6}/>)}</g></svg>;
 const arrow=(fill:string,stroke:string)=><path d="M20 7 L20 26 L25 21.5 L28.5 29 L31.5 27.6 L28 20.3 L34 20 Z" fill={fill} stroke={stroke} strokeWidth="1.1" strokeLinejoin="round"/>;
 const gauge=(t:number)=>{const a=Math.PI*(1-t),x=24+11*Math.cos(a),y=26-11*Math.sin(a);return svg(<><path d="M11 26 A13 13 0 0 1 37 26" fill="none" stroke="var(--border)" strokeWidth="3" strokeLinecap="round"/><path d={`M11 26 A13 13 0 0 1 ${(24+13*Math.cos(a)).toFixed(1)} ${(26-13*Math.sin(a)).toFixed(1)}`} fill="none" stroke="var(--brand)" strokeWidth="3" strokeLinecap="round"/><line x1="24" y1="26" x2={x} y2={y} stroke="var(--foreground)" strokeWidth="1.3" strokeLinecap="round"/><circle cx="24" cy="26" r="1.8" fill="var(--foreground)"/></>)};
