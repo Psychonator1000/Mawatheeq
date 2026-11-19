@@ -22,7 +22,7 @@ type State = { items: OrderItem[]; running: boolean; open: boolean };
 // read from the bundle list (checked on real orders, 12 November 2026), so it is read only when the other three leave a
 // field missing (an order whose pages come in another order). Each page's numbers pass (an extra reading of dates and
 // codes, a third of the time) runs only when the page's own numbers are still missing after the main reading.
-const PAGES = 4, FIRST = [1, 2, 4], SPARE = [3], LATER = [5, 6, 7, 8], STATEMENT_ELSEWHERE = [3, ...LATER];
+const PAGES = 4, FIRST = [1, 2, 4], SPARE = [3], LATER = [5, 6, 7, 8], ALL = [...FIRST, ...SPARE, ...LATER].sort((a, b) => a - b);
 const STATEMENT: (keyof DocumentData)[] = ['phone', 'statementDate'];
 const NUMBERS: Record<number, (keyof DocumentData)[]> = { 1: ['civilId', 'orderNumber', 'amount'], 2: ['receiptDate', 'receiptNumber', 'receiptFee'], 4: ['statementDate', 'phone'] };
 const EXPECTED: (keyof DocumentData)[] = ['company', 'defendant', 'civilId', 'amount', 'orderNumber', 'receiptDate', 'receiptNumber', 'receiptFee', 'statementDate', 'phone'];
@@ -86,13 +86,12 @@ async function run() {
           // The numbers pass runs on any page still missing its numbers; a page past the usual four is read as a statement.
           const name = it.file.name, wantNumbers = (page: number, text: string) => { const f = extractFields(text, name); return (NUMBERS[page] || NUMBERS[4]).some(k => empty(f, k)); };
           const read = (list: number[], from: number, to: number) => extractPDF(it.file, (p, message) => patchOrder(it.id, { progress: Math.min(99, from + p * (to - from) / 100), message }), ctrl.signal, PAGES, engine, { pages: list, wantNumbers, pause: giveWay });
-          // A saved file missing only the statement's fields: the statement page alone, then the other pages it can be on
-          // (owner, 15 November 2026: «I already scanned it again so why still no read»: it was past page 4); the whole
-          // order is never read again for it.
+          // A saved file missing a few fields: the pages they are on alone, then the other pages they can be on (owner,
+          // 15 November 2026: «I already scanned it again so why still no read»: the statement was past page 4).
           if (it.only) {
             let part = await read(it.only.pages, 0, 60), got = extractFields(pagesText(part), name);
             const found = () => it.only!.need.every(k => !empty(got, k as keyof DocumentData));
-            if (!found()) { part = [...part, ...await read(STATEMENT_ELSEWHERE, 60, 100)].sort((a, b) => a.page - b.page); got = extractFields(pagesText(part), name); }
+            if (!found()) { part = [...part, ...await read(ALL.filter(p => !it.only!.pages.includes(p)), 60, 100)].sort((a, b) => a.page - b.page); got = extractFields(pagesText(part), name); }
             patchOrder(it.id, { status: 'ready', progress: 100, data: { ...got, orderAuto: got.orderAuto || it.only.auto } }); continue;
           }
           let pages = await read(FIRST, 0, 80);

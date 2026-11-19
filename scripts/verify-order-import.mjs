@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { clientNameOnFiles, fallbackClient, fieldsToCheck, filesPerClient, fillEmpty, guessClient, orderPayload, pagesText } from '../lib/order-import.ts';
-import { blankDocument , handwrittenBlanks } from '../lib/document-fields.ts';
+import { blankDocument , handwrittenBlanks, extractFields } from '../lib/document-fields.ts';
 import { isOrderList, mapOrderList } from '../lib/collections.ts';
 const good = { ...blankDocument(), orderAuto: '251234567', orderNumber: '612345/2025', company: 'شركة الاختبار', defendant: 'خالد سالم عبدالله', civilId: '290010100123',
   address: 'حولي - ق 1', amount: '512.25', account: '1234567890', demandDate: '2024-11-06', statementDate: '2024-04-08', receiptNumber: 'F0123456', receiptFee: '12.806', receiptDate: '2025-04-23', court: 'جزئي العاصمة' };
@@ -72,4 +72,9 @@ assert.equal(fillEmpty({ ...fromList, evidence: [{ id: 'x', included: true, date
 {const nb = n => '\u00a0'.repeat(n);
  assert.deepEqual(handwrittenBlanks({ hearingDay: '', hearingDate: '', hearingCircuit: '' }, '2026'), { hearingDay: nb(16), hearingDate: nb(8) + '/' + nb(8) + '/2026', hearingCircuit: nb(14) });
  assert.deepEqual(handwrittenBlanks({ hearingDay: 'الأربعاء', hearingDate: '2026-11-18', hearingCircuit: 'تجاري كلي / 1' }, '2026'), {}, 'What is known is printed');}
+// The order's number as the reader slipped on it on three Stc orders (owner, 19 November 2026): the line read the wrong
+// way round with «أمر» misread, and only the court receipt's case number after «رقم القضية».
+assert.equal(extractFields('الصفحة 1\nطلب استصدار أمر أداء\nضد: علي\n2025 / 526678 أداء رقم al\n', 'x.pdf').orderNumber, '526678/2025');
+assert.equal(extractFields('الصفحة 1\nطلب استصدار أمر أداء\nضد: علي\nالصفحة 2\nرقم الايصال F123456\nرقم القضية 25526659 المحكمة الكلبة امر اداء جزئي\n', 'y.pdf').orderNumber, '526659/2025');
+assert.equal(extractFields('الصفحة 1\nطلب استصدار أمر أداء\nأمر أداء رقم 526717 / 2025\n', 'z.pdf').orderNumber, '526717/2025');
 console.log('Passed order import: fields to check, client from the creditor\'s name, new file details and bundle documents, client lists of payment orders, completing files made from a list, the claim\'s company lines in order.');

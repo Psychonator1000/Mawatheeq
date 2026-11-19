@@ -148,7 +148,9 @@ export function extractFields(raw:string,filename=''):DocumentData {
   // «أداء» itself misread (seen on a real order stored sideways: «أمر shal رقم 563705/ 2024»): one short word between
   // «أمر» and «رقم», then the number and a year.
   if(!d.orderNumber){const m=order.match(/امر\s+\S{1,8}\s+رقم\s*[:\-]?\s*(\d{5,7})\s*[/\\]\s*(20\d{2})(?!\d)/);if(m)d.orderNumber=`${m[1]}/${m[2]}`;}
-  if(!d.orderNumber){const c=receipt.match(/(?:^|\n)\s*(\d{2})(\d{6})\s*(?:المحكم|\n)/);if(c)d.orderNumber=`${c[2]}/20${c[1]}`;}
+  // The line read the wrong way round, the number before its words and «أمر» misread («2025 / 526678 أداء رقم al»).
+  if(!d.orderNumber){const m=order.match(/(?<!\d)(?:(20\d{2})\s*[/\\]\s*(\d{5,7})|(\d{5,7})\s*[/\\]\s*(20\d{2}))\s*(?:امر\s*)?اداء\s*رقم/);if(m)d.orderNumber=m[1]?`${m[2]}/${m[1]}`:`${m[3]}/${m[4]}`;}
+  if(!d.orderNumber){const c=receipt.match(/(?:^|\n|رقم\s*القضي[ةه]\s*:?)\s*(\d{2})(\d{6})\s*(?:المحكم|\n)/);if(c)d.orderNumber=`${c[2]}/20${c[1]}`;}
   const court=order.match(/محكمة\s*(العاصمة|الاحمدي|الجهراء|حولي|الفروانية|مبارك الكبير)\s*الجزئية/);
   d.court=court?`جزئي ${court[1]}`:get(/(جزئي\s*(?:العاصمة|الاحمدي|الجهراء|حولي|الفروانية|مبارك الكبير))/);
   const nationality=tidy(order.match(/الجنسي[ةه]\s*[:\-]?\s*([^\n:]{2,30}?)(?=\s*الرقم|\n)/)?.[1]||'');

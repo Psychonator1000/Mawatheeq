@@ -9,8 +9,13 @@ import {normalizeSearch} from '@/lib/case-browse';
 import {ORDER_FIELDS,clientNameOnFiles,fallbackClient,fieldsToCheck,filesPerClient,fillEmpty,guessClient,orderPayload} from '@/lib/order-import';
 import {orderReading,patchOrder,useOrderReading,type OrderItem,type Only} from '@/lib/order-reading';
 
-/** What the account statement page carries for a claim. */
-const STATEMENT_FIELDS:(keyof DocumentData)[]=['phone','statementDate'];
+/**
+ * The page of an order each field is read from: the request (page 1: the parties, the claim, the account, the demand's
+ * date, the order's number under the judge's line), the court receipt (page 2: the order's number again, the fee) and the
+ * account statement (page 4).
+ */
+const FIELD_PAGES:Partial<Record<keyof DocumentData,number[]>>={company:[1],defendant:[1],nationality:[1],address:[1],civilId:[1],account:[1],demandDate:[1],
+ amount:[1,2],amountWords:[1,2],orderNumber:[1,2],receiptDate:[2],receiptNumber:[2],receiptFee:[2],statementDate:[4],phone:[4]};
 import {EditorDialog} from './shared';
 
 /** «أمر واحد», «أمرين», «3 أوامر», «11 أمراً»: the count of orders as Arabic says it. */
@@ -18,14 +23,17 @@ export const orders=(n:number)=>n===1?'أمر واحد':n===2?'أمرين':n<=10
 
 /** «من أوامر أداء (PDF)»: the chosen orders join the reading queue, which runs in the background. */
 /**
- * A PDF named by the automatic number of a file that lacks only what the account statement carries (the subscription
- * line, its date) is read from that page alone, a third of the time (owner, 14 November 2026: «I have to rescan again»).
+ * A PDF named by the automatic number of a file that lacks a few fields is read from the pages those fields are on, not
+ * whole (owner, 14 November 2026: «I have to rescan again»; 19 November 2026: three Stc files each missing one line the
+ * reader slipped on, the order's number, the demand's date or the account). The rest of the order is read only if they
+ * are not there.
  */
 export const quickPlan=(files:CollectionRecord[])=>(file:File):Only|undefined=>{
  const auto=file.name.match(/(?<!\d)(\d{9})(?!\d)/)?.[1],have=auto&&files.find(f=>!f.archived&&(f.payload.orderAuto===auto||f.payload.fileAutoNumber===auto));
  if(!auto||!have)return undefined;
  const need=[...missingFieldKeys(have.payload).entries()].filter(([,kinds])=>kinds.includes('claim')).map(([k])=>k);
- return need.length&&need.every(k=>STATEMENT_FIELDS.includes(k as keyof DocumentData))?{pages:[4],auto,need}:undefined;
+ const pages=need.map(k=>FIELD_PAGES[k as keyof DocumentData]);
+ return need.length&&pages.every(Boolean)?{pages:[...new Set(pages.flat() as number[])].sort((a,b)=>a-b),auto,need}:undefined;
 };
 
 export default function OrderImport({files=[]}:{files?:CollectionRecord[]}){
@@ -35,7 +43,7 @@ export default function OrderImport({files=[]}:{files?:CollectionRecord[]}){
   if(!pdfs.length){toast.error('اختر ملفات PDF لأوامر الأداء.');return}
   orderReading.start(pdfs,only);
   const quick=pdfs.filter(f=>only(f)).length;
-  toast.success(`بدأت قراءة ${orders(pdfs.length)} في الخلفية${quick?`، منها ${quick} تُقرأ من صفحة كشف الحساب وحدها`:''}. يمكنك متابعة عملك.`);
+  toast.success(`بدأت قراءة ${orders(pdfs.length)} في الخلفية${quick?`، منها ${quick} تُقرأ من صفحات ما ينقصها وحدها`:''}. يمكنك متابعة عملك.`);
  }
  return <label className="btn"><FileText size={16}/> من أوامر أداء (PDF)<input type="file" accept="application/pdf,.pdf" multiple className="upload-input" aria-label="ملفات PDF لأوامر الأداء" onChange={e=>{pick(e.target.files);e.target.value=''}}/></label>;
 }

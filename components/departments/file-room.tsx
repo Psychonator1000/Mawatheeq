@@ -1,10 +1,14 @@
 'use client';
 import {useCallback,useEffect,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {ChevronDown,Download,FolderInput,FolderOpen,FolderPlus,FolderTree,Inbox,CalendarDays,Scale,Building2,LoaderCircle,RefreshCw,ExternalLink,ShieldCheck,FileText,ArrowLeftRight,MonitorCog,Save,Globe,PencilLine,Wand2,Check,X,FolderDown} from 'lucide-react';
+import {ChevronDown,Download,FolderInput,FolderOpen,FolderPlus,FolderTree,Inbox,CalendarDays,Scale,Building2,LoaderCircle,RefreshCw,ExternalLink,ShieldCheck,FileText,ArrowLeftRight,MonitorCog,Save,Globe,PencilLine,Wand2,Check,X,FolderDown,Printer} from 'lucide-react';
 import {toast} from 'sonner';
 import {createPortal} from 'react-dom';
 import type {CaseSummary} from '@/lib/departments';
-import {canReadCases,type Permissions} from '@/lib/permissions';
+import {canOpen,canReadCases,type Permissions} from '@/lib/permissions';
+import {departmentPages,type CollectionRecord} from '@/lib/departments';
+import {missingDocumentFields} from '@/lib/collection-documents';
+import {makePapers,PAPER_LABELS,type PaperKind} from './papers';
+import WordPreview,{type WordItem} from './word-preview';
 import {clientName,tidyName} from '@/lib/clients';
 import {normalizeSearch} from '@/lib/case-browse';
 import {formatDate,todayISO,caseCode,type CaseRecord} from '@/lib/domain';
@@ -99,7 +103,7 @@ export default function FileRoom({cases,access}:{cases:CaseSummary[];access:Perm
    {tab==='inbox'&&(ready('inbox')?<InboxTab key={tick} store={store} ready={ready} cases={cases} canEdit={access.canEdit&&!remote}/>:need('inbox'))}
    {tab==='daily'&&(ready('daily')?<DailyTab key={tick} store={store} cases={cases} canEdit={access.canEdit&&!(way.kind==='remote'&&way.offline)} canRecord={access.canEdit&&canReadCases(access)} ready={ready}/>:need('daily'))}
    {tab==='cases'&&(ready('cases')?<CasesTab key={tick} store={store} cases={cases} canEdit={access.canEdit&&!(way.kind==='remote'&&way.offline)}/>:need('cases'))}
-   {tab==='orders'&&(ready('orders')?<OrdersTab key={tick} store={store}/>:need('orders'))}
+   {tab==='orders'&&(ready('orders')?<OrdersTab key={tick} store={store} canPrint={access.canExport&&canOpen(access,'collections')}/>:need('orders'))}
   </div><FileViewer/></section>;
 }
 
@@ -516,6 +520,41 @@ function CasesTab({store,cases,canEdit}:{store:Store;cases:CaseSummary[];canEdit
  </>;
 }
 
+/**
+ * A company folder's bundles and claims (owner, 19 November 2026: «ability to print both hafza and sahefa here as well»):
+ * each PDF in the folder named by its order's automatic number is matched to its collection file, and the chosen papers
+ * open in the same preview as «طباعة الحافظة والدعوى». Files that still lack something, and PDFs with no file, are named.
+ */
+let collectionFiles:Promise<CollectionRecord[]>|null=null;
+function FolderPapers({folder,onClose}:{folder:Folder;onClose:()=>void}){
+ const [records,setRecords]=useState<CollectionRecord[]|null>(null),[kinds,setKinds]=useState<'bundle'|'claim'|'both'>('both');
+ const [progress,setProgress]=useState<{done:number;total:number}|null>(null),[preview,setPreview]=useState<WordItem[]|null>(null),[failed,setFailed]=useState<{name:string;reason:string}[]>([]);
+ useEffect(()=>{let live=true;(collectionFiles??=departmentPages<CollectionRecord>('collections','records_page').then(r=>r.filter(x=>x.kind==='file'&&!x.archived)))
+  .then(r=>{if(live)setRecords(r)}).catch(e=>{collectionFiles=null;if(live){toast.error((e as Error).message);onClose()}});return()=>{live=false}},[onClose]);
+ const wanted:PaperKind[]=kinds==='both'?['bundle','claim']:[kinds];
+ const match=useMemo(()=>{
+  if(!records)return null;
+  const byAuto=new Map<string,CollectionRecord>();
+  for(const r of records)for(const a of [r.payload.orderAuto,r.payload.fileAutoNumber])if(/^\d{9}$/.test(String(a||'').trim()))byAuto.set(String(a).trim(),r);
+  const found:CollectionRecord[]=[],none:string[]=[],seen=new Set<string>();
+  for(const x of folder.files||[]){if(!/\.pdf$/i.test(x.name))continue;const r=(x.name.match(/(?<!\d)\d{9}(?!\d)/g)||[]).map(a=>byAuto.get(a)).find(Boolean);
+   if(!r)none.push(x.name);else if(!seen.has(r.id)){seen.add(r.id);found.push(r)}}
+  return {found,none};
+ },[records,folder]);
+ const ready=(match?.found||[]).filter(r=>wanted.every(k=>!missingDocumentFields(r.payload,k).length)),lacking=(match?.found||[]).filter(r=>!ready.includes(r));
+ async function run(){setFailed([]);try{const {made,failed}=await makePapers(ready,wanted,(done,total)=>setProgress({done,total}));setFailed(failed);if(failed.length)toast.error(`تعذر إنشاء ${failed.length} مستند.`);if(made.length)setPreview(made)}finally{setProgress(null)}}
+ return <div className="folder-papers" role="region" aria-label={'طباعة '+folder.name}>
+  {!match?<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ مطابقة الملفات بملفات التحصيل…</p>:<>
+   <div className="batch-kinds" role="group" aria-label="نوع المستند">{([['bundle','حافظة مستندات'],['claim','صحيفة الدعوى'],['both','الاثنان معاً']] as const).map(([k,label])=><button key={k} type="button" className={'btn '+(kinds===k?'primary':'')} aria-pressed={kinds===k} onClick={()=>setKinds(k)}>{label}</button>)}</div>
+   <p className="subtitle">{match.found.length?`${match.found.length} من ملفات المجلد لها ملف تحصيل: ${ready.length} جاهز`+(lacking.length?`، و${lacking.length} ينقصه شيء`:''):'لا ملف تحصيل لأي ملف في هذا المجلد.'}{match.none.length?` · ${match.none.length} بلا ملف تحصيل بالرقم الآلي في اسمه`:''}</p>
+   {lacking.length>0&&<p className="muted folder-papers-lacking">ينقصها: {lacking.slice(0,6).map(r=>`${tidyName(r.payload.defendant||r.payload.code||'')} (${wanted.flatMap(k=>missingDocumentFields(r.payload,k)).filter((v,i,a)=>a.indexOf(v)===i).slice(0,3).join('، ')})`).join(' · ')}{lacking.length>6?` و${lacking.length-6} غيرها`:''}</p>}
+   <div className="batch-bar"><button type="button" className="btn primary" disabled={!ready.length||!!progress} onClick={()=>void run()}>{progress?<><LoaderCircle className="spin" size={14}/> جارٍ الإنشاء {progress.done} من {progress.total}…</>:<><Printer size={14}/> معاينة وطباعة {wanted.map(k=>PAPER_LABELS[k]).join(' و')} ({ready.length})</>}</button><button type="button" className="btn" onClick={onClose}>إغلاق</button></div>
+   {failed.length>0&&<ul className="muted">{failed.map(f=><li key={f.name}>{f.name}: {f.reason}</li>)}</ul>}
+  </>}
+  {preview&&<WordPreview items={preview} onClose={()=>setPreview(null)}/>}
+ </div>;
+}
+
 /** Files downloaded as one zip named `name`, `onStep` told each file as it is read. */
 async function zipDownload(store:Store,files:FileItem[],name:string,onStep:(n:number)=>void){
  const PizZip=(await import('pizzip')).default,zip=new PizZip();let n=0;
@@ -564,8 +603,10 @@ function CaseFolder({folder,store,canRename,onRenamed}:{folder:Folder;store:Stor
 }
 
 /** «أوامر الأداء»: a folder per company, each with how many orders it holds and when the newest came. */
-function OrdersTab({store}:{store:Store}){
+function OrdersTab({store,canPrint}:{store:Store;canPrint:boolean}){
  const [folders,setFolders]=useState<Folder[]|null>(null),[open,setOpen]=useState(''),[now]=useState(()=>Date.now());
+ const [busy,setBusy]=useState<{folder:string;what:string}|null>(null),[printing,setPrinting]=useState('');
+ async function download(f:Folder){const files=f.files||[];setBusy({folder:f.name,what:'…'});try{await zipDownload(store,files,f.name,n=>setBusy({folder:f.name,what:`${n} من ${files.length}`}))}catch(e){toast.error('تعذر تنزيل المجلد: '+(e as Error).message)}finally{setBusy(null)}}
  useEffect(()=>{let live=true;folderSummaries(store,'orders',undefined,true).then(f=>{if(live)setFolders(f.sort((a,b)=>b.count-a.count))}).catch(e=>{if(live)setFolders([]);toast.error((e as Error).message)});return()=>{live=false}},[store]);
  if(!folders)return <p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ قراءة أوامر الأداء…</p>;
  const total=folders.reduce((n,f)=>n+f.count,0),most=Math.max(1,...folders.map(f=>f.count)),tones=['brand','blue','amber','green'] as const,top=folders.slice(0,4),week=now-7*86400000;
@@ -575,12 +616,20 @@ function OrdersTab({store}:{store:Store}){
    <PulseTile icon={<Building2 size={16} aria-hidden/>} title="أوامر الأداء" value={total} sub={`من ${folders.length} شركة`} parts={[...top.map((f,i)=>({label:f.name,value:f.count,tone:tones[i]})),...(folders.length>4?[{label:'الباقي',value:total-top.reduce((n,f)=>n+f.count,0),tone:'grey' as const}]:[])]}/>
    <PulseTile title="الوارد حديثاً" sub="آخر سبعة أيام" value={recent} parts={[{label:'هذا الأسبوع',value:recent,tone:'amber'},{label:'قبل ذلك',value:total-recent,tone:'grey'}]}/>
   </PulseStrip>
-  {!folders.length?<Empty title="لا شركات بعد" text="تُنشأ مجلدات الشركات عند حفظ أول أمر أداء لكل شركة من الوارد."/>:<ul className="story-list order-folders" aria-label="شركات أوامر الأداء"><li className="story-head" aria-hidden><span>الشركة</span><span>الملفات</span><span>آخر ملف</span><span>باختصار</span></li>
-   {folders.map(f=><li key={f.name}><button type="button" className={'story-row e-'+(f.count?'green':'grey')+(open===f.name?' on':'')} onClick={()=>setOpen(open===f.name?'':f.name)} aria-expanded={open===f.name}>
-    <span className="story-name"><Building2 size={14} aria-hidden/><b><bdi>{f.name}</bdi></b></span>
+  {!folders.length?<Empty title="لا شركات بعد" text="تُنشأ مجلدات الشركات عند حفظ أول أمر أداء لكل شركة من الوارد."/>:<ul className="story-list order-folders" aria-label="شركات أوامر الأداء"><li className="story-head" aria-hidden><span>الشركة</span><span>الملفات</span><span>آخر ملف</span><span>باختصار</span><span/></li>
+   {folders.map(f=>{const toggle=()=>setOpen(open===f.name?'':f.name),week7=(f.files||[]).filter(x=>x.modified>=week).length,mine=busy?.folder===f.name;return <li key={f.name}>
+    {/* Each company's folder downloaded whole, and its files' bundles and claims printed, from its own line (owner, 19 November 2026). */}
+    <div className={'story-row folder-line e-'+(f.count?'green':'grey')+(open===f.name||printing===f.name?' on':'')} onClick={toggle}>
+    <span className="story-name"><button type="button" className="folder-toggle" aria-expanded={open===f.name} aria-label={'ملفات '+f.name} onClick={e=>{e.stopPropagation();toggle()}}><Building2 size={14} aria-hidden/><b><bdi>{f.name}</bdi></b></button></span>
     <span className="line-meter m-grey"><i aria-hidden><s className="t-brand" style={{width:f.count/most*100+'%'}}/></i><b>{f.count}</b></span>
     <span className="story-num">{f.latest?formatDate(new Date(f.latest).toISOString().slice(0,10)):'—'}</span>
-    <span className="line-story">{filesAr(f.count)}{(f.files||[]).filter(x=>x.modified>=week).length?' · هذا الأسبوع: '+(f.files||[]).filter(x=>x.modified>=week).length:''}</span></button>
-    {open===f.name&&<ul className="file-sublist" aria-label={'ملفات '+f.name}>{(f.files||[]).map(x=><li key={x.name}><button type="button" className="text-link" onClick={()=>{openFile(store,x).catch(e=>toast.error('تعذر فتح الملف: '+(e as Error).message))}}><FileText size={13} aria-hidden/> <bdi>{x.name}</bdi></button><small className="muted">{formatDate(new Date(x.modified).toISOString().slice(0,10))}</small></li>)}</ul>}</li>)}</ul>}
+    <span className="line-story">{filesAr(f.count)}{week7?' · هذا الأسبوع: '+week7:''}</span>
+    <span className="row-actions" onClick={e=>e.stopPropagation()}>
+     {f.count>0&&<button type="button" className="btn" disabled={!!busy} onClick={()=>void download(f)} title={'تنزيل ملفات '+f.name+' في ملف مضغوط واحد'}>{mine?<LoaderCircle className="spin" size={14}/>:<FolderDown size={14}/>} {mine?`جارٍ التجهيز ${busy!.what}`:`تنزيل (${f.count})`}</button>}
+     {canPrint&&f.count>0&&<button type="button" className={'btn'+(printing===f.name?' primary':'')} aria-expanded={printing===f.name} onClick={()=>setPrinting(printing===f.name?'':f.name)}><Printer size={14}/> الحافظة والصحيفة</button>}
+    </span></div>
+    {printing===f.name&&<FolderPapers folder={f} onClose={()=>setPrinting('')}/>}
+    {open===f.name&&<ul className="file-sublist" aria-label={'ملفات '+f.name}>{(f.files||[]).map(x=><li key={x.name}><button type="button" className="text-link" onClick={()=>{openFile(store,x).catch(e=>toast.error('تعذر فتح الملف: '+(e as Error).message))}}><FileText size={13} aria-hidden/> <bdi>{x.name}</bdi></button><small className="muted">{formatDate(new Date(x.modified).toISOString().slice(0,10))}</small></li>)}</ul>}
+   </li>})}</ul>}
  </>;
 }

@@ -577,6 +577,15 @@ try{
     await page.getByText('بدأت إعادة قراءة أمر واحد. راجعها واحفظها من شريط القراءة.').first().waitFor({timeout:30000});await screen('batch-print-rescan');
     await page.evaluate(()=>import('/Mawatheeq/lib/order-reading.ts').then(m=>m.orderReading.remove()).catch(()=>{}));
     await switchTo('الملفات');
+    // Each company folder downloads whole and prints its files' bundles and claims from its own line (owner, 19 November 2026).
+    await page.getByRole('group',{name:'أقسام الملفات'}).getByRole('button',{name:'أوامر الأداء'}).click();
+    const line=page.getByRole('list',{name:'شركات أوامر الأداء'}).locator('.story-row',{hasText:'شركة اختبار'}).first();
+    const [zip]=await Promise.all([page.waitForEvent('download',{timeout:30000}),line.getByRole('button',{name:/^تنزيل \(\d+\)$/}).click()]);
+    assert.equal(zip.suggestedFilename(),'شركة اختبار.zip');
+    await line.getByRole('button',{name:'الحافظة والصحيفة'}).click();const papers=page.getByRole('region',{name:'طباعة شركة اختبار'});
+    await papers.getByText(/^\d+ من ملفات المجلد لها ملف تحصيل: 0 جاهز، و\d+ ينقصه شيء/).waitFor({timeout:30000});await papers.getByText(/^ينقصها: /).waitFor();
+    assert.equal(await papers.getByRole('button',{name:/معاينة وطباعة/}).isDisabled(),true,'Nothing ready to print');await screen('file-room-orders-print');
+    await papers.getByRole('button',{name:'إغلاق'}).click();await papers.waitFor({state:'detached'});
    }}
   // From another branch with nothing installed (owner, 15 November 2026: «it's chrome in kuwait, zen in egypt»): this
   // Chrome, which holds the folders, answers with one button; a Zen-like page elsewhere then sees the inbox and opens a scan.

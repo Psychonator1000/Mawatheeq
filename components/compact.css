@@ -2030,7 +2030,14 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
 .case-folders .folder-toggle{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-width:0}
 .case-folders .folder-toggle:focus-visible{outline:2px solid var(--brand,#7a2638);outline-offset:2px;border-radius:4px}
 .case-folders .folder-tools-slot:empty{display:none}
-.order-folders{--cols:[name] minmax(160px,1.2fr) [count] minmax(110px,1fr) [latest] max-content [story] minmax(0,1.4fr)}
+.order-folders{--cols:[name] minmax(160px,1.2fr) [count] minmax(110px,1fr) [latest] max-content [story] minmax(0,1.4fr) [act] max-content}
+.order-folders .folder-line{cursor:pointer}
+.order-folders .folder-toggle{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-width:0}
+.order-folders .folder-toggle:focus-visible{outline:2px solid var(--brand,#7a2638);outline-offset:2px;border-radius:4px}
+.order-folders .row-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.order-folders .file-sublist{grid-column:1/-1}
+.folder-papers{grid-column:1/-1;display:flex;flex-direction:column;gap:8px;margin:6px 0 10px;padding:12px 14px;border:1px solid var(--line,#e7dcd6);border-radius:12px;background:var(--card,#fff)}
+.folder-papers .subtitle,.folder-papers-lacking{margin:0;font-size:13px}
 .file-inbox{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(320px,1fr);gap:12px;min-height:0;flex:1 1 auto}
 .file-inbox-list{min-width:0;display:flex;flex-direction:column;gap:6px;overflow:auto}
 .file-inbox-side{min-width:0;border:1px solid var(--border);border-radius:12px;background:var(--card);padding:10px;display:flex;flex-direction:column;gap:8px;overflow:auto}
