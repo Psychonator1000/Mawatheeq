@@ -2200,3 +2200,7 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
 :root[data-pattern=calligraphy] :is(.btn.primary,.case-category.active)::after{display:none}
 /* Online but away (the app in the background or untouched): amber instead of green. */
 .org-online.away{background:#c98a1b;box-shadow:0 0 0 2px var(--card),0 0 0 4px rgb(201 138 27/.25)}
+
+/* The report's own bar holds the page's main button at the bottom; the way back to the top sits above it, not on it
+   (owner, 19 November 2026: on a phone it covered «حفظ التعديلات»). */
+body:has(.day-bar) .back-to-top{bottom:88px}

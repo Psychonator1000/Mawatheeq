@@ -139,7 +139,9 @@ try{
  await pickCourt.click();await pickCourt.fill('كلام حر لا يطابق');await page.getByText('لا توجد نتيجة مطابقة في القائمة').waitFor();await page.keyboard.press('Tab');
  assert.equal(await pickCourt.getAttribute('data-value'),(await caseOf('desk-missed')).court||'','Free wording is not kept');
  await mine.getByLabel('ما تم في الجلسة / القرار',{exact:true}).last().fill('تأجيل');
- await mine.getByRole('button',{name:'إرسال التقرير'}).click();await page.getByText('أُرسل التقرير').waitFor();await mine.getByText(/^أُرسل /).waitFor();await screen('daily-mine');
+ await mine.getByRole('button',{name:'إرسال التقرير'}).click();await page.locator('[data-sonner-toast]').getByText('أُرسل التقرير').waitFor();await mine.getByText(/^أُرسل /).first().waitFor();await screen('daily-mine');
+ // Once sent, the button says so; a change makes it ask to send the changes (owner, 19 November 2026: «ليه ما يطلع ارسال»).
+ {const done=page.getByRole('group',{name:'التقرير'}).getByRole('button',{name:'أُرسل التقرير'});await done.waitFor();assert.equal(await done.isDisabled(),true,'Nothing to send again');}
  const stored=(await rpc('mawatheeq_daily_request',[login.token,'mine',JSON.stringify({date:today})])).report;
  assert.deepEqual(stored.payload.admin,[{text:'قيد صحيفة دعوى',result:'تم القيد'}]);assert.deepEqual(stored.payload.tasks.map(l=>[l.text,l.result]),[['دفع رسوم تظلم','تم'],['تسجيل دعوى','سُجّلت برقم 55']]);assert.ok(stored.payload.hearings.some(l=>l.caseId==='desk-missed'&&l.text==='DESK-MISSED'),'Saved with its case');assert.ok(stored.submittedAt,'Sent');
  assert.equal(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+2),true,'The day fits one screen');

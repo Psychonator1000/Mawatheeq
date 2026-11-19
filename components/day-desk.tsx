@@ -379,7 +379,9 @@ function ReportBar({r,date,today,name,printedBy,to}:{r:OwnReport;date:string;tod
  const fill=()=>{const first=gaps?.empty[0]||gaps?.repeated[0];setGaps(null);if(!first)return;
   requestAnimationFrame(()=>{const line=document.querySelector<HTMLElement>(`[data-part="${first.part}"] [data-line="${first.index}"]`);if(!line)return;line.scrollIntoView({block:'center'});
    (line.querySelector<HTMLInputElement>('input.missing')||line.querySelector<HTMLInputElement>('input'))?.focus()})};
- const sendLabel=sent?'حفظ التعديلات':to?`إرسال إلى ${to}`:'إرسال التقرير';
+ // Once sent, the button says so, and asks to send again only what was changed (owner, 19 November 2026, a colleague:
+ // «ليه ما يطلع ارسال»: a sent report showed a pale «حفظ التعديلات» and no «إرسال» at all).
+ const sendLabel=sent?(r.dirty?(to?`إرسال التعديلات إلى ${to}`:'إرسال التعديلات'):(to?`أُرسل إلى ${to}`:'أُرسل التقرير')):to?`إرسال إلى ${to}`:'إرسال التقرير';
  const sendTitle=sent?`أُرسل التقرير؛ ما تعدّله يصل ${to?'إلى '+to:'لمسؤولك'} فور حفظه.`:`يُسلَّم تقرير اليوم ${to?'إلى '+to:'لمسؤولك'} ويظهر له مُرسلاً.`;
  const list=(items:{text:string}[])=>items.slice(0,4).map(x=>'«'+(x.text.length>40?x.text.slice(0,40)+'…':x.text)+'»').join('، ')+(items.length>4?` و${items.length-4} غيرها`:'');
  return <div className="day-bar" role="group" aria-label="التقرير">
@@ -387,7 +389,7 @@ function ReportBar({r,date,today,name,printedBy,to}:{r:OwnReport;date:string;tod
   <div className="actions"><button className="icon-btn" aria-label="طباعة التقرير" title="طباعة" disabled={!full} onClick={print}><Printer size={15}/></button>
    <button className="icon-btn" aria-label="نسخ التقرير المكتمل" title="نسخ التقرير المكتمل" disabled={!full} onClick={copy}><Copy size={15}/></button>
    {!sent&&<button className="btn" title="يحفظ ما كتبته لتكمله لاحقاً. لا يُعدّ مُرسلاً." disabled={r.busy||r.loading||!r.dirty} onClick={()=>void r.save(false)}><Save size={15}/> حفظ مسودة</button>}
-   <button className="btn primary" title={sendTitle} disabled={r.busy||r.loading||!full||(sent&&!r.dirty)} onClick={()=>go()}>{r.busy?<LoaderCircle className="spin" size={15}/>:sent?<Save size={15}/>:<Send size={15}/>} {sendLabel}</button></div>
+   <button className="btn primary" title={sendTitle} disabled={r.busy||r.loading||!full||(sent&&!r.dirty)} onClick={()=>go()}>{r.busy?<LoaderCircle className="spin" size={15}/>:sent&&!r.dirty?<Check size={15}/>:<Send size={15}/>} {sendLabel}</button></div>
   <AlertDialog open={!!gaps} onOpenChange={o=>{if(!o)setGaps(null)}}><AlertDialogContent dir="rtl">
    <AlertDialogHeader><AlertDialogTitle>قبل {sent?'الحفظ':'الإرسال'}: راجع هذه الأسطر</AlertDialogTitle>
     <AlertDialogDescription asChild><div className="report-gaps">
