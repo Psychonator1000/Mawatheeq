@@ -17,7 +17,7 @@ import {lastSitting} from '@/lib/case-desk';
 import {fullCase} from '@/lib/shared-backend';
 import {cachedUser} from '@/lib/boot-cache';
 import {assetUrl} from '@/lib/asset-url';
-import {HELPER_FILES,ROOTS,ROOT_KEYS,allowed,autoDaily,browserStore,canPick,dailyCounts,endsWithCode,fileToCase,fileToOrders,filesIn,folderSummaries,foldersIn,helperStatus,helperStore,loadPlaced,loadRoots,notePlaced,openFile,pickRoot,placesOf,readFile,remoteStore,remoteKept,REMOTE_SWITCH,renameDaily,dailyToCase,safeName,REMOTE_FRESH,loadKept,VIEW_FILE,saveFile,suggestName,typedName,saveRoots,setHelperBridge,setHelperRoots,
+import {HELPER_FILES,HELPER_INSTALL_FILES,ROOTS,ROOT_KEYS,allowed,autoDaily,browserStore,canPick,dailyCounts,endsWithCode,fileToCase,fileToOrders,filesIn,folderSummaries,foldersIn,helperStatus,helperStore,loadPlaced,loadRoots,notePlaced,openFile,pickRoot,placesOf,readFile,remoteStore,remoteKept,REMOTE_SWITCH,renameDaily,dailyToCase,safeName,REMOTE_FRESH,loadKept,VIEW_FILE,saveFile,suggestName,typedName,saveRoots,setHelperBridge,setHelperRoots,
  type Bridge,type FileItem,type Viewing,type Folder,type HelperStatus,type Placed,type RootKey,type Roots,type Store} from '@/lib/file-room';
 import {filesRequest} from '@/lib/local-auth';
 import {backendAddress} from '@/lib/supabase-client';
@@ -118,8 +118,16 @@ function HelperGuide({compact=false}:{compact?:boolean}){
    <li>نزّل الملفين وضعهما معاً في مجلد على الجهاز، مثل <bdi dir="ltr">C:\Mawatheeq\Files</bdi>: {HELPER_FILES.map(f=><a key={f} className="btn" href={assetUrl("/"+f)} download aria-label={"تنزيل "+f.split("/").pop()}><Download size={14}/> <bdi>{f.split('/').pop()}</bdi></a>)}</li>
    <li>شغّل <bdi>start-mawatheeq-files.bat</bdi> بنقرة مزدوجة، واترك نافذته مفتوحة.</li>
    <li>عُد إلى هذه الصفحة واضغط «إعادة الفحص»، ثم اكتب في «المجلدات» مسار كل مجلد من مجلدات الشبكة.</li>
-   <li>ليعمل تلقائياً عند تشغيل الجهاز: اضغط <bdi dir="ltr">Win + R</bdi> واكتب <bdi dir="ltr">shell:startup</bdi>، وضع في المجلد الذي يُفتح اختصاراً للملف <bdi>start-mawatheeq-files.bat</bdi>.</li>
-  </ol></div>;
+  </ol>
+  <h3 className="file-helper-title">تشغيل دائم دون متصفح (يُنصح به لجهاز المكتب الذي يبقى يعمل)</h3>
+  <p className="subtitle">يبدأ البرنامج مع تشغيل Windows، في الخلفية وقبل تسجيل الدخول، ويعود من تلقاء نفسه إن توقف؛ فيصل زملاء الفروع إلى الملفات دون أن يبقى Mawatheeq مفتوحاً في متصفح على هذا الجهاز. مجاني، ولا يحتاج إلا أن يبقى الجهاز يعمل.</p>
+  <ol className="file-helper-steps">
+   <li>ثبّت <b>Node.js</b> (الإصدار LTS) إن لم يكن مثبتاً، ثم نزّل هذه الملفات وضعها معاً في مجلد واحد: {HELPER_INSTALL_FILES.map(f=><a key={f} className="btn" href={assetUrl("/"+f)} download aria-label={"تنزيل "+f.split("/").pop()}><Download size={14}/> <bdi>{f.split('/').pop()}</bdi></a>)}</li>
+   <li>انقر بزر الفأرة الأيمن على <bdi>install-mawatheeq-files.bat</bdi> واختر «تشغيل كمسؤول» (Run as administrator)، واكتب كلمة مرور حساب Windows الذي يفتح مجلدات الشبكة عندما يُطلب.</li>
+   <li>افتح Mawatheeq على هذا الجهاز، ثم «الملفات» ← «المجلدات»: اكتب مسار كل مجلد بصيغة الشبكة (مثل <bdi dir="ltr">\\server\share</bdi>) لا بحرف قرص، ثم اسمح بالوصول من الفروع.</li>
+   <li>إن كان الوصول من الفروع مفعّلاً من Chrome على هذا الجهاز من قبل، أوقفه من هناك؛ يكفي البرنامج وحده.</li>
+  </ol>
+  <p className="subtitle">لإلغائه: شغّل <bdi>uninstall-mawatheeq-files.bat</bdi> كمسؤول.</p></div>;
 }
 
 /** «المجلدات» through the helper: the full path of each folder on that computer. */

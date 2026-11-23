@@ -170,6 +170,12 @@ export type HelperStatus = { app: 'mawatheeq-files'; version: string; roots: Rec
 export const helperBase = () => given().__mawatheeqFilesHelper || 'http://127.0.0.1:47821';
 /** Downloads of the helper, served with the app. */
 export const HELPER_FILES = ['helper/mawatheeq-files.mjs', 'helper/start-mawatheeq-files.bat'];
+/**
+ * «برنامج الملفات» for good on the office PC that stays on (owner, 23 November 2026: «a permanent free solution …
+ * relying on the app to be opened through chrome on another pc is a no no»): started with Windows, hidden, before anyone
+ * signs in, and again whenever it stops; the other branches then reach the folders with no browser open there.
+ */
+export const HELPER_INSTALL_FILES = ['helper/mawatheeq-files.mjs', 'helper/install-mawatheeq-files.bat', 'helper/install-mawatheeq-files.ps1', 'helper/uninstall-mawatheeq-files.bat'];
 async function helperFetch(path: string, init?: RequestInit) {
   const r = await fetch(helperBase() + path, { ...init, headers: init?.body ? { 'Content-Type': 'application/json' } : undefined });
   if (!r.ok) { let m = ''; try { m = (await r.json()).error; } catch { /* No message. */ } throw new Error(m || 'تعذر الاتصال ببرنامج الملفات.'); }
