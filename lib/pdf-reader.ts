@@ -25,7 +25,7 @@ function interruptible<T>(promise:Promise<T>,signal:AbortSignal,milliseconds=120
  * resolution of a scanned page and its cap (lower on a weaker computer).
  */
 export type ReadOptions={digits?:()=>Promise<Worker>;shared?:boolean;drop?:()=>void;dpi?:number;pixels?:number;
-  /** Only these pages (1-based), in this order; otherwise the first `maxPages`. */ pages?:number[];
+  /** Only these pages (1-based; -1 the last), in this order; otherwise the first `maxPages`. */ pages?:number[];
   /** Whether a page's numbers pass is still needed, given what the pages read so far say; without it, it runs whenever
    *  the page has numbers or dates in it. */ wantNumbers?:(page:number,textSoFar:string)=>boolean;
   /** Waited for before each heavy step (drawing a page, handing it to the engine), so the reading gives way to the person. */ pause?:()=>Promise<void>};
@@ -40,7 +40,8 @@ export async function readPDFPages(pdf:PDFDocumentProxy,canvasFactory:()=>HTMLCa
   let renderTask:ReturnType<Awaited<ReturnType<PDFDocumentProxy['getPage']>>['render']>|undefined;
   const cancel=()=>{renderTask?.cancel();if(worker){void worker.terminate().catch(()=>{});opts.drop?.();}};
   signal.addEventListener('abort',cancel,{once:true});
-  const list=(opts.pages?opts.pages.filter(n=>n>=1&&n<=pdf.numPages):Array.from({length:Math.min(pdf.numPages,maxPages)},(_,n)=>n+1));
+  // A page below 1 counts from the end: -1 is the last (a judgment's ruling, for its scan's name).
+  const list=(opts.pages?[...new Set(opts.pages.map(n=>n<1?pdf.numPages+1+n:n))].filter(n=>n>=1&&n<=pdf.numPages):Array.from({length:Math.min(pdf.numPages,maxPages)},(_,n)=>n+1));
   const total=list.length,retried=new Set<number>();
   try{
     for(let at=1;at<=list.length;at++){
@@ -139,8 +140,9 @@ export async function extractPDF(file:File|Blob,onProgress:Progress,signal:Abort
   signal.addEventListener('abort',cancel,{once:true});
   try{
     const pdf=await interruptible(task.promise,signal);
-    if(engine)return await readPDFPages(pdf,()=>document.createElement('canvas'),async progress=>{engine.progress=progress;return engine.main()},onProgress,signal,maxPages,
-      {digits:engine.digits,shared:true,drop:engine.drop,dpi:engine.dpi,pixels:engine.pixels,...plan});
+    // How many pages the document has, beside the pages read (a scan's name depends on it: a claim or a whole case file).
+    if(engine)return Object.assign(await readPDFPages(pdf,()=>document.createElement('canvas'),async progress=>{engine.progress=progress;return engine.main()},onProgress,signal,maxPages,
+      {digits:engine.digits,shared:true,drop:engine.drop,dpi:engine.dpi,pixels:engine.pixels,...plan}),{total:pdf.numPages});
     return await readPDFPages(pdf,()=>document.createElement('canvas'),async progress=>makeWorker(['ara','eng'],progress),onProgress,signal,maxPages);
   }catch(e){
     if(signal.aborted)throw aborted();
