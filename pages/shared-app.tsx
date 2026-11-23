@@ -1,6 +1,7 @@
 import { stopAppearanceSync, syncAppearance } from '@/lib/appearance-sync';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { Fingerprint, RefreshCw } from 'lucide-react';
+import { toast } from 'sonner';
 import WorkspaceHub from '@/components/workspace-hub';
 import { AccountContext } from '@/components/account-menu';
 // The moving background and pointer effects load after the first screen; their stylesheet stays in its place.
@@ -13,6 +14,7 @@ const Tickets = lazy(() => import('@/components/tickets'));
 const MotionLayer = lazy(() => import('@/components/motion-layer'));
 import ConnectionStatus from '@/components/connection-status';
 import {workspaceStorageKey} from '@/lib/departments';
+import { signInWithPasskey, passkeysAvailable, addPasskey } from '@/lib/passkeys';
 import { restoreSession, signIn, signOut, changePassword, localRequest, dailyRequest, sessionEvent, isSwitchedSession, returnToOwner, type LocalUser } from '@/lib/local-auth';
 import type { Permissions } from '@/lib/permissions';
 import { cachedUser, cachedAccess, rememberUser, rememberAccess } from '@/lib/boot-cache';
@@ -101,10 +103,23 @@ export default function SharedApp() {
     try {
       const found = await signIn(username, password);
       rememberUser(found);
+      offerPasskey();
       sessionStorage.removeItem(workspaceStorageKey);
       ++generation.current;
       setUser(found); setReady(true); setPassword('');
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'تعذر تسجيل الدخول.'); }
+    finally { setBusy(false); }
+  }
+  // Passkeys (owner, 23 November 2026: «so that we don't have to enter password each time»).
+  async function passkeySubmit() {
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const found = await signInWithPasskey();
+      rememberUser(found);
+      sessionStorage.removeItem(workspaceStorageKey);
+      ++generation.current;
+      setUser(found); setReady(true); setPassword('');
+    } catch (reason) { if (!(reason as { cancelled?: boolean })?.cancelled) setError(reason instanceof Error ? reason.message : 'تعذر الدخول بمفتاح المرور.'); }
     finally { setBusy(false); }
   }
   async function updatePassword(event: FormEvent) {
@@ -164,12 +179,29 @@ export default function SharedApp() {
         <label className="field"><span>كلمة المرور</span><input type="password" dir="ltr" autoComplete="current-password" required value={password} onChange={event => setPassword(event.target.value)} /></label>
         <button className="btn primary" disabled={busy}>{busy ? 'جارٍ الدخول…' : 'فتح مساحة العمل'}</button>
       </form>
+      {passkeysAvailable() && <div className="passkey-signin"><span className="passkey-or">أو</span><button type="button" className="btn" disabled={busy} onClick={() => void passkeySubmit()}><Fingerprint size={17} /> الدخول بمفتاح المرور</button><small>برمز PIN أو بصمة هذا الجهاز، أو بهاتفك.</small></div>}
       <p style={{ marginTop: 20 }}>أدخل اسم المستخدم وكلمة المرور الخاصين بالمكتب.</p>
     </>}
     {message && <div className="auth-message" role="status">{message}</div>}
     {error && <div className="auth-message error" role="alert">{error}</div>}
     {error && !ready && <button className="btn" onClick={() => window.location.reload()}><RefreshCw size={16} /> إعادة المحاولة</button>}
   </section></main></>;
+}
+
+/**
+ * After a sign-in with the password, once on each device that can: an offer to add a passkey, so the next sign-in needs
+ * none (owner, 23 November 2026). «مفاتيح الدخول» in the account menu does the same at any time.
+ */
+const passkeyOfferKey = 'mawatheeq.passkey-offer.v1';
+function offerPasskey() {
+  try { if (!passkeysAvailable() || localStorage.getItem(passkeyOfferKey)) return; } catch { return; }
+  const check = (window.PublicKeyCredential as unknown as { isUserVerifyingPlatformAuthenticatorAvailable?: () => Promise<boolean> }).isUserVerifyingPlatformAuthenticatorAvailable;
+  void (check ? check() : Promise.resolve(false)).then(ok => {
+    if (!ok) return;
+    try { localStorage.setItem(passkeyOfferKey, new Date().toISOString()); } catch { /* private window */ }
+    setTimeout(() => toast.message('ادخل في المرة القادمة دون كلمة المرور', { description: 'أضف مفتاح مرور: رمز PIN أو بصمة هذا الجهاز. يمكنك ذلك لاحقاً من قائمة حسابك ← «مفاتيح الدخول».', duration: 15000,
+      action: { label: 'إضافة مفتاح', onClick: () => { addPasskey().then(() => toast.success('أُضيف مفتاح المرور.'), e => { if (!(e as { cancelled?: boolean }).cancelled) toast.error((e as Error).message); }); } } }), 1500);
+  }, () => undefined);
 }
 
 function AuthorizedWorkspace({owner}:{owner:boolean}) {

@@ -23,6 +23,8 @@ import {PulseStrip,PulseTile} from './pulse';
 import {restricted} from '@/lib/view-map';
 import WorkspaceCards,{hubWorkspaces,toggleWorkspace} from './workspace-cards';
 import {WORKSPACES,type WorkspaceId} from '@/lib/departments';
+import {StaffPasskeys} from './passkeys-dialog';
+import {passkeysAvailable} from '@/lib/passkeys';
 
 type AccessChange={id:number;before:Permissions|null;after:Permissions;revision:number;actor:string;createdAt:string};
 type Mode='permissions'|'password'|'rename'|'role';
@@ -252,6 +254,7 @@ export default function OfficeStaff({context,records,onChanged,powers}:{context:
  {(editing==='new'||mode==='password')&&<label className="field"><span id="staff-password-label">كلمة المرور</span><span className="password-row"><input aria-labelledby="staff-password-label" aria-describedby="staff-password-help" type={showPassword?'text':'password'} dir="ltr" value={password} onChange={e=>setPassword(e.target.value)} minLength={12} required autoComplete="new-password"/><button type="button" className="btn" onClick={()=>{setPassword(generatePassword());setShowPassword(true)}}>توليد</button><button type="button" className="btn" onClick={()=>setShowPassword(v=>!v)}>{showPassword?'إخفاء':'إظهار'}</button></span><small id="staff-password-help">12 حرفاً على الأقل. «توليد» ينشئ كلمة مرور عشوائية قوية من 16 حرفاً ورقماً ورمزاً.</small></label>}
  {editing==='new'&&<label className="field"><span>اسم الموظف كما يظهر للزملاء</span><input value={displayName} onChange={e=>setDisplayName(e.target.value)} onBlur={()=>setTypedName(displayName.trim())} maxLength={80} placeholder="للمحامي: اسمه كما في خانة «المحامي»"/><small>اختياري. يظهر في المحادثة والمهام وملف الموارد البشرية.</small></label>}
  {(editing==='new'||mode==='password')&&<label className="checkbox-line"><input type="checkbox" checked={mustChange} onChange={e=>setMustChange(e.target.checked)}/>اطلب من الموظف تغييرها عند الدخول التالي</label>}
+ {mode==='password'&&editing!=='new'&&passkeysAvailable()&&<StaffPasskeys userId={editing.id} name={editing.displayName||editing.username}/>}
  </div>
  {mode==='role'&&editing!=='new'&&<RolePicker value={newRoles} onChange={setNewRoles} apply={applyPreset} onApply={setApplyPreset} current={access}/>}
  {/* What the employee will see on signing in, as the cards themselves (owner, 23 November 2026). */}

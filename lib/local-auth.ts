@@ -71,6 +71,10 @@ export async function restoreSession(): Promise<LocalUser | null> {
   try { return await localRequest<LocalUser>('session'); }
   catch (error) { if (!token) return null; throw error; }
 }
+/** A session started another way than the password (a passkey: lib/passkeys.ts), kept as the password's is. */
+export function adoptSession(newToken: string) { saveToken(newToken); }
+/** Each person's passkeys, and anyone's for those with the staff power. */
+export const passkeyRequest = <T = unknown>(action: string, data: Record<string, unknown> = {}) => sessionRequest<T>('mawatheeq_passkey_request', action, data);
 export async function signIn(username: string, password: string): Promise<LocalUser> {
   const { data, error } = await rpc<{ token?: string; user?: LocalUser; error?: string }>('mawatheeq_local_login', { p_username: username.trim(), p_password: password });
   if (error || data?.error) throw new Error(data?.error || error?.message || 'تعذر تسجيل الدخول.');

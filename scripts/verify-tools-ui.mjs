@@ -1,6 +1,7 @@
 // Synthetic end-to-end test for notifications, quick search, personal work, calendar and printing.
 // Run the Pages dev server on 127.0.0.1:4175 first. Uses an isolated in-memory database; never contacts the real backend.
 import {supportFilterSelects} from './filter-select-helper.mjs';
+import {handle as passkeyHandle} from '../supabase/functions/passkey/core.ts';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {createRequire} from 'node:module';
@@ -65,6 +66,11 @@ async function wireFixture(ctx){
    if(/^cases\/[0-9a-f]{32}\/[0-9a-f-]{36}$/.test(path))await db.exec(`reset role;insert into storage.objects(bucket_id,name) values('mawatheeq-case-files','${path}');set role anon`);return route.fulfill({json:{Key:'mawatheeq-case-files/'+path}})}
   if(url.pathname.includes('/storage/v1/object/sign/mawatheeq-case-files/'))return route.fulfill({contentType:'application/pdf',body:'%PDF-1.4 synthetic'});
   const name=url.pathname.split('/').pop();const body=req.postDataJSON();
+  // The «passkey» edge function: its own checks (supabase/functions/passkey/core.ts) on this database, for the address
+  // the page was opened at (a passkey belongs to a site name, so the passkey run opens the app at «localhost»).
+  if(name==='passkey'){const origin=req.headers().origin||'';const out=await passkeyHandle({rpId:new URL(origin||'http://localhost').hostname,origins:[origin],rpc:async(action,data)=>{
+    try{return await db.transaction(async tx=>{await tx.exec('set local role service_role');return (await tx.query('select public.mawatheeq_passkey_service($1,$2) r',[action,JSON.stringify(data)])).rows[0].r||{}})}
+    catch(e){throw Object.assign(new Error(e.message),{code:e.code,db:true})}}},body);return route.fulfill({status:out.status,json:out.data})}
   if(name==='local-files'&&/^case_/.test(body.action)){const action=body.action.slice(5);
    try{const r=await rpc('mawatheeq_case_file_request',[body.sessionToken,action,JSON.stringify(action==='upload'?{caseId:body.caseId,size:body.size,mime:body.mime}:{id:body.id})]);
     if(action==='delete')caseRemoved.push(r.path);
@@ -74,7 +80,7 @@ async function wireFixture(ctx){
    try{const r=await rpc('mawatheeq_chat_request',[body.sessionToken,upload?'file_upload':'file_download',JSON.stringify(upload?{conversationId:body.conversationId,name:body.name,size:body.size,mime:body.mime}:{path:body.path})]);
     return route.fulfill({json:upload?{path:r.path,token:'synthetic'}:{path:r.path,url:'https://office-fixture.supabase.co/storage/v1/object/sign/mawatheeq-chat/'+r.path+'?token=synthetic'}})}
    catch(e){return route.fulfill({json:{error:e.message}})}}
-  if(!['mawatheeq_local_login','mawatheeq_appearance_request','mawatheeq_ticket_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_department_request','mawatheeq_comment_request','mawatheeq_chat_request','mawatheeq_case_file_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
+  if(!['mawatheeq_local_login','mawatheeq_appearance_request','mawatheeq_ticket_request','mawatheeq_passkey_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_department_request','mawatheeq_comment_request','mawatheeq_chat_request','mawatheeq_case_file_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
   const args=name==='mawatheeq_local_login'?[body.p_username,body.p_password]:[body.p_token,body.p_action,JSON.stringify(body.p_data||{})];
   try{await route.fulfill({json:await rpc(name,args)})}catch(e){await route.fulfill({status:400,json:{message:e.message,code:e.code||'P0001'}})}
  });
@@ -644,6 +650,38 @@ await lively.close();
  assert.notEqual(await strong.evaluate(()=>document.documentElement.dataset.perf),'lite','Re-enabling brings the effects back');
  assert.equal(await strong.evaluate(()=>localStorage.getItem('mawatheeq.slow-device')),null);
  await strong.evaluate(()=>{const k='mawatheeq.appearance.v1',a=JSON.parse(localStorage.getItem(k)||'{}');localStorage.setItem(k,JSON.stringify({...a,performance:'full'}))});await strong.close();}
+// Passkeys (owner, 23 November 2026: «so that we don't have to enter password each time»): Chrome's virtual
+// authenticator stands in for Windows Hello. After the password, the app offers a passkey once; it is added, listed
+// under «مفاتيح الدخول», and the next sign-in needs no password at all.
+{const pctx=await browser.newContext({viewport:{width:1280,height:900},reducedMotion:'reduce',timezoneId:'Asia/Kuwait'});await wireFixture(pctx);
+ const pp=await pctx.newPage();pp.on('pageerror',e=>errors.push('passkey: '+e.message));
+ const cdp=await pctx.newCDPSession(pp);await cdp.send('WebAuthn.enable');
+ await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
+ const local=base.replace('127.0.0.1','localhost');await pp.goto(local);
+ await pp.getByLabel('اسم المستخدم',{exact:true}).fill('tools_owner');await pp.getByLabel('كلمة المرور',{exact:true}).fill('Synthetic-password-123');
+ assert.ok(await pp.getByRole('button',{name:'الدخول بمفتاح المرور'}).isVisible(),'The passkey choice is on the sign-in page');
+ await pp.getByRole('button',{name:'فتح مساحة العمل',exact:true}).click();await pp.getByRole('button',{name:'فتح القضايا',exact:true}).click();
+ await pp.getByText('ادخل في المرة القادمة دون كلمة المرور').waitFor({timeout:20000});await pp.getByRole('button',{name:'إضافة مفتاح'}).click();
+ await pp.getByText('أُضيف مفتاح المرور.').waitFor({timeout:20000});
+ await pp.getByRole('button',{name:'حساب tools_owner'}).click();await pp.getByRole('button',{name:'مفاتيح الدخول',exact:true}).click();
+ const dlg=pp.getByRole('dialog',{name:'مفاتيح الدخول'});await dlg.getByRole('list',{name:'مفاتيح الدخول'}).getByRole('listitem').first().waitFor();
+ assert.equal(await dlg.getByRole('list',{name:'مفاتيح الدخول'}).getByRole('listitem').count(),1);assert.match(await dlg.textContent(),/آخر دخول: لم يُستعمل بعد/);
+ await pp.waitForTimeout(1200);await pp.screenshot({path:artifacts+'/passkeys.png'});
+ // The same device again: the browser refuses a second passkey for the account, and the app says so plainly.
+ await dlg.getByRole('button',{name:'إضافة مفتاح مرور'}).click();await dlg.getByText('مفتاح مرور لحسابك موجود بالفعل على هذا الجهاز.').waitFor();
+ await pp.keyboard.press('Escape');await dlg.waitFor({state:'detached'});
+ assert.equal(await pp.evaluate(()=>!!localStorage.getItem('mawatheeq.passkey-offer.v1')),true,'The offer is made once on this device');
+ await pp.getByRole('button',{name:'حساب tools_owner'}).click();await pp.getByRole('button',{name:/^خروج/}).click();
+ await pp.getByRole('button',{name:'الدخول بمفتاح المرور'}).click();
+ await pp.getByRole('button',{name:'حساب tools_owner'}).waitFor({timeout:30000});
+ assert.equal(await pp.getByText('ادخل في المرة القادمة دون كلمة المرور').count(),0,'No offer after a passkey sign-in');
+ await pp.getByRole('button',{name:'حساب tools_owner'}).click();await pp.getByRole('button',{name:'مفاتيح الدخول',exact:true}).click();
+ await pp.waitForFunction(()=>{const l=document.querySelector('.passkeys-list');return !!l&&!/لم يُستعمل بعد/.test(l.textContent||'')});
+ // Removed, it opens nothing more: the sign-in with it is refused with the reason.
+ pp.once('dialog',d=>d.accept());await dlg.getByRole('button',{name:/^إزالة /}).click();await dlg.getByText('لا مفاتيح بعد.',{exact:false}).waitFor();
+ await pp.keyboard.press('Escape');await pp.getByRole('button',{name:'حساب tools_owner'}).click();await pp.getByRole('button',{name:/^خروج/}).click();
+ await pp.getByRole('button',{name:'الدخول بمفتاح المرور'}).click();await pp.getByRole('alert').getByText(/غير مسجل في مواثيق/).waitFor();
+ await pctx.close();}
 // Signing out deletes the stored account and every stored copy of its records from this browser.
 await page.getByRole('button',{name:'حساب tools_owner'}).click();await page.getByRole('menuitem',{name:/خروج/}).or(page.getByRole('button',{name:/^خروج/})).first().click();
 await page.getByRole('button',{name:'فتح مساحة العمل',exact:true}).waitFor();await page.waitForTimeout(300);
