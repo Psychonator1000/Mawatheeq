@@ -21,7 +21,8 @@ import {EMPTY_CHART,isOnline,movedParents,nodesBelow,parents,peopleBelow,peopleC
 import AreaEditor,{type AreaDraft} from './area-editor';
 import {PulseStrip,PulseTile} from './pulse';
 import {restricted} from '@/lib/view-map';
-import WorkspaceCards,{hubWorkspaces} from './workspace-cards';
+import WorkspaceCards,{hubWorkspaces,toggleWorkspace} from './workspace-cards';
+import {WORKSPACES,type WorkspaceId} from '@/lib/departments';
 
 type AccessChange={id:number;before:Permissions|null;after:Permissions;revision:number;actor:string;createdAt:string};
 type Mode='permissions'|'password'|'rename'|'role';
@@ -256,7 +257,8 @@ export default function OfficeStaff({context,records,onChanged,powers}:{context:
  {/* What the employee will see on signing in, as the cards themselves (owner, 23 November 2026). */}
  {mode==='permissions'&&(()=>{const ids=hubWorkspaces(access,false);return <section className="workspace-preview" aria-label="ما يراه الموظف عند الدخول"><h3>ما يراه عند الدخول</h3>
   <p className="subtitle">{!ids.length?'لا مساحة عمل بهذه الصلاحيات بعد: سيرى رسالة تطلب تحديدها.':ids.length===1?'مساحة واحدة: تُفتح له مباشرة دون صفحة الاختيار.':`يختار بين ${ids.length} مساحات:`}</p>
-  {ids.length>0&&<div role="list"><WorkspaceCards ids={ids}/></div>}</section>})()}
+  <p className="subtitle workspace-pick-help">كل مساحات العمل أدناه: المظللة هي ما يراه. اضغط بطاقة لإضافتها أو إزالتها، وتتغير الصفحات تحتها معها.</p>
+  <WorkspaceCards ids={[...(Object.keys(WORKSPACES) as WorkspaceId[]),...(ids.includes('team')?['team' as const]:[])]} chosen={ids} onToggle={(id,on)=>setAccess(toggleWorkspace(access,id,on))}/></section>})()}
  {mode==='permissions'&&<PermissionEditor grantable={powers} value={access} onChange={setAccess} records={records} suggestLawyer={editing!=='new'&&editing?editing.displayName||'':typedName}/>}
  {error&&<p className="notice" role="alert">{error}</p>}
  
