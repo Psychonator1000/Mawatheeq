@@ -125,10 +125,26 @@ function HelperGuide({compact=false}:{compact?:boolean}){
   <ol className="file-helper-steps">
    <li>ثبّت <b>Node.js</b> (الإصدار LTS) إن لم يكن مثبتاً، ثم نزّل هذه الملفات وضعها معاً في مجلد واحد: {HELPER_INSTALL_FILES.map(f=><a key={f} className="btn" href={assetUrl("/"+f)} download aria-label={"تنزيل "+f.split("/").pop()}><Download size={14}/> <bdi>{f.split('/').pop()}</bdi></a>)}</li>
    <li>انقر بزر الفأرة الأيمن على <bdi>install-mawatheeq-files.bat</bdi> واختر «تشغيل كمسؤول» (Run as administrator)، واكتب كلمة مرور حساب Windows الذي يفتح مجلدات الشبكة عندما يُطلب.</li>
-   <li>افتح Mawatheeq على هذا الجهاز، ثم «الملفات» ← «المجلدات»: اكتب مسار كل مجلد بصيغة الشبكة (مثل <bdi dir="ltr">\\server\share</bdi>) لا بحرف قرص، ثم اسمح بالوصول من الفروع.</li>
-   <li>إن كان الوصول من الفروع مفعّلاً من Chrome على هذا الجهاز من قبل، أوقفه من هناك؛ يكفي البرنامج وحده.</li>
+   <li>اضغط «إنشاء رمز ربط» هنا وانسخ الرمز: <LinkCode/></li>
+   <li>شغّل <bdi>configure-mawatheeq-files.bat</bdi> بنقرة مزدوجة: يسأل في نوافذ صغيرة عن مسار كل مجلد بصيغة الشبكة (مثل <bdi dir="ltr">\\server\share</bdi>) لا بحرف قرص، ثم عن الرمز. يكتب في النهاية <bdi dir="ltr">Link to the other branches: on</bdi> حين يتصل.</li>
+   <li>بعدها أوقف الوصول من الفروع المفعّل من Chrome على هذا الجهاز إن كان مفعّلاً؛ يكفي البرنامج وحده.</li>
   </ol>
   <p className="subtitle">لإلغائه: شغّل <bdi>uninstall-mawatheeq-files.bat</bdi> كمسؤول.</p></div>;
+}
+
+/**
+ * A connection code for «برنامج الملفات» installed on the office PC (owner, 23 November 2026: Chrome would not let the
+ * page reach the program on the same PC): made here, pasted into configure-mawatheeq-files.bat on that PC, which hands
+ * it to the program; no browser is needed there. Shown once; for whoever may manage the office computers.
+ */
+function LinkCode(){
+ const [name,setName]=useState('جهاز مكتب الكويت'),[code,setCode]=useState(''),[busy,setBusy]=useState(false);
+ async function make(){setBusy(true);try{const made=await filesRequest<{id:string;key:string}>('create_bridge',{name:name.trim()});setCode(made.id+'.'+made.key)}catch(e){toast.error((e as Error).message)}finally{setBusy(false)}}
+ if(code)return <span className="link-code"><input readOnly dir="ltr" aria-label="رمز الربط" value={code} onFocus={e=>e.currentTarget.select()}/>
+  <button type="button" className="btn" onClick={()=>{void navigator.clipboard?.writeText(code).then(()=>toast.success('نُسخ الرمز.'),()=>toast.error('انسخه يدوياً.'))}}>نسخ</button>
+  <small className="muted">الرمز سري ويُستعمل مرة واحدة على جهاز المكتب؛ لا ترسله في المحادثات.</small></span>;
+ return <span className="link-code"><input aria-label="اسم جهاز المكتب كما يراه الزملاء" value={name} onChange={e=>setName(e.target.value)}/>
+  <button type="button" className="btn primary" disabled={busy||!name.trim()} onClick={()=>void make()}>{busy?<LoaderCircle className="spin" size={14}/>:null} إنشاء رمز ربط</button></span>;
 }
 
 /** «المجلدات» through the helper: the full path of each folder on that computer. */

@@ -2235,3 +2235,7 @@ body:has(.day-bar) .back-to-top{bottom:88px}
 .explore-bar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px}.explore-bar .field{flex:1 1 240px;margin:0}
 .explore-list{--cols:[name] minmax(0,2fr) [date] max-content [size] max-content [act] max-content}
 button.explore-row{all:unset;box-sizing:border-box;width:100%;cursor:pointer;display:grid;grid-template-columns:subgrid;grid-column:1/-1}
+
+/* The connection code for the installed file program. */
+.link-code{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;margin-inline-start:6px}.link-code input{min-width:220px;padding:4px 8px;border:1px solid var(--border);border-radius:8px;font:inherit;font-size:12px}
+.link-code small{flex-basis:100%}
