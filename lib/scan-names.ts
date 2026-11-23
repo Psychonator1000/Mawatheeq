@@ -8,55 +8,76 @@ import { INSURANCE_CODE_PREFIX, caseCode } from './domain.ts';
 
 /**
  * The kinds of document the office files, named as the office names them (owner, 23 November 2026: the boss commented on
- * the names; learnt from the 1,599 scans named by hand in the daily-scan folder), in the order they are recognised (a
- * session note mentions memos and bundles; a receipt for the expert and the executory formula before the expert's report
- * and the judgment they mention).
+ * the names; learnt from the 1,599 scans named by hand in the daily-scan folder, and from 149 of them read here and put
+ * beside the names people gave them). Each is told by its heading; the kind whose words come first on the page wins (a
+ * session note mentions memos and bundles, an expert's report the bundles it received). Some are then told apart further
+ * (scanTitle): whose paper it is, what a judgment decided (on its last page), and a claim from a whole case file.
  */
 const KINDS: [string, RegExp][] = [
+  // Paid through the court's site («تمت عملية الدفع بنجاح»), whatever it paid for.
+  ['سداد الكتروني', /تمت\s*عمليه\s*الدفع|نظام\s*الدفع\s*ال/],
+  // The court's certificates («تشهد المحكمة …»): told apart in scanTitle.
+  ['شهادة', /تشه[دت]\s*(ال)?محكمه|[مت]ن?طوق\s*(ال)?حكم|^\W*\S*\s*[مت]ن?طوق|سجلات\s*محكمه\s*الاستئناف/],
+  ['اخطار بورود تقرير خبير', /اخطار\s*[بتن]ورود/],
   // Its heading often misread («نوقة هضور», «حضور عن يوم» alone); «قرار آخر جلسة» is on no other document.
   ['نوتة حضور جلسة', /نو[تق]ه\s*[حه]ضور|نو[تق]ه\s*جلسه|[حه]ضور\s+(\S+\s+)?يوم|قرار\s*اخر\s*جلسه/],
+  // The court's site page of a case: its sessions, the last decision first.
+  ['قرار جلسة', /معلومات\s*القضيه|e[sc]?[sc]rvices|viewresults/],
+  // The court's slip of a case entered in its schedule («بيانات القضية في جدول المحكمة … اسم السكرتير»): a claim of ours,
+  // a grievance, a cassation appeal or a whole case file (scanTitle).
+  ['قيد دعوى', /بيا\S*\s*(ال)?قض|جد\s*ول\s*(ال)?محكمه|اسم\s*(ال)?سكرتير|تاريخ\s*تسجيلها|ا?ريخ\s*تسجيلها|jdp[a-z0-9]{3,}|pci40/],
+  // A claim as served on the other side («إنه في يوم … بناء على طلب … مندوب الإعلان»).
+  ['صحيفة اعلان جلسة', /مندوب\s*(ال)?اعلان|منسدوب|بناء\s*(علي\s*)?طلب|انه\s*في\s*ي\s*و?م/],
+  ['ملف جنحة', /صحيفه\s*ا[تن]هام|الادعاء\s*العام|المتهم\s*:/],
+  ['ايصال تحصيل', /ايصال\s*تحصيل|الرسوم\s*القضائي|رقم\s*الايصال|امين\s*الصندوق/],
   // The bundle's heading is set in a decorated font the reader often garbles after «حافظة» (owner, 16 November 2026).
-  ['حافظة منا', /حافظه/],
-  ['مذكرة منا', /مذ[كص]ره/],
-  ['ايصال سداد امانة خبير', /امانه\s*(ال)?خبير/],
-  ['اخطار بورود تقرير خبير', /بورود\s*(ال)?تقرير/],
-  ['تقرير ادارة الخبراء', /الاداره\s*العامه\s*للخبراء|تقرير\s*الخبير/],
+  ['حافظة', /حافظ\S*\s*مست|حافظه/],
+  ['مذكرة', /مذ[كص]ره|بدفاع|(المحدد|والمحدد|والممدد)\s*لنظر(ها|ه)|لنظره\s*جلسه/],
+  ['تقرير ادارة الخبراء', /الاداره\s*العامه\s*للخبراء|تقرير\s*الخبير|department\s*of\s*[er]xperts/],
   ['طلب', /الموضوع\s*:?-?\s*طلب|المستشار\S*\s*\/?\s*رئيس\s*(ال)?دائره/],
   ['صحيفة دعوى منا', /صحيفه/],
   ['مرفقات أمر أداء', /استصدار|امر\s*اداء/],
   ['معلومات مدنية', /المعلومات\s*المدنيه|civil information|بيانات\s*فرد/],
-  // The court's case page; its print from the court's schedule («جدول المحكمة الكلية … اسم السكرتير»); and the office's
-  // own case sheet (its heading lost: «اسم الخصم … موضوع الدعوى … تاريخ الورود»).
-  ['ملف الدعوى', /e[sc]?[sc]rvices|معلومات\s*القضيه|بيانات\s*القضيه|بيا\S*\s*القضيه|جد\s*ول\s*المحكمه\s*الكليه|اسم\s*السكرتير|اسم\s*الخصم[\s\S]{0,200}موضوع\s*الدعوي/],
-  ['صيغة تنفيذية', /الصيغه\s*التنفيذيه/],
-  ['حكم تمييز', /محكمه\s*التمييز|court of cassation/],
-  ['حكم استئناف', /court of appeal|محكمه\s*الاستئناف/],
-  // A judgment's heading misread («باسم حضرة صاحب pad)», «المتعقدة علنا», «مدر الحكم»): the Amir's name under it still tells.
-  ['حكم أول درجة', /صدر\s*الحكم|بالجلسه\s*المنعقده|باسم\s*حضره\s*صاحب\s*السمو|امير\s*دوله\s*الكوي|الشي[خح]\s*\/?\s*مشعل\s*الاحمد|المت?[نت]عقده\s*علنا/],
+  // The office's own case sheet without its heading («اسم الخصم … موضوع الدعوى … تاريخ الورود»).
+  ['ملف الدعوى', /اسم\s*الخصم[\s\S]{0,200}موضوع\s*الدعوي/],
+  // A judgment, its heading often misread («باسم حضرة صاحب pad)», «المتعقدة علنا», «مدر الحكم»): the Amir's name under it
+  // still tells. Which judgment, in scanTitle.
+  ['حكم', /صدر\s*الحكم|بالجلسه\s*المنعقده|باسم\s*(حضره\s*)?صاحب\s*السمو|امير\s*دوله\s*الكوي|الشي[خح]\s*\/?\s*مشعل\s*الاحمد|المت?[نت]عقده\s*علنا|court of appeal/],
   ['صورة طبق الاصل للاعلان', /اعلان/],
   // Its heading lost altogether: the bundle's table columns still tell it.
-  ['حافظة منا', /موضوع\s*المستند|تاريخ\s*المستند|عدد\s*الاوراق|بيان\s*المستند/],
+  ['حافظة', /موضوع\s*المستند|تاريخ\s*المستند|عدد\s*الاوراق|بيان\s*المستند/],
 ];
-/** What a first-instance judgment decided, as the office names it («حكم احالة لادارة الخبراء», «حكم كأن لم يكن» …). */
+/** What a judgment is, as the office names it: by its court, then by what its last page (its ruling and stamps) says. */
 const JUDGMENTS: [string, RegExp][] = [
-  ['حكم احالة لادارة الخبراء', /(ندب|احاله|احالت)[\s\S]{0,60}(اداره\s*)?الخبراء/],
-  ['حكم كأن لم يكن', /كان\s*لم\s*يكن/],
+  ['تصحيح الخطأ المادي في الحكم', /تصحيح\s*(ال)?خطا\s*(ال)?مادي/],
+  ['حكم استجواب', /باستجواب|استجواب/],
+  ['حكم كأن لم يكن', /كان\s*لم\s*[يت]كن/],
+  ['حكم احالة لادارة الخبراء', /(ندب|احاله|احالت|باحاله)[\s\S]{0,80}الخبراء/],
   ['حكم عدم اختصاص واحالة', /بعدم\s*اختصاص/],
 ];
+/** Whether a paper is the office's own: its letterhead, address or lawyer. */
+const OURS = /mawathe|مواثيق|موائيق|الشطي|qibla|القبله\s*سكوير/i;
 /** The papers of a session, named with its date (d-m-yyyy); nothing else is («م حكم أول درجة كود 26»). */
-export const DATED = ['نوتة حضور جلسة', 'نوتة حضور + قرار جلسة', 'قرار جلسة', 'حافظة منا', 'حافظة الخصم', 'وجه حافظة الخصم', 'مذكرة منا', 'مذكرة الخصم', 'صحيفة دعوى منا', 'صحيفة اعلان جلسة'];
+export const DATED = ['نوتة حضور جلسة', 'نوتة حضور + قرار جلسة', 'قرار جلسة', 'حافظة منا', 'حافظة الخصم', 'وجه حافظة الخصم', 'مذكرة منا', 'مذكرة الخصم', 'صحيفة دعوى منا', 'صحيفة دعوى فرعية منا', 'صحيفة تظلم منا', 'صحيفة اعلان جلسة'];
 /** Whether a name is a session note's (the office's «نوتة حضور جلسة», older «نوته جلسه»). */
 export const isSessionNote = (title: string) => /^نوته\s*(حضور|جلسه)/.test(normalizeSearch(title.replace(/^[مت]\.?\s+/, '')));
 /** The names offered while typing, so the same kind is always spelled the same way. */
-export const SCAN_KINDS = [...new Set(['نوتة حضور جلسة', 'نوتة حضور + قرار جلسة', 'قرار جلسة', 'حافظة منا', 'حافظة الخصم', 'وجه حافظة الخصم', 'مذكرة منا', 'مذكرة الخصم',
-  'صحيفة دعوى منا', 'صحيفة الخصم', 'صحيفة اعلان جلسة', 'حكم أول درجة', ...JUDGMENTS.map(j => j[0]), 'حكم استئناف', 'حكم تمييز', ...KINDS.map(k => k[0]), 'شهادة بعدم حصول استئناف', 'طلب تجديد من الوقف', 'سداد الكتروني'])];
+export const SCAN_KINDS = ['نوتة حضور جلسة', 'نوتة حضور + قرار جلسة', 'قرار جلسة', 'حافظة منا', 'وجه حافظة الخصم', 'حافظة الخصم', 'مذكرة منا', 'مذكرة الخصم',
+  'مذكرة تمييز', 'صحيفة دعوى منا', 'صحيفة دعوى فرعية منا', 'صحيفة تظلم منا', 'صحيفة اعلان جلسة', 'صحيفة الخصم', 'ملف الدعوى', 'حكم أول درجة', ...JUDGMENTS.map(j => j[0]),
+  'حكم استئناف', 'حكم تمييز', 'صيغة تنفيذية', 'صيغة تنفيذية + شهادة بعدم حصول استئناف', 'صورة طبق الاصل للاعلان', 'شهادة بقرار جلسة', 'شهادة بعدم حصول استئناف',
+  'شهادة منطوق حكم', 'تقرير ادارة الخبراء', 'اخطار بورود تقرير خبير', 'ايصال سداد امانة خبير', 'سداد الكتروني', 'مرفقات أمر أداء', 'معلومات مدنية', 'طلب تجديد من الوقف',
+  'طلب', 'ملف جنحة'];
 
 const digits = (s: string) => s.replace(/[٠-٩]/g, c => String(c.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, c => String(c.charCodeAt(0) - 0x6f0));
 
 /** What a scan is, from its first page's text (its heading first, then the whole page). */
 export function scanKind(text: string) {
-  const t = normalizeSearch(text);
-  for (const part of [t.slice(0, 300), t]) for (const [name, re] of KINDS) if (re.test(part)) return name === 'حكم أول درجة' ? JUDGMENTS.find(([, j]) => j.test(t))?.[0] || name : name;
+  const t = normalizeSearch(text), head = t.slice(0, 400);
+  // The heading: of the kinds found near the top, the one written first.
+  let best = '', at = Infinity;
+  for (const [name, re] of KINDS) { const m = head.match(re); if (m && m.index! < at) { at = m.index!; best = name; } }
+  if (best) return best;
+  for (const [name, re] of KINDS) if (re.test(t)) return name;
   return '';
 }
 
@@ -154,8 +175,30 @@ export function sessionNearScan(session: string, scanned: number) {
   return gap > 62 && m[3] === day.slice(8, 10) ? day : session;
 }
 
-/** What a scan is, as the office names it; its date and «منا/الخصم» are added by scanTitle. */
-export const scanTitle = (text: string) => scanKind(text);
+/**
+ * What a scan is, as the office names it (owner, 23 November 2026), from its first page and, when read, how many pages it
+ * has and its last page (a judgment's ruling and the stamps of its copies are there). Its date and code are added after.
+ */
+export function scanTitle(text: string, scan: { pages?: number; last?: string } = {}) {
+  const kind = scanKind(text), t = normalizeSearch(text), last = normalizeSearch(scan.last || ''), both = t + ' ' + last, ours = OURS.test(text);
+  if (kind === 'شهادة') return /[مت]ن?طوق/.test(t.slice(0, 200)) || /شهاده\s*[مت]نطوق/.test(t) ? 'شهادة منطوق حكم' : /لم\s*يطعن|عدم\s*حصول|سجلات\s*محكمه\s*الاستئناف/.test(t) ? 'شهادة بعدم حصول استئناف' : 'شهادة بقرار جلسة';
+  if (kind === 'قيد دعوى') return /تظلم/.test(t) ? 'صحيفة تظلم منا' : /محكمه\s*التمييز|التمييز/.test(t) ? 'مذكرة تمييز' : (scan.pages || 1) > 6 ? 'ملف الدعوى' : 'صحيفة دعوى منا';
+  if (kind === 'صحيفة اعلان جلسة') return /دعوي\s*فرعيه/.test(t) ? 'صحيفة دعوى فرعية منا' : /ادخال\s*خصم/.test(t) || !ours ? 'صحيفة الخصم' : kind;
+  if (kind === 'ايصال تحصيل') return /اما[نت]ه|امانةه/.test(t) ? 'ايصال سداد امانة خبير' : 'مرفقات أمر أداء';
+  if (kind === 'حافظة') return ours ? 'حافظة منا' : 'وجه حافظة الخصم';
+  if (kind === 'مذكرة') return /نيابه\s*التم|راي\s*نيابه|في\s*الطعن\s*رقم|التمييز/.test(t) ? 'مذكرة تمييز' : ours ? 'مذكرة منا' : 'مذكرة الخصم';
+  if (kind === 'طلب') return /تجديد[\s\S]{0,60}الوقف/.test(t) ? 'طلب تجديد من الوقف' : kind;
+  if (kind === 'حكم') {
+    if (/التمييز|دائره\s*الطعون|court of cassation/.test(t.slice(0, 600))) return 'حكم تمييز';
+    if (/court of appeal|محكمه\s*الاستئناف/.test(t.slice(0, 600))) return 'حكم استئناف';
+    // A copy of a judgment: its stamps on the last page tell what it was taken for.
+    const formula = /الصيغه\s*التنفيذيه|يناط\s*بها\s*التنفيذ|تنفيذ\s*هذا\s*الحكم/.test(last), none = /لم\s*يطعن|عدم\s*حصول\s*استئناف/.test(both);
+    if (formula) return none ? 'صيغة تنفيذية + شهادة بعدم حصول استئناف' : 'صيغة تنفيذية';
+    if (/صوره\s*طبق\s*الاصل|طبق\s*الاصل|للاعلان/.test(last)) return 'صورة طبق الاصل للاعلان';
+    return JUDGMENTS.find(([, re]) => re.test(both))?.[0] || 'حكم أول درجة';
+  }
+  return kind;
+}
 
 /**
  * Whose bundle or memo a scan is (the office's «حافظة منا» and «حافظة الخصم», «مذكرة منا» and «مذكرة الخصم»): the other
