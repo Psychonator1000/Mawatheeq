@@ -58,6 +58,13 @@ assert.equal(r.code, 1); assert.match(r.out, /not running on this PC/);
 // Paths and the scheduled task.
 const drives = mappedDrives('Status       Local     Remote                    Network\r\n-----\r\nOK           Z:        \\\\SRV\\Office              Microsoft Windows Network\r\nUnavailable  Y:        \\\\SRV2\\Scan Share         Microsoft Windows Network\r\n');
 assert.deepEqual(drives, { Z: '\\\\SRV\\Office', Y: '\\\\SRV2\\Scan Share' });
+// As on the Kuwait PC: a 24-letter share runs into the network's name with one space; the remembered drives win.
+const kuwait = 'Status       Local     Remote                    Network\r\n\r\n-------------------------------------------------------------------------------\r\nOK           X:        \\\\192.168.1.10\\scanx      Microsoft Windows Network\r\nOK           Y:        \\\\192.168.1.10\\xerox scan Microsoft Windows Network\r\nOK           W:        \\\\192.168.1.10\\a very long share name here\r\n                                                Microsoft Windows Network\r\nThe command completed successfully.\r\n';
+assert.deepEqual(mappedDrives(kuwait), { X: '\\\\192.168.1.10\\scanx', Y: '\\\\192.168.1.10\\xerox scan', W: '\\\\192.168.1.10\\a very long share name here' });
+const reg = '\r\nHKEY_CURRENT_USER\\Network\\Y\r\n    RemotePath    REG_SZ    \\\\192.168.1.10\\xerox scan\r\n\r\nHKEY_CURRENT_USER\\Network\\Z\r\n    RemotePath    REG_SZ    \\\\SRV\\Other\r\n\r\nEnd of search: 2 match(es) found.\r\n';
+assert.deepEqual(mappedDrives('', reg), { Y: '\\\\192.168.1.10\\xerox scan', Z: '\\\\SRV\\Other' });
+assert.equal(mappedDrives('OK           Z:        \\\\SRV\\Office              Microsoft Windows Network', reg).Z, '\\\\SRV\\Other', 'the remembered drive wins');
+assert.equal(cleanPath('Y:\\المسح اليومي', mappedDrives(kuwait)), '\\\\192.168.1.10\\xerox scan\\المسح اليومي');
 assert.equal(cleanPath('"Z:\\Scans\\Daily\\"', drives), '\\\\SRV\\Office\\Scans\\Daily', 'a mapped drive becomes its network path');
 assert.equal(cleanPath('Z:', drives), '\\\\SRV\\Office');
 assert.equal(cleanPath('  \\\\SRV\\Office\\Inbox  ', drives), '\\\\SRV\\Office\\Inbox');

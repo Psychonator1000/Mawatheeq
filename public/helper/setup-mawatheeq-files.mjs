@@ -57,12 +57,24 @@ export function taskXml({ user, runner, home = HOME, atLogon = false }) {
 /** The runner: starts the program, and again after 5 seconds whenever it stops (code 3: another copy already runs). */
 export const runnerCmd = (node, home = HOME) => ['@echo off', `cd /d "${home}"`, ':loop', `"${node}" mawatheeq-files.mjs >> "${home}\\mawatheeq-files.log" 2>&1`, 'if %errorlevel%==3 exit /b 0', 'timeout /t 5 /nobreak >nul', 'goto loop', ''].join('\r\n');
 
-/** Mapped drives from «net use», so «Z:\Scans» can be given as the network path the program (started with Windows) sees. */
-export function mappedDrives(netUse) {
+/**
+ * Mapped drives, so «Z:\Scans» can be given as the network path the program (started with Windows) sees. From the
+ * drives Windows remembers (reg query HKCU\Network /s /v RemotePath), else from «net use», whose columns can run into
+ * each other (a 24-letter share is followed by one space and the network's name: seen on the Kuwait PC).
+ */
+export function mappedDrives(netUse, registry = '') {
   const map = {};
   for (const line of String(netUse).split(/\r?\n/)) {
-    const cols = line.trim().split(/\s{2,}/), i = cols.findIndex(c => /^[A-Za-z]:$/.test(c));
-    if (i >= 0 && /^\\\\[^\\]+\\/.test(cols[i + 1] || '')) map[cols[i][0].toUpperCase()] = cols[i + 1].replace(/\\+$/, '');
+    const m = line.match(/(?:^|\s)([A-Za-z]):\s+(\\\\.+)$/);
+    if (!m) continue;
+    let remote = m[2].replace(/\s+(Microsoft Windows Network|Web Client Network|Microsoft Terminal Services|NFS Network|VirtualBox Shared Folders)\s*$/i, '').trimEnd();
+    remote = remote.split(/\s{2,}/)[0];
+    if (/^\\\\[^\\]+\\/.test(remote)) map[m[1].toUpperCase()] = remote.replace(/\\+$/, '');
+  }
+  let key = '';
+  for (const line of String(registry).split(/\r?\n/)) {
+    const k = line.match(/\\Network\\([A-Za-z])\s*$/i); if (k) { key = k[1].toUpperCase(); continue; }
+    const v = line.match(/^\s*RemotePath\s+REG_(?:EXPAND_)?SZ\s+(\\\\.+?)\s*$/i); if (v && key) map[key] = v[1].replace(/\\+$/, '');
   }
   return map;
 }
@@ -201,7 +213,7 @@ async function configure() {
   let s = await status().catch(() => null);
   if (!s) { console.log('Mawatheeq Files is not running on this PC. Run install-mawatheeq-files.bat (as administrator) first.'); return 1; }
   console.log(`Mawatheeq Files ${s.version} is running on this PC.\n`);
-  const drives = process.platform === 'win32' ? mappedDrives(run('net', ['use']).stdout) : {};
+  const drives = process.platform === 'win32' ? mappedDrives(run('net', ['use']).stdout, run('reg', ['query', 'HKCU\\Network', '/s', '/v', 'RemotePath']).stdout) : {};
   console.log('The four folders: type or paste the full network path of each, such as \\\\SERVER\\Share\\Scans.');
   console.log('Press Enter without typing to keep what is set now.\n');
   for (const k of Object.keys(LABELS)) {
@@ -211,7 +223,7 @@ async function configure() {
     const p = cleanPath(typed, drives);
     if (p !== typed.replace(/^"(.*)"$/, '$1').trim()) console.log('  using: ' + p);
     try { s = await local('PUT', '/roots', { [k]: p }); console.log('  ' + (s.roots[k].ok ? 'OK' : 'saved, but NOT REACHABLE') + '\n'); }
-    catch (e) { console.log('  NOT SAVED: ' + e.message + '\n'); }
+    catch (e) { console.log('  NOT SAVED' + (e.status === 400 ? ' (this PC cannot find that folder)' : '') + ': ' + e.message + '\n'); }
   }
 
   const code = await ask('Connection code made in Mawatheeq (Files > «إنشاء رمز ربط» > copy; right-click here to paste).\nPress Enter without pasting to keep the current link: ');
