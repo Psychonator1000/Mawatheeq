@@ -5,7 +5,7 @@
 import { useSyncExternalStore } from 'react';
 import { loadKept, readFile, saveKept, type FileItem, type Store } from './file-room';
 import { caseCode } from './domain';
-import { scanCase, scanDate, scanTitle, sessionNearScan } from './scan-names';
+import { DATED, isSessionNote, officeDate, scanCase, scanDate, scanSide, scanTitle, sessionNearScan } from './scan-names';
 
 /** What a scan is, its case's code, and for a session note the session's date (yyyy-mm-dd) when written on it. */
 export type Hint = { title: string; code: string; session?: string };
@@ -14,7 +14,8 @@ type State = { hints: Map<string, Hint>; reading: { done: number; total: number 
 
 /** Kept by day folder, name and size: a scan renamed or replaced is a new one. */
 export const hintKey = (f: FileItem) => `${f.dir.join('/')}/${f.name}|${f.size}`;
-const KEPT = 'scan-hints-2', LIMIT = 3000;
+// «-3»: the office's names (owner, 23 November 2026); suggestions kept in the older form are worked out again.
+const KEPT = 'scan-hints-3', LIMIT = 3000;
 
 let state: State = { hints: new Map(), reading: null };
 let stopper: AbortController | null = null, loaded: Promise<void> | null = null, saving = Promise.resolve();
@@ -63,9 +64,14 @@ export const scanReading = {
         const f = todo[i];
         try {
           const pages = await extractPDF(await readFile(store, f), () => {}, ctrl.signal, 1, engine, { pages: [1] });
-          const text = pages.map(p => p.text).join('\n'), c = scanCase(text, cases), title = scanTitle(text);
-          const d = title === 'نوته جلسه' ? scanDate(text, true).split(' ') : [], session = d.length === 3 ? sessionNearScan(`${d[2]}-${d[1].padStart(2, '0')}-${d[0].padStart(2, '0')}`, f.modified) : '';
-          const h: Hint = { title, code: c ? caseCode(c) : '', ...(session ? { session } : {}) };
+          const text = pages.map(p => p.text).join('\n'), c = scanCase(text, cases), kind = scanTitle(text), note = isSessionNote(kind);
+          const d = note ? scanDate(text, true).split(' ') : [], session = d.length === 3 ? sessionNearScan(`${d[2]}-${d[1].padStart(2, '0')}-${d[0].padStart(2, '0')}`, f.modified) : '';
+          // As the office names it (owner, 23 November 2026): whose bundle or memo it is, and the session's date on the
+          // papers of a session, else the day it was scanned (the day folder, «23-11-2026»).
+          const what = /^(حافظة|مذكرة) منا$/.test(kind) && scanSide(text, c) === 'الخصم' ? kind.replace('منا', 'الخصم') : kind;
+          const day = /^\d{1,2}-\d{1,2}-\d{4}$/.test(f.dir.at(-1) || '') ? officeDate(f.dir.at(-1)!) : '';
+          const date = !DATED.includes(what) ? '' : session ? officeDate(session) : officeDate(scanDate(text)) || day;
+          const h: Hint = { title: what && date ? `${what} ${date}` : what, code: c ? caseCode(c) : '', ...(session ? { session } : {}) };
           set({ hints: new Map(state.hints).set(hintKey(f), h) }); keep(hintKey(f), h);
           found.forEach(l => l(f, h));
         } catch { if (ctrl.signal.aborted) break; }

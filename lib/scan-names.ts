@@ -4,39 +4,59 @@
 // the other party's name, found in the case register, gives the code. The code written by hand on the paper is not read;
 // what is suggested is only filled in, and the person checks it before saving.
 import { normalizeSearch } from './case-browse.ts';
-import { caseCode } from './domain.ts';
+import { INSURANCE_CODE_PREFIX, caseCode } from './domain.ts';
 
-/** The kinds of document the office files, in the order they are recognised (a session note mentions memos and bundles). */
+/**
+ * The kinds of document the office files, named as the office names them (owner, 23 November 2026: the boss commented on
+ * the names; learnt from the 1,599 scans named by hand in the daily-scan folder), in the order they are recognised (a
+ * session note mentions memos and bundles; a receipt for the expert and the executory formula before the expert's report
+ * and the judgment they mention).
+ */
 const KINDS: [string, RegExp][] = [
   // Its heading often misread («نوقة هضور», «حضور عن يوم» alone); «قرار آخر جلسة» is on no other document.
-  ['نوته جلسه', /نو[تق]ه\s*[حه]ضور|نو[تق]ه\s*جلسه|[حه]ضور\s+(\S+\s+)?يوم|قرار\s*اخر\s*جلسه/],
+  ['نوتة حضور جلسة', /نو[تق]ه\s*[حه]ضور|نو[تق]ه\s*جلسه|[حه]ضور\s+(\S+\s+)?يوم|قرار\s*اخر\s*جلسه/],
   // The bundle's heading is set in a decorated font the reader often garbles after «حافظة» (owner, 16 November 2026).
-  ['حافظة مستندات', /حافظه/],
-  ['مذكرة دفاع', /مذ[كص]ره/],
-  ['تقرير خبير', /الاداره\s*العامه\s*للخبراء|تقرير\s*الخبير/],
+  ['حافظة منا', /حافظه/],
+  ['مذكرة منا', /مذ[كص]ره/],
+  ['ايصال سداد امانة خبير', /امانه\s*(ال)?خبير/],
+  ['اخطار بورود تقرير خبير', /بورود\s*(ال)?تقرير/],
+  ['تقرير ادارة الخبراء', /الاداره\s*العامه\s*للخبراء|تقرير\s*الخبير/],
   ['طلب', /الموضوع\s*:?-?\s*طلب|المستشار\S*\s*\/?\s*رئيس\s*(ال)?دائره/],
-  ['صحيفة دعوى', /صحيفه/],
-  ['طلب أمر أداء', /استصدار|امر\s*اداء/],
-  ['بيانات مدنية', /المعلومات\s*المدنيه|civil information|بيانات\s*فرد/],
+  ['صحيفة دعوى منا', /صحيفه/],
+  ['مرفقات أمر أداء', /استصدار|امر\s*اداء/],
+  ['معلومات مدنية', /المعلومات\s*المدنيه|civil information|بيانات\s*فرد/],
   // The court's case page; its print from the court's schedule («جدول المحكمة الكلية … اسم السكرتير»); and the office's
   // own case sheet (its heading lost: «اسم الخصم … موضوع الدعوى … تاريخ الورود»).
-  ['بيانات القضية', /e[sc]?[sc]rvices|معلومات\s*القضيه|بيانات\s*القضيه|بيا\S*\s*القضيه|جد\s*ول\s*المحكمه\s*الكليه|اسم\s*السكرتير|اسم\s*الخصم[\s\S]{0,200}موضوع\s*الدعوي/],
+  ['ملف الدعوى', /e[sc]?[sc]rvices|معلومات\s*القضيه|بيانات\s*القضيه|بيا\S*\s*القضيه|جد\s*ول\s*المحكمه\s*الكليه|اسم\s*السكرتير|اسم\s*الخصم[\s\S]{0,200}موضوع\s*الدعوي/],
+  ['صيغة تنفيذية', /الصيغه\s*التنفيذيه/],
+  ['حكم تمييز', /محكمه\s*التمييز|court of cassation/],
   ['حكم استئناف', /court of appeal|محكمه\s*الاستئناف/],
   // A judgment's heading misread («باسم حضرة صاحب pad)», «المتعقدة علنا», «مدر الحكم»): the Amir's name under it still tells.
-  ['حكم', /صدر\s*الحكم|بالجلسه\s*المنعقده|باسم\s*حضره\s*صاحب\s*السمو|امير\s*دوله\s*الكوي|الشي[خح]\s*\/?\s*مشعل\s*الاحمد|المت?[نت]عقده\s*علنا/],
-  ['إعلان', /اعلان/],
+  ['حكم أول درجة', /صدر\s*الحكم|بالجلسه\s*المنعقده|باسم\s*حضره\s*صاحب\s*السمو|امير\s*دوله\s*الكوي|الشي[خح]\s*\/?\s*مشعل\s*الاحمد|المت?[نت]عقده\s*علنا/],
+  ['صورة طبق الاصل للاعلان', /اعلان/],
   // Its heading lost altogether: the bundle's table columns still tell it.
-  ['حافظة مستندات', /موضوع\s*المستند|تاريخ\s*المستند|عدد\s*الاوراق|بيان\s*المستند/],
+  ['حافظة منا', /موضوع\s*المستند|تاريخ\s*المستند|عدد\s*الاوراق|بيان\s*المستند/],
 ];
+/** What a first-instance judgment decided, as the office names it («حكم احالة لادارة الخبراء», «حكم كأن لم يكن» …). */
+const JUDGMENTS: [string, RegExp][] = [
+  ['حكم احالة لادارة الخبراء', /(ندب|احاله|احالت)[\s\S]{0,60}(اداره\s*)?الخبراء/],
+  ['حكم كأن لم يكن', /كان\s*لم\s*يكن/],
+  ['حكم عدم اختصاص واحالة', /بعدم\s*اختصاص/],
+];
+/** The papers of a session, named with its date (d-m-yyyy); nothing else is («م حكم أول درجة كود 26»). */
+export const DATED = ['نوتة حضور جلسة', 'نوتة حضور + قرار جلسة', 'قرار جلسة', 'حافظة منا', 'حافظة الخصم', 'وجه حافظة الخصم', 'مذكرة منا', 'مذكرة الخصم', 'صحيفة دعوى منا', 'صحيفة اعلان جلسة'];
+/** Whether a name is a session note's (the office's «نوتة حضور جلسة», older «نوته جلسه»). */
+export const isSessionNote = (title: string) => /^نوته\s*(حضور|جلسه)/.test(normalizeSearch(title.replace(/^[مت]\.?\s+/, '')));
 /** The names offered while typing, so the same kind is always spelled the same way. */
-export const SCAN_KINDS = [...new Set(KINDS.map(k => k[0]))];
+export const SCAN_KINDS = [...new Set(['نوتة حضور جلسة', 'نوتة حضور + قرار جلسة', 'قرار جلسة', 'حافظة منا', 'حافظة الخصم', 'وجه حافظة الخصم', 'مذكرة منا', 'مذكرة الخصم',
+  'صحيفة دعوى منا', 'صحيفة الخصم', 'صحيفة اعلان جلسة', 'حكم أول درجة', ...JUDGMENTS.map(j => j[0]), 'حكم استئناف', 'حكم تمييز', ...KINDS.map(k => k[0]), 'شهادة بعدم حصول استئناف', 'طلب تجديد من الوقف', 'سداد الكتروني'])];
 
 const digits = (s: string) => s.replace(/[٠-٩]/g, c => String(c.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, c => String(c.charCodeAt(0) - 0x6f0));
 
 /** What a scan is, from its first page's text (its heading first, then the whole page). */
 export function scanKind(text: string) {
   const t = normalizeSearch(text);
-  for (const part of [t.slice(0, 300), t]) for (const [name, re] of KINDS) if (re.test(part)) return name;
+  for (const part of [t.slice(0, 300), t]) for (const [name, re] of KINDS) if (re.test(part)) return name === 'حكم أول درجة' ? JUDGMENTS.find(([, j]) => j.test(t))?.[0] || name : name;
   return '';
 }
 
@@ -134,5 +154,46 @@ export function sessionNearScan(session: string, scanned: number) {
   return gap > 62 && m[3] === day.slice(8, 10) ? day : session;
 }
 
-/** The name suggested for a scan: what it is, no date (owner, 16 November 2026: «ditch the dates»); the code has its own field. */
+/** What a scan is, as the office names it; its date and «منا/الخصم» are added by scanTitle. */
 export const scanTitle = (text: string) => scanKind(text);
+
+/**
+ * Whose bundle or memo a scan is (the office's «حافظة منا» and «حافظة الخصم», «مذكرة منا» and «مذكرة الخصم»): the other
+ * side's when the case's opponent is named as presenting it («مقدمة من …», «بدفاع …») and the office is not on it.
+ */
+export function scanSide(text: string, c?: CaseLike): 'منا' | 'الخصم' {
+  const t = normalizeSearch(text);
+  if (!c || /مواثيق|الشطي/.test(t)) return 'منا';
+  const by = t.match(/(مقدمه?|بدفاع)\s*(من)?\s*:?\s*(ال?سيد[ه]?\s*\/?\s*)?([\s\S]{0,80})/);
+  if (!by) return 'منا';
+  // Only who presents it: the line stops at «ضد», at «مدعي…» or at «في الدعوى».
+  const said = wordsOf(by[4].split(/\s(?:ضد|مدعي\S*|في\s+الدعوي)(?:\s|$)/)[0]), name = wordsOf(c.opponent).filter(w => !COMMON.has(w));
+  return name.length && name.filter(w => said.some(s => near(bare(s), bare(w)))).length >= Math.min(2, name.length) ? 'الخصم' : 'منا';
+}
+
+/**
+ * The name the office gives a scan (owner, 23 November 2026, from the names typed by hand in its daily-scan folder): «م»
+ * for a case and «ت» for an insurance case, what the paper is, the session's date (d-m-yyyy) for the papers of a session,
+ * then «كود» and the case's code in Mawatheeq: «م حافظة منا 18-11-2026 كود 913», «ت حكم أول درجة كود 845». Without a
+ * code, what the paper is alone.
+ */
+export function officeName(title: string, code: string): string {
+  const what = title.trim().replace(/^[مت]\.?\s+/, '').replace(/\s*كود\s*\S*\s*$/, '').replace(/\s+/g, ' ').trim();
+  const c = code.trim();
+  if (!c) return what;
+  const insurance = c.startsWith(INSURANCE_CODE_PREFIX);
+  return `${insurance ? 'ت' : 'م'} ${what} كود ${insurance ? c.slice(INSURANCE_CODE_PREFIX.length) : c}`;
+}
+/** A name in the office's way read back into what the paper is and its code; null when it is not one. */
+export function splitOfficeName(name: string): { title: string; code: string } | null {
+  const stem = name.replace(/(\s*\(\d+\))?\.[a-z0-9]{2,5}$/i, '').trim();
+  const m = stem.match(/^([مت])\.?\s+\.?\s*(.*?)\s*كود\s*([^\s.]+)\s*$/);
+  return m ? { title: m[2].trim(), code: m[1] === 'ت' && !m[3].startsWith(INSURANCE_CODE_PREFIX) ? INSURANCE_CODE_PREFIX + m[3] : m[3] } : null;
+}
+/** A date as the office writes it in a name: «18-11-2026» (no leading zeros), from «18 11 2026» or 2026-11-18. */
+export function officeDate(d: string): string {
+  const p = d.trim().split(/[\s/-]+/).map(Number);
+  if (p.length !== 3 || p.some(n => !n)) return '';
+  const [day, month, year] = p[0] > 31 ? [p[2], p[1], p[0]] : p;
+  return `${day}-${month}-${year}`;
+}

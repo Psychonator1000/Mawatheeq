@@ -28,7 +28,7 @@ import {FilterBox} from '../filter-select';
 import {DateField,Empty,api,saveBlob} from '../shared';
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from '../ui/dialog';
 import {zipFileName} from '@/lib/zip-names';
-import {SCAN_KINDS} from '@/lib/scan-names';
+import {SCAN_KINDS,isSessionNote,officeName,splitOfficeName} from '@/lib/scan-names';
 import {hintKey,scanReading,useScanReading} from '@/lib/scan-reading';
 
 type Tab='inbox'|'daily'|'cases'|'orders'|'explore'|'setup';
@@ -313,6 +313,8 @@ function InboxTab({store,ready,cases,canEdit}:{store:Store;ready:(k:RootKey)=>bo
 const unnamed=(name:string)=>!/[؀-ۿ]/.test(name);
 /** A name split into what the document is and its code («نوته جلسه 16 11 2026 1650.pdf»): the last word, when it is a code. */
 function splitName(name:string,known:(code:string)=>boolean){
+ // The office's own way first: «م حافظة منا 18-11-2026 كود 913».
+ const office=splitOfficeName(name);if(office)return office;
  const stem=name.replace(/(\s*\(\d+\))?\.[a-z0-9]{2,5}$/i,'').trim(),m=stem.match(/^(.*\S)\s+(\S+)$/);
  if(m&&(known(m[2])||(/^\d{2,6}$/.test(m[2])&&!/\d{1,2} \d{1,2}$/.test(m[1]))))return {title:m[1],code:m[2]};
  return {title:unnamed(stem)?'':stem,code:''};
@@ -391,7 +393,7 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready}:{store:Store;cases
  // A copy in the case's folder: by itself when the folder is there, only when chosen when it would be made.
  const willCopy=!!typed&&ready('cases')&&(copyChoice??hasFolder(typed));
  // A session note of a case in the register can record that session's decision in the case.
- const noteCase=canRecord&&/^نوته جلسه/.test(normalizeSearch(title))&&typed?cases.find(c=>!c.archived&&normalizeSearch(caseCode(c))===normalizeSearch(typed)):undefined;
+ const noteCase=canRecord&&isSessionNote(title)&&typed?cases.find(c=>!c.archived&&normalizeSearch(caseCode(c))===normalizeSearch(typed)):undefined;
  const recording=rec&&!!noteCase,recNeedsNext=!!recDecision&&DECISIONS.find(d=>d.label===recDecision)?.next!=='none';
  async function recordSession(){const kase=noteCase!;
   const row=await fullCase(kase.id),c={...row.payload,id:row.id,revision:row.revision,archived:row.archived} as CaseRecord,procs=c.procedures||[];
@@ -406,7 +408,8 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready}:{store:Store;cases
  const nextAfter=(name:string,list:FileItem[])=>{const i=list.findIndex(f=>f.name===name),rest=[...list.slice(i+1),...list.slice(0,Math.max(i,0))];return rest.find(f=>unnamed(f.name))||null};
  // A scan renamed to «what it is» and its code, in its day folder; the files after it in the list stay as they are.
  async function renameTo(x:FileItem,what:string,withCode:string,list:FileItem[]){
-  const base=typedName(x.name,[what.trim().replace(/\s+/g,' '),withCode.trim()].filter(Boolean).join(' '));
+  // As the office names its scans (owner, 23 November 2026): «م حافظة منا 18-11-2026 كود 913», with Mawatheeq's code.
+  const base=typedName(x.name,officeName(what,withCode));
   // Two scans of the same kind for one code on one day: the second becomes «… (2)».
   const taken=new Set(list.filter(f=>f.name!==x.name).map(f=>f.name.toLowerCase()));
   let to=base;for(let n=2;taken.has(to.toLowerCase());n++)to=base.replace(/(\.[a-z0-9]{2,5})?$/i,m=>` (${n})${m}`);
@@ -432,7 +435,8 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready}:{store:Store;cases
   setBusy(true);
   // The decision first: when it cannot be recorded, nothing else is done, so the scan stays to try again.
   if(recording)try{await recordSession()}catch(e){toast.error('لم يُسجل القرار: '+(e as Error).message);setBusy(false);return}
-  try{const r=await renameTo(x,title,typed,files);
+  // A note whose decision is recorded now is the office's «نوتة حضور + قرار جلسة».
+  try{const r=await renameTo(x,recording?title.replace(/^نوتة حضور جلسة/,'نوتة حضور + قرار جلسة'):title,typed,files);
    let note=recording?` · سُجل قرار الجلسة في ${typed}`:'';
    if(willCopy)try{await toCase({...x,name:r.got},typed);note+=` · ونُسخ إلى مجلد ${typed}`}catch(e){toast.error(`سُمّي الملف، لكن تعذر نسخه إلى مجلد ${typed}: `+(e as Error).message)}
    setFiles(r.list);setLast(r.got+note);start(nextAfter(r.got,r.list))}
@@ -454,8 +458,8 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready}:{store:Store;cases
   {files.map(f=>{const h=hintOf(f),bare=unnamed(f.name);return <li key={f.name}><div className={'story-row e-'+(bare?'amber':'green')+(naming?.name===f.name?' on':'')}>
    <span className="story-name"><button type="button" className="text-link" title="فتح" onClick={()=>{openFile(store,f).catch(e=>toast.error('تعذر فتح الملف: '+(e as Error).message))}}><FileText size={14} aria-hidden/> <bdi>{f.name}</bdi></button></span>
    <span className="story-num">{new Date(f.modified).toTimeString().slice(0,5)}</span><span className="muted">{size(f.size)}</span>
-   <span className="line-story">{bare&&h?(canRename?<button type="button" className="text-link" title="فتحه في شريط التسمية لتعديله" onClick={()=>start(f)}><bdi>{[h.title||'—',h.code].filter(Boolean).join(' · ')}</bdi></button>:<bdi>{[h.title||'—',h.code].filter(Boolean).join(' · ')}</bdi>):bare?'لم يُسمَّ بعد':''}</span>
-   <span className="row-actions">{canRename&&bare&&h?.title&&<button type="button" className="btn scan-accept" aria-label={'اعتماد الاسم المقترح لـ '+f.name} title={'يحفظه باسم: '+[h.title,h.code].filter(Boolean).join(' ')} disabled={busy} onClick={()=>void accept([f])}><Check size={14}/> اعتماد</button>}
+   <span className="line-story">{bare&&h?(canRename?<button type="button" className="text-link" title="فتحه في شريط التسمية لتعديله" onClick={()=>start(f)}><bdi>{h.title?officeName(h.title,h.code):'— · '+h.code}</bdi></button>:<bdi>{h.title?officeName(h.title,h.code):'— · '+h.code}</bdi>):bare?'لم يُسمَّ بعد':''}</span>
+   <span className="row-actions">{canRename&&bare&&h?.title&&<button type="button" className="btn scan-accept" aria-label={'اعتماد الاسم المقترح لـ '+f.name} title={'يحفظه باسم: '+officeName(h.title,h.code)} disabled={busy} onClick={()=>void accept([f])}><Check size={14}/> اعتماد</button>}
     {canRename&&<button type="button" className="icon-btn" aria-label={'تسمية '+f.name} title="تسمية" disabled={busy} onClick={()=>start(f)}><PencilLine size={15}/></button>}</span></div></li>})}</ul>;
  return <>
   <PulseStrip label="ملخص المسح اليومي">
@@ -489,7 +493,7 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready}:{store:Store;cases
        {recNeedsNext&&<DateField label={recDecision==='حجز للحكم'||recDecision==='مد أجل النطق بالحكم'?'موعد النطق بالحكم':'الجلسة التالية'} value={recNext} onChange={setRecNext}/>}
        <label className="field scan-record-details"><span>التفاصيل (كما كُتبت)</span><input value={recDetails} onChange={e=>setRecDetails(e.target.value)} placeholder="مثل: للتقرير، قدمنا حافظة" disabled={busy}/></label>
       </div>}</fieldset>}
-     {title.trim()&&<p className="subtitle">يُحفظ باسم: <bdi>{typedName(naming.name,[title.trim(),typed].filter(Boolean).join(' ')).replace(/\.[a-z0-9]{2,5}$/i,'')}</bdi>{willCopy&&<> · ونسخة في مجلد القضية <bdi>{typed}</bdi></>}</p>}
+     {title.trim()&&<p className="subtitle">يُحفظ باسم: <bdi>{typedName(naming.name,officeName(recording?title.replace(/^نوتة حضور جلسة/,'نوتة حضور + قرار جلسة'):title,typed)).replace(/\.[a-z0-9]{2,5}$/i,'')}</bdi>{willCopy&&<> · ونسخة في مجلد القضية <bdi>{typed}</bdi></>}</p>}
      <div className="scan-rename-actions"><button type="submit" className="btn primary" disabled={busy||!title.trim()}>{busy?<LoaderCircle className="spin" size={14}/>:<Check size={15}/>} حفظ والتالي</button>
       <button type="button" className="btn" disabled={busy} onClick={()=>start(nextAfter(naming.name,files))}>تخطٍّ</button><button type="button" className="btn" onClick={()=>start(null)}><X size={15}/> إغلاق</button></div>
      <small className="muted">Enter يحفظ ويفتح الملف التالي · Esc يغلق</small>

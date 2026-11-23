@@ -10,6 +10,7 @@
 // Nothing is sent to the server, except what a colleague in another branch opens through an office computer that was
 // allowed to answer (remoteStore below): that passes through the server for a moment and is cleared.
 
+import { splitOfficeName } from './scan-names.ts';
 export type RootKey = 'inbox' | 'daily' | 'cases' | 'orders';
 export const ROOTS: Record<RootKey, { label: string; hint: string }> = {
   inbox: { label: 'الوارد من الماسح', hint: 'المجلد الذي يحفظ فيه الماسح الضوئي الملفات على الشبكة.' },
@@ -518,6 +519,9 @@ export function typedName(original: string, typed: string) {
  * is not the code 1654.
  */
 export function endsWithCode(name: string, code: string) {
+  // The office's own way («ت حكم أول درجة كود 845» for the insurance case ت-845): its code read from the name.
+  const office = splitOfficeName(name);
+  if (office && code && office.code === code.trim()) return true;
   const stem = name.replace(/(\s*\(\d+\))?\.[a-z0-9]{2,5}$/i, '').trim(), at = stem.lastIndexOf(code);
   if (!code || at < 0 || /\d/.test(stem[at - 1] || '')) return false;
   const rest = stem.slice(at + code.length).replace(/[\s._-]+/g, '');
