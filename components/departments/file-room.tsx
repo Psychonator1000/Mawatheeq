@@ -7,7 +7,7 @@ import type {CaseSummary} from '@/lib/departments';
 import {canOpen,canReadCases,type Permissions} from '@/lib/permissions';
 import {departmentPages,type CollectionRecord} from '@/lib/departments';
 import {missingDocumentFields} from '@/lib/collection-documents';
-import {makePapers,PAPER_LABELS,type PaperKind} from './papers';
+import {makePapers,markPrinted,PAPER_LABELS,type PaperKind} from './papers';
 import WordPreview,{type WordItem} from './word-preview';
 import {clientName,tidyName} from '@/lib/clients';
 import {normalizeSearch} from '@/lib/case-browse';
@@ -103,7 +103,7 @@ export default function FileRoom({cases,access}:{cases:CaseSummary[];access:Perm
    {tab==='inbox'&&(ready('inbox')?<InboxTab key={tick} store={store} ready={ready} cases={cases} canEdit={access.canEdit&&!remote}/>:need('inbox'))}
    {tab==='daily'&&(ready('daily')?<DailyTab key={tick} store={store} cases={cases} canEdit={access.canEdit&&!(way.kind==='remote'&&way.offline)} canRecord={access.canEdit&&canReadCases(access)} ready={ready}/>:need('daily'))}
    {tab==='cases'&&(ready('cases')?<CasesTab key={tick} store={store} cases={cases} canEdit={access.canEdit&&!(way.kind==='remote'&&way.offline)}/>:need('cases'))}
-   {tab==='orders'&&(ready('orders')?<OrdersTab key={tick} store={store} canPrint={access.canExport&&canOpen(access,'collections')}/>:need('orders'))}
+   {tab==='orders'&&(ready('orders')?<OrdersTab key={tick} store={store} canPrint={access.canExport&&canOpen(access,'collections')} canRename={access.canEdit&&!!store.rename&&!(way.kind==='remote'&&way.offline)}/>:need('orders'))}
   </div><FileViewer/></section>;
 }
 
@@ -551,7 +551,7 @@ function FolderPapers({folder,onClose}:{folder:Folder;onClose:()=>void}){
    <div className="batch-bar"><button type="button" className="btn primary" disabled={!ready.length||!!progress} onClick={()=>void run()}>{progress?<><LoaderCircle className="spin" size={14}/> جارٍ الإنشاء {progress.done} من {progress.total}…</>:<><Printer size={14}/> معاينة وطباعة {wanted.map(k=>PAPER_LABELS[k]).join(' و')} ({ready.length})</>}</button><button type="button" className="btn" onClick={onClose}>إغلاق</button></div>
    {failed.length>0&&<ul className="muted">{failed.map(f=><li key={f.name}>{f.name}: {f.reason}</li>)}</ul>}
   </>}
-  {preview&&<WordPreview items={preview} onClose={()=>setPreview(null)}/>}
+  {preview&&<WordPreview items={preview} onClose={()=>setPreview(null)} onPrinted={list=>void markPrinted(list).catch(()=>{})}/>}
  </div>;
 }
 
@@ -603,7 +603,14 @@ function CaseFolder({folder,store,canRename,onRenamed}:{folder:Folder;store:Stor
 }
 
 /** «أوامر الأداء»: a folder per company, each with how many orders it holds and when the newest came. */
-function OrdersTab({store,canPrint}:{store:Store;canPrint:boolean}){
+function OrdersTab({store,canPrint,canRename}:{store:Store;canPrint:boolean;canRename:boolean}){
+ // A payment order renamed in its company's folder (owner, 23 November 2026: «add renaming … in awamer al adaa»).
+ const [naming,setNaming]=useState<{folder:string;name:string;value:string}|null>(null),[renaming,setRenaming]=useState(false);
+ async function rename(f:Folder,x:FileItem,value:string){const to=typedName(x.name,value);if(!to){toast.error('اكتب اسماً للملف.');return}
+  if(to===x.name){setNaming(null);return}
+  setRenaming(true);try{const got=await store.rename!('orders',x.dir,x.name,to);
+   setFolders(fs=>fs&&fs.map(g=>g.name!==f.name?g:{...g,files:(g.files||[]).map(y=>y.name===x.name?{...y,name:got}:y)}));setNaming(null);toast.success('أُعيدت تسمية الملف.')}
+  catch(e){toast.error((e as Error).message)}finally{setRenaming(false)}}
  const [folders,setFolders]=useState<Folder[]|null>(null),[open,setOpen]=useState(''),[now]=useState(()=>Date.now());
  const [busy,setBusy]=useState<{folder:string;what:string}|null>(null),[printing,setPrinting]=useState('');
  async function download(f:Folder){const files=f.files||[];setBusy({folder:f.name,what:'…'});try{await zipDownload(store,files,f.name,n=>setBusy({folder:f.name,what:`${n} من ${files.length}`}))}catch(e){toast.error('تعذر تنزيل المجلد: '+(e as Error).message)}finally{setBusy(null)}}
@@ -629,7 +636,12 @@ function OrdersTab({store,canPrint}:{store:Store;canPrint:boolean}){
      {canPrint&&f.count>0&&<button type="button" className={'btn'+(printing===f.name?' primary':'')} aria-expanded={printing===f.name} onClick={()=>setPrinting(printing===f.name?'':f.name)}><Printer size={14}/> الحافظة والصحيفة</button>}
     </span></div>
     {printing===f.name&&<FolderPapers folder={f} onClose={()=>setPrinting('')}/>}
-    {open===f.name&&<ul className="file-sublist" aria-label={'ملفات '+f.name}>{(f.files||[]).map(x=><li key={x.name}><button type="button" className="text-link" onClick={()=>{openFile(store,x).catch(e=>toast.error('تعذر فتح الملف: '+(e as Error).message))}}><FileText size={13} aria-hidden/> <bdi>{x.name}</bdi></button><small className="muted">{formatDate(new Date(x.modified).toISOString().slice(0,10))}</small></li>)}</ul>}
+    {open===f.name&&<ul className="file-sublist" aria-label={'ملفات '+f.name}>{(f.files||[]).map(x=><li key={x.name}>{naming?.name===x.name&&naming.folder===f.name
+     ?<form className="case-file-rename" onSubmit={e=>{e.preventDefault();void rename(f,x,naming.value)}}><input aria-label={'الاسم الجديد لـ '+x.name} value={naming.value} onChange={e=>setNaming({...naming,value:e.target.value})} autoFocus disabled={!!renaming}/>
+      <button type="submit" className="icon-btn" aria-label="حفظ الاسم" disabled={!!renaming}>{renaming?<LoaderCircle className="spin" size={14}/>:<Check size={14}/>}</button><button type="button" className="icon-btn" aria-label="إلغاء" disabled={!!renaming} onClick={()=>setNaming(null)}><X size={14}/></button></form>
+     :<button type="button" className="text-link" onClick={()=>{openFile(store,x).catch(e=>toast.error('تعذر فتح الملف: '+(e as Error).message))}}><FileText size={13} aria-hidden/> <bdi>{x.name}</bdi></button>}
+     <small className="muted">{formatDate(new Date(x.modified).toISOString().slice(0,10))}</small>
+     {canRename&&naming?.name!==x.name&&<button type="button" className="icon-btn" aria-label={'إعادة تسمية '+x.name} title="إعادة تسمية" disabled={!!renaming} onClick={()=>setNaming({folder:f.name,name:x.name,value:x.name.replace(/\.[^.]+$/,'')})}><PencilLine size={13}/></button>}</li>)}</ul>}
    </li>})}</ul>}
  </>;
 }

@@ -49,7 +49,8 @@ export function patchOrder(id: string, v: Partial<OrderItem>) {
 // How many orders are read at once, each with its own engines (about 300 MB each): three or four on a strong computer
 // (8 or 12 cores and 8 GB), two on an ordinary one (4 cores, 4 GB), one on a weaker one so the page stays smooth.
 // The resolution stays the same everywhere: a lower one misread digits in the tests.
-function capacity() {
+/** How many files this computer reads at once: one engine each (more cores and memory, more at once). */
+export function capacity() {
   const cores = navigator.hardwareConcurrency || 2, memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
   return { lanes: memory >= 8 && cores >= 12 ? 4 : memory >= 8 && cores >= 8 ? 3 : cores >= 4 && memory >= 4 ? 2 : 1 };
 }

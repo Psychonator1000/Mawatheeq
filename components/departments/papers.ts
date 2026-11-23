@@ -25,3 +25,17 @@ export async function makePapers(records:CollectionRecord[],kinds:PaperKind[],on
  }
  return {made,failed};
 }
+
+/** The files' papers marked printed (or no longer printed); quietly, as it only keeps the lists in order. */
+export async function markPrinted(items:{id:string;kind:PaperKind}[],printed=true){
+ const list=items.map(i=>({id:i.id.split(':')[0],kind:i.kind}));
+ if(!list.length)return 0;
+ const r=await departmentRequest<{marked:number}>('mark_printed',{workspace:'collections',items:list,printed});
+ return r.marked;
+}
+/** Whether a file's chosen papers were all printed, and the line saying when. */
+export const printedAll=(r:CollectionRecord,kinds:PaperKind[])=>kinds.every(k=>!!r.printed?.[k]);
+export function printedLine(r:CollectionRecord){
+ const parts=(['bundle','claim'] as PaperKind[]).flatMap(k=>{const x=r.printed?.[k];return x?[`${k==='bundle'?'الحافظة':'الصحيفة'} ${new Intl.DateTimeFormat('ar-KW',{day:'numeric',month:'numeric',timeZone:'Asia/Kuwait'}).format(new Date(x.at))}${x.by?' · '+x.by:''}`]:[]});
+ return parts.length?'طُبعت: '+parts.join('، '):'';
+}

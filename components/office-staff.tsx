@@ -21,6 +21,7 @@ import {EMPTY_CHART,isOnline,movedParents,nodesBelow,parents,peopleBelow,peopleC
 import AreaEditor,{type AreaDraft} from './area-editor';
 import {PulseStrip,PulseTile} from './pulse';
 import {restricted} from '@/lib/view-map';
+import WorkspaceCards,{hubWorkspaces} from './workspace-cards';
 
 type AccessChange={id:number;before:Permissions|null;after:Permissions;revision:number;actor:string;createdAt:string};
 type Mode='permissions'|'password'|'rename'|'role';
@@ -252,6 +253,10 @@ export default function OfficeStaff({context,records,onChanged,powers}:{context:
  {(editing==='new'||mode==='password')&&<label className="checkbox-line"><input type="checkbox" checked={mustChange} onChange={e=>setMustChange(e.target.checked)}/>اطلب من الموظف تغييرها عند الدخول التالي</label>}
  </div>
  {mode==='role'&&editing!=='new'&&<RolePicker value={newRoles} onChange={setNewRoles} apply={applyPreset} onApply={setApplyPreset} current={access}/>}
+ {/* What the employee will see on signing in, as the cards themselves (owner, 23 November 2026). */}
+ {mode==='permissions'&&(()=>{const ids=hubWorkspaces(access,false);return <section className="workspace-preview" aria-label="ما يراه الموظف عند الدخول"><h3>ما يراه عند الدخول</h3>
+  <p className="subtitle">{!ids.length?'لا مساحة عمل بهذه الصلاحيات بعد: سيرى رسالة تطلب تحديدها.':ids.length===1?'مساحة واحدة: تُفتح له مباشرة دون صفحة الاختيار.':`يختار بين ${ids.length} مساحات:`}</p>
+  {ids.length>0&&<div role="list"><WorkspaceCards ids={ids}/></div>}</section>})()}
  {mode==='permissions'&&<PermissionEditor grantable={powers} value={access} onChange={setAccess} records={records} suggestLawyer={editing!=='new'&&editing?editing.displayName||'':typedName}/>}
  {error&&<p className="notice" role="alert">{error}</p>}
  

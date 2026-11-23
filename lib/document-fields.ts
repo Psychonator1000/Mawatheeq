@@ -263,9 +263,15 @@ export const partyNames = (first: string, more: CollectionParty[] = []) => [firs
 export const joinNames = (names: string[]) => names.length < 2 ? names[0] || '' : names.slice(0, -1).join('، ') + ' و' + names[names.length - 1];
 /** A short label for lists and window titles: the first name, and how many more. */
 export const partyLabel = (first: string, more: CollectionParty[] = []) => { const n = partyNames(first, more); return n.length > 1 ? `${n[0]} و${n.length - 1 === 1 ? 'آخر' : `${n.length - 1} آخرون`}` : n[0] || ''; };
+/**
+ * A plaintiff's name as the papers print it (owner, 23 November 2026: «remove (STC) in printing, only show in the app»):
+ * a brand in Latin letters between brackets, kept in the app to tell the companies apart, is left off the paper:
+ * «شركة الإتصالات الكويتية ( Stc)» → «شركة الإتصالات الكويتية».
+ */
+export const paperParty = (name: string) => name.replace(/\s*\(\s*[A-Za-z][A-Za-z0-9 .&'-]*\)/g, '').replace(/\s+/g, ' ').trim() || name.trim();
 /** The papers name every plaintiff and every defendant. */
 export const withAllParties = <T extends DocumentData & { plaintiffs?: CollectionParty[]; defendants?: CollectionParty[] }>(d: T): T =>
-  ({ ...d, company: joinNames(partyNames(d.company, d.plaintiffs)), defendant: joinNames(partyNames(d.defendant, d.defendants)) });
+  ({ ...d, company: joinNames(partyNames(d.company, d.plaintiffs).map(paperParty)), defendant: joinNames(partyNames(d.defendant, d.defendants)) });
 
 /**
  * The hearing's day, date and circuit are written by hand once the lawsuit is filed (owner, 18 November 2026: the boss

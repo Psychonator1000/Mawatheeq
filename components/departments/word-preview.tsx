@@ -24,7 +24,7 @@ export function fileNames(items:WordItem[],names:Record<string,string>){
  * corrected right on the page. Each paper is named before it is downloaded (the opposite party's name unless changed);
  * what downloads is the clean Word file with the corrections in it.
  */
-export default function WordPreview({items,onClose}:{items:WordItem[];onClose:()=>void}){
+export default function WordPreview({items,onClose,onPrinted}:{items:WordItem[];onClose:()=>void;onPrinted?:(list:WordItem[])=>void}){
  const [current,setCurrent]=useState(items[0]?.id||''),[names,setNames]=useState<Record<string,string>>(()=>Object.fromEntries(items.map(i=>[i.id,i.name])));
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[edited,setEdited]=useState<Set<string>>(new Set());
  const docs=useRef(new Map<string,WordDoc>()),shown=useRef(''),area=useRef<HTMLDivElement>(null),body=useRef<HTMLDivElement>(null);
@@ -56,12 +56,13 @@ export default function WordPreview({items,onClose}:{items:WordItem[];onClose:()
   setBusy(true);
   try{
    keep();
-   if(list.length===1){saveBlob(blobOf(list[0]),final[list[0].id]+'.docx');toast.success('نُزّل ملف Word.');return}
+   // A paper downloaded or sent to the printer counts as printed (owner, 23 November 2026).
+   if(list.length===1){saveBlob(blobOf(list[0]),final[list[0].id]+'.docx');toast.success('نُزّل ملف Word.');onPrinted?.(list);return}
    // Several papers download as one folder (a .zip) named after the paper: «حافظة»; with both papers, a folder for each.
    const PizZip=(await import('pizzip')).default,zip=new PizZip(),both=new Set(list.map(it=>it.kind)).size>1;
    for(const it of list)zip.file((both?PAPER[it.kind]+'/':'')+final[it.id]+'.docx',new Uint8Array(await blobOf(it).arrayBuffer()),{binary:true});
    saveBlob(zip.generate({type:'blob',mimeType:'application/zip',compression:'STORE',encodeFileName:zipFileName as never/* its types say Buffer; a byte string is what it reads */}),(both?`${PAPER.bundle} و${PAPER.claim.split(' ')[0]}`:PAPER[list[0].kind])+'.zip');
-   toast.success(`نُزّل ${list.length} ملفات Word في مجلد واحد.`);
+   toast.success(`نُزّل ${list.length} ملفات Word في مجلد واحد.`);onPrinted?.(list);
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  // The text selected on the page (or the whole paper) one point larger or smaller; drawn again at once, the same text
@@ -84,7 +85,7 @@ export default function WordPreview({items,onClose}:{items:WordItem[];onClose:()
    keep();
    const ready:WordDoc[]=[];
    for(const it of list){let d=docs.current.get(it.id);if(!d){d=await openWord(it.blob);docs.current.set(it.id,d)}ready.push(d)}
-   await printWords(ready);
+   await printWords(ready);onPrinted?.(list);
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  return <Dialog open onOpenChange={o=>{if(!o&&!busy)onClose()}}><DialogContent dir="rtl" className="office-dialog word-preview-dialog" onOpenAutoFocus={e=>e.preventDefault()}>

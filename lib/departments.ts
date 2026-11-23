@@ -16,6 +16,8 @@ export type CaseSummary = Pick<CaseRecord,'id'|'code'|'autoNumber'|'client'|'cli
 export type DepartmentRecord<P=Record<string,string>> = {
  id:string;workspace:Exclude<Department,'secretary'>;kind:'file'|'entry'|'employee'|'leave'|'statement'|'payment'|'location'|'movement'|'request';
  caseId:string;subjectId:string;payload:P;revision:number;archived:boolean;createdAt:string;updatedAt:string;createdBy:string;updatedBy:string;
+ /** A collection file's papers printed: when, and by whom (owner, 23 November 2026). */
+ printed?:Partial<Record<'claim'|'bundle',{at:string;by:string}>>;
  review:{recordRevision:number;caseRevision:number;reviewer:string;createdAt:string;sourceReference:string}|null;
 };
 /** Follow-up fields of a collection file (status, assignee, instalments, tags, closing). Changing only these keeps the source review. */

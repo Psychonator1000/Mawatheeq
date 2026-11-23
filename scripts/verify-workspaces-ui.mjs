@@ -586,6 +586,11 @@ try{
     await papers.getByText(/^\d+ من ملفات المجلد لها ملف تحصيل: 0 جاهز، و\d+ ينقصه شيء/).waitFor({timeout:30000});await papers.getByText(/^ينقصها: /).waitFor();
     assert.equal(await papers.getByRole('button',{name:/معاينة وطباعة/}).isDisabled(),true,'Nothing ready to print');await screen('file-room-orders-print');
     await papers.getByRole('button',{name:'إغلاق'}).click();await papers.waitFor({state:'detached'});
+    // A payment order renamed in its company's folder (owner, 23 November 2026).
+    await line.getByRole('button',{name:'ملفات شركة اختبار'}).click();const orderFiles=page.getByRole('list',{name:'ملفات شركة اختبار'});
+    await orderFiles.getByRole('button',{name:'إعادة تسمية '+autos[0]+'.pdf'}).click();await orderFiles.getByLabel('الاسم الجديد لـ '+autos[0]+'.pdf').fill('أمر '+autos[0]);
+    await orderFiles.getByRole('button',{name:'حفظ الاسم'}).click();await orderFiles.getByText('أمر '+autos[0]+'.pdf').waitFor();
+    assert.ok((await page.evaluate(async()=>{const o=await (await (await navigator.storage.getDirectory()).getDirectoryHandle('orders')).getDirectoryHandle('شركة اختبار'),n=[];for await(const [k] of o.entries())n.push(k);return n})).includes('أمر '+autos[0]+'.pdf'),'Renamed in the folder');
    }}
   // From another branch with nothing installed (owner, 15 November 2026: «it's chrome in kuwait, zen in egypt»): this
   // Chrome, which holds the folders, answers with one button; a Zen-like page elsewhere then sees the inbox and opens a scan.

@@ -50,9 +50,16 @@ export const scanReading = {
     const todo = files.filter(f => /\.pdf$/i.test(f.name) && !state.hints.has(hintKey(f)));
     if (!todo.length) return;
     const ctrl = new AbortController(); stopper = ctrl; set({ reading: { done: 0, total: todo.length } });
-    const { extractPDF, createOcrEngine } = await import('./pdf-reader'), engine = createOcrEngine();
-    try {
-      for (let i = 0; i < todo.length && !ctrl.signal.aborted; i++) {
+    const { extractPDF, createOcrEngine } = await import('./pdf-reader'), { capacity } = await import('./order-reading');
+    // Several scans at once, an engine each (owner, 23 November 2026: «auto renaming shall be faster»): two at once read
+    // the day's batch in half the time with the very same names. How many follows the computer's cores and memory (light
+    // mode is about its graphics, not reading).
+    const lanes = Math.min(capacity().lanes, 3);
+    let next = 0, done = 0;
+    const lane = async () => {
+     const engine = createOcrEngine();
+     try {
+      for (let i = next++; i < todo.length && !ctrl.signal.aborted; i = next++) {
         const f = todo[i];
         try {
           const pages = await extractPDF(await readFile(store, f), () => {}, ctrl.signal, 1, engine, { pages: [1] });
@@ -62,9 +69,12 @@ export const scanReading = {
           set({ hints: new Map(state.hints).set(hintKey(f), h) }); keep(hintKey(f), h);
           found.forEach(l => l(f, h));
         } catch { if (ctrl.signal.aborted) break; }
-        if (!ctrl.signal.aborted) set({ reading: { done: i + 1, total: todo.length } });
+        if (!ctrl.signal.aborted) set({ reading: { done: ++done, total: todo.length } });
       }
-    } finally { await engine.close().catch(() => {}); stopper = null; set({ reading: null }); }
+     } finally { await engine.close().catch(() => {}); }
+    };
+    try { await Promise.all(Array.from({ length: Math.max(1, Math.min(lanes, todo.length)) }, lane)); }
+    finally { stopper = null; set({ reading: null }); }
   },
   stop() { stopper?.abort(); },
   /** Told of each scan as its name is found. */

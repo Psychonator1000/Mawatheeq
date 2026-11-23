@@ -76,7 +76,8 @@ export function bridgeLoop(conn: BridgeConn, store: Store, has: (k: RootKey) => 
       // case's folder only, within its own folder; the answer is the name it was given.
       if (q.kind === 'rename') {
         const p = parts(q.path), to = String(q.to || '').trim();
-        if ((q.root !== 'daily' && q.root !== 'cases') || !p.length || !store.rename) throw new Error('إعادة التسمية عن بُعد غير متاحة هنا.');
+        // The payment orders too (owner, 23 November 2026), each within its company's folder.
+        if ((q.root !== 'daily' && q.root !== 'cases' && q.root !== 'orders') || !p.length || !store.rename) throw new Error('إعادة التسمية عن بُعد غير متاحة هنا.');
         if (!to || to.startsWith('.') || /[\\/:*?"<>|\u0000-\u001f]/.test(to)) throw new Error('اسم غير صالح.');
         const name = q.root === 'daily' ? await renameDaily(store, p.slice(0, -1), p[p.length - 1], to) : await store.rename(q.root, p.slice(0, -1), p[p.length - 1], to);
         return await send(q.id, new TextEncoder().encode(JSON.stringify({ name })), 'application/json');

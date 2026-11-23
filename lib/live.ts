@@ -7,8 +7,8 @@ import { loadBackend } from './supabase-client';
  * hears it refreshes that part at once, fetching through its own permissions; the ping carries only which part
  * changed, never the content. The timed checks stay as the fallback when the channel is unavailable.
  */
-export type LiveTopic = 'chat' | 'paper' | 'comments' | 'cases' | 'office' | 'tickets';
-export const LIVE_EVENT: Record<LiveTopic, string> = { chat: 'mawatheeq-live-chat', paper: 'mawatheeq-paper-files', comments: 'mawatheeq-live-comments', cases: 'mawatheeq-live-cases', office: 'mawatheeq-live-office', tickets: 'mawatheeq-tickets' };
+export type LiveTopic = 'chat' | 'paper' | 'comments' | 'cases' | 'office' | 'tickets' | 'collections';
+export const LIVE_EVENT: Record<LiveTopic, string> = { chat: 'mawatheeq-live-chat', paper: 'mawatheeq-paper-files', comments: 'mawatheeq-live-comments', cases: 'mawatheeq-live-cases', office: 'mawatheeq-live-office', tickets: 'mawatheeq-tickets', collections: 'mawatheeq-live-collections' };
 
 let channel: RealtimeChannel | null = null, ready = false;
 const queued = new Set<LiveTopic>();
@@ -67,20 +67,15 @@ export function pingLive(topic: LiveTopic) {
   if (ready) void send(topic); else queued.add(topic);
 }
 
-const READS: Record<string, string[]> = {
-  mawatheeq_chat_request: ['summary', 'messages', 'search', 'people', 'file_download', 'conversation', 'read'],
-  mawatheeq_comment_request: ['list', 'mentions', 'feed', 'search', 'mentionable'],
-};
-/** Which part a successful request changed, if others should hear about it. */
-const CASE_WRITES = ['save_case', 'import_cases', 'import_register', 'import_roll', 'import_workbook', 'save_rules', 'save_document'];
-const OFFICE_READS = ['context', 'access_history', 'work_history', 'case_file', 'case_authors'];
-export function liveTopicOf(endpoint: string, action: string, data: Record<string, unknown>): LiveTopic | null {
-  if (endpoint === 'mawatheeq_local_request') return CASE_WRITES.includes(action) ? 'cases' : null;
-  if (endpoint === 'mawatheeq_office_request') return OFFICE_READS.includes(action) || /_page$|_history$|^export/.test(action) ? null : 'office';
-  if (endpoint === 'mawatheeq_chat_request') return READS[endpoint].includes(action) ? null : 'chat';
-  if (endpoint === 'mawatheeq_comment_request') return READS[endpoint].includes(action) || action === 'mark_mentions_read' ? null : 'comments';
-  if (endpoint === 'mawatheeq_ticket_request') return ['create', 'note', 'status'].includes(action) ? 'tickets' : null;
-  if (endpoint === 'mawatheeq_department_request' && data.workspace === 'archive')
-    return ['records_page', 'people', 'cases_page', 'check_export', 'history', 'desk_mine', 'desk_case', 'desk_journeys', 'log_clears'].includes(action) ? null : 'paper';
-  return null;
+export { liveTopicOf } from './live-topics.ts';
+
+/**
+ * Runs `fn` once a little after news of `topic` stops arriving (a batch of saves reads the records once, not once per
+ * save). Returns the way to stop listening.
+ */
+export function onLiveSettled(topic: LiveTopic, fn: () => void, waitMs = 2500) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const hear = () => { clearTimeout(timer); timer = setTimeout(fn, waitMs); };
+  addEventListener(LIVE_EVENT[topic], hear);
+  return () => { clearTimeout(timer); removeEventListener(LIVE_EVENT[topic], hear); };
 }

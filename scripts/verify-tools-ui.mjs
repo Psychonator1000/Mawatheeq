@@ -260,6 +260,8 @@ assert.equal(await page.evaluate(()=>document.documentElement.dataset.backdrop),
 assert.equal(await page.evaluate(()=>document.documentElement.dataset.pattern),'calligraphy','and the coloured panels\' pattern');
 // Still pictures in the theme's colour, no drawing loop under them.
 assert.equal(await page.locator('.ambient-calli.far').isVisible(),true);assert.equal(await page.locator('.ambient-canvas').isVisible(),false,'No canvas under the calligraphy');
+// One backdrop at a time (owner, 23 November 2026: «background effects overlap instead of only one active»).
+assert.equal(await page.locator('.ambient-wave.w1').isVisible(),false,'No wave bands under the calligraphy');
 // Client profiles open in the same window as cases: pinned summary, quick actions, previous/next.
 {const cards=page.locator('.client-card');if(await cards.count()>1){const first=(await cards.first().locator('h3').innerText()).trim();await cards.first().click();
  const win=page.locator('[data-record-window]');await win.locator('.case-facts').getByText('القضايا النشطة',{exact:true}).waitFor();

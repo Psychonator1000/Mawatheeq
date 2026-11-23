@@ -2211,3 +2211,13 @@ body:has(.day-bar) .back-to-top{bottom:88px}
 .case-authors{display:flex;flex-direction:column;gap:2px;padding:6px 2px;font-size:12px;color:var(--muted-foreground)}
 .case-authors p{margin:0}.case-authors b{color:var(--foreground);font-weight:700}
 .case-authors .text-link{align-self:flex-start;display:inline-flex;align-items:center;gap:4px;font-size:12px}
+
+/* A paper already printed, beside its ✓ on the print page. */
+.batch-paper .batch-printed{font-style:normal;font-size:11px;color:#2f7d57;font-weight:600}
+
+/* The employee's workspace cards in their setup, smaller and still (owner, 23 November 2026). */
+.workspace-preview{margin-top:12px;padding:12px 14px;border:1px dashed var(--border);border-radius:12px}
+.workspace-preview h3{margin:0 0 4px;font-size:14px}.workspace-preview .subtitle{margin:0 0 8px}
+.workspace-options.preview{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.workspace-options.preview .workspace-option{cursor:default;padding:10px 12px;min-height:0;transform:none!important}
+.workspace-options.preview .workspace-option h2{font-size:14px;margin:6px 0 2px}.workspace-options.preview .workspace-option p{font-size:11.5px;margin:0;line-height:1.5}

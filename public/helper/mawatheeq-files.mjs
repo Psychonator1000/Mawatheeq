@@ -172,7 +172,7 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
       // A file renamed from afar (owner, 16 November 2026): in the day's scans or a case's folder only, as from this computer.
       if (q.kind === 'rename') {
         const p = parts(q.path);
-        if ((q.root !== 'daily' && q.root !== 'cases') || !p.length) throw new Error('إعادة التسمية عن بُعد في المسح اليومي وملفات القضايا فقط.');
+        if ((q.root !== 'daily' && q.root !== 'cases' && q.root !== 'orders') || !p.length) throw new Error('إعادة التسمية عن بُعد في المسح اليومي وملفات القضايا وأوامر الأداء فقط.');
         return await send(q.id, Buffer.from(JSON.stringify(await rename(q.root, p.slice(0, -1), p[p.length - 1], String(q.to || '').trim()))), 'application/json');
       }
       // A named scan of the day put in its case's folder too, under the same name, as from this computer.

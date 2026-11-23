@@ -18,6 +18,9 @@ body{transition:background-color .6s}
 /* Ambient backdrop: behind all content, never interactive. */
 .ambient{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;contain:strict}
 .ambient>span{position:absolute;display:block}
+/* The calligraphy and the wave bands only under their own backdrop (owner, 23 November 2026: «background effects overlap
+   instead of only one active»): the rule above showed them under every backdrop. */
+.ambient>:is(.ambient-calli,.ambient-wave){display:none}
 .ambient-blob{width:58vmax;height:58vmax;border-radius:50%;filter:blur(56px);opacity:.62;will-change:transform,translate}
 .ambient-blob.one{background:radial-gradient(circle,var(--glow-1) 0,transparent 66%);left:-16vmax;top:-20vmax;translate:calc((var(--ax,.5) - .5)*-90px) calc((var(--ay,.5) - .5)*-70px);animation:drift-one 32s ease-in-out infinite alternate}
 .ambient-blob.two{background:radial-gradient(circle,var(--glow-2) 0,transparent 66%);right:-22vmax;top:18vh;translate:calc((var(--ax,.5) - .5)*60px) calc((var(--ay,.5) - .5)*50px);animation:drift-two 38s ease-in-out infinite alternate}

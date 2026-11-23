@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { clientNameOnFiles, fallbackClient, fieldsToCheck, filesPerClient, fillEmpty, guessClient, orderPayload, pagesText } from '../lib/order-import.ts';
-import { blankDocument , handwrittenBlanks, extractFields } from '../lib/document-fields.ts';
+import { blankDocument , handwrittenBlanks, extractFields, withAllParties } from '../lib/document-fields.ts';
 import { isOrderList, mapOrderList } from '../lib/collections.ts';
 const good = { ...blankDocument(), orderAuto: '251234567', orderNumber: '612345/2025', company: 'شركة الاختبار', defendant: 'خالد سالم عبدالله', civilId: '290010100123',
   address: 'حولي - ق 1', amount: '512.25', account: '1234567890', demandDate: '2024-11-06', statementDate: '2024-04-08', receiptNumber: 'F0123456', receiptFee: '12.806', receiptDate: '2025-04-23', court: 'جزئي العاصمة' };
@@ -77,4 +77,7 @@ assert.equal(fillEmpty({ ...fromList, evidence: [{ id: 'x', included: true, date
 assert.equal(extractFields('الصفحة 1\nطلب استصدار أمر أداء\nضد: علي\n2025 / 526678 أداء رقم al\n', 'x.pdf').orderNumber, '526678/2025');
 assert.equal(extractFields('الصفحة 1\nطلب استصدار أمر أداء\nضد: علي\nالصفحة 2\nرقم الايصال F123456\nرقم القضية 25526659 المحكمة الكلبة امر اداء جزئي\n', 'y.pdf').orderNumber, '526659/2025');
 assert.equal(extractFields('الصفحة 1\nطلب استصدار أمر أداء\nأمر أداء رقم 526717 / 2025\n', 'z.pdf').orderNumber, '526717/2025');
+// The papers print a plaintiff without its Latin brand in brackets; the app keeps it (owner, 23 November 2026).
+assert.equal(withAllParties({ ...blankDocument(), company: 'شركة الإتصالات الكويتية ( Stc)', defendant: 'خالد' }).company, 'شركة الإتصالات الكويتية');
+assert.equal(withAllParties({ ...blankDocument(), company: 'شركة الاتصالات المتنقلة (اوريدو)', defendant: 'خالد' }).company, 'شركة الاتصالات المتنقلة (اوريدو)');
 console.log('Passed order import: fields to check, client from the creditor\'s name, new file details and bundle documents, client lists of payment orders, completing files made from a list, the claim\'s company lines in order.');

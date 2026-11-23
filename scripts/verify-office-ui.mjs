@@ -141,6 +141,9 @@ try{
  const pv=name=>page.getByRole('dialog').getByRole('button',{name,exact:true});
  await pv('الموكلون: غير ممنوح').click();await pv('الموكلون: ظاهر').waitFor();await pv('ملخص الموكلين: مخفي').waitFor();
  await pv('الموكلون: ظاهر').click();await pv('الموكلون: اطلاع فقط').click();await pv('الموكلون: غير ممنوح').waitFor();await pv('ملخص الموكلين: غير ممنوح').waitFor();
+ // The cards the employee will see on signing in, as a preview (owner, 23 November 2026).
+ {const cards=page.getByRole('dialog').getByRole('region',{name:'ما يراه الموظف عند الدخول'});await cards.getByRole('listitem',{name:'القضايا'}).waitFor();
+  await cards.scrollIntoViewIfNeeded();await cards.screenshot({path:artifacts+'/employee-workspaces.png'});}
  await page.getByRole('button',{name:/تعديل التفاصيل/}).click();await page.getByLabel('البحث لاختيار القضايا',{exact:true}).fill('TEST-2');assert.equal(await page.getByRole('checkbox',{name:'إتاحة القضية TEST-2',exact:true}).isChecked(),true);await page.getByRole('checkbox',{name:'إتاحة القضية TEST-2',exact:true}).uncheck();
  await page.getByLabel('البحث لاختيار القضايا',{exact:true}).fill('TEST-3');await page.getByRole('checkbox',{name:'إتاحة القضية TEST-3',exact:true}).check();await page.getByRole('checkbox',{name:'السماح بالتعديل في الأقسام المتاحة',exact:true}).check();await go('حفظ الصلاحيات وإنهاء الجلسات');
  await page.getByRole('dialog').waitFor({state:'hidden'});await staff.evaluate(()=>window.dispatchEvent(new Event('focus')));await staff.getByRole('heading',{name:'تسجيل الدخول',exact:true}).waitFor();

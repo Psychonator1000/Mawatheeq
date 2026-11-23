@@ -9,7 +9,8 @@ import {missingDocumentFields} from '@/lib/collection-documents';
 import {formatDate} from '@/lib/domain';
 import CollectionImport from './collection-import';
 import WordPreview,{type WordItem} from './word-preview';
-import {makePapers} from './papers';
+import {makePapers,markPrinted,printedAll} from './papers';
+import {onLiveSettled} from '@/lib/live';
 import {normalizeSearch} from '@/lib/case-browse';
 import {Field,DateField,Empty} from '../shared';
 import {OfficeSelect} from '../office-shared';
@@ -30,10 +31,14 @@ type Row={record:CollectionRecord;missing:Record<Kind,string[]>};
  */
 export default function BatchPrint({canExport,canImport=false,clients=[],onImported,version:outer}:{canExport:boolean;canImport?:boolean;clients?:{id:string;name:string}[];onImported?:()=>void;version?:unknown}){
  const [records,setRecords]=useState<CollectionRecord[]|null>(null),[error,setError]=useState(''),[version,setVersion]=useState(0);
- const [kinds,setKinds]=useState<'bundle'|'claim'|'both'>('bundle'),[search,setSearch]=useState(''),[from,setFrom]=useState(''),[to,setTo]=useState(''),[show,setShow]=useState<'ready'|'missing'|'all'>('ready'),[client,setClient]=useState(''),[batch,setBatch]=useState('');
+ const [kinds,setKinds]=useState<'bundle'|'claim'|'both'>('bundle'),[search,setSearch]=useState(''),[from,setFrom]=useState(''),[to,setTo]=useState(''),[show,setShow]=useState<'unprinted'|'printed'|'ready'|'missing'|'all'>('unprinted'),[client,setClient]=useState(''),[batch,setBatch]=useState('');
  const [preview,setPreview]=useState<WordItem[]|null>(null);
  const [selected,setSelected]=useState<Set<string>>(new Set()),[progress,setProgress]=useState<{done:number;total:number}|null>(null),[skipped,setSkipped]=useState<{name:string;reason:string}[]>([]);
  // Read again when the collections page saved (a file completed by a new reading).
+ // Changes made on the files page, by a colleague or in another window, read in once they settle (inside the collections
+ // workspace the files page's own copy brings them, through `version`).
+ const standalone=outer===undefined;
+ useEffect(()=>standalone?onLiveSettled('collections',()=>setVersion(v=>v+1)):undefined,[standalone]);
  useEffect(()=>{let active=true;departmentPages<CollectionRecord>('collections','records_page').then(r=>{if(active){setRecords(r.filter(x=>x.kind==='file'));setError('')}}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[version,outer]);
  const wanted:Kind[]=kinds==='both'?['bundle','claim']:[kinds];
  const rows=useMemo<Row[]>(()=>(records||[]).filter(r=>!r.archived).map(r=>({record:r,missing:{claim:missingDocumentFields(r.payload,'claim'),bundle:missingDocumentFields(r.payload,'bundle')}})),[records]);
@@ -42,7 +47,7 @@ export default function BatchPrint({canExport,canImport=false,clients=[],onImpor
  const who=(row:Row)=>tidyName(row.record.payload.company||'').trim();
  const clientsHere=useMemo(()=>{const m=new Map<string,number>();for(const r of rows){const k=tidyName(r.record.payload.company||'').trim();if(k)m.set(k,(m.get(k)||0)+1)}return [...m.entries()].sort((a,b)=>b[1]-a[1])},[rows]);
  const batchesHere=useMemo(()=>{const m=new Map<string,number>();for(const r of rows){if(client&&tidyName(r.record.payload.company||'').trim()!==client)continue;const k=String(r.record.payload.batchNumber||'').trim();if(k)m.set(k,(m.get(k)||0)+1)}return [...m.entries()].sort((a,b)=>a[0].localeCompare(b[0],'ar',{numeric:true}))},[rows,client]);
- const visible=rows.filter(row=>(!client||who(row)===client)&&(!batch||String(row.record.payload.batchNumber||'').trim()===batch)&&(show==='all'||(show==='missing'?!ready(row):ready(row)))&&(!from||row.record.payload.hearingDate>=from)&&(!to||row.record.payload.hearingDate<=to)&&normalizeSearch([row.record.payload.code,row.record.payload.company,row.record.payload.defendant,row.record.payload.lawsuitNumber].join(' ')).includes(normalizeSearch(search)))
+ const visible=rows.filter(row=>(!client||who(row)===client)&&(!batch||String(row.record.payload.batchNumber||'').trim()===batch)&&(show==='all'||(show==='missing'?!ready(row):show==='unprinted'?ready(row)&&!printedAll(row.record,wanted):show==='printed'?printedAll(row.record,wanted):ready(row)))&&(!from||row.record.payload.hearingDate>=from)&&(!to||row.record.payload.hearingDate<=to)&&normalizeSearch([row.record.payload.code,row.record.payload.company,row.record.payload.defendant,row.record.payload.lawsuitNumber].join(' ')).includes(normalizeSearch(search)))
   .sort((a,b)=>(a.record.payload.hearingDate||'9999').localeCompare(b.record.payload.hearingDate||'9999')||(a.record.payload.code||'').localeCompare(b.record.payload.code||''));
  const chosen=visible.filter(row=>selected.has(row.record.id)&&ready(row));
  const allChosen=visible.filter(ready).length>0&&visible.filter(ready).every(row=>selected.has(row.record.id));
@@ -51,6 +56,8 @@ export default function BatchPrint({canExport,canImport=false,clients=[],onImpor
  // Everything each paper still needs at once, so the file is completed in one visit.
  const reason=(row:Row)=>[...wanted.map(k=>row.missing[k].length?`${KINDS[k].label}: ينقص ${row.missing[k].slice(0,4).join('، ')}${row.missing[k].length>4?` و${row.missing[k].length-4} غيرها`:''}`:'')].filter(Boolean).join(' · ');
 
+ const [marking,setMarking]=useState(false);
+ async function mark(printed:boolean){setMarking(true);try{const n=await markPrinted(chosen.flatMap(row=>wanted.map(kind=>({id:row.record.id,kind}))),printed);toast.success(printed?`عُلّمت ${n} ورقة كمطبوعة.`:`أُلغي تعليم ${n} ورقة.`);setSelected(new Set());setVersion(v=>v+1)}catch(e){toast.error((e as Error).message)}finally{setMarking(false)}}
  async function run(list:Row[]=chosen){
   if(!list.length)return;
   setSkipped([]);
@@ -87,19 +94,23 @@ export default function BatchPrint({canExport,canImport=false,clients=[],onImpor
  return <section className="panel batch-print"><div className="department-toolbar"><h2><FileStack size={20}/> طباعة الحافظة والدعوى</h2>{canImport&&records&&<CollectionImport files={records} clients={clients} label="إنشاء ملفات من Excel" onImported={ids=>{setSelected(new Set(ids));setVersion(v=>v+1);onImported?.()}} onDone={()=>setVersion(v=>v+1)}/>}</div>
   <p className="subtitle">اختر الملفات الجاهزة ونوع المستند (أو أنشئ الملفات من كشف Excel)، فيظهر كل مستند كما سيُطبع لتعدله في الصفحة، ثم يُنزَّل كل مستند في ملف Word باسم المدعى عليه.</p>
   <div className="batch-kinds" role="group" aria-label="نوع المستند">{([['bundle','حافظة مستندات'],['claim','صحيفة الدعوى'],['both','الاثنان معاً']] as const).map(([k,label])=><button key={k} className={'btn '+(kinds===k?'primary':'')} aria-pressed={kinds===k} onClick={()=>setKinds(k)}>{label}</button>)}</div>
-  <div className="department-filters"><Field label="بحث في ملفات الطباعة" value={search} onChange={setSearch}/><DateField label="جلسة من" value={from} onChange={setFrom}/><DateField label="جلسة إلى" value={to} onChange={setTo}/><OfficeSelect label="عرض" value={show} onChange={v=>setShow(v as 'ready'|'missing'|'all')} options={[['ready','الجاهزة للطباعة فقط'],['missing','غير الجاهزة (ينقصها)'],['all','كل الملفات النشطة']]}/>
+  <div className="department-filters"><Field label="بحث في ملفات الطباعة" value={search} onChange={setSearch}/><DateField label="جلسة من" value={from} onChange={setFrom}/><DateField label="جلسة إلى" value={to} onChange={setTo}/><OfficeSelect label="عرض" value={show} onChange={v=>{setShow(v as typeof show);setSelected(new Set())}} options={[['unprinted','جاهزة ولم تُطبع بعد'],['printed','طُبعت'],['ready','كل الجاهزة للطباعة'],['missing','غير الجاهزة (ينقصها)'],['all','كل الملفات النشطة']]}/>
    <OfficeSelect label="الموكل" value={client} onChange={v=>{setClient(v);setBatch('');setSelected(new Set())}} options={[['','كل الموكلين'],...clientsHere.map(([k,n])=>[k,`${k} (${n})`] as [string,string])]}/>
    {batchesHere.length>0&&<OfficeSelect label="الباتش" value={batch} onChange={v=>{setBatch(v);setSelected(new Set())}} options={[['','كل الباتشات'],...batchesHere.map(([k,n])=>[k,`${k} (${n})`] as [string,string])]}/>}</div>
   <StatusMessage loading={!records&&!error} error={error}/>
   {records&&<>
    <div className="batch-bar"><button className="btn" onClick={toggleAll} disabled={!visible.some(ready)}>{allChosen?<CheckSquare size={16}/>:<Square size={16}/>} {allChosen?'إلغاء تحديد الكل':'تحديد كل الجاهز'}</button><span className="subtitle">محدد {chosen.length} من {visible.filter(ready).length} جاهز</span>
-    {canExport?<button className="btn primary" disabled={!chosen.length||!!progress} onClick={()=>void run()}><Printer size={16}/> {progress?`جارٍ الإنشاء ${progress.done} من ${progress.total}…`:`معاينة وطباعة (${chosen.length})`}</button>:<span className="notice">يحتاج الإنشاء إلى صلاحية التصدير.</span>}</div>
+    {canExport?<button className="btn primary" disabled={!chosen.length||!!progress} onClick={()=>void run()}><Printer size={16}/> {progress?`جارٍ الإنشاء ${progress.done} من ${progress.total}…`:`معاينة وطباعة (${chosen.length})`}</button>:<span className="notice">يحتاج الإنشاء إلى صلاحية التصدير.</span>}
+    {/* Files printed before marks were kept, or printed elsewhere, marked by hand; a mark set by mistake taken back. */}
+    {canExport&&chosen.length>0&&(show==='printed'
+     ?<button type="button" className="btn" disabled={!!marking} onClick={()=>void mark(false)}>{marking?<LoaderCircle className="spin" size={15}/>:null} إلغاء تعليم الطباعة ({chosen.length})</button>
+     :<button type="button" className="btn" disabled={!!marking} onClick={()=>void mark(true)} title="لملفات طُبعت من قبل أو خارج هذه الصفحة">{marking?<LoaderCircle className="spin" size={15}/>:<CheckSquare size={15}/>} تعليمها كمطبوعة ({chosen.length})</button>)}</div>
    {canImport&&(lacking.length>0||!!rescanning)&&<div className="batch-bar batch-rescan">{rescanning?<span className="tag" role="status"><LoaderCircle className="spin" size={13}/> {rescanning}</span>
     :<button className="btn" onClick={()=>void rescan(lacking)} title="يبحث عن ملف PDF لكل ملف ناقص في مجلد أوامر الأداء ويقرؤه من جديد"><RefreshCw size={15}/> إعادة قراءة الناقصة ({lacking.length})</button>}</div>}
    {progress&&<div className="batch-progress" aria-hidden><i style={{width:`${Math.round(progress.done/Math.max(1,progress.total)*100)}%`}}/></div>}
    <BatchPulse rows={rows.filter(row=>(!client||who(row)===client)&&(!batch||String(row.record.payload.batchNumber||'').trim()===batch))}/>
    <div className="table-wrap"><table className="office-table batch-table"><thead><tr><th aria-label="تحديد"/><th>الملف</th><th>الأطراف</th><th>المبلغ</th><th>الجلسة</th><th>الأوراق</th><th>الحالة</th></tr></thead>
-    <tbody>{visible.map(row=>{const ok=ready(row),p=row.record.payload,paper=(k:Kind)=><span className={'batch-paper '+(row.missing[k].length?'no':'ok')} title={row.missing[k].length?'ينقص: '+row.missing[k].join('، '):'جاهزة للطباعة'}>{row.missing[k].length?'✗':'✓'} {k==='bundle'?'حافظة':'صحيفة'}</span>;
+    <tbody>{visible.map(row=>{const ok=ready(row),p=row.record.payload,paper=(k:Kind)=><span className={'batch-paper '+(row.missing[k].length?'no':'ok')} title={row.missing[k].length?'ينقص: '+row.missing[k].join('، '):'جاهزة للطباعة'}>{row.missing[k].length?'✗':'✓'} {k==='bundle'?'حافظة':'صحيفة'}{row.record.printed?.[k]?<em className="batch-printed" title={'طُبعت '+new Date(row.record.printed[k]!.at).toLocaleString('ar-KW',{timeZone:'Asia/Kuwait'})+(row.record.printed[k]!.by?' · '+row.record.printed[k]!.by:'')}> · طُبعت</em>:null}</span>;
      return <tr key={row.record.id} className={'batch-row '+(ok?'edge-green':'edge-amber ledger-void')}><td><input type="checkbox" aria-label={'تحديد '+(p.code||p.defendant)} disabled={!ok} checked={ok&&selected.has(row.record.id)} onChange={()=>toggle(row.record.id)}/></td>
       <td><b>{p.code||<span dir="ltr" title="الرقم الآلي لأمر الأداء">{p.orderAuto||p.fileAutoNumber||'—'}</span>}</b>{p.orderNumber?<small>أمر {p.orderNumber}</small>:<small className="batch-other">بلا رقم أمر أداء</small>}</td>
       <td title={`${tidyName(p.company)} ضد ${tidyName(p.defendant)}`}><b>{tidyName(p.company)}</b> <small>ضد {tidyName(p.defendant)||'—'}</small></td>
@@ -116,10 +127,10 @@ export default function BatchPrint({canExport,canImport=false,clients=[],onImpor
        const other=(['bundle','claim'] as Kind[]).filter(k=>!wanted.includes(k)).map(lacks).filter(Boolean).join(' · ');
        return <><span className="tag green">{wanted.length===1&&wanted[0]==='bundle'?'جاهز للحافظة':'جاهز للصحيفة'}</span>{other&&<span className="line-story batch-other" title={other}>{other}</span>}</>;
       })()}</td></tr>})}</tbody></table></div>
-   {!visible.length&&<Empty title="لا توجد ملفات" text={show==='ready'?'لا توجد ملفات جاهزة بهذه التصفية. الملف الجاهز حقوله المطلوبة مكتملة.':show==='missing'?'كل الملفات بهذه التصفية جاهزة للطباعة.':'لا توجد ملفات تحصيل نشطة.'}/>}
+   {!visible.length&&<Empty title="لا توجد ملفات" text={show==='unprinted'?'كل الملفات الجاهزة بهذه التصفية طُبعت. اختر «طُبعت» لرؤيتها.':show==='printed'?'لم يُطبع شيء بهذه التصفية بعد.':show==='ready'?'لا توجد ملفات جاهزة بهذه التصفية. الملف الجاهز حقوله المطلوبة مكتملة.':show==='missing'?'كل الملفات بهذه التصفية جاهزة للطباعة.':'لا توجد ملفات تحصيل نشطة.'}/>}
    {skipped.length>0&&<div className="notice" role="alert"><b>لم تُنشأ هذه المستندات:</b><ul>{skipped.map(s=><li key={s.name}>{s.name}: {s.reason}</li>)}</ul></div>}
   </>}
- {preview&&<WordPreview items={preview} onClose={()=>setPreview(null)}/>}</section>;
+ {preview&&<WordPreview items={preview} onClose={()=>setPreview(null)} onPrinted={list=>void markPrinted(list).then(()=>setVersion(v=>v+1)).catch(()=>{})}/>}</section>;
 }
 
 /** The print page's summary tiles: how many files each paper can print now, what is missing most, and when their hearings are. */
@@ -131,6 +142,8 @@ function BatchPulse({rows}:{rows:Row[]}){
  const h=(r:Row)=>r.record.payload.hearingDate||'';
  return <PulseStrip label="ملخص الطباعة">
   <PulseTile title="الجاهزة للطباعة" value={both+bundle+claim} sub={'من '+rows.length+' ملف'} parts={[{label:'الحافظة والصحيفة',value:both,tone:'green'},{label:'الحافظة فقط',value:bundle,tone:'blue'},{label:'الصحيفة فقط',value:claim,tone:'brand'},{label:'غير جاهزة',value:rows.length-both-bundle-claim,tone:'amber'}]}/>
+  {/* Printed and not yet (owner, 23 November 2026), for both papers. */}
+  <PulseTile title="الطباعة" sub="الحافظة والصحيفة معاً" parts={[{label:'طُبعت',value:rows.filter(r=>r.record.printed?.bundle&&r.record.printed?.claim).length,tone:'green'},{label:'طُبع بعضها',value:rows.filter(r=>!!r.record.printed?.bundle!==!!r.record.printed?.claim).length,tone:'amber'},{label:'لم تُطبع',value:rows.filter(r=>!r.record.printed?.bundle&&!r.record.printed?.claim).length,tone:'grey'}]}/>
   <PulseTile title="أكثر ما ينقص" sub="عدد الملفات" parts={top.length?top.map(([f,n],i)=>({label:f,value:n,tone:tones[i]})):[{label:'لا شيء ينقص',value:rows.length,tone:'green'}]}/>
   <PulseTile title="الجلسات" parts={[{label:'هذا الأسبوع',value:rows.filter(r=>h(r)>=today&&h(r)<=week).length,tone:'red'},{label:'لاحقاً',value:rows.filter(r=>h(r)>week).length,tone:'brand'},{label:'فائتة',value:rows.filter(r=>h(r)&&h(r)<today).length,tone:'grey'},{label:'بلا موعد',value:rows.filter(r=>!h(r)).length,tone:'amber'}]}/>
  </PulseStrip>;
