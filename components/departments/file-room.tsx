@@ -1,6 +1,6 @@
 'use client';
 import {useCallback,useEffect,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {ChevronDown,Download,FolderInput,FolderOpen,FolderPlus,FolderTree,Inbox,CalendarDays,Scale,Building2,LoaderCircle,RefreshCw,ExternalLink,ShieldCheck,FileText,ArrowLeftRight,MonitorCog,Save,Globe,PencilLine,Wand2,Check,X,FolderDown,Printer} from 'lucide-react';
+import {ChevronDown,Download,FolderInput,FolderOpen,FolderPlus,FolderTree,Inbox,CalendarDays,Scale,Building2,LoaderCircle,RefreshCw,ExternalLink,ShieldCheck,FileText,ArrowLeftRight,MonitorCog,Save,Globe,PencilLine,Wand2,Check,X,FolderDown,Printer,FolderSearch,ChevronLeft,ArrowDownWideNarrow} from 'lucide-react';
 import {toast} from 'sonner';
 import {createPortal} from 'react-dom';
 import type {CaseSummary} from '@/lib/departments';
@@ -18,7 +18,7 @@ import {fullCase} from '@/lib/shared-backend';
 import {cachedUser} from '@/lib/boot-cache';
 import {assetUrl} from '@/lib/asset-url';
 import {HELPER_FILES,HELPER_INSTALL_FILES,ROOTS,ROOT_KEYS,allowed,autoDaily,browserStore,canPick,dailyCounts,endsWithCode,fileToCase,fileToOrders,filesIn,folderSummaries,foldersIn,helperStatus,helperStore,loadPlaced,loadRoots,notePlaced,openFile,pickRoot,placesOf,readFile,remoteStore,remoteKept,REMOTE_SWITCH,renameDaily,dailyToCase,safeName,REMOTE_FRESH,loadKept,VIEW_FILE,saveFile,suggestName,typedName,saveRoots,setHelperBridge,setHelperRoots,
- type Bridge,type FileItem,type Viewing,type Folder,type HelperStatus,type Placed,type RootKey,type Roots,type Store} from '@/lib/file-room';
+ type Bridge,type Entry,type FileItem,type Viewing,type Folder,type HelperStatus,type Placed,type RootKey,type Roots,type Store} from '@/lib/file-room';
 import {filesRequest} from '@/lib/local-auth';
 import {backendAddress} from '@/lib/supabase-client';
 import {allowBrowserBridge,keptBridge,onBridgeState,startBrowserBridge,stopBrowserBridge,type KeptBridge} from '@/lib/file-bridge-browser';
@@ -31,7 +31,7 @@ import {zipFileName} from '@/lib/zip-names';
 import {SCAN_KINDS} from '@/lib/scan-names';
 import {hintKey,scanReading,useScanReading} from '@/lib/scan-reading';
 
-type Tab='inbox'|'daily'|'cases'|'orders'|'setup';
+type Tab='inbox'|'daily'|'cases'|'orders'|'explore'|'setup';
 /** How this browser reaches the folders: through «برنامج الملفات» (any browser), the browser's own folder access (Chrome or Edge), or not yet. */
 type Way={kind:'helper';status:HelperStatus}|{kind:'browser';roots:Roots;ok:Record<string,boolean>}|{kind:'remote';bridge:Bridge;bridges:Bridge[];offline?:boolean}|{kind:'none';bridges:Bridge[]};
 const size=(n:number)=>n>=1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
@@ -87,7 +87,7 @@ export default function FileRoom({cases,access}:{cases:CaseSummary[];access:Perm
  const remote=way.kind==='remote';
  const missing=ROOT_KEYS.filter(k=>!ready(k)),blocked=way.kind==='browser'?ROOT_KEYS.filter(k=>way.roots[k]&&!way.ok[k]):[];
  async function allowAll(){if(way?.kind!=='browser')return;const ok={...way.ok};for(const k of blocked)ok[k]=await allowed(way.roots[k]!,true);setWay({...way,ok});void startBrowserBridge(way.roots).catch(()=>{})}
- const tabs:[Tab,string,typeof Inbox][]=([['inbox','الوارد',Inbox],['daily','المسح اليومي',CalendarDays],['cases','ملفات القضايا',Scale],['orders','أوامر الأداء',Building2],['setup','المجلدات',FolderTree]] as [Tab,string,typeof Inbox][]).filter(([id])=>!remote||id!=='setup');
+ const tabs:[Tab,string,typeof Inbox][]=([['inbox','الوارد',Inbox],['daily','المسح اليومي',CalendarDays],['cases','ملفات القضايا',Scale],['orders','أوامر الأداء',Building2],['explore','استكشاف',FolderSearch],['setup','المجلدات',FolderTree]] as [Tab,string,typeof Inbox][]).filter(([id])=>!remote||id!=='setup');
  const need=(k:RootKey)=>remote?<Empty title={'لم يُحدد مجلد «'+ROOTS[k].label+'» على جهاز المكتب'} text="يُحدد من صفحة الملفات على جهاز المكتب نفسه."/>:<NeedRoot k={k} onSetup={()=>setTab('setup')}/>;
  return <section className="panel work-desk file-room">
   <div className="work-desk-head"><h2>الملفات</h2>
@@ -103,6 +103,7 @@ export default function FileRoom({cases,access}:{cases:CaseSummary[];access:Perm
    {tab==='inbox'&&(ready('inbox')?<InboxTab key={tick} store={store} ready={ready} cases={cases} canEdit={access.canEdit&&!remote}/>:need('inbox'))}
    {tab==='daily'&&(ready('daily')?<DailyTab key={tick} store={store} cases={cases} canEdit={access.canEdit&&!(way.kind==='remote'&&way.offline)} canRecord={access.canEdit&&canReadCases(access)} ready={ready}/>:need('daily'))}
    {tab==='cases'&&(ready('cases')?<CasesTab key={tick} store={store} cases={cases} canEdit={access.canEdit&&!(way.kind==='remote'&&way.offline)}/>:need('cases'))}
+   {tab==='explore'&&<ExplorerTab key={tick} store={store} ready={ready}/>}
    {tab==='orders'&&(ready('orders')?<OrdersTab key={tick} store={store} canPrint={access.canExport&&canOpen(access,'collections')} canRename={access.canEdit&&!!store.rename&&!(way.kind==='remote'&&way.offline)}/>:need('orders'))}
   </div><FileViewer/></section>;
 }
@@ -560,6 +561,49 @@ function FolderPapers({folder,onClose}:{folder:Folder;onClose:()=>void}){
    {failed.length>0&&<ul className="muted">{failed.map(f=><li key={f.name}>{f.name}: {f.reason}</li>)}</ul>}
   </>}
   {preview&&<WordPreview items={preview} onClose={()=>setPreview(null)} onPrinted={list=>void markPrinted(list).catch(()=>{})}/>}
+ </div>;
+}
+
+/**
+ * «استكشاف» (owner, 23 November 2026: «let's add a section for exploring files»): the four folders browsed as on the
+ * office computer, every sub-folder included, here or from another branch: a folder at a time with its path above it,
+ * folders first, then files with their date and size; a file opens in the viewer or downloads, and a folder's files
+ * download as one zip. Nothing is changed from here.
+ */
+function ExplorerTab({store,ready}:{store:Store;ready:(k:RootKey)=>boolean}){
+ const [at,setAt]=useState<{root:RootKey|null;dir:string[]}>({root:null,dir:[]});
+ const [got,setGot]=useState<{key:string;entries:Entry[];error:string}|null>(null),[q,setQ]=useState(''),[sort,setSort]=useState<'name'|'date'>('name'),[zipping,setZipping]=useState('');
+ const key=at.root?at.root+'/'+at.dir.join('/'):'';
+ useEffect(()=>{if(!at.root)return;let live=true;
+  store.list(at.root,at.dir).then(e=>{if(live)setGot({key:at.root+'/'+at.dir.join('/'),entries:e,error:''})}).catch(e=>{if(live)setGot({key:at.root+'/'+at.dir.join('/'),entries:[],error:(e as Error).message})});
+  return()=>{live=false}},[store,at]);
+ const go=(root:RootKey|null,dir:string[]=[])=>{setAt({root,dir});setQ('')};
+ const loading=!!at.root&&got?.key!==key;
+ const list=(got?.key===key?got.entries:[]).filter(e=>!e.name.startsWith('.')&&(!q.trim()||normalizeSearch(e.name).includes(normalizeSearch(q))));
+ const byName=(a:Entry,b:Entry)=>a.name.localeCompare(b.name,'ar',{numeric:true});
+ const folders=list.filter(e=>e.kind==='dir').sort(byName),files=list.filter(e=>e.kind==='file').sort(sort==='name'?byName:(a,b)=>b.modified-a.modified);
+ const item=(e:Entry):FileItem=>({name:e.name,size:e.size,modified:e.modified,root:at.root!,dir:at.dir});
+ async function zipAll(){if(!at.root||!files.length)return;setZipping('…');try{await zipDownload(store,files.map(item),at.dir[at.dir.length-1]||ROOTS[at.root].label,n=>setZipping(`${n} من ${files.length}`))}catch(e){toast.error('تعذر التنزيل: '+(e as Error).message)}finally{setZipping('')}}
+ if(!at.root)return <div className="file-explore">
+  <p className="subtitle">اختر مجلداً لتتصفحه بكل مجلداته الفرعية.</p>
+  <ul className="explore-roots" aria-label="المجلدات">{ROOT_KEYS.map(k=><li key={k}><button type="button" className="explore-root" disabled={!ready(k)} onClick={()=>go(k)}><FolderOpen size={22} aria-hidden/><b>{ROOTS[k].label}</b><small>{ready(k)?store.label(k):'لم يُحدد'}</small></button></li>)}</ul></div>;
+ return <div className="file-explore">
+  <nav className="explore-path" aria-label="المسار"><button type="button" className="text-link" onClick={()=>go(null)}>كل المجلدات</button>
+   <ChevronLeft size={13} aria-hidden/><button type="button" className="text-link" onClick={()=>go(at.root)}>{ROOTS[at.root].label}</button>
+   {at.dir.map((d,i)=><span key={i} className="explore-step"><ChevronLeft size={13} aria-hidden/>{i===at.dir.length-1?<b><bdi>{d}</bdi></b>:<button type="button" className="text-link" onClick={()=>go(at.root,at.dir.slice(0,i+1))}><bdi>{d}</bdi></button>}</span>)}</nav>
+  <div className="explore-bar"><label className="field"><span>بحث في هذا المجلد</span><input value={q} onChange={e=>setQ(e.target.value)} placeholder="جزء من اسم ملف أو مجلد"/></label>
+   <button type="button" className="btn" onClick={()=>setSort(sort==='name'?'date':'name')} title="ترتيب الملفات"><ArrowDownWideNarrow size={14}/> {sort==='name'?'بالاسم':'الأحدث أولاً'}</button>
+   {files.length>0&&<button type="button" className="btn" disabled={!!zipping} onClick={()=>void zipAll()}>{zipping?<LoaderCircle className="spin" size={14}/>:<FolderDown size={14}/>} {zipping?`جارٍ التجهيز ${zipping}`:`تنزيل ملفات هذا المجلد (${files.length})`}</button>}
+   {!loading&&<span className="muted">{[folders.length?`${folders.length} مجلد`:'',filesAr(files.length)].filter(Boolean).join(' · ')}</span>}</div>
+  {loading?<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ قراءة المجلد…</p>
+  :got?.error?<p className="notice" role="alert">{got.error}</p>
+  :!folders.length&&!files.length?<Empty title={q?'لا شيء بهذا الاسم':'المجلد فارغ'} text={q?'جرّب جزءاً آخر من الاسم.':'لا ملفات ولا مجلدات فرعية هنا.'}/>
+  :<ul className="story-list explore-list" aria-label={'محتوى '+(at.dir[at.dir.length-1]||ROOTS[at.root].label)}>
+    {folders.map(e=><li key={'d'+e.name}><button type="button" className="story-row explore-row e-grey" onClick={()=>go(at.root,[...at.dir,e.name])}><span className="story-name"><FolderOpen size={15} aria-hidden/><b><bdi>{e.name}</bdi></b></span><span className="muted">مجلد</span><span/><span/></button></li>)}
+    {files.map(e=><li key={'f'+e.name}><div className="story-row explore-row e-green"><span className="story-name"><button type="button" className="text-link" onClick={()=>{openFile(store,item(e)).catch(x=>toast.error('تعذر فتح الملف: '+(x as Error).message))}}><FileText size={14} aria-hidden/> <bdi>{e.name}</bdi></button></span>
+     <span className="story-num">{e.modified?formatDate(new Date(e.modified).toISOString().slice(0,10)):'—'}</span><span className="muted">{size(e.size)}</span>
+     <span className="row-actions"><button type="button" className="icon-btn" aria-label={'تنزيل '+e.name} title="تنزيل" onClick={()=>{saveFile(store,item(e)).catch(x=>toast.error('تعذر التنزيل: '+(x as Error).message))}}><Download size={14}/></button></span></div></li>)}
+   </ul>}
  </div>;
 }
 

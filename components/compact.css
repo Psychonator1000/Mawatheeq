@@ -2224,3 +2224,14 @@ body:has(.day-bar) .back-to-top{bottom:88px}
 
 /* The permanent installer of «برنامج الملفات» under the quick start. */
 .file-helper-title{margin:14px 0 4px;font-size:14px}
+
+/* «استكشاف»: the four folders, then a folder at a time with its path (owner, 23 November 2026). */
+.file-explore{display:flex;flex-direction:column;gap:10px}
+.explore-roots{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.explore-root{all:unset;box-sizing:border-box;width:100%;cursor:pointer;display:flex;flex-direction:column;gap:4px;padding:14px 16px;border:1px solid var(--border);border-radius:12px;background:var(--card)}
+.explore-root:hover:not(:disabled){border-color:color-mix(in srgb,var(--brand) 45%,var(--border))}.explore-root:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.explore-root:disabled{cursor:default;opacity:.55}.explore-root svg{color:var(--brand)}.explore-root small{color:var(--muted-foreground);direction:ltr;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.explore-path{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:13px}.explore-step{display:inline-flex;align-items:center;gap:4px}
+.explore-bar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px}.explore-bar .field{flex:1 1 240px;margin:0}
+.explore-list{--cols:[name] minmax(0,2fr) [date] max-content [size] max-content [act] max-content}
+button.explore-row{all:unset;box-sizing:border-box;width:100%;cursor:pointer;display:grid;grid-template-columns:subgrid;grid-column:1/-1}

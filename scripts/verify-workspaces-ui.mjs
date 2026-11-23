@@ -515,6 +515,13 @@ try{
   assert.deepEqual(await page.evaluate(async()=>{const root=await navigator.storage.getDirectory(),d=await (await root.getDirectoryHandle('cases')).getDirectoryHandle('TEST-1'),o=[];for await(const [n] of d.entries())o.push(n);return o.sort()}),['صحيفة الدعوى TEST-1.pdf','مستند بلا كود TEST-1.pdf'],'Renamed on the share, nothing else');
   await folders.locator('.story-row',{hasText:'TEST-1'}).first().click();
   await page.getByRole('button',{name:'أوامر الأداء'}).click();await page.getByRole('list',{name:'شركات أوامر الأداء'}).getByText('شركة اختبار').waitFor();
+  // «استكشاف»: a folder at a time, its path above it, a file opened from there (owner, 23 November 2026).
+  {const tabs=page.getByRole('group',{name:'أقسام الملفات'});await tabs.getByRole('button',{name:'استكشاف'}).click();
+   await page.getByRole('list',{name:'المجلدات'}).getByRole('button',{name:/ملفات القضايا/}).click();
+   await page.getByRole('list',{name:'محتوى ملفات القضايا'}).getByRole('button',{name:/TEST-1/}).first().click();
+   const inside=page.getByRole('list',{name:'محتوى TEST-1'});await inside.getByText('صحيفة الدعوى TEST-1.pdf').waitFor();
+   await page.getByRole('navigation',{name:'المسار'}).getByText('TEST-1').waitFor();await screen('file-room-explore');
+   await page.getByRole('navigation',{name:'المسار'}).getByRole('button',{name:'كل المجلدات'}).click();await page.getByRole('list',{name:'المجلدات'}).waitFor();}
   await page.getByRole('group',{name:'أقسام الملفات'}).getByRole('button',{name:'المسح اليومي'}).click();await page.getByRole('list',{name:/^ملفات /}).getByText('scan-0002.pdf').waitFor();await screen('file-room-daily');
   // The scans are read for their names in the background (owner, 16 November 2026: «noticed I gotta stay on that
   // specific tab in order for it to run»): leaving the tab does not stop it. A slow share is played by slowing each read.
