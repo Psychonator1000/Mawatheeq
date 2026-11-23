@@ -519,6 +519,9 @@ try{
   // The scans are read for their names in the background (owner, 16 November 2026: «noticed I gotta stay on that
   // specific tab in order for it to run»): leaving the tab does not stop it. A slow share is played by slowing each read.
   {const tabs=page.getByRole('group',{name:'أقسام الملفات'});
+   // One scan at a time here (a two-core computer), so the reading is still under way when the tab is shown again; on a
+   // stronger computer several are read at once (lib/scan-reading.ts).
+   await page.evaluate(()=>{Object.defineProperty(navigator,'hardwareConcurrency',{configurable:true,get:()=>2})});
    await page.evaluate(()=>{const g=FileSystemFileHandle.prototype.getFile;window.__getFile=g;FileSystemFileHandle.prototype.getFile=async function(){await new Promise(r=>setTimeout(r,2500));return g.call(this)}});
    await page.getByRole('button',{name:'اقتراح الأسماء تلقائياً'}).click();await page.getByRole('button',{name:/^قراءة 0 من 2/}).waitFor();
    await tabs.getByRole('button',{name:'الوارد',exact:true}).click();await tabs.getByRole('button',{name:'المسح اليومي'}).click();

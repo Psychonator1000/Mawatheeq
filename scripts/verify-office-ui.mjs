@@ -182,7 +182,7 @@ try{
  await openTeam();
  // The live preview: press on one page and drag over another, and both take the first one's new setting.
  {await page.getByRole('row').filter({has:page.getByText('salem.ui',{exact:true})}).getByRole('button',{name:'تعديل الصلاحيات',exact:true}).click();
-  const dlg=page.getByRole('dialog'),a=dlg.locator('[data-ve="page:overview"]'),b=dlg.locator('[data-ve="page:clients"]');await a.waitFor();
+  const dlg=page.getByRole('dialog'),a=dlg.locator('[data-ve="page:overview"]'),b=dlg.locator('[data-ve="page:clients"]');await a.waitFor();await a.evaluate(e=>e.scrollIntoView({block:'start'}));
   const ba=await a.boundingBox(),bb=await b.boundingBox();await page.mouse.move(ba.x+ba.width/2,ba.y+ba.height/2);await page.mouse.down();
   await page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2,{steps:8});await page.mouse.up();
   const state=async l=>(await l.getAttribute('aria-label')).split(': ')[1];assert.equal(await state(a),await state(b),'Dragging gives every page passed over the same setting');
