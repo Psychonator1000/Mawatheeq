@@ -126,7 +126,7 @@ function HelperGuide({compact=false}:{compact?:boolean}){
    <li>ثبّت <b>Node.js</b> (الإصدار LTS) إن لم يكن مثبتاً، ثم نزّل هذه الملفات وضعها معاً في مجلد واحد: {HELPER_INSTALL_FILES.map(f=><a key={f} className="btn" href={assetUrl("/"+f)} download aria-label={"تنزيل "+f.split("/").pop()}><Download size={14}/> <bdi>{f.split('/').pop()}</bdi></a>)}</li>
    <li>انقر بزر الفأرة الأيمن على <bdi>install-mawatheeq-files.bat</bdi> واختر «تشغيل كمسؤول» (Run as administrator)، واكتب كلمة مرور حساب Windows الذي يفتح مجلدات الشبكة عندما يُطلب.</li>
    <li>اضغط «إنشاء رمز ربط» هنا وانسخ الرمز: <LinkCode/></li>
-   <li>شغّل <bdi>configure-mawatheeq-files.bat</bdi> بنقرة مزدوجة: يسأل في نوافذ صغيرة عن مسار كل مجلد بصيغة الشبكة (مثل <bdi dir="ltr">\\server\share</bdi>) لا بحرف قرص، ثم عن الرمز. يكتب في النهاية <bdi dir="ltr">Link to the other branches: on</bdi> حين يتصل.</li>
+   <li>شغّل <bdi>configure-mawatheeq-files.bat</bdi> بنقرة مزدوجة: يسأل في نافذته السوداء عن مسار كل مجلد بصيغة الشبكة (مثل <bdi dir="ltr">\\server\share</bdi>؛ ويحوّل حرف القرص المربوط إليها)، ثم الصق الرمز بزر الفأرة الأيمن. يكتب في النهاية <bdi dir="ltr">Link to the other branches: on</bdi> حين يتصل. لا يحتاج PowerShell.</li>
    <li>بعدها أوقف الوصول من الفروع المفعّل من Chrome على هذا الجهاز إن كان مفعّلاً؛ يكفي البرنامج وحده.</li>
   </ol>
   <p className="subtitle">لإلغائه: شغّل <bdi>uninstall-mawatheeq-files.bat</bdi> كمسؤول.</p></div>;

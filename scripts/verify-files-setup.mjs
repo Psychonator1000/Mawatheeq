@@ -1,0 +1,84 @@
+// The Node-only set-up of «برنامج الملفات» (owner, 23 November 2026: PowerShell is blocked by group policy on the
+// office PC): the configure step hands the folders and the connection code to the running program, one folder at a
+// time so a wrong path does not lose the others; mapped drive letters become network paths; the scheduled task has no
+// time limit and restarts.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import { spawn } from 'node:child_process';
+import { createFilesServer } from '../public/helper/mawatheeq-files.mjs';
+import { taskXml, runnerCmd, mappedDrives, cleanPath, CODE } from '../public/helper/setup-mawatheeq-files.mjs';
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mawatheeq-setup-'));
+const scans = path.join(tmp, 'Scans'), daily = path.join(tmp, 'Daily scans');
+fs.mkdirSync(scans); fs.mkdirSync(daily);
+const configPath = path.join(tmp, 'mawatheeq-files.json');
+const { server, listen, stop } = createFilesServer({ configPath, port: 0, bridgeLoop: false });
+const port = await listen();
+const site = http.createServer((req, res) => {
+  if (req.url === '/app-config.json') res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ supabaseUrl: 'https://example.supabase.co', supabasePublishableKey: 'sb_publishable_test-key' }));
+  else res.writeHead(404).end();
+});
+await new Promise(r => site.listen(0, '127.0.0.1', r));
+const script = path.resolve('public/helper/setup-mawatheeq-files.mjs');
+
+function setup(step, input) {
+  return new Promise(resolve => {
+    const child = spawn(process.execPath, [script, step], { env: { ...process.env, MAWATHEEQ_FILES_PORT: String(port), MAWATHEEQ_SITE: 'http://127.0.0.1:' + site.address().port, MAWATHEEQ_SETUP_WAIT: '0' } });
+    let out = ''; child.stdout.on('data', c => out += c); child.stderr.on('data', c => out += c);
+    child.on('close', code => resolve({ code, out }));
+    child.stdin.end(input);
+  });
+}
+
+const id = '0f1e2d3c-4b5a-4968-8776-655443322110', key = 'ab'.repeat(32);
+// Inbox: a pasted path in quotes; daily: kept empty; cases: a folder that does not exist; orders: a good one.
+let r = await setup('configure', [`"${scans}"`, '', path.join(tmp, 'missing'), daily, `${id}.${key}`, ''].join('\r\n'));
+assert.equal(r.code, 0, r.out);
+const saved = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+assert.equal(saved.roots.inbox, scans, 'a pasted path in quotes is saved without them');
+assert.equal(saved.roots.orders, daily, 'a good folder after a wrong one is still saved');
+assert.equal(saved.roots.cases, undefined, 'a folder that does not exist is not saved');
+assert.match(r.out, /NOT SAVED/, 'a wrong folder is reported');
+assert.deepEqual({ ...saved.bridge }, { url: 'https://example.supabase.co', apikey: 'sb_publishable_test-key', key, id }, 'the code and the site settings reach the program');
+assert.match(r.out, /Link to the other branches: starting/);
+
+// Enter everywhere keeps everything; a wrong code is refused and changes nothing.
+r = await setup('configure', ['', '', '', '', 'not-a-code', ''].join('\n'));
+assert.equal(r.code, 1); assert.match(r.out, /not a connection code/);
+assert.deepEqual(JSON.parse(fs.readFileSync(configPath, 'utf8')), saved, 'nothing changes when only Enter is pressed and the code is wrong');
+
+// Not running: says to install first.
+stop(); await new Promise(r => server.close(r));
+r = await setup('configure', '\n\n\n\n\n');
+assert.equal(r.code, 1); assert.match(r.out, /not running on this PC/);
+
+// Paths and the scheduled task.
+const drives = mappedDrives('Status       Local     Remote                    Network\r\n-----\r\nOK           Z:        \\\\SRV\\Office              Microsoft Windows Network\r\nUnavailable  Y:        \\\\SRV2\\Scan Share         Microsoft Windows Network\r\n');
+assert.deepEqual(drives, { Z: '\\\\SRV\\Office', Y: '\\\\SRV2\\Scan Share' });
+assert.equal(cleanPath('"Z:\\Scans\\Daily\\"', drives), '\\\\SRV\\Office\\Scans\\Daily', 'a mapped drive becomes its network path');
+assert.equal(cleanPath('Z:', drives), '\\\\SRV\\Office');
+assert.equal(cleanPath('  \\\\SRV\\Office\\Inbox  ', drives), '\\\\SRV\\Office\\Inbox');
+assert.ok(CODE.test(`${id}.${key}`) && !CODE.test(key));
+const boot = taskXml({ user: 'OFFICE\\Clerk & Co', runner: 'C:\\Mawatheeq\\Files\\run-mawatheeq-files.cmd' });
+assert.match(boot, /<BootTrigger>/); assert.match(boot, /<LogonType>Password<\/LogonType>/);
+assert.match(boot, /<ExecutionTimeLimit>PT0S<\/ExecutionTimeLimit>/, 'no three-day limit');
+assert.match(boot, /<RestartOnFailure><Interval>PT1M<\/Interval><Count>999<\/Count><\/RestartOnFailure>/);
+assert.match(boot, /OFFICE\\Clerk &amp; Co/, 'the account is escaped');
+assert.match(boot, /<Arguments>\/c &quot;C:\\Mawatheeq\\Files\\run-mawatheeq-files.cmd&quot;<\/Arguments>/);
+const logon = taskXml({ user: 'PC\\Clerk', runner: 'C:\\r.cmd', atLogon: true });
+assert.match(logon, /<LogonTrigger><Enabled>true<\/Enabled><UserId>PC\\Clerk<\/UserId><\/LogonTrigger>/); assert.match(logon, /InteractiveToken/); assert.match(logon, /start &quot;&quot; \/min/);
+const runner = runnerCmd('C:\\Program Files\\nodejs\\node.exe');
+assert.match(runner, /"C:\\Program Files\\nodejs\\node.exe" mawatheeq-files.mjs >> "C:\\Mawatheeq\\Files\\mawatheeq-files.log" 2>&1/);
+assert.match(runner, /if %errorlevel%==3 exit \/b 0/); assert.ok(runner.includes('\r\n'));
+// The batch files start Node only: nothing of PowerShell is left in the set-up.
+for (const f of ['install', 'configure', 'uninstall']) {
+  const bat = fs.readFileSync(`public/helper/${f}-mawatheeq-files.bat`, 'utf8');
+  assert.ok(!/powershell/i.test(bat), f + ' needs no PowerShell'); assert.match(bat, new RegExp(`setup-mawatheeq-files.mjs" ${f}`));
+}
+assert.ok(!fs.readdirSync('public/helper').some(f => f.endsWith('.ps1')));
+await new Promise(r => site.close(r));
+fs.rmSync(tmp, { recursive: true, force: true });
+console.log('Passed files set-up without PowerShell: folders one at a time (quotes trimmed, a wrong one reported and the rest kept), mapped drives turned into network paths, the connection code with the site settings, Enter keeps everything, a wrong code changes nothing, not running explained, a start-with-Windows task with no time limit that restarts, and a sign-in fallback.');
