@@ -126,7 +126,7 @@ try {
   assert.deepEqual(fs.readdirSync(path.join(roots.daily, '14-11-2026')), ['نوته جلسه 14 11 2026 WS-1.pdf'], 'Renamed on the share, nothing else');
   assert.deepEqual((await store.list('daily', ['14-11-2026'])).map(e => e.name), ['نوته جلسه 14 11 2026 WS-1.pdf'], 'The listing shown follows');
   await assert.rejects(store.rename('cases', ['WS-1'], 'حكم أول درجة WS-1.pdf', 'كبير WS-1.pdf'), /يوجد ملف بهذا الاسم/);
-  await refused(files(egypt.token, 'ask', { bridgeId: made.id, kind: 'rename', root: 'inbox', path: 'scan-0001.pdf', to: 'x.pdf' }), /المسح اليومي وملفات القضايا فقط/);
+  await refused(files(egypt.token, 'ask', { bridgeId: made.id, kind: 'rename', root: 'inbox', path: 'scan-0001.pdf', to: 'x.pdf' }), /المسح اليومي وملفات القضايا وأوامر الأداء فقط/);
   await refused(files(egypt.token, 'ask', { bridgeId: made.id, kind: 'rename', root: 'daily', path: '14-11-2026/x.pdf', to: '../x.pdf' }), /اسم غير صالح/);
   await refused(files(viewer.token, 'ask', { bridgeId: made.id, kind: 'rename', root: 'daily', path: '14-11-2026/x.pdf', to: 'y.pdf' }));
   // And put in its case's folder too, under the same name, the folder made when new (owner: «does pressing save put a
