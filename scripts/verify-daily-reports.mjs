@@ -53,7 +53,7 @@ assert.equal(mine.report,null);assert.deepEqual(mine.hearings,[]);
 const payload={hearings:[{caseNumber:'2026/1',court:'Synthetic court',decision:'تأجيل للإعلان',next:'2026-12-01'}],admin:[],external:[],other:'',pending:'',notes:''};
 let saved=await daily(reporter.token,'save',{date:today,payload,revision:0});
 assert.equal(saved.revision,1);assert.equal(saved.submittedAt,null);assert.equal(saved.payload.hearings[0].decision,'تأجيل للإعلان');
-await assert.rejects(()=>daily(reporter.token,'save',{date:today,payload,revision:0}),e=>e.code==='40001','A stale copy is refused');
+await assert.rejects(()=>daily(reporter.token,'save',{date:today,payload,revision:0}),e=>e.code==='PT409','A stale copy is refused once, as a conflict (never the retried 40001)');
 saved=await daily(reporter.token,'save',{date:today,payload:{...payload,notes:'ملاحظة'},revision:1,submit:true});
 assert.equal(saved.revision,2);assert.ok(saved.submittedAt,'Submitting stamps the time');
 await assert.rejects(()=>daily(reporter.token,'save',{date:'2999-01-01',payload,revision:0}),/لم يأتِ/);
