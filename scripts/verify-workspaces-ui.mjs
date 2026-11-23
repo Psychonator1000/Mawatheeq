@@ -105,6 +105,14 @@ try{
   // The hearing entered on the file is printed in full (blanks for one not known yet: verify-order-import).
   const text=claim.replace(/<[^>]+>/g,''),line=text.slice(text.indexOf('ستنعقد علناً'),text.indexOf('الساعة الثامنة'));
   assert.match(line,/في يوم \S+ الموافق \d{2}\/\d{2}\/\d{4} الدائرة \(تجاري كلي \/ 1\)/,'The hearing line: '+JSON.stringify(line));}await downloadWord('إنشاء حافظة Word','عقد تجريبي تمت مراجعته','خصم اختبار التحصيل - حافظة');
+ // «السيد أو السيدة» (owner, 23 November 2026: «Mr and Mrs is a must»): a man by his name here; chosen «السيدة» on the
+ // file, the claim and the bundle word themselves for a woman.
+ {const t=x=>x.replace(/<[^>]+>/g,'');let claim=t(await downloadWord('إنشاء صحيفة Word','شركة اختبار التحصيل','خصم اختبار التحصيل - صحيفة دعوى'));
+  assert.ok(claim.includes('السيد/ خصم اختبار التحصيل')&&claim.includes('كويتي الجنسية، ويحمل')&&claim.includes('أعلنته بالآتي')&&!claim.includes('إليها'),'A man: السيد، ويحمل، أعلنته');
+  await page.getByRole('tab',{name:/^الأطراف والمطالبة/}).click();await page.getByRole('combobox',{name:'السيد أو السيدة'}).click();await page.getByRole('option',{name:'السيدة',exact:true}).click();await click('حفظ ملف التحصيل');await page.getByRole('tab',{name:/^الحافظة والمستندات/}).click();
+  claim=t(await downloadWord('إنشاء صحيفة Word','شركة اختبار التحصيل','خصم اختبار التحصيل - صحيفة دعوى'));
+  for(const w of ['السيدة/ خصم اختبار التحصيل','كويتية الجنسية، وتحمل','وتعلن في: عنوان تجريبي','أعلنتها بالآتي','المعلن إليها','وسلمتها','وكلفتها','مع إلزامها'])assert.ok(claim.includes(w),'A woman: '+w);
+  assert.ok(t(await downloadWord('إنشاء حافظة Word','عقد تجريبي تمت مراجعته','خصم اختبار التحصيل - حافظة')).includes('مدعى عليها'),'The bundle names her «مدعى عليها»');}
  await screen('collections-review-desktop');
  // File statements (إفادات): a call that is not done yet becomes a due follow-up.
  await page.getByRole('tab',{name:/^إفادات الملف/}).click();await page.getByRole('combobox',{name:'إجراء التحصيل أو التنفيذ'}).click();await page.getByRole('option',{name:'اتصال بالخصم',exact:true}).click();

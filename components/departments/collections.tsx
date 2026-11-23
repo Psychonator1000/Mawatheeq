@@ -12,7 +12,7 @@ import {toast} from 'sonner';
 import {departmentRequest} from '@/lib/local-auth';
 import {type CaseSummary,type CollectionData,type CollectionRecord,newDepartmentRecord} from '@/lib/departments';
 import type {Permissions} from '@/lib/permissions';
-import {blankDocument,amountInWords,joinNames,partyLabel,partyNames,type CollectionParty} from '@/lib/document-fields';
+import {blankDocument,amountInWords,guessGender,joinNames,partyLabel,partyNames,type CollectionParty} from '@/lib/document-fields';
 import {COLLECTION_FIELDS,COLLECTION_LABELS,missingDocumentFields,missingFieldKeys} from '@/lib/collection-documents';
 import {ALL_FILE_STATUSES as FILE_STATUSES,CLOSED_STATUSES,STATEMENT_CATEGORIES,STATEMENT_STATUSES,PAYMENT_TYPES,dueStatements,fils,kwd,kwdPlain,position,civilIdValid,debtorKey,roundRobin} from '@/lib/collections';
 import {clientName,tidyName} from '@/lib/clients';
@@ -21,6 +21,7 @@ import {emptyCase,formatDate,todayISO,type CaseRecord,caseCode} from '@/lib/doma
 import Needs,{type NeedList} from '../needs';
 import {listHtml,printHtml} from '@/lib/print';
 import {Field,DateField,Empty,Choice,api} from '../shared';
+import {FilterBox} from '../filter-select';
 import {OfficeSelect,officeTime} from '../office-shared';
 import PageNavigation from '../page-navigation';
 import {Tabs,TabsList,TabsTrigger,TabsContent} from '../ui/tabs';
@@ -270,7 +271,7 @@ function CollectionEditor({opponents,initial,cases:loadedCases,access,statements
   {saved.revision?<CaseLink ask={linkAsk} onAsked={clearAsk} file={saved} cases={cases} unsaved={editable&&dirty} editable={editable&&!dirty} allScope={allScope} onLinked={r=>{setSaved(r);setDraft(r);onChanged()}}/>
    :<CasePicker cases={cases} value={draft.caseId} optional={allScope} onChange={id=>{const c=cases.find(c=>c.id===id);setDraft(r=>({...r,caseId:id,payload:{...r.payload,company:r.payload.company||(c?clientName(c):''),defendant:r.payload.defendant||c?.opponent||''}}))}}/>}
   <ClientLink value={draft.payload.clientEntityId||''} clients={clients} company={p.company} onChange={v=>set('clientEntityId',v)}/>
-  {COLLECTION_FIELDS.map(([title,fields],i)=><Fragment key={title}><section className="department-form-section"><h3>{title}</h3><div className="form-grid">{fields.map(([key,label])=>needWrap(key,key==='hearingCircuit'?<CircuitField key={key} label={label} value={String(draft.payload[key]||'')} onChange={v=>set(key,v)}/>:key.toLowerCase().includes('date')?<DateField key={key} label={label} value={String(draft.payload[key]||'')} onChange={v=>{set(key,v);if(key==='hearingDate'&&weekdayOf(v))set('hearingDay',weekdayOf(v))}}/>:key==='hearingDay'?<label key={key} className="field"><span>{label}</span><Choice label={label} value={String(draft.payload[key]||'')} onChange={v=>set(key,v)} options={[...new Set([...WEEKDAYS,String(draft.payload[key]||'')])]}/></label>:<Field key={key} label={label} value={String(draft.payload[key]||'')} onChange={v=>{set(key,v);if(key==='company')linkClient(v)}} suggestions={key==='nationality'?NATIONALITIES:key==='court'||key==='hearingCourt'?COURTS:key==='company'?clients.map(c=>c.name):key==='defendant'?opponents:undefined} type={key==='phone'?'tel':'text'}/>))}</div></section>
+  {COLLECTION_FIELDS.map(([title,fields],i)=><Fragment key={title}><section className="department-form-section"><h3>{title}</h3><div className="form-grid">{fields.map(([key,label])=>needWrap(key,key==='defendantGender'?<GenderField key={key} label={label} value={String(draft.payload[key]||'')} name={String(draft.payload.defendant||'')} onChange={v=>set(key,v)}/>:key==='hearingCircuit'?<CircuitField key={key} label={label} value={String(draft.payload[key]||'')} onChange={v=>set(key,v)}/>:key.toLowerCase().includes('date')?<DateField key={key} label={label} value={String(draft.payload[key]||'')} onChange={v=>{set(key,v);if(key==='hearingDate'&&weekdayOf(v))set('hearingDay',weekdayOf(v))}}/>:key==='hearingDay'?<label key={key} className="field"><span>{label}</span><Choice label={label} value={String(draft.payload[key]||'')} onChange={v=>set(key,v)} options={[...new Set([...WEEKDAYS,String(draft.payload[key]||'')])]}/></label>:<Field key={key} label={label} value={String(draft.payload[key]||'')} onChange={v=>{set(key,v);if(key==='company')linkClient(v)}} suggestions={key==='nationality'?NATIONALITIES:key==='court'||key==='hearingCourt'?COURTS:key==='company'?clients.map(c=>c.name):key==='defendant'?opponents:undefined} type={key==='phone'?'tel':'text'}/>))}</div></section>
    {i===0&&<ExtraParties plaintiffs={p.plaintiffs||[]} defendants={p.defendants||[]} clients={clients} opponents={opponents} onChange={(k,v)=>set(k,v)}/>}</Fragment>)}
   {!!p.civilId&&!civilIdValid(p.civilId)&&<p className="notice" role="alert">الرقم المدني {p.civilId} لا يطابق رقم التحقق أو تاريخ الميلاد فيه. راجعه مع المصدر قبل إعداد المستندات.</p>}
   {!!related.length&&<section className="department-form-section"><h3>ملفات أخرى لنفس الخصم ({related.length})</h3><p className="subtitle">بنفس الرقم المدني{p.civilId?'':' أو الاسم'}. يمكن متابعتها معاً أو ضمها في دعوى واحدة.</p><ul className="linked-files">{related.map(f=><li key={f.id}><b>ملف {f.payload.code||'بلا رقم'}</b><span>{f.payload.company}</span><small>{[f.payload.fileStatus,f.payload.amount&&kwd(fils(f.payload.amount))+' د.ك',f.caseId?'مرتبط بقضية':'بلا قضية'].filter(Boolean).join(' · ')}</small><button type="button" className="btn" disabled={dirty} title={dirty?'احفظ التعديلات أولاً':undefined} onClick={()=>onOpenFile(f)}>فتح</button></li>)}</ul></section>}
@@ -373,6 +374,15 @@ function ExistingCase({c,via,fileId,busy,onLink}:{c:CaseSummary;via:'code'|'auto
    :<small>لا يرتبط بها أي ملف تحصيل بعد.</small>}
   {linked?<small>هذا الملف مرتبط بها بالفعل.</small>:<button type="button" className="btn" disabled={busy} onClick={onLink}><Link2 size={15}/> ربط هذا الملف بهذه القضية بدلاً من إنشاء قضية</button>}
  </div>;
+}
+
+/**
+ * «السيد» or «السيدة» for the opposite party (owner, 23 November 2026: «Mr and Mrs is a must in the app everywhere»):
+ * left on «تلقائي», the papers follow the first name; chosen here, they follow the choice.
+ */
+function GenderField({label,value,name,onChange}:{label:string;value:string;name:string;onChange:(v:string)=>void}){
+ const guess=guessGender(name);
+ return <label className="field"><span>{label}</span><FilterBox label={label} value={value} onChange={onChange} empty={'تلقائي: '+(guess==='f'?'السيدة':'السيد')} options={[{value:'m',label:'السيد'},{value:'f',label:'السيدة'}]}/></label>;
 }
 
 /** Further plaintiffs and defendants: one person can sue several, and several can sue one. The first of each side stays

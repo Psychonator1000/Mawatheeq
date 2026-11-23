@@ -226,7 +226,12 @@ export function assessText(raw:string){
 // not «مصر» (owner, 14 November 2026: the claims of non-Kuwaiti debtors read «مصر، ويحمل بطاقة مدنية»). Junk from a
 // scan («yma») gives nothing, so the claim keeps its dotted blank to fill by hand.
 const NATIONALITY_WORDS:Record<string,string>={'الكويت':'كويتي','كويت':'كويتي','مصر':'مصري','الفلبين':'فلبيني','السعوديه':'سعودي','المملكه العربيه السعوديه':'سعودي','سوريا':'سوري','سوريه':'سوري','الهند':'هندي','ايران':'إيراني','الاردن':'أردني','العراق':'عراقي','السودان':'سوداني','عمان':'عماني','سلطنه عمان':'عماني','لبنان':'لبناني','فلسطين':'فلسطيني','اليمن':'يمني','البحرين':'بحريني','قطر':'قطري','الامارات':'إماراتي','الامارات العربيه المتحده':'إماراتي','باكستان':'باكستاني','بنجلاديش':'بنغلاديشي','بنغلاديش':'بنغلاديشي','سريلانكا':'سريلانكي','سيريلانكا':'سريلانكي','نيبال':'نيبالي','تونس':'تونسي','المغرب':'مغربي','الجزائر':'جزائري','ليبيا':'ليبي','اثيوبيا':'إثيوبي','تركيا':'تركي','افغانستان':'أفغاني','اندونيسيا':'إندونيسي','الصين':'صيني','كندا':'كندي','بريطانيا':'بريطاني','المملكه المتحده':'بريطاني','الولايات المتحده':'أمريكي','الولايات المتحده الامريكيه':'أمريكي','امريكا':'أمريكي'};
-export function nationalityPhrase(raw:string):string{
+export function nationalityPhrase(raw:string,gender:Gender='m'):string{
+  const phrase=maleNationality(raw);
+  // A woman: «كويتي الجنسية» → «كويتية الجنسية», «غير محدد الجنسية» → «غير محددة الجنسية» (boss's claim, 23 November 2026).
+  return gender==='f'?phrase.replace(/^(.*?[يد])( الجنسي[ةه])$/,'$1ة$2'):phrase;
+}
+function maleNationality(raw:string):string{
   const v=String(raw||'').replace(/\s+/g,' ').trim();
   if(!v||/[A-Za-z]/.test(v))return '';
   if(/الجنسي[ةه]|المقيمين|بدون|غير محدد/.test(v))return /^المقيمين/.test(v)?'من '+v:v;
@@ -284,4 +289,69 @@ export function handwrittenBlanks(d: Partial<Record<'hearingDay' | 'hearingDate'
   if (!String(d.hearingDate || '').trim()) out.hearingDate = gap(8) + '/' + gap(8) + '/' + year;
   if (!String(d.hearingCircuit || '').trim()) out.hearingCircuit = gap(14);
   return out;
+}
+
+/**
+ * «السيد» or «السيدة» (owner, 23 November 2026: «Mr and Mrs is a must in the app everywhere»): a party is a man or a
+ * woman as chosen on the file, else as the first name tells: women's names ending in «ة/ه» (not «عبدالله», «حمزة»,
+ * «طه» …) or known ones («مريم», «هند», «موضي», «عذاري», «مها», «ماري» …); anything else is taken for a man.
+ */
+export type Gender = 'm' | 'f';
+const arabicKey = (s: string) => s.replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[ـ\u064b-\u065f\u0670]/g, '');
+const MEN_ENDING_H = new Set(['حمزه', 'اسامه', 'طلحه', 'عبيده', 'معاويه', 'عطيه', 'جمعه', 'قتيبه', 'عكرمه', 'خليفه', 'حذيفه', 'عروه', 'ربيعه', 'شيبه', 'ضمره', 'عنتره', 'مسلمه', 'سلامه', 'نوفه', 'طه', 'وجيه', 'نبيه', 'فقيه', 'سيبويه', 'ماجه', 'شاه', 'عبده', 'حماده', 'ابوطه']);
+const WOMEN = new Set(['مريم', 'زينب', 'هند', 'سعاد', 'امل', 'مني', 'هدي', 'ليلي', 'سلمي', 'نهي', 'سلوي', 'لبني', 'بشري', 'ندي', 'رؤي', 'ضحي', 'دعاء', 'اسماء', 'شيماء', 'نجلاء', 'هيفاء', 'وفاء', 'صفاء', 'رجاء', 'عبير', 'حنان', 'ايمان', 'نوال', 'احلام', 'سهام', 'ابتسام', 'وئام', 'مرام', 'ريم', 'رهف', 'شهد', 'دلال', 'نسرين', 'ياسمين', 'شيرين', 'نيفين', 'جيهان', 'سوزان', 'كوثر', 'عفاف', 'هيام', 'الهام', 'افنان', 'غدير', 'عهود', 'اريج', 'نوف', 'بدور', 'بشاير', 'موضي', 'عذاري', 'اماني', 'تهاني', 'بندري', 'البندري', 'العنود', 'عنود', 'جواهر', 'مها', 'هيا', 'رشا', 'لما', 'رنا', 'دينا', 'رولا', 'لينا', 'ريما', 'دانيا', 'علا', 'هاجر', 'فريال', 'مشاعل', 'وعد', 'سديم', 'اسرار', 'نوير', 'فجر', 'فجري', 'سحر', 'قمر', 'نجود', 'شوق', 'رغد', 'غلا', 'رزان', 'جنان', 'حلا', 'ميار', 'لجين', 'رحاب', 'انتصار', 'اعتماد', 'منار', 'نور', 'ماري', 'ماريا', 'ماورين', 'دونا', 'سابرا', 'روز', 'روزا', 'انجيل', 'جوي', 'ميشيل']);
+export function guessGender(name: string): Gender {
+  const first = arabicKey(String(name || '').replace(/^\s*(السيد[ةه]?|السادة)\s*\/?\s*/, '').trim()).split(/\s+/)[0] || '';
+  if (!first || /^عبد/.test(first) || /الله$/.test(first)) return 'm';
+  if (WOMEN.has(first)) return 'f';
+  return /ه$/.test(first) && !MEN_ENDING_H.has(first) ? 'f' : 'm';
+}
+/** The gender chosen on the file, else guessed from the name. */
+export const partyGender = (chosen: unknown, name: string): Gender => chosen === 'f' || chosen === 'm' ? chosen : guessGender(name);
+/**
+ * The words of the papers that follow the opposite party: «السيد/السيدة», «ويحمل/وتحمل», «المعلن إليه/إليها» … One
+ * party only; several are «السادة» and otherwise worded after the first.
+ */
+export function genderWords(gender: Gender, several = false): Record<string, string> {
+  const f = gender === 'f';
+  return {
+    title: several ? 'السادة/' : f ? 'السيدة/' : 'السيد/',
+    carries: f ? 'وتحمل' : 'ويحمل', servedAt: f ? 'وتعلن' : 'ويعلن', informedHim: f ? 'أعلنتها' : 'أعلنته',
+    toHim: f ? 'إليها' : 'إليه', heRefused: f ? 'أنها امتنعت' : 'أنه امتنع', pays: f ? 'تؤدي' : 'يؤدي',
+    handedHim: f ? 'وسلمتها' : 'وسلمته', summonedHim: f ? 'وكلفتها' : 'وكلفته', obligeHim: f ? 'إلزامها' : 'إلزامه',
+    defendantWord: f ? 'مدعى عليها' : 'مدعى عليه', theDefendant: f ? 'المدعى عليها' : 'المدعى عليه'
+  };
+}
+/** A suggested paper's line worded for a woman («المدعى عليه» → «المدعى عليها»), and back. */
+export const genderLine = (text: string, gender: Gender) => gender === 'f' ? text.replace(/(لمدعى عليه)(?![\u0621-\u064a])/g, '$1ا') : text.replace(/(لمدعى عليه)ا(?![\u0621-\u064a])/g, '$1');
+/**
+ * An address as the boss writes it on the claim (23 November 2026): «خيطان - قطعة 5 - شارع 46 - قسيمة 162 - منزل 20 -
+ * الدور الأرضي - الرقم الآلي للوحدة 12203841» → «خيطان، قطعة (5)، شارع (46)، قسيمة (162)، منزل (20). الدور الأرضي،
+ * الرقم الآلي للوحدة 12203841»: commas, numbers in brackets, «ق/ش/ج/م» written out, the place then the unit after a full
+ * stop, and the address's own number left out when the unit's is there. Anything it does not know is kept as written.
+ */
+export function paperAddress(raw: string): string {
+  const parts = String(raw || '').replace(/\s+/g, ' ').split(/\s+[-–/]\s+|\s*[،,]\s*|\s+-(?=\S)|(?<=\S)-\s+/).map(s => s.trim()).filter(s => s && !/^[.\-–]+$/.test(s));
+  if (!parts.length) return '';
+  const place: string[] = [], unit: string[] = [];
+  // Full words first; a one-letter short form only before a space, a dot or a digit («ق 3», «ق2», «ش.»).
+  const short = (full: string, letter: string) => `^(?:${full}|${letter}(?=[\\s.\\d]))\\s*\\.?\\s*(.+)$`;
+  const word: [RegExp, string, 'place' | 'unit'][] = [
+    [new RegExp(short('قطع[ةه]', 'ق')), 'قطعة', 'place'], [new RegExp(short('شارع', 'ش')), 'شارع', 'place'], [new RegExp(short('جاد[ةه]', 'ج')), 'جادة', 'place'],
+    [/^قسيم[ةه]\s*\.?\s*(.+)$/, 'قسيمة', 'place'], [new RegExp(short('منزل', 'م')), 'منزل', 'place'], [/^مبنى\s*\.?\s*(.+)$/, 'مبنى', 'place'],
+    [/^شق[ةه]\s*\.?\s*(.+)$/, 'شقة', 'unit'], [/^وحد[ةه]\s*\.?\s*(.+)$/, 'وحدة', 'unit'], [/^(?:طابق|الطابق|الدور|دور)\s*\.?\s*(.+)$/, 'الدور', 'unit']];
+  let addressNumber = '', unitNumber = '';
+  for (const part of parts) {
+    const pac = part.match(/^الرقم الآلي (للعنوان|للوحد[ةه])\s*:?\s*(\d+)$/);
+    if (pac) { if (/للعنوان/.test(pac[1])) addressNumber = 'الرقم الآلي للعنوان ' + pac[2]; else unitNumber = 'الرقم الآلي للوحدة ' + pac[2]; continue; }
+    if (/^(?:الدور|الطابق)\s+الأرضي$/.test(part) || /^(?:طابق|الطابق|الدور)\s*0$/.test(part)) { unit.push('الدور الأرضي'); continue; }
+    const hit = word.find(([re]) => re.test(part));
+    if (!hit) { (unit.length ? unit : place).push(part); continue; }
+    const value = part.match(hit[0])![1].trim();
+    if (/^[.\-–]+$/.test(value)) continue;
+    (hit[2] === 'unit' ? unit : place).push(/^[\d٠-٩A-Za-zء-ي]{1,6}$/.test(value) && /\d/.test(value) ? `${hit[1]} (${value})` : `${hit[1]} ${value}`);
+  }
+  if (unitNumber) unit.push(unitNumber); else if (addressNumber) unit.push(addressNumber);
+  const where = place.join('، ');
+  return [where && where.replace(/\.?$/, '.'), unit.join('، ')].filter(Boolean).join(' ');
 }
