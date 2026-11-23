@@ -565,8 +565,11 @@ assert.equal(await motion.evaluate(()=>document.documentElement.dataset.motion),
 // Light mode turns the heavy effects off while the app keeps working.
 await motion.evaluate(()=>{const k='mawatheeq.appearance.v1',a=JSON.parse(localStorage.getItem(k)||'{}');localStorage.setItem(k,JSON.stringify({...a,performance:'lite'}))});await motion.reload();await motion.waitForTimeout(800);
 assert.equal(await motion.evaluate(()=>document.documentElement.dataset.perf),'lite');
-await motion.locator('.ambient-canvas').waitFor({state:'attached'});assert.equal(await motion.evaluate(()=>getComputedStyle(document.querySelector('.ambient-canvas')).display),'none','light mode stops the animated backdrop');
-assert.equal(await motion.evaluate(()=>getComputedStyle(document.querySelector('.topbar')).backdropFilter),'none','light mode drops glass blur');
+// Read in one step: the layer can be drawn again right after the reload, replacing the element between two calls.
+await motion.waitForFunction(()=>{const c=document.querySelector('.ambient-canvas');return !!c&&getComputedStyle(c).display==='none'},null,{timeout:8000}).catch(()=>{});
+assert.equal(await motion.evaluate(()=>{const c=document.querySelector('.ambient-canvas');return c?getComputedStyle(c).display:'missing'}),'none','light mode stops the animated backdrop');
+await motion.locator('.topbar').first().waitFor({state:'attached'});
+assert.equal(await motion.evaluate(()=>{const t=document.querySelector('.topbar');return t?getComputedStyle(t).backdropFilter:'missing'}),'none','light mode drops glass blur');
 await lively.close();
 // Staff chat: the owner writes to a colleague with a case reference; the colleague sees the unread badge, opens the
 // case from the reference, and replies with a file; the owner downloads it and starts a group.
