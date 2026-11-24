@@ -224,8 +224,14 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
     }
   }
   /** One round: say it is here (each minute, with which folders it has), then answer what is waiting. The wait before the next. */
+  // Questions being answered now. New ones are taken while slow ones are still on their way (owner, 24 November 2026:
+  // «super slow, slow loading, slow everything»: a batch waited for its slowest answer, a whole folder's listing or a
+  // big file, before any other question was taken, so a colleague's clicks queued behind it for up to two minutes).
+  const answering = new Set();
+  const MAX_AT_ONCE = 8;
   async function tick() {
     if (!config.bridge?.key) { bridge.state = 'off'; return 5000; }
+    if (answering.size >= MAX_AT_ONCE) return 300;
     try {
       if (Date.now() - bridge.hello > 60000) {
         const s = await status(), roots = {};
@@ -235,8 +241,8 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
       const r = await call('next');
       if (bridge.state !== 'on') log('متصل بالخادم: يمكن فتح الملفات من الفروع.');
       bridge.state = 'on'; bridge.error = '';
-      await Promise.all((r?.requests || []).map(answer));
-      return r?.busy ? 1000 : 4000;
+      for (const q of r?.requests || []) { const p = answer(q).finally(() => answering.delete(p)); answering.add(p); }
+      return answering.size || r?.requests?.length ? 300 : r?.busy ? 1000 : 4000;
     } catch (e) {
       if (bridge.error !== e.message) log('الوصول من الفروع: ' + e.message);
       bridge.state = e.code === '28000' ? 'revoked' : 'error'; bridge.error = e.message;
@@ -300,7 +306,7 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
       return json(code, { error: e.code === 'ENOENT' ? 'الملف أو المجلد غير موجود.' : e.code === 'EACCES' || e.code === 'EPERM' ? 'لا يملك هذا الجهاز إذن الوصول إلى هذا المسار.' : e.message });
     }
   });
-  return { server, tick, stop: () => { stopped = true; clearTimeout(timer); timer = null; },
+  return { server, tick, settle: () => Promise.all([...answering]), stop: () => { stopped = true; clearTimeout(timer); timer = null; },
     listen: () => new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', () => { startBridge(); resolve(server.address().port); }); }) };
 }
 

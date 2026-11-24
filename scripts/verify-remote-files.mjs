@@ -102,14 +102,16 @@ try {
 
   // From Egypt: every question answered by the program's next round (the store waits by letting it run).
   let rounds = 0;
-  const store = remoteStore(bridges[0], (a, d) => files(egypt.token, a, d), async () => { rounds++; await helper.tick(); });
+  // Each wait a turn of the clock, as in the app: the program answers alongside its next questions, not within them.
+  const store = remoteStore(bridges[0], (a, d) => files(egypt.token, a, d), async () => { rounds++; await helper.tick(); await new Promise(r => setTimeout(r, 5)); });
   const inbox = await filesIn(store, 'inbox');
   assert.deepEqual(inbox.map(f => [f.name, f.size]), [['scan-0001.pdf', 18]]);
   assert.equal(await (await store.read('inbox', ['scan-0001.pdf'])).text(), '%PDF-1.4 inbox one');
   // A whole tab is one question: the case folders come with their files.
-  const before = rounds, cases = await folderSummaries(store, 'cases', undefined, true);
+  const lists = async () => { await db.exec('reset role'); const n = (await db.query("select count(*)::int n from mawatheeq_private.file_requests where kind='list'")).rows[0].n; await db.exec('set role anon'); return n; };
+  const before = await lists(), cases = await folderSummaries(store, 'cases', undefined, true);
   assert.deepEqual(cases.map(f => [f.name, f.count]), [['WS-1', 2]]);
-  assert.ok(rounds - before <= 2, 'The case folders were listed in one question, not one per folder');
+  assert.equal(await lists() - before, 1, 'The case folders were listed in one question, not one per folder');
   const days = await dailyCounts(store);
   assert.deepEqual([...days.entries()].map(([d, v]) => [d, v.count]).sort(), [['2026-11-14', 1], ['2026-11-15', 1]]);
   assert.deepEqual((await folderSummaries(store, 'orders')).map(f => [f.name, f.count]), [['شركة الاختبار', 1]]);
@@ -190,6 +192,22 @@ try {
    assert.deepEqual(local1, { status: 200, data: { name: 'مدين - صحيفة دعوى.docx', written: true } });
    assert.equal((await local('POST', '/write', { root: 'orders', path: 'شركة الاختبار', name: 'x.exe', replace: true, data: 'eA==' })).status, 400, 'Word papers only');
    assert.equal((await local('POST', '/write', { root: 'orders', path: '../..', name: 'x.docx', replace: true, data: 'eA==' })).status, 400, 'Never outside its folders');}
+
+  // The files program takes new questions while a slow one is still being answered (owner, 24 November 2026: «super slow»:
+  // a colleague's folder waited behind a batch's slowest answer for up to two minutes).
+  {let release; const held = new Promise(r => { release = r; }), asked = [];
+   const queue = [[{ id: 'w1', kind: 'write', root: 'orders', path: 'شركة الاختبار/بطيء.docx', to: 'skip' }], [{ id: 'r1', kind: 'read', root: 'inbox', path: 'scan-0001.pdf', depth: 0 }]];
+   const fake = async (_u, init) => { const { p_action, p_data } = JSON.parse(init.body); asked.push(p_action + (p_data?.id ? ':' + p_data.id : ''));
+    if (p_action === 'upload') await held;
+    const body = p_action === 'next' ? { requests: queue.shift() || [], busy: true } : p_action === 'upload' ? { data: Buffer.from('x').toString('base64') } : p_action === 'hello' ? { name: 'x' } : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) }; };
+   const other = createFilesServer({ configPath: path.join(tmp, 'mawatheeq-files.json'), port: 0, fetchImpl: fake, bridgeLoop: false });
+   assert.equal(await other.tick(), 300, 'A slow question taken: it looks again at once');
+   await other.tick(); await new Promise(r => setTimeout(r, 200));
+   assert.ok(asked.includes('done:r1') && !asked.includes('done:w1'), 'The file asked after it is answered first: ' + asked.join(' '));
+   release(); await other.settle();
+   assert.ok(asked.includes('done:w1'));
+   fs.rmSync(path.join(roots.orders, 'شركة الاختبار', 'بطيء.docx'), { force: true });}
 
   // Listings travel compressed (owner, 16 November 2026: the cases folder was 3 MB each time).
   await db.exec('reset role');
