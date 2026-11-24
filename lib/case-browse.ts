@@ -1,9 +1,11 @@
-import { type CaseRecord, caseCode } from './domain.ts';
+import { type CaseRecord, caseCode, todayISO } from './domain.ts';
+import { nextSitting, shiftDays } from './case-desk.ts';
 import type { ClientEntity } from './clients';
 
 export type CaseFilters = { search: string; year: string; month: string; code: string; client: string; opponent: string; numberStatus: string; category: string; clientEntityId: string; analysisField:string;analysisValue:string;
-  /** «none»: cases with no lawyer named; «set»: cases with one. */ lawyerSet?: string; /** The file's recorded status (منتهي، تنفيذ، متداول…), «-» for none. */ fileStatus?: string };
-export const EMPTY_CASE_FILTERS: CaseFilters = { search: '', year: '', month: '', code: '', client: '', opponent: '', numberStatus: '', category: '', clientEntityId: '', analysisField:'',analysisValue:'', lawyerSet: '', fileStatus: '' };
+  /** «none»: cases with no lawyer named; «set»: cases with one. */ lawyerSet?: string; /** The file's recorded status (منتهي، تنفيذ، متداول…), «-» for none. */ fileStatus?: string;
+  /** Its next session (owner, 24 November 2026): «upcoming» today or later, «week» within seven days, «month» within thirty, «none» none ahead. */ sessions?: string };
+export const EMPTY_CASE_FILTERS: CaseFilters = { search: '', year: '', month: '', code: '', client: '', opponent: '', numberStatus: '', category: '', clientEntityId: '', analysisField:'',analysisValue:'', lawyerSet: '', fileStatus: '', sessions: '' };
 /** A case's recorded file status as shown and filtered: the text as stored, trimmed. */
 export const fileStatusOf = (record: CaseRecord) => String(record.legacyStatus ?? '').trim();
 const analysisFields=['type','outcome','status','appeal','appealRecorded'];
@@ -107,7 +109,15 @@ export function matchesCaseFilters(record: CaseRecord, filters: CaseFilters) {
     && includes(record.opponent, filters.opponent)
     && (!filters.lawyerSet || (filters.lawyerSet === 'none') === !String(record.lawyer ?? '').trim())
     && (!filters.fileStatus || (filters.fileStatus === '-' ? !fileStatusOf(record) : fileStatusOf(record) === filters.fileStatus))
+    && (!filters.sessions || sessionsMatch(record, filters.sessions))
     && (!filters.search || searchText(record).includes(normalizeSearch(filters.search)));
+}
+/** Whether a case's next session (what its latest sitting was adjourned to) is as asked, from today. */
+export function sessionsMatch(record: CaseRecord, sessions: string, today = todayISO()) {
+  const next = nextSitting(record), ahead = !!next && next >= today;
+  if (sessions === 'none') return !ahead;
+  if (!ahead) return false;
+  return sessions === 'week' ? next <= shiftDays(today, 7) : sessions === 'month' ? next <= shiftDays(today, 30) : true;
 }
 
 export function monthlyCaseCounts(records: CaseRecord[], year: string) {

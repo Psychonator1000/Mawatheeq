@@ -23,7 +23,7 @@ export default function CaseFilterFields({ records, clients, filters, onChange, 
 }) {
   const opponentList = useId(), codeList = useId();
   // The detailed fields fold away until asked for, and stay open while one of them is set.
-  const [open, setOpen] = useState(false), set = [filters.year, filters.month, filters.code, filters.clientEntityId, filters.opponent, filters.lawyerSet, filters.fileStatus].filter(Boolean).length;
+  const [open, setOpen] = useState(false), set = [filters.year, filters.month, filters.code, filters.clientEntityId, filters.opponent, filters.lawyerSet, filters.fileStatus, filters.sessions].filter(Boolean).length;
   const options = useMemo(() => { const base = baseOptions(records);
     return filters.year && !base.years.includes(filters.year) ? { ...base, years: unique([...base.years, filters.year]).reverse() } : base; }, [records, filters.year]);
   // Typing suggestions: only the entries matching what is typed (at most 30). Listing every code and opponent put
@@ -55,6 +55,9 @@ export default function CaseFilterFields({ records, clients, filters, onChange, 
         <option value="">الكل</option><option value="none">بلا محامٍ ({counts.none})</option><option value="set">مسجل لها محامٍ ({counts.set})</option></SelectList></label>
       <label className="field"><span>حالة الملف</span><SelectList aria-label="حالة الملف" value={filters.fileStatus || ''} onChange={e => onChange('fileStatus', e.target.value)}>
         <option value="">كل الحالات</option>{counts.statuses.map(([k, n]) => <option key={k} value={k}>{k === '-' ? 'بلا حالة' : k} ({n})</option>)}</SelectList></label>
+      {/* The next session (owner, 24 November 2026: «how many galasat are yet to come»). */}
+      <label className="field"><span>الجلسات</span><SelectList aria-label="الجلسات" value={filters.sessions || ''} onChange={e => onChange('sessions', e.target.value)}>
+        <option value="">الكل</option><option value="week">جلسة خلال أسبوع</option><option value="month">جلسة خلال شهر</option><option value="upcoming">لها جلسة قادمة</option><option value="none">بلا جلسة قادمة</option></SelectList></label>
     </div>}
     <datalist id={codeList}>{codeHints.map(value => <option key={value} value={value}/>)}</datalist>
     <datalist id={opponentList}>{opponentHints.map(value => <option key={value} value={value}/>)}</datalist>

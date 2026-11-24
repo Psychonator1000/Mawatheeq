@@ -73,6 +73,10 @@ The owner requested on 25 September 2026 that Mawatheeq run through GitHub with 
 - «استيراد القضايا من Excel» (`import_workbook`, settings power) previews with a dry run, then adds unmatched judgments (rows without an internal ID included), fills only empty fields of matched judgments and lists differing values and invalid dates in `importReview`; it stops at helper tables pasted under the main sheet and never overwrites website values. Run `test:excel`, `test:office` and the office browser test when changing it.
 - Keep private import plans and source workbooks outside the public repository. Use revision checks, snapshots, and reconciliation for shared-data updates. Run `test:excel` when changing workbook parsing.
 
+## The register's summary tiles (24 November 2026)
+
+- Owner: «notice how I couldn't know based on the number and I couldn't filter». Each tile says what its number counts («قضية في السجل», «قضية تأمين», «قضية اتصالات»…). «التأمين» and «اتصالات» show «متداول» (the recorded file status) and «جلسات قادمة» beside their results, and each part shows its cases alone; «الجلسات القادمة» counts the cases whose latest sitting was adjourned to today or later (within a week, within a month, all), each a filter too, as is «الجلسات» among the filters. A section counts a case marked for it or whose client profile is of that sector: Zain, Ooredoo and STC were set to «اتصالات» the same day at the owner's yes (backup `backup_2026_11_11`, kind `client_entity`).
+
 ## Court levels
 
 - Cases move ابتدائي → استئناف → تمييز. The record holds the current level; each level left is kept in `stages` exactly as it stood, with its own number, court, judgment and procedures.

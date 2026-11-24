@@ -5,6 +5,7 @@ import { daysAr, caseLine, casePulse } from '../lib/case-line.ts';
 import { clientLine, clientStats } from '../lib/client-line.ts';
 import { workLine, workPulse } from '../lib/work-line.ts';
 import { DEFAULT_RULES, caseState } from '../lib/domain.ts';
+import { sessionsMatch } from '../lib/case-browse.ts';
 
 assert.deepEqual([1, 2, 3, 10, 11, 42, 103].map(n => daysAr(n)), ['يوم واحد', 'يومان', '3 أيام', '10 أيام', '11 يوماً', '42 يوماً', '103 أيام']);
 assert.equal(daysAr(2, true), 'يومين');
@@ -33,6 +34,18 @@ assert.equal(l.step, 3); assert.equal(l.edge, 'green'); assert.match(l.story, /�
 const cases = [mk({ id: 'a', type: 'حكم أول درجة', date: '2026-10-16', outcome: 'لصالحنا', clientEntityId: 'x' }), mk({ id: 'b', type: 'حكم استئناف', date: '2026-11-02', outcome: 'غير صالحنا', clientEntityId: 'x' }), mk({ id: 'c2', type: 'حكم تمييز', date: '2026-01-02', outcome: 'لصالحنا', insurance: true })];
 const p = casePulse(cases, DEFAULT_RULES, today);
 assert.deepEqual(p.levels, [1, 1, 1]); assert.equal(p.outcome['لصالحنا'], 2); assert.equal(p.deadline.week, 1); assert.equal(p.insurance.total, 1);
+
+// What the tiles count (owner, 24 November 2026: «I couldn't know based on the number and I couldn't filter»): each
+// section's pending cases («متداول» as recorded) and those with a session ahead; the next sessions by week and month.
+{const s = (date, followup) => ({ id: 's' + date, kind: 'جلسة', date, followup });
+ const tel = [mk({ id: 't1', telecom: true, legacyStatus: 'متداول', procedures: [s('2026-11-01', '2026-11-15')] }),
+  mk({ id: 't2', clientSector: 'telecom', legacyStatus: 'متداول', procedures: [s('2026-11-01', '2026-11-30')] }),
+  mk({ id: 't3', telecom: true, legacyStatus: 'منتهي', procedures: [s('2026-10-01', '2026-11-05')] }),
+  mk({ id: 'o', legacyStatus: 'متداول', procedures: [s('2026-11-01', '2027-02-01')] })];
+ const q = casePulse(tel, DEFAULT_RULES, today);
+ assert.deepEqual([q.telecom.total, q.telecom.pending, q.telecom.upcoming], [3, 2, 2], 'A telecom client counts too');
+ assert.deepEqual(q.sessions, { week: 1, month: 1, later: 1 }, 'The adjournment of the latest sitting, from today');
+ assert.deepEqual(['upcoming', 'week', 'month', 'none'].map(k => tel.filter(c => sessionsMatch(c, k, today)).map(c => c.id).join()), ['t1,t2,o', 't1', 't1,t2', 't3']);}
 
 const st = clientStats(cases, DEFAULT_RULES, today);
 assert.deepEqual({ ...st.get('x') }, { cases: 2, favour: 1, against: 1, open: 0, executing: 0, ready: 0, week: 1, last: '2026-11-02', month: 1 });

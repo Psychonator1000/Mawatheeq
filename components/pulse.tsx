@@ -26,8 +26,9 @@ export function PulseTile({ title, value, sub, parts, on, onClick, icon }: {
   // A tile whose parts pick out records is drawn as a small tree (owner, 12 November 2026: a bar with a legend read as
   // information, not as filters): the title, and a branch to each part as a button with its number and share.
   if (parts.some(p => p.onClick)) {
-    const total = parts.reduce((n, p) => n + p.value, 0);
-    return <div className={'pulse-tile pulse-tree' + (on ? ' on' : '') + (onClick ? ' can' : '')}>
+    // Each part's share of the tile's own number when it has one (parts that overlap: «متداول», «جلسات قادمة»).
+    const total = typeof value === 'number' && value > 0 ? value : parts.reduce((n, p) => n + p.value, 0);
+    return <div className={'pulse-tile pulse-tree' + (parts.length <= 2 ? ' narrow' : '') + (on ? ' on' : '') + (onClick ? ' can' : '')}>
       {onClick ? <button type="button" className="pulse-head pulse-root" aria-pressed={on} onClick={onClick}>{head}</button> : <div className="pulse-head pulse-root">{head}</div>}
       <ul className="pulse-branches" aria-label={'تصفية حسب ' + title}>{parts.map(p => <li key={p.label}>
         <button type="button" className={'pulse-branch' + (p.on ? ' on' : '')} aria-pressed={!!p.on} disabled={!p.onClick} onClick={p.onClick}

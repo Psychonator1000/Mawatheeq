@@ -1974,6 +1974,7 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
 .pulse-strip{display:flex;flex-wrap:wrap}
 .pulse-strip>.pulse-tile{flex:1 1 170px;min-width:0}
 .pulse-strip>.pulse-tree{grid-column:auto;flex:1.6 1 250px}
+.pulse-strip>.pulse-tree.narrow{flex:1.2 1 190px}
 .collection-table :is(th,td):nth-last-child(6){width:26%}
 .collection-table :is(th,td):nth-last-child(7){width:140px}
 .collection-table :is(th,td):nth-last-child(5){width:160px}
