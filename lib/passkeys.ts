@@ -19,6 +19,25 @@ export function passkeysAvailable(): boolean {
   return sharedBackend && typeof window !== 'undefined' && window.isSecureContext && typeof window.PublicKeyCredential === 'function' && !!navigator.credentials;
 }
 
+/**
+ * What this device can do (owner, 24 November 2026: Windows asked for a USB security key on an office PC): `here` a
+ * passkey of its own (Windows Hello, Face ID, a fingerprint), `phone` reaching a phone by QR code and Bluetooth. With
+ * neither, Windows can offer only a USB security key, which the office does not use, so the app does not open it.
+ */
+export async function passkeyReady(): Promise<{ here: boolean; phone: boolean }> {
+  if (!passkeysAvailable()) return { here: false, phone: false };
+  const PKC = window.PublicKeyCredential as unknown as { getClientCapabilities?: () => Promise<Record<string, boolean>>; isUserVerifyingPlatformAuthenticatorAvailable?: () => Promise<boolean> };
+  const caps = await PKC.getClientCapabilities?.().catch(() => undefined);
+  const here = caps && ('passkeyPlatformAuthenticator' in caps || 'userVerifyingPlatformAuthenticator' in caps)
+    ? !!(caps.passkeyPlatformAuthenticator || caps.userVerifyingPlatformAuthenticator)
+    : await (PKC.isUserVerifyingPlatformAuthenticatorAvailable?.() ?? Promise.resolve(false)).catch(() => false);
+  return { here, phone: !!caps?.hybridTransport };
+}
+/** Whether a passkey was added or used from this device (this browser), so pressing the button can work here. */
+const HERE_KEY = 'mawatheeq.passkey-here.v1';
+export function passkeyUsedHere(): boolean { try { return !!localStorage.getItem(HERE_KEY); } catch { return false; } }
+function markUsedHere() { try { localStorage.setItem(HERE_KEY, new Date().toISOString()); } catch { /* private window */ } }
+
 async function call<T>(action: string, data: Record<string, unknown> = {}): Promise<T> {
   const { data: result, error } = await (await loadBackend()).functions.invoke('passkey', { body: { action, ...data } });
   if (error || result?.error) {
@@ -57,6 +76,7 @@ export async function addPasskey(name = deviceName()): Promise<void> {
   const r = cred.response as AuthenticatorAttestationResponse;
   await call('register_finish', { sessionToken: sessionToken(), challengeId: o.challengeId, name,
     credential: { id: cred.id, response: { clientDataJSON: b64url(r.clientDataJSON), attestationObject: b64url(r.attestationObject), transports: typeof r.getTransports === 'function' ? r.getTransports() : [] } } });
+  markUsedHere();
 }
 
 /** Signs in with a passkey: the browser offers this device's, a phone's by QR code, or a security key. */
@@ -70,6 +90,7 @@ export async function signInWithPasskey(): Promise<LocalUser> {
     credential: { id: cred.id, response: { clientDataJSON: b64url(r.clientDataJSON), authenticatorData: b64url(r.authenticatorData), signature: b64url(r.signature), userHandle: r.userHandle ? b64url(r.userHandle) : '' } } });
   if (!session?.token || !session.user) throw new Error('تعذر بدء الجلسة.');
   adoptSession(session.token);
+  markUsedHere();
   return session.user;
 }
 

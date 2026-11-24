@@ -5,7 +5,7 @@ import {useCallback,useEffect,useState} from 'react';
 import {Fingerprint,Smartphone,Trash2} from 'lucide-react';
 import {toast} from 'sonner';
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from './ui/dialog';
-import {addPasskey,deviceName,listPasskeys,removeAllPasskeys,removePasskey,type Passkey} from '@/lib/passkeys';
+import {addPasskey,deviceName,listPasskeys,passkeyReady,removeAllPasskeys,removePasskey,type Passkey} from '@/lib/passkeys';
 import {officeTime} from './office-shared';
 
 const when=(at:string|null)=>at?officeTime(at):'لم يُستعمل بعد';
@@ -14,13 +14,18 @@ export default function PasskeysDialog({onClose}:{onClose:()=>void}){
  const [keys,setKeys]=useState<Passkey[]|null>(null),[name,setName]=useState(deviceName),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const load=useCallback(()=>listPasskeys().then(setKeys,e=>setError((e as Error).message)),[]);
  useEffect(()=>{void load()},[load]);
+ // A device that can hold no passkey and reach no phone: Windows would only ask for a USB security key.
+ const [can,setCan]=useState<{here:boolean;phone:boolean}|null>(null);
+ useEffect(()=>{let live=true;void passkeyReady().then(c=>{if(live)setCan(c)});return()=>{live=false}},[]);
+ const unable=!!can&&!can.here&&!can.phone;
  async function add(){setBusy(true);setError('');try{await addPasskey(name.trim()||deviceName());toast.success('أُضيف مفتاح المرور. سجّل دخولك به في المرة القادمة.');await load()}catch(e){if(!(e as {cancelled?:boolean}).cancelled)setError((e as Error).message)}finally{setBusy(false)}}
  async function remove(k:Passkey){if(!confirm(`إزالة مفتاح المرور «${k.name||'بلا اسم'}»؟ لن يعود يفتح حسابك.`))return;setBusy(true);setError('');try{await removePasskey(k.id);await load()}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
  return <Dialog open onOpenChange={v=>{if(!v&&!busy)onClose()}}><DialogContent dir="rtl" className="office-dialog passkeys-dialog">
   <DialogHeader><DialogTitle>مفاتيح الدخول</DialogTitle><DialogDescription>ادخل إلى مواثيق دون كلمة المرور: برمز PIN أو بصمة أو وجه هذا الجهاز، أو بهاتفك. تبقى كلمة المرور صالحة دائماً.</DialogDescription></DialogHeader>
   <section className="passkeys-add" aria-label="إضافة مفتاح مرور">
    <label className="field"><span>اسم المفتاح (ليعرفه في القائمة)</span><input value={name} maxLength={80} onChange={e=>setName(e.target.value)}/></label>
-   <button type="button" className="btn primary" disabled={busy} onClick={()=>void add()}><Fingerprint size={16}/> {busy?'جارٍ الإضافة…':'إضافة مفتاح مرور'}</button>
+   <button type="button" className="btn primary" disabled={busy||unable} onClick={()=>void add()}><Fingerprint size={16}/> {busy?'جارٍ الإضافة…':'إضافة مفتاح مرور'}</button>
+   {unable&&<p className="notice" role="status">لا يمكن إضافة مفتاح من هذا الجهاز: لم يُفعَّل فيه Windows Hello (رمز PIN أو بصمة) ولا Bluetooth للربط بالهاتف. فعّل رمز PIN من إعدادات Windows ← الحسابات ← خيارات تسجيل الدخول، أو افتح مواثيق على هاتفك وأضف المفتاح منه.</p>}
    <ul className="passkeys-how">
     <li><Fingerprint size={14} aria-hidden/> <span><b>هذا الجهاز:</b> يطلب Windows رمز PIN أو البصمة أو الوجه (Windows Hello).</span></li>
     <li><Smartphone size={14} aria-hidden/> <span><b>هاتفك:</b> اختر «استخدام هاتف أو جهاز لوحي» وامسح رمز QR بكاميرا الهاتف (يلزم تشغيل Bluetooth في الجهاز)، أو افتح مواثيق على الهاتف نفسه وأضف المفتاح منه.</span></li>

@@ -50,7 +50,7 @@ const click=async name=>page.getByRole('button',{name,exact:true}).first().click
 const field=async(label,value)=>page.getByRole('dialog').getByLabel(label,{exact:true}).fill(value);
 const dept=(workspace,action,data={})=>rpc('mawatheeq_department_request',[login.token,action,JSON.stringify({workspace,...data})]);
 const screen=async name=>page.screenshot({path:artifacts+'/'+name+'.png',fullPage:true});
-async function enter(name){await click('فتح '+name);await page.getByRole('button',{name:'تحديث',exact:true}).waitFor();}
+async function enter(name){await click('فتح '+name);await page.locator('.department-topbar .department-brand').waitFor();}
 async function switchTo(name){await page.getByRole('button',{name:/^حساب /}).click();await click('تغيير مساحة العمل');await click('فتح '+name);}
 async function pickToday(label){await page.getByRole('dialog').getByRole('button',{name:label,exact:true}).click();await page.locator('.date-popover').getByRole('button',{name:'اليوم',exact:true}).click();}
 // A paper opens as it will print («معاينة Word قبل التنزيل»), named after the opposite party, then downloads clean.

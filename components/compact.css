@@ -2252,6 +2252,8 @@ button.explore-row{all:unset;box-sizing:border-box;width:100%;cursor:pointer;dis
 .passkey-signin{display:grid;gap:6px;justify-items:stretch;margin-top:14px;text-align:center}
 .passkey-signin .btn{justify-content:center;gap:8px}
 .passkey-signin small{color:var(--muted-foreground);font-size:12px}
+.passkey-note{margin:2px 0 0;padding:6px 8px;border-radius:8px;background:var(--card);border:1px solid var(--border);color:var(--foreground);font-size:12.5px;line-height:1.7;text-align:start}
+.passkey-note .text-link{font-size:12.5px}
 .passkey-or{display:flex;align-items:center;gap:10px;color:var(--muted-foreground);font-size:12px}
 .passkey-or::before,.passkey-or::after{content:"";flex:1;border-top:1px solid var(--border)}
 .passkeys-dialog{max-width:560px}

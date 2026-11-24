@@ -14,7 +14,7 @@ const Tickets = lazy(() => import('@/components/tickets'));
 const MotionLayer = lazy(() => import('@/components/motion-layer'));
 import ConnectionStatus from '@/components/connection-status';
 import {workspaceStorageKey} from '@/lib/departments';
-import { signInWithPasskey, passkeysAvailable, addPasskey } from '@/lib/passkeys';
+import { signInWithPasskey, addPasskey, passkeyReady, passkeyUsedHere } from '@/lib/passkeys';
 import { restoreSession, signIn, signOut, changePassword, localRequest, dailyRequest, sessionEvent, isSwitchedSession, returnToOwner, type LocalUser } from '@/lib/local-auth';
 import type { Permissions } from '@/lib/permissions';
 import { cachedUser, cachedAccess, rememberUser, rememberAccess } from '@/lib/boot-cache';
@@ -37,6 +37,10 @@ export default function SharedApp() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [changingPassword, setChangingPassword] = useState(false);
+  // What this device can do with passkeys (lib/passkeys.ts): the button only where it can work, and a word first where
+  // Windows could only ask for a USB security key (owner, 24 November 2026).
+  const [passkeyCan, setPasskeyCan] = useState<{ here: boolean; phone: boolean } | null>(null), [passkeyNote, setPasskeyNote] = useState(false);
+  useEffect(() => { let live = true; void passkeyReady().then(c => { if (live) setPasskeyCan(c); }); return () => { live = false; }; }, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -111,8 +115,9 @@ export default function SharedApp() {
     finally { setBusy(false); }
   }
   // Passkeys (owner, 23 November 2026: «so that we don't have to enter password each time»).
-  async function passkeySubmit() {
-    setBusy(true); setError(''); setMessage('');
+  async function passkeySubmit(anyway = false) {
+    if (!anyway && !passkeyCan?.phone && !passkeyUsedHere()) { setPasskeyNote(true); return; }
+    setPasskeyNote(false); setBusy(true); setError(''); setMessage('');
     try {
       const found = await signInWithPasskey();
       rememberUser(found);
@@ -179,7 +184,8 @@ export default function SharedApp() {
         <label className="field"><span>كلمة المرور</span><input type="password" dir="ltr" autoComplete="current-password" required value={password} onChange={event => setPassword(event.target.value)} /></label>
         <button className="btn primary" disabled={busy}>{busy ? 'جارٍ الدخول…' : 'فتح مساحة العمل'}</button>
       </form>
-      {passkeysAvailable() && <div className="passkey-signin"><span className="passkey-or">أو</span><button type="button" className="btn" disabled={busy} onClick={() => void passkeySubmit()}><Fingerprint size={17} /> الدخول بمفتاح المرور</button><small>برمز PIN أو بصمة هذا الجهاز، أو بهاتفك.</small></div>}
+      {(passkeyCan?.here || passkeyCan?.phone) && <div className="passkey-signin"><span className="passkey-or">أو</span><button type="button" className="btn" disabled={busy} onClick={() => void passkeySubmit()}><Fingerprint size={17} /> الدخول بمفتاح المرور</button><small>برمز PIN أو بصمة هذا الجهاز، أو بهاتفك.</small>
+        {passkeyNote && <p className="passkey-note" role="status">لم يُضف مفتاح مرور من هذا الجهاز بعد. ادخل بكلمة المرور، ثم أضفه من قائمة حسابك ← «مفاتيح الدخول». <button type="button" className="text-link" onClick={() => void passkeySubmit(true)}>لدي مفتاح على هذا الجهاز</button></p>}</div>}
       <p style={{ marginTop: 20 }}>أدخل اسم المستخدم وكلمة المرور الخاصين بالمكتب.</p>
     </>}
     {message && <div className="auth-message" role="status">{message}</div>}
@@ -194,10 +200,9 @@ export default function SharedApp() {
  */
 const passkeyOfferKey = 'mawatheeq.passkey-offer.v1';
 function offerPasskey() {
-  try { if (!passkeysAvailable() || localStorage.getItem(passkeyOfferKey)) return; } catch { return; }
-  const check = (window.PublicKeyCredential as unknown as { isUserVerifyingPlatformAuthenticatorAvailable?: () => Promise<boolean> }).isUserVerifyingPlatformAuthenticatorAvailable;
-  void (check ? check() : Promise.resolve(false)).then(ok => {
-    if (!ok) return;
+  try { if (localStorage.getItem(passkeyOfferKey)) return; } catch { return; }
+  void passkeyReady().then(({ here }) => {
+    if (!here) return;
     try { localStorage.setItem(passkeyOfferKey, new Date().toISOString()); } catch { /* private window */ }
     setTimeout(() => toast.message('ادخل في المرة القادمة دون كلمة المرور', { description: 'أضف مفتاح مرور: رمز PIN أو بصمة هذا الجهاز. يمكنك ذلك لاحقاً من قائمة حسابك ← «مفاتيح الدخول».', duration: 15000,
       action: { label: 'إضافة مفتاح', onClick: () => { addPasskey().then(() => toast.success('أُضيف مفتاح المرور.'), e => { if (!(e as { cancelled?: boolean }).cancelled) toast.error((e as Error).message); }); } } }), 1500);

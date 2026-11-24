@@ -224,6 +224,8 @@ const pause = (ms: number) => new Promise(r => setTimeout(r, ms));
 export const REMOTE_SWITCH = 'mawatheeq:remote-switch';
 /** Told (on window) when a newer listing of a folder arrived from the office computer than the one shown. */
 export const REMOTE_FRESH = 'mawatheeq:remote-fresh';
+/** When each office computer's folder was last asked for afresh behind a kept listing (this page). */
+const lastAsked = new Map<string, number>();
 /** The last listing of each of an office computer's folders, kept on this computer. */
 export const remoteKept = (bridgeId: string, root: RootKey) => `remote:${bridgeId}:${root}`;
 type Tree = Entry & { children?: Tree[] };
@@ -309,8 +311,11 @@ export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause, opts:
         const kept = await loadKept<{ at: number; text: string }>(remoteKept(bridge.id, root)).catch(() => null);
         if (kept) {
           keep(root, dir, JSON.parse(kept.text) as Tree[]);
-          // A newer listing asked for behind it (not again straight after one arrived), and the page told if it differs.
-          if (!opts.offline && Date.now() - kept.at > 60000) void fresh(root, dir).then(changed => { if (changed && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(REMOTE_FRESH, { detail: root })); }).catch(() => {});
+          // A newer listing asked for behind it each time the page opens (owner, 24 November 2026: «it literally does
+          // nothing other than refresh the ui but not the contents … people are smart enough to press f5»), not again
+          // within a few seconds (the page taking in the newer one opens the folders again); the page told if it differs.
+          const asked = `${bridge.id}:${root}`;
+          if (!opts.offline && Date.now() - (lastAsked.get(asked) || 0) > 15000 && (lastAsked.set(asked, Date.now()), true)) void fresh(root, dir).then(changed => { if (changed && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(REMOTE_FRESH, { detail: root })); }).catch(() => {});
           return listed.get(key(root, dir)) || [];
         }
       }

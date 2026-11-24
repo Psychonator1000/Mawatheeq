@@ -654,12 +654,19 @@ await lively.close();
 // authenticator stands in for Windows Hello. After the password, the app offers a passkey once; it is added, listed
 // under «مفاتيح الدخول», and the next sign-in needs no password at all.
 {const pctx=await browser.newContext({viewport:{width:1280,height:900},reducedMotion:'reduce',timezoneId:'Asia/Kuwait'});await wireFixture(pctx);
+ // What the device can do, as Chrome on Windows tells it: a passkey of its own (Windows Hello), no phone by Bluetooth.
+ const caps=c=>`PublicKeyCredential.getClientCapabilities=async()=>(${JSON.stringify(c)});PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable=async()=>${c.userVerifyingPlatformAuthenticator}`;
+ await pctx.addInitScript(caps({passkeyPlatformAuthenticator:true,userVerifyingPlatformAuthenticator:true,hybridTransport:false}));
  const pp=await pctx.newPage();pp.on('pageerror',e=>errors.push('passkey: '+e.message));
  const cdp=await pctx.newCDPSession(pp);await cdp.send('WebAuthn.enable');
  await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
  const local=base.replace('127.0.0.1','localhost');await pp.goto(local);
  await pp.getByLabel('اسم المستخدم',{exact:true}).fill('tools_owner');await pp.getByLabel('كلمة المرور',{exact:true}).fill('Synthetic-password-123');
- assert.ok(await pp.getByRole('button',{name:'الدخول بمفتاح المرور'}).isVisible(),'The passkey choice is on the sign-in page');
+ await pp.getByRole('button',{name:'الدخول بمفتاح المرور'}).waitFor();
+ // No passkey added from this device yet and no phone to reach: a word first, not Windows asking for a USB security key
+ // (owner, 24 November 2026); whoever has one here goes on from it.
+ await pp.getByRole('button',{name:'الدخول بمفتاح المرور'}).click();await pp.getByText('لم يُضف مفتاح مرور من هذا الجهاز بعد.',{exact:false}).waitFor();
+ assert.ok(await pp.getByRole('button',{name:'لدي مفتاح على هذا الجهاز'}).isVisible());
  await pp.getByRole('button',{name:'فتح مساحة العمل',exact:true}).click();await pp.getByRole('button',{name:'فتح القضايا',exact:true}).click();
  await pp.getByText('ادخل في المرة القادمة دون كلمة المرور').waitFor({timeout:20000});await pp.getByRole('button',{name:'إضافة مفتاح'}).click();
  await pp.getByText('أُضيف مفتاح المرور.').waitFor({timeout:20000});
@@ -681,6 +688,10 @@ await lively.close();
  pp.once('dialog',d=>d.accept());await dlg.getByRole('button',{name:/^إزالة /}).click();await dlg.getByText('لا مفاتيح بعد.',{exact:false}).waitFor();
  await pp.keyboard.press('Escape');await pp.getByRole('button',{name:'حساب tools_owner'}).click();await pp.getByRole('button',{name:/^خروج/}).click();
  await pp.getByRole('button',{name:'الدخول بمفتاح المرور'}).click();await pp.getByRole('alert').getByText(/غير مسجل في مواثيق/).waitFor();
+ // A device with no Windows Hello and no Bluetooth: no passkey button at all.
+ {const bare=await pctx.newPage();await bare.addInitScript(caps({passkeyPlatformAuthenticator:false,userVerifyingPlatformAuthenticator:false,hybridTransport:false}));
+  await bare.goto(local);await bare.getByRole('button',{name:'فتح مساحة العمل',exact:true}).waitFor();await bare.waitForTimeout(800);
+  assert.equal(await bare.getByRole('button',{name:'الدخول بمفتاح المرور'}).count(),0,'Nothing that could only ask for a USB security key');await bare.close();}
  await pctx.close();}
 // Signing out deletes the stored account and every stored copy of its records from this browser.
 await page.getByRole('button',{name:'حساب tools_owner'}).click();await page.getByRole('menuitem',{name:/خروج/}).or(page.getByRole('button',{name:/^خروج/})).first().click();
