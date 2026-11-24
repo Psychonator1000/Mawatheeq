@@ -5,7 +5,7 @@ import { daysAr, caseLine, casePulse } from '../lib/case-line.ts';
 import { clientLine, clientStats } from '../lib/client-line.ts';
 import { workLine, workPulse } from '../lib/work-line.ts';
 import { DEFAULT_RULES, caseState } from '../lib/domain.ts';
-import { sessionsMatch } from '../lib/case-browse.ts';
+import { sessionsMatch, bookedHearings, nextSessionDate } from '../lib/case-browse.ts';
 
 assert.deepEqual([1, 2, 3, 10, 11, 42, 103].map(n => daysAr(n)), ['يوم واحد', 'يومان', '3 أيام', '10 أيام', '11 يوماً', '42 يوماً', '103 أيام']);
 assert.equal(daysAr(2, true), 'يومين');
@@ -45,7 +45,16 @@ assert.deepEqual(p.levels, [1, 1, 1]); assert.equal(p.outcome['لصالحنا'],
  const q = casePulse(tel, DEFAULT_RULES, today);
  assert.deepEqual([q.telecom.total, q.telecom.pending, q.telecom.upcoming], [3, 2, 2], 'A telecom client counts too');
  assert.deepEqual(q.sessions, { week: 1, month: 1, later: 1 }, 'The adjournment of the latest sitting, from today');
- assert.deepEqual(['upcoming', 'week', 'month', 'none'].map(k => tel.filter(c => sessionsMatch(c, k, today)).map(c => c.id).join()), ['t1,t2,o', 't1', 't1,t2', 't3']);}
+ assert.deepEqual(['upcoming', 'week', 'month', 'none'].map(k => tel.filter(c => sessionsMatch(c, k, today)).map(c => c.id).join()), ['t1,t2,o', 't1', 't1,t2', 't3']);
+ // The court roll's hearings in the office calendar count too, whichever comes first (owner, 24 November 2026).
+ const booked = bookedHearings([{ kind: 'hearing', caseId: 't3', dueDate: '2026-11-20', status: 'open' }, { kind: 'hearing', caseId: 't3', dueDate: '2026-12-01', status: 'open' },
+  { kind: 'hearing', caseId: 'o', dueDate: '2026-11-14', status: 'cancelled' }, { kind: 'task', caseId: 'o', dueDate: '2026-11-14' }, { kind: 'hearing', caseId: 't1', dueDate: '2026-11-01' }], today);
+ assert.deepEqual([...booked], [['t3', '2026-11-20']], 'The earliest ahead; past, cancelled and other work left out');
+ assert.equal(nextSessionDate(tel[2], today, booked), '2026-11-20', 'A finished-looking case with a roll hearing ahead');
+ assert.equal(nextSessionDate(tel[0], today, new Map([['t1', '2026-11-13']])), '2026-11-13', 'Whichever comes first');
+ const r = casePulse(tel, DEFAULT_RULES, today, booked);
+ assert.deepEqual([r.telecom.upcoming, r.sessions.week + r.sessions.month + r.sessions.later], [3, 4]);
+ assert.deepEqual(tel.filter(c => sessionsMatch(c, 'month', today, booked)).map(c => c.id), ['t1', 't2', 't3']);}
 
 const st = clientStats(cases, DEFAULT_RULES, today);
 assert.deepEqual({ ...st.get('x') }, { cases: 2, favour: 1, against: 1, open: 0, executing: 0, ready: 0, week: 1, last: '2026-11-02', month: 1 });

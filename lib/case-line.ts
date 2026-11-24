@@ -3,8 +3,8 @@
 // next sitting, the last thing done, the execution stage); and what the register's summary tiles count.
 import { caseState, formatDate, inCaseCategory, todayISO, type CaseRecord, type Rules } from './domain.ts';
 import { currentLevel } from './case-stages.ts';
-import { nextSitting, shiftDays } from './case-desk.ts';
-import { fileStatusOf } from './case-browse.ts';
+import { shiftDays } from './case-desk.ts';
+import { fileStatusOf, nextSessionDate } from './case-browse.ts';
 
 /** Days in Arabic with the right number form: «يوم واحد», «يومان» (after «منذ»: «يومين»), «5 أيام», «42 يوماً». */
 export function daysAr(n: number, after = false) {
@@ -59,7 +59,7 @@ export function caseLine(c: CaseRecord, s: State, rules: Rules, { exec = false, 
 }
 
 /** What the register's summary tiles count, over the cases in view. */
-export function casePulse(records: CaseRecord[], rules: Rules, today = todayISO()) {
+export function casePulse(records: CaseRecord[], rules: Rules, today = todayISO(), booked?: Map<string, string>) {
   const p = {
     all: records.length, levels: [0, 0, 0], outcome: { 'لصالحنا': 0, 'غير صالحنا': 0, 'غير محدد': 0 } as Record<string, number>,
     deadline: { week: 0, month: 0, ended: 0, none: 0 }, execution: { total: 0, running: 0, ready: 0, missing: 0, other: 0 },
@@ -69,7 +69,7 @@ export function casePulse(records: CaseRecord[], rules: Rules, today = todayISO(
   };
   const week = shiftDays(today, 7), month = shiftDays(today, 30);
   for (const c of records) {
-    const s = caseState(c, rules, today), l = currentLevel(c), next = nextSitting(c), ahead = !!next && next >= today;
+    const s = caseState(c, rules, today), l = currentLevel(c), next = nextSessionDate(c, today, booked), ahead = !!next;
     if (ahead && !c.archived) { if (next <= week) p.sessions.week++; else if (next <= month) p.sessions.month++; else p.sessions.later++; }
     p.levels[l === 'تمييز' ? 2 : l === 'استئناف' ? 1 : 0]++;
     p.outcome[s.outcome] = (p.outcome[s.outcome] || 0) + 1;

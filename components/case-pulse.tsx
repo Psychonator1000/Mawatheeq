@@ -10,14 +10,14 @@ import { PulseStrip, PulseTile } from './pulse';
  * the execution, insurance and telecom sections, each split by what matters in it. The section tiles pick their section
  * as the old category buttons did.
  */
-export default function CasePulse({ records, rules, category, onCategory, outcome, onOutcome, onDeadlines, fileStatus = '', sessions = '', onPick }: {
-  records: CaseRecord[]; rules: Rules; category: string; onCategory: (v: CaseCategory) => void;
+export default function CasePulse({ records, rules, booked, category, onCategory, outcome, onOutcome, onDeadlines, fileStatus = '', sessions = '', onPick }: {
+  records: CaseRecord[]; rules: Rules; booked?: Map<string, string>; category: string; onCategory: (v: CaseCategory) => void;
   outcome: string; onOutcome: (v: string) => void; onDeadlines: () => void;
   /** The section and what to show of it (owner, 24 November 2026: «I couldn't know based on the number and I couldn't
    *  filter»): its pending cases or its cases with a session ahead, from the tile itself. */
   fileStatus?: string; sessions?: string; onPick?: (category: CaseCategory | '', key: 'fileStatus' | 'sessions', value: string) => void;
 }) {
-  const p = useMemo(() => casePulse(records, rules), [records, rules]);
+  const p = useMemo(() => casePulse(records, rules, undefined, booked), [records, rules, booked]);
   const pick = (v: string) => () => onOutcome(outcome === v ? '' : v);
   const picked = (c: CaseCategory | '', key: 'fileStatus' | 'sessions', value: string) => category === c && (key === 'fileStatus' ? fileStatus : sessions) === value;
   const choose = (c: CaseCategory | '', key: 'fileStatus' | 'sessions', value: string) => onPick ? { on: picked(c, key, value), onClick: () => onPick(c, key, picked(c, key, value) ? '' : value) } : {};

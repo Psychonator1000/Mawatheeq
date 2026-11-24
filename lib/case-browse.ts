@@ -97,7 +97,7 @@ function searchText(record: CaseRecord) {
   haystacks.set(record, { raw, text });
   return text;
 }
-export function matchesCaseFilters(record: CaseRecord, filters: CaseFilters) {
+export function matchesCaseFilters(record: CaseRecord, filters: CaseFilters, booked?: Map<string, string>) {
   const includes = (value: unknown, term: string) => !term || normalizeSearch(value).includes(normalizeSearch(term));
   const month = caseMonth(record.date);
   return (!filters.year || month.slice(0, 4) === filters.year)
@@ -109,12 +109,27 @@ export function matchesCaseFilters(record: CaseRecord, filters: CaseFilters) {
     && includes(record.opponent, filters.opponent)
     && (!filters.lawyerSet || (filters.lawyerSet === 'none') === !String(record.lawyer ?? '').trim())
     && (!filters.fileStatus || (filters.fileStatus === '-' ? !fileStatusOf(record) : fileStatusOf(record) === filters.fileStatus))
-    && (!filters.sessions || sessionsMatch(record, filters.sessions))
+    && (!filters.sessions || sessionsMatch(record, filters.sessions, todayISO(), booked))
     && (!filters.search || searchText(record).includes(normalizeSearch(filters.search)));
 }
-/** Whether a case's next session (what its latest sitting was adjourned to) is as asked, from today. */
-export function sessionsMatch(record: CaseRecord, sessions: string, today = todayISO()) {
-  const next = nextSitting(record), ahead = !!next && next >= today;
+/**
+ * A case's next session from today: what its latest sitting was adjourned to, or a hearing of the court's roll in the
+ * office calendar (`booked`: each case's earliest one ahead), whichever comes first (owner, 24 November 2026: the
+ * sessions were no longer posted on the cases once the rolls came in, and «الجلسات القادمة» came out too low).
+ */
+export function nextSessionDate(record: CaseRecord, today = todayISO(), booked?: Map<string, string>) {
+  const own = nextSitting(record), roll = booked?.get(record.id) || '';
+  return [own, roll].filter(d => d && d >= today).sort()[0] || '';
+}
+/** Each case's earliest hearing ahead in the office calendar (not cancelled). */
+export function bookedHearings(work: { kind?: string; caseId?: string; dueDate?: string; status?: string }[], today = todayISO()) {
+  const out = new Map<string, string>();
+  for (const w of work) if (w.kind === 'hearing' && w.caseId && w.status !== 'cancelled' && w.dueDate && w.dueDate >= today && (!out.has(w.caseId) || w.dueDate < out.get(w.caseId)!)) out.set(w.caseId, w.dueDate);
+  return out;
+}
+/** Whether a case's next session is as asked, from today. */
+export function sessionsMatch(record: CaseRecord, sessions: string, today = todayISO(), booked?: Map<string, string>) {
+  const next = nextSessionDate(record, today, booked), ahead = !!next;
   if (sessions === 'none') return !ahead;
   if (!ahead) return false;
   return sessions === 'week' ? next <= shiftDays(today, 7) : sessions === 'month' ? next <= shiftDays(today, 30) : true;

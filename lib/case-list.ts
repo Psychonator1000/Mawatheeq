@@ -14,7 +14,7 @@ export type ListQuery = {
 };
 
 /** The cases a register view shows, in its order. `dueWork`: cases with open work due on the report day. */
-export function listCases(records: CaseRecord[], rules: Rules, q: ListQuery, today: string, dueWork: Set<string> = new Set()): CaseRecord[] {
+export function listCases(records: CaseRecord[], rules: Rules, q: ListQuery, today: string, dueWork: Set<string> = new Set(), booked?: Map<string, string>): CaseRecord[] {
   const day = q.view === 'deadlines' ? q.reportDate : today;
   const filtered = records.filter(c => {
     if (Boolean(c.archived) !== q.archive) return false;
@@ -26,7 +26,7 @@ export function listCases(records: CaseRecord[], rules: Rules, q: ListQuery, tod
       if (!hit) return false;
     }
     const s = caseState(c, rules, today);
-    return matchesCaseFilters(c, q.filters)
+    return matchesCaseFilters(c, q.filters, booked)
       && (!q.filters.analysisField || analysisValue(c, s, q.filters.analysisField) === q.filters.analysisValue)
       && (!q.outcome || s.outcome === q.outcome)
       && (!q.type || (c.type || 'يحتاج مراجعة') === q.type)
