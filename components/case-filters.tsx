@@ -17,9 +17,12 @@ export function baseOptions(records: CaseRecord[]) {
   if (!o) { o = { years: unique(records.map(c => caseMonth(c.date).slice(0, 4))).reverse(), codes: unique(records.map(c => c.code)), opponents: unique(records.map(c => c.opponent)) }; optionCache.set(records, o); }
   return o;
 }
-export default function CaseFilterFields({ records, clients, filters, onChange, onClear, hasFilters, total }: {
+export default function CaseFilterFields({ records, inView, clients, filters, onChange, onClear, hasFilters, total }: {
   records: CaseRecord[]; clients: ClientEntity[]; filters: CaseFilters; onChange: (key: keyof CaseFilters, value: string) => void;
   onClear: () => void; hasFilters: boolean; total: number;
+  /** The cases the other choices leave (the section picked on a tile included), which the lawyer and status counts
+   *  count (owner, 24 November 2026: «I choose etisalat but the count didn't change»); all of them when not given. */
+  inView?: CaseRecord[];
 }) {
   const opponentList = useId(), codeList = useId();
   // The detailed fields fold away until asked for, and stay open while one of them is set.
@@ -32,9 +35,11 @@ export default function CaseFilterFields({ records, clients, filters, onChange, 
     for (const v of values) { if (normalizeSearch(v).includes(t)) { out.push(v); if (out.length >= 30) break; } } return out; };
   // The lawyer and file-status choices with how many cases each holds, busiest status first (owner, 12 November 2026:
   // «a section here for missing lawyer, and another for all these statuses»).
-  const counts = useMemo(() => { const st = new Map<string, number>(); let none = 0;
-    for (const c of records) { if (!String(c.lawyer ?? '').trim()) none++; const k = fileStatusOf(c) || '-'; st.set(k, (st.get(k) || 0) + 1); }
-    return { none, set: records.length - none, statuses: [...st.entries()].sort((a, b) => b[1] - a[1]) }; }, [records]);
+  const counts = useMemo(() => { const st = new Map<string, number>(), list = inView || records; let none = 0;
+    for (const c of list) { if (!String(c.lawyer ?? '').trim()) none++; const k = fileStatusOf(c) || '-'; st.set(k, (st.get(k) || 0) + 1); }
+    // A status chosen stays listed, with its count here, even when none of these cases has it.
+    if (filters.fileStatus && !st.has(filters.fileStatus)) st.set(filters.fileStatus, 0);
+    return { none, set: list.length - none, statuses: [...st.entries()].sort((a, b) => b[1] - a[1]) }; }, [records, inView, filters.fileStatus]);
   const codeHints = useMemo(() => hints(options.codes, filters.code), [options.codes, filters.code]);
   const opponentHints = useMemo(() => hints(options.opponents, filters.opponent), [options.opponents, filters.opponent]);
   // The client choices, sorted and with same-named files told apart, once per change of the client list.

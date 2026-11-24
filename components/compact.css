@@ -1975,6 +1975,8 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
 .pulse-strip>.pulse-tile{flex:1 1 170px;min-width:0}
 .pulse-strip>.pulse-tree{grid-column:auto;flex:1.6 1 250px}
 .pulse-strip>.pulse-tree.narrow{flex:1.2 1 190px}
+/* Two branches: their words whole, without the share bars (owner, 24 November 2026: «words cut off»). */
+.pulse-tree.narrow .pulse-branch{grid-template-columns:8px auto auto;justify-content:start}.pulse-tree.narrow .pulse-branch>em{display:none}.pulse-tree.narrow .pulse-branch>span{white-space:nowrap}
 .collection-table :is(th,td):nth-last-child(6){width:26%}
 .collection-table :is(th,td):nth-last-child(7){width:140px}
 .collection-table :is(th,td):nth-last-child(5){width:160px}
