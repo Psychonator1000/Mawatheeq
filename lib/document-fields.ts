@@ -26,11 +26,38 @@ const selectNumber=(text:string,pattern:RegExp)=>{const counts=new Map<string,nu
 
 export function numericReadings(raw:string){
   const text=cleanDocumentText(raw);
-  return [...new Set([...Array.from(text.matchAll(datePattern),m=>m[0]).filter(v=>!!parseDocumentDate(v)),...Array.from(text.matchAll(/\bF\d{6,12}\b/gi),m=>m[0])])].join('\n');
+  // The civil ID card's machine-readable line (its holder's sex), read best by this English pass.
+  const mrz=(text.match(/[A-Z0-9<]{12,}/g)||[]).find(w=>MRZ_SEX.test(w));
+  return [...new Set([...Array.from(text.matchAll(datePattern),m=>m[0]).filter(v=>!!parseDocumentDate(v)),...Array.from(text.matchAll(/\bF\d{6,12}\b/gi),m=>m[0]),...(mrz?[mrz]:[])])].join('\n');
 }
 export function needsNumericReading(raw:string){
   const text=matchText(raw);
-  return /طلب\s*استصدار\s*امر\s*اداء|كشف\s*حساب\s*لمشترك|رقم\s*الايصال/.test(text);
+  return /طلب\s*استصدار\s*امر\s*اداء|كشف\s*حساب\s*لمشترك|رقم\s*الايصال/.test(text)||CIVIL_CARD.test(text);
+}
+/**
+ * The sex of a civil ID card's holder (owner, 24 November 2026: «read these 189 files and adjust the app to read the mr
+ * and mrs names correctly»; the order itself says «المقدم ضده» of a woman too): the card's machine-readable line on its
+ * back (birth date, a check digit, then M or F, then the expiry and «KWT»), its «Sex» on the front, or «الجنس: ذكر/أنثى»
+ * on the Kuwait Mobile ID screen. Learnt from 189 of the office's payment orders, whose bundle ends with the debtor's card.
+ */
+// M or F, then the card's expiry and its check digit, then the holder's nationality (KWT, IND, EGY …); the reader often
+// loses the birth date before it («B6F2610139KWT») and reads W as V («M2408224KVT»).
+const MRZ_SEX=/(?:\d|[BOS])([MF])[0-9OSB]{6}[0-9OSB<]?[A-Z<]{3}/;
+const CIVIL_CARD=/civil\s*id|state\s*of\s*kuwait|idkwt|البطاق[ةه]\s*المدني[ةه]|هوي[ةه]\s*الكويت|الجنس/i;
+/** Whether a page is a civil ID card's (its number, its machine-readable lines, the Kuwait Mobile ID screen's fields). */
+export const looksLikeCard=(raw:string)=>{const t=matchText(raw);return CIVIL_CARD.test(t)||/<<<|الرقم\s*المدني|مسلسل\s*(?:اخر|آخر)\s*بطاق/.test(t)};
+/** `card`: the text is the card's page alone, where the value by itself («ذكر», «Female») is safe to take. */
+export function civilIdSex(raw:string,card=false):''|'m'|'f'{
+  const text=matchText(raw),mrz=(text.match(/[A-Z0-9<]{12,}/g)||[]).map(w=>w.match(MRZ_SEX)?.[1]).find(Boolean);
+  if(mrz)return mrz==='F'?'f':'m';
+  const en=text.match(/\bsex\b[^a-z]{0,8}\b(m|f|male|female)\b/i)?.[1]?.toLowerCase();
+  if(en)return en.startsWith('f')?'f':'m';
+  const ar=text.match(/الجنس(?![\u0621-\u064a])[\s:\/]{0,6}(?:[^\s]{0,12}\s+){0,2}?(ذكر|انثي)(?![\u0621-\u064a])/)?.[1];
+  if(ar)return ar==='ذكر'?'m':'f';
+  if(!card)return '';
+  // The Kuwait Mobile ID screen sets each value under its label: the value alone, when only one of the two is there.
+  const m=/(?:^|[^\u0621-\u064a])ذكر(?![\u0621-\u064a])|\bmale\b/i.test(text),f=/(?:^|[^\u0621-\u064a])انث[يا](?![\u0621-\u064a])|\bfemale\b/i.test(text);
+  return m!==f?m?'m':'f':'';
 }
 
 // Derive currency wording from the extracted, reviewable amount instead of OCR spelling. The counted noun follows the
@@ -202,6 +229,9 @@ export function extractFields(raw:string,filename=''):DocumentData {
   d.receiptFee=receiptValues(receipt).fee||money(tidy(receipt.match(/(?:المبلغ\s*[:\-]?\s*\n?)(\d+[.,٫]\d{3})/)?.[1]||''));
   d.orderAuto=selectNumber(receipt,/رقم\s*ال[اأا]?ل[يى]\s*[:\-]?\s*(\d{9})\b/g)||tidy(receipt.match(/(?:^|\n)\s*(\d{9})\s*(?=\n|$)/)?.[1]||'');
   d.companyRegister=tidy(statement.match(/C\.?\s*R\.?\s*[:\-]?\s*(\d{3,10})\b/i)?.[1]||'');
+  // The debtor's civil ID card at the end of the bundle tells «السيد» or «السيدة».
+  const sex=civilIdSex(original);
+  if(sex)d.defendantGender=sex;
   return d;
 }
 
@@ -299,11 +329,13 @@ export function handwrittenBlanks(d: Partial<Record<'hearingDay' | 'hearingDate'
 export type Gender = 'm' | 'f';
 const arabicKey = (s: string) => s.replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[ـ\u064b-\u065f\u0670]/g, '');
 const MEN_ENDING_H = new Set(['حمزه', 'اسامه', 'طلحه', 'عبيده', 'معاويه', 'عطيه', 'جمعه', 'قتيبه', 'عكرمه', 'خليفه', 'حذيفه', 'عروه', 'ربيعه', 'شيبه', 'ضمره', 'عنتره', 'مسلمه', 'سلامه', 'نوفه', 'طه', 'وجيه', 'نبيه', 'فقيه', 'سيبويه', 'ماجه', 'شاه', 'عبده', 'حماده', 'ابوطه']);
-const WOMEN = new Set(['مريم', 'زينب', 'هند', 'سعاد', 'امل', 'مني', 'هدي', 'ليلي', 'سلمي', 'نهي', 'سلوي', 'لبني', 'بشري', 'ندي', 'رؤي', 'ضحي', 'دعاء', 'اسماء', 'شيماء', 'نجلاء', 'هيفاء', 'وفاء', 'صفاء', 'رجاء', 'عبير', 'حنان', 'ايمان', 'نوال', 'احلام', 'سهام', 'ابتسام', 'وئام', 'مرام', 'ريم', 'رهف', 'شهد', 'دلال', 'نسرين', 'ياسمين', 'شيرين', 'نيفين', 'جيهان', 'سوزان', 'كوثر', 'عفاف', 'هيام', 'الهام', 'افنان', 'غدير', 'عهود', 'اريج', 'نوف', 'بدور', 'بشاير', 'موضي', 'عذاري', 'اماني', 'تهاني', 'بندري', 'البندري', 'العنود', 'عنود', 'جواهر', 'مها', 'هيا', 'رشا', 'لما', 'رنا', 'دينا', 'رولا', 'لينا', 'ريما', 'دانيا', 'علا', 'هاجر', 'فريال', 'مشاعل', 'وعد', 'سديم', 'اسرار', 'نوير', 'فجر', 'فجري', 'سحر', 'قمر', 'نجود', 'شوق', 'رغد', 'غلا', 'رزان', 'جنان', 'حلا', 'ميار', 'لجين', 'رحاب', 'انتصار', 'اعتماد', 'منار', 'نور', 'ماري', 'ماريا', 'ماورين', 'دونا', 'سابرا', 'روز', 'روزا', 'انجيل', 'جوي', 'ميشيل']);
+// Learnt from the civil ID cards of 189 payment orders (24 November 2026): «أفراح», «هناء», «أنوار» are women; «فجري» a man.
+const WOMEN = new Set(['افراح', 'هناء', 'انوار', 'مريم', 'زينب', 'هند', 'سعاد', 'امل', 'مني', 'هدي', 'ليلي', 'سلمي', 'نهي', 'سلوي', 'لبني', 'بشري', 'ندي', 'رؤي', 'ضحي', 'دعاء', 'اسماء', 'شيماء', 'نجلاء', 'هيفاء', 'وفاء', 'صفاء', 'رجاء', 'عبير', 'حنان', 'ايمان', 'نوال', 'احلام', 'سهام', 'ابتسام', 'وئام', 'مرام', 'ريم', 'رهف', 'شهد', 'دلال', 'نسرين', 'ياسمين', 'شيرين', 'نيفين', 'جيهان', 'سوزان', 'كوثر', 'عفاف', 'هيام', 'الهام', 'افنان', 'غدير', 'عهود', 'اريج', 'نوف', 'بدور', 'بشاير', 'موضي', 'عذاري', 'اماني', 'تهاني', 'بندري', 'البندري', 'العنود', 'عنود', 'جواهر', 'مها', 'هيا', 'رشا', 'لما', 'رنا', 'دينا', 'رولا', 'لينا', 'ريما', 'دانيا', 'علا', 'هاجر', 'فريال', 'مشاعل', 'وعد', 'سديم', 'اسرار', 'نوير', 'فجر', 'سحر', 'قمر', 'نجود', 'شوق', 'رغد', 'غلا', 'رزان', 'جنان', 'حلا', 'ميار', 'لجين', 'رحاب', 'انتصار', 'اعتماد', 'منار', 'نور', 'ماري', 'ماريا', 'ماورين', 'دونا', 'سابرا', 'روز', 'روزا', 'انجيل', 'جوي', 'ميشيل']);
 export function guessGender(name: string): Gender {
   const first = arabicKey(String(name || '').replace(/^\s*(السيد[ةه]?|السادة)\s*\/?\s*/, '').trim()).split(/\s+/)[0] || '';
   if (!first || /^عبد/.test(first) || /الله$/.test(first)) return 'm';
-  if (WOMEN.has(first)) return 'f';
+  // «المها»: a name written with «ال».
+  if (WOMEN.has(first) || WOMEN.has(first.replace(/^ال(?=\S\S)/, ''))) return 'f';
   return /ه$/.test(first) && !MEN_ENDING_H.has(first) ? 'f' : 'm';
 }
 /** The gender chosen on the file, else guessed from the name. */

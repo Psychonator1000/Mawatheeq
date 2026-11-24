@@ -1837,6 +1837,9 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
 .story-name h3,.story-name b{margin:0;font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .story-num{font-variant-numeric:tabular-nums;font-weight:600}.story-num small{font-weight:500;color:#94650f}
 .story-row .pulse-stack{height:6px}
+/* The deliveries of payment orders as sections of التحصيل (owner, 24 November 2026). */
+.delivery-list{--cols:minmax(0,2fr) minmax(120px,1fr) auto;margin:0 0 6px}
+.delivery-row{cursor:pointer}.delivery-row .story-name{display:flex;gap:6px;align-items:center;min-width:0}.delivery-row .story-name bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .client-lines{--cols:[name] minmax(170px,1.4fr) [kind] max-content [cases] minmax(110px,.9fr) [res] minmax(90px,.7fr) [ex] max-content [story] minmax(0,2fr)}
 @media(max-width:700px){
  .story-list{grid-template-columns:1fr}.story-list>li.story-head{display:none}

@@ -33,6 +33,15 @@ export async function markPrinted(items:{id:string;kind:PaperKind}[],printed=tru
  const r=await departmentRequest<{marked:number}>('mark_printed',{workspace:'collections',items:list,printed});
  return r.marked;
 }
+/**
+ * The delivery the files came in (owner, 24 November 2026: the folders of «أوامر الأداء» as sections of التحصيل): set
+ * where none is recorded yet; quietly, as it only keeps the sections in order.
+ */
+export async function setDelivery(ids:string[],delivery:string){
+ let n=0;
+ for(let i=0;i<ids.length;i+=500)n+=(await departmentRequest<{set:number}>('set_delivery',{workspace:'collections',items:ids.slice(i,i+500),delivery})).set;
+ return n;
+}
 /** Whether a file's chosen papers were all printed, and the line saying when. */
 export const printedAll=(r:CollectionRecord,kinds:PaperKind[])=>kinds.every(k=>!!r.printed?.[k]);
 export function printedLine(r:CollectionRecord){

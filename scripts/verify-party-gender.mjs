@@ -2,10 +2,31 @@
 // as the template («same exact font, same exact size, same exact literally everything»). Synthetic data only.
 import fs from 'node:fs';import assert from 'node:assert/strict';import { createRequire } from 'node:module';
 import { PGlite } from '@electric-sql/pglite';import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
-import { guessGender, partyGender, genderWords, genderLine, nationalityPhrase, paperAddress } from '../lib/document-fields.ts';
+import { guessGender, partyGender, genderWords, genderLine, nationalityPhrase, paperAddress, civilIdSex, extractFields, numericReadings, looksLikeCard } from '../lib/document-fields.ts';
+
+// The debtor's civil ID card at the end of each payment order (owner, 24 November 2026, learnt from 189 orders): its
+// machine-readable line, «Sex», or «الجنس» on the Kuwait Mobile ID screen; readings as the reader gives them (synthetic).
+assert.equal(civilIdSex('IDKWT0000000000290010100123<<<\n9001015F2101174KWT12345678<<<0\nTEST<<SAMPLE'), 'f', 'The machine-readable line');
+assert.equal(civilIdSex('A328824562284022801156<<< B6F2610139KWT21386686<<<8'), 'f', 'Its birth date lost, the M or F still there');
+assert.equal(civilIdSex('9903171M2408224KVT16346384<<<2'), 'm', 'W read as V');
+assert.equal(civilIdSex('8801012M2701019IND12345678<<<1'), 'm', 'A holder of another nationality');
+assert.equal(civilIdSex('STATE OF KUWAIT CIVIL ID CARD Name TEST Sex F Nationality KWT'), 'f', 'The card\'s front');
+assert.equal(civilIdSex('الجنسية\nكويتي\nالجنس\nذكر'), 'm', 'The Kuwait Mobile ID screen');
+assert.equal(civilIdSex('الجنس : أنثى'), 'f');
+assert.equal(civilIdSex('الجنسية : كويتية ذكر'), '', '«الجنسية» is not «الجنس»');
+assert.equal(civilIdSex('تم التطعيم ذكر كويتي'), '', 'A value alone is not taken from a whole order…');
+assert.equal(civilIdSex('تم التطعيم ذكر كويتي', true), 'm', '…but is from the card\'s page alone');
+assert.equal(civilIdSex('Female', true), 'f'); assert.equal(civilIdSex('ذكر انثى', true), '', 'Both: neither');
+assert.equal(civilIdSex('المبلغ المذكور أعلاه', true), '', 'Not inside another word');
+assert.ok(looksLikeCard('الرقم المدني 290010100123 مسلسل آخر بطاقة') && looksLikeCard('IDKWT<<<') && !looksLikeCard('توكيل خاص أنا الموقع أدناه'), 'A card\'s page, not the power of attorney after it');
+assert.match(numericReadings('B6F2610139KWT21386686<<<8 and 2026/11/24'), /B6F2610139KWT/, 'Kept by the numbers pass');
+assert.equal(extractFields('الصفحة 1\nطلب استصدار أمر أداء\nضد: نجاه سالم\n\nالصفحة 9\n9211052F2101174KWT17753498<<<0').defendantGender, 'f', 'The order\'s reading carries it');
+assert.equal(extractFields('الصفحة 1\nطلب استصدار أمر أداء\nضد: محمد سالم').defendantGender, undefined, 'No card read: left to the file');
 
 // Names: women by «ة/ه» or known names; men otherwise, «عبدالله», «حمزة», «طه» included.
 for (const n of ['بثينه زيد', 'فاطمة علي', 'عائشه', 'مريم', 'موضي', 'عذاري', 'مها', 'هيا', 'ماري', 'السيدة/ هند سالم', 'شيماء']) assert.equal(guessGender(n), 'f', n);
+for (const n of ['أفراح سالم', 'هناء', 'انوار', 'المها خالد']) assert.equal(guessGender(n), 'f', n + ' (learnt from the civil ID cards)');
+assert.equal(guessGender('فجرى عامر'), 'm', 'فجري is a man');
 for (const n of ['محمد', 'عبدالله سالم', 'حمزة', 'أسامة', 'طه', 'مشاري', 'مصطفى', 'على', 'نصر الله', '', 'Ahmed']) assert.equal(guessGender(n), 'm', n);
 assert.equal(partyGender('m', 'فاطمة'), 'm', 'The choice on the file wins'); assert.equal(partyGender('', 'فاطمة'), 'f'); assert.equal(partyGender('x', 'محمد'), 'm');
 assert.deepEqual([genderWords('f').title, genderWords('m').title, genderWords('f', true).title], ['السيدة/', 'السيد/', 'السادة/']);

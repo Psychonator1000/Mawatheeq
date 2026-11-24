@@ -39,6 +39,16 @@ export interface Store {
   /** Whether a day's scan can be kept under Mawatheeq's name in that day's «مواثيق» folder (`keepScan`); from afar, an
    *  office computer whose files program is 1.5 or later, or its browser. */
   keeps: boolean;
+  /** Whether the app's Word papers can be saved into the folders (`write`); from afar or through the files program, 1.5 or later. */
+  writes: boolean;
+  /** Writes a paper made by the app into a folder (made if needed): one of that name is replaced, or left as it is. */
+  write?(root: RootKey, dir: string[], name: string, blob: Blob, replace: boolean): Promise<{ name: string; written: boolean }>;
+}
+/** A file's bytes as base64, in pieces (a whole paper at once is too long for the browser's own conversion). */
+export async function toBase64(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer()); let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
 }
 
 // ---- the browser's own folder access (Chrome or Edge) ------------------------------------------------------------
@@ -110,7 +120,14 @@ export function browserStore(roots: Roots): Store {
     return d;
   };
   return {
-    kind: 'browser', keeps: true,
+    kind: 'browser', keeps: true, writes: true,
+    async write(root, dir, name, blob, replace) {
+      const d = await at(root, dir, true);
+      if (!replace && await exists(d, name)) return { name, written: false };
+      const w = await (await d.getFileHandle(name, { create: true })).createWritable();
+      await w.write(blob); await w.close();
+      return { name, written: true };
+    },
     label: root => roots[root]?.name || '',
     async list(root, dir) {
       const handles: FileSystemHandle[] = [];
@@ -205,7 +222,8 @@ export async function setHelperBridge(bridge: { url: string; apikey: string; key
 export function helperStore(status: HelperStatus): Store {
   const q = (root: RootKey, path: string[]) => `root=${root}&path=${encodeURIComponent(path.join('/'))}`;
   return {
-    kind: 'helper', keeps: true,
+    kind: 'helper', keeps: true, writes: keepsFromAfar(status.version),
+    write: async (root, dir, name, blob, replace) => (await helperFetch('/write', { method: 'POST', body: JSON.stringify({ root, path: dir.join('/'), name, replace, data: await toBase64(blob) }) })).json(),
     label: root => status.roots[root]?.path || '',
     list: async (root, dir) => (await helperFetch('/list?' + q(root, dir))).json(),
     read: async (root, path) => (await helperFetch('/read?' + q(root, path))).blob(),
@@ -247,13 +265,13 @@ function offlineError(b: Pick<Bridge, 'name' | 'lastSeen'>) {
  */
 export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause, opts: { offline?: boolean } = {}): Store {
   const listed = new Map<string, Entry[]>(), key = (root: RootKey, dir: string[]) => root + '\u0000' + dir.join('/');
-  async function ask(kind: 'list' | 'read' | 'rename' | 'copy' | 'keep', root: RootKey, path: string[], depth = 0, to?: string): Promise<{ blob: Blob; mime: string }> {
+  async function ask(kind: 'list' | 'read' | 'rename' | 'copy' | 'keep' | 'write', root: RootKey, path: string[], depth = 0, to?: string, data?: string): Promise<{ blob: Blob; mime: string }> {
     // Shown as away: looked again before refusing, since it may have come back since the page opened.
     if (opts.offline) {
       const now = (await (async () => call<{ bridges: Bridge[] }>('bridges'))().catch(() => null))?.bridges.find(x => x.id === bridge.id);
       if (!now?.online) throw offlineError(now || bridge);
     }
-    const { id } = await call<{ id: string }>('ask', { bridgeId: bridge.id, kind, root, path: path.join('/'), depth, ...(to ? { to } : {}) });
+    const { id } = await call<{ id: string }>('ask', { bridgeId: bridge.id, kind, root, path: path.join('/'), depth, ...(to ? { to } : {}), ...(data ? { data } : {}) });
     // A big folder can take the office computer minutes over the network share: waited for while it is being answered.
     const start = Date.now(); let checked = start;
     for (let gap = 300; ; gap = Math.min(1500, gap + 200)) {
@@ -339,7 +357,16 @@ export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause, opts:
       }
       return name;
     },
-    keeps: keepsFromAfar(bridge.version),
+    keeps: keepsFromAfar(bridge.version), writes: keepsFromAfar(bridge.version),
+    // A paper into a folder of the payment orders, written by the office computer.
+    write: async (root, dir, name, blob, replace) => {
+      if (root !== 'orders' || !dir.length) throw new Error('حفظ الأوراق عن بُعد في مجلدات أوامر الأداء فقط.');
+      if (!keepsFromAfar(bridge.version)) throw new Error('حدّث برنامج الملفات على جهاز المكتب (الإصدار 1.5 أو أحدث) لحفظ الأوراق من هنا.');
+      const r = JSON.parse(await (await ask('write', 'orders', [...dir, name], 0, replace ? 'replace' : 'skip', await toBase64(blob))).blob.text()) as { name: string; written: boolean };
+      const k = key('orders', dir), have = listed.get(k);
+      if (have && !have.some(e => e.name === r.name)) listed.set(k, [...have, { name: r.name, kind: 'file', size: blob.size, modified: Date.now() }]);
+      return r;
+    },
     // From afar, only a named scan of the day into its case's folder (under the same name), or a scan of the day kept
     // under Mawatheeq's name in that day's «مواثيق» folder, done by the office computer.
     copy: async (item, root, dir, name) => {

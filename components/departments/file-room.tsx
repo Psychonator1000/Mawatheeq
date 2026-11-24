@@ -7,8 +7,8 @@ import type {CaseSummary} from '@/lib/departments';
 import {canOpen,canReadCases,type Permissions} from '@/lib/permissions';
 import {departmentPages,type CollectionRecord} from '@/lib/departments';
 import {missingDocumentFields} from '@/lib/collection-documents';
-import {makePapers,markPrinted,PAPER_LABELS,type PaperKind} from './papers';
-import WordPreview,{type WordItem} from './word-preview';
+import {makePapers,markPrinted,setDelivery,PAPER_LABELS,type PaperKind} from './papers';
+import WordPreview,{PAPER,fileNames,type WordItem} from './word-preview';
 import {clientName,tidyName} from '@/lib/clients';
 import {normalizeSearch} from '@/lib/case-browse';
 import {formatDate,todayISO,caseCode,type CaseRecord} from '@/lib/domain';
@@ -570,7 +570,7 @@ function CasesTab({store,cases,canEdit}:{store:Store;cases:CaseSummary[];canEdit
  * open in the same preview as «طباعة الحافظة والدعوى». Files that still lack something, and PDFs with no file, are named.
  */
 let collectionFiles:Promise<CollectionRecord[]>|null=null;
-function FolderPapers({folder,onClose}:{folder:Folder;onClose:()=>void}){
+function FolderPapers({folder,store,canSave,onClose}:{folder:Folder;store:Store;canSave:boolean;onClose:()=>void}){
  const [records,setRecords]=useState<CollectionRecord[]|null>(null),[kinds,setKinds]=useState<'bundle'|'claim'|'both'>('both');
  const [progress,setProgress]=useState<{done:number;total:number}|null>(null),[preview,setPreview]=useState<WordItem[]|null>(null),[failed,setFailed]=useState<{name:string;reason:string}[]>([]);
  useEffect(()=>{let live=true;(collectionFiles??=departmentPages<CollectionRecord>('collections','records_page').then(r=>r.filter(x=>x.kind==='file'&&!x.archived)))
@@ -586,13 +586,42 @@ function FolderPapers({folder,onClose}:{folder:Folder;onClose:()=>void}){
   return {found,none};
  },[records,folder]);
  const ready=(match?.found||[]).filter(r=>wanted.every(k=>!missingDocumentFields(r.payload,k).length)),lacking=(match?.found||[]).filter(r=>!ready.includes(r));
- async function run(){setFailed([]);try{const {made,failed}=await makePapers(ready,wanted,(done,total)=>setProgress({done,total}));setFailed(failed);if(failed.length)toast.error(`تعذر إنشاء ${failed.length} مستند.`);if(made.length)setPreview(made)}finally{setProgress(null)}}
+ // The papers saved in the delivery's own folder too, «حافظة» and «صحيفة دعوى» inside it (owner, 24 November 2026: «I
+ // need this button to also save automatically as subfolders inside the main folder … if it got printed again then ask to
+ // either overwrite or skip the already made files»).
+ const saves=canSave&&store.writes&&!!store.write;
+ const [clash,setClash]=useState<{count:number;answer:(replace:boolean|null)=>void}|null>(null),[saving,setSaving]=useState<{done:number;total:number}|null>(null);
+ async function save(made:WordItem[]){
+  const names=fileNames(made,{}),dirOf=(it:WordItem)=>[folder.name,PAPER[it.kind]];
+  const there=new Set<string>();
+  for(const kind of [...new Set(made.map(it=>it.kind))])for(const e of await store.list('orders',[folder.name,PAPER[kind]]).catch(()=>[]))if(e.kind==='file')there.add(PAPER[kind]+'/'+e.name);
+  const again=made.filter(it=>there.has(PAPER[it.kind]+'/'+names[it.id]+'.docx')).length;
+  // Made before: asked once for all of them; closing the question saves nothing.
+  const replace=again?await new Promise<boolean|null>(answer=>setClash({count:again,answer})):false;
+  setClash(null);if(replace===null)return;
+  let written=0,skipped=0;const failed:string[]=[];setSaving({done:0,total:made.length});
+  for(const it of made){
+   try{const r=await store.write!('orders',dirOf(it),names[it.id]+'.docx',it.blob,replace);if(r.written)written++;else skipped++}
+   catch(e){failed.push(`${names[it.id]}: ${(e as Error).message}`)}
+   setSaving(s=>s&&{...s,done:s.done+1});
+  }
+  setSaving(null);
+  if(written)toast.success(`حُفظت ${written===1?'ورقة واحدة':written===2?'ورقتان':written<=10?written+' أوراق':written+' ورقة'} في مجلد «${folder.name}»${skipped?`، وتُركت ${skipped} كما هي`:''}.`);
+  else if(skipped)toast.message(`تُركت الأوراق المحفوظة من قبل كما هي (${skipped}).`);
+  if(failed.length)toast.error('تعذر حفظ بعض الأوراق في المجلد: '+failed.slice(0,3).join(' · '));
+ }
+ async function run(){setFailed([]);try{const {made,failed}=await makePapers(ready,wanted,(done,total)=>setProgress({done,total}));setFailed(failed);if(failed.length)toast.error(`تعذر إنشاء ${failed.length} مستند.`);if(made.length){if(saves)await save(made);setPreview(made)}}finally{setProgress(null)}}
  return <div className="folder-papers" role="region" aria-label={'طباعة '+folder.name}>
   {!match?<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ مطابقة الملفات بملفات التحصيل…</p>:<>
    <div className="batch-kinds" role="group" aria-label="نوع المستند">{([['bundle','حافظة مستندات'],['claim','صحيفة الدعوى'],['both','الاثنان معاً']] as const).map(([k,label])=><button key={k} type="button" className={'btn '+(kinds===k?'primary':'')} aria-pressed={kinds===k} onClick={()=>setKinds(k)}>{label}</button>)}</div>
    <p className="subtitle">{match.found.length?`${match.found.length} من ملفات المجلد لها ملف تحصيل: ${ready.length} جاهز`+(lacking.length?`، و${lacking.length} ينقصه شيء`:''):'لا ملف تحصيل لأي ملف في هذا المجلد.'}{match.none.length?` · ${match.none.length} بلا ملف تحصيل بالرقم الآلي في اسمه`:''}</p>
    {lacking.length>0&&<p className="muted folder-papers-lacking">ينقصها: {lacking.slice(0,6).map(r=>`${tidyName(r.payload.defendant||r.payload.code||'')} (${wanted.flatMap(k=>missingDocumentFields(r.payload,k)).filter((v,i,a)=>a.indexOf(v)===i).slice(0,3).join('، ')})`).join(' · ')}{lacking.length>6?` و${lacking.length-6} غيرها`:''}</p>}
    <div className="batch-bar"><button type="button" className="btn primary" disabled={!ready.length||!!progress} onClick={()=>void run()}>{progress?<><LoaderCircle className="spin" size={14}/> جارٍ الإنشاء {progress.done} من {progress.total}…</>:<><Printer size={14}/> معاينة وطباعة {wanted.map(k=>PAPER_LABELS[k]).join(' و')} ({ready.length})</>}</button><button type="button" className="btn" onClick={onClose}>إغلاق</button></div>
+   {canSave&&!saves&&<p className="muted">لحفظ الأوراق في هذا المجلد يلزم برنامج الملفات 1.5 على جهاز المكتب.</p>}
+   {saves&&<p className="muted">تُحفظ الأوراق أيضاً في مجلدي «{PAPER.bundle}» و«{PAPER.claim}» داخل هذا المجلد.</p>}
+   {saving&&<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ الحفظ في المجلد {saving.done} من {saving.total}…</p>}
+   {clash&&<div className="notice folder-papers-clash" role="alertdialog" aria-label="أوراق محفوظة من قبل"><span>{clash.count===1?'ورقة واحدة من هذه محفوظة':`${clash.count} من هذه الأوراق محفوظة`} في المجلد من قبل.</span>
+    <button type="button" className="btn primary" onClick={()=>clash.answer(true)}>استبدالها</button><button type="button" className="btn" onClick={()=>clash.answer(false)}>تخطيها</button><button type="button" className="btn" onClick={()=>clash.answer(null)}>عدم الحفظ</button></div>}
    {failed.length>0&&<ul className="muted">{failed.map(f=><li key={f.name}>{f.name}: {f.reason}</li>)}</ul>}
   </>}
   {preview&&<WordPreview items={preview} onClose={()=>setPreview(null)} onPrinted={list=>void markPrinted(list).catch(()=>{})}/>}
@@ -702,6 +731,23 @@ function OrdersTab({store,canPrint,canRename}:{store:Store;canPrint:boolean;canR
  const [busy,setBusy]=useState<{folder:string;what:string}|null>(null),[printing,setPrinting]=useState('');
  async function download(f:Folder){const files=f.files||[];setBusy({folder:f.name,what:'…'});try{await zipDownload(store,files,f.name,n=>setBusy({folder:f.name,what:`${n} من ${files.length}`}))}catch(e){toast.error('تعذر تنزيل المجلد: '+(e as Error).message)}finally{setBusy(null)}}
  useEffect(()=>{let live=true;folderSummaries(store,'orders',undefined,true).then(f=>{if(live)setFolders(f.sort((a,b)=>b.count-a.count))}).catch(e=>{if(live)setFolders([]);toast.error((e as Error).message)});return()=>{live=false}},[store]);
+ // Each file's delivery recorded from the folder its order's PDF is in, oldest folders first (a later folder of orders
+ // scanned again leaves the delivery they came in), where none is recorded yet (owner, 24 November 2026: the deliveries
+ // as sections of التحصيل).
+ useEffect(()=>{if(!folders?.length||!canRename)return;let live=true;void (async()=>{
+  const records=await (collectionFiles??=departmentPages<CollectionRecord>('collections','records_page').then(r=>r.filter(x=>x.kind==='file'&&!x.archived))).catch(()=>null);
+  if(!records||!live)return;
+  const byAuto=new Map<string,CollectionRecord>();
+  for(const r of records)if(!r.delivery)for(const a of [r.payload.orderAuto,r.payload.fileAutoNumber])if(/^\d{9}$/.test(String(a||'').trim()))byAuto.set(String(a).trim(),r);
+  let set=0;
+  for(const f of [...folders].sort((a,b)=>(a.latest||0)-(b.latest||0))){
+   const ids=[...new Set((f.files||[]).filter(x=>/\.pdf$/i.test(x.name)).flatMap(x=>x.name.match(/(?<!\d)\d{9}(?!\d)/g)||[]).map(a=>byAuto.get(a)).filter((r):r is CollectionRecord=>!!r).map(r=>r.id))];
+   if(!ids.length)continue;
+   for(const a of byAuto.keys())if(ids.includes(byAuto.get(a)!.id))byAuto.delete(a);
+   set+=await setDelivery(ids,f.name).catch(()=>0);
+  }
+  if(set&&live){collectionFiles=null;toast.message(`سُجّل التسليم لـ ${set} من ملفات التحصيل.`,{id:'deliveries'})}
+ })();return()=>{live=false}},[folders,canRename]);
  if(!folders)return <p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ قراءة أوامر الأداء…</p>;
  const total=folders.reduce((n,f)=>n+f.count,0),most=Math.max(1,...folders.map(f=>f.count)),tones=['brand','blue','amber','green'] as const,top=folders.slice(0,4),week=now-7*86400000;
  const recent=folders.reduce((n,f)=>n+(f.files||[]).filter(x=>x.modified>=week).length,0);
@@ -722,7 +768,7 @@ function OrdersTab({store,canPrint,canRename}:{store:Store;canPrint:boolean;canR
      {f.count>0&&<button type="button" className="btn" disabled={!!busy} onClick={()=>void download(f)} title={'تنزيل ملفات '+f.name+' في ملف مضغوط واحد'}>{mine?<LoaderCircle className="spin" size={14}/>:<FolderDown size={14}/>} {mine?`جارٍ التجهيز ${busy!.what}`:`تنزيل (${f.count})`}</button>}
      {canPrint&&f.count>0&&<button type="button" className={'btn'+(printing===f.name?' primary':'')} aria-expanded={printing===f.name} onClick={()=>setPrinting(printing===f.name?'':f.name)}><Printer size={14}/> الحافظة والصحيفة</button>}
     </span></div>
-    {printing===f.name&&<FolderPapers folder={f} onClose={()=>setPrinting('')}/>}
+    {printing===f.name&&<FolderPapers folder={f} store={store} canSave={canRename} onClose={()=>setPrinting('')}/>}
     {open===f.name&&<ul className="file-sublist" aria-label={'ملفات '+f.name}>{(f.files||[]).map(x=><li key={x.name}>{naming?.name===x.name&&naming.folder===f.name
      ?<form className="case-file-rename" onSubmit={e=>{e.preventDefault();void rename(f,x,naming.value)}}><input aria-label={'الاسم الجديد لـ '+x.name} value={naming.value} onChange={e=>setNaming({...naming,value:e.target.value})} autoFocus disabled={!!renaming}/>
       <button type="submit" className="icon-btn" aria-label="حفظ الاسم" disabled={!!renaming}>{renaming?<LoaderCircle className="spin" size={14}/>:<Check size={14}/>}</button><button type="button" className="icon-btn" aria-label="إلغاء" disabled={!!renaming} onClick={()=>setNaming(null)}><X size={14}/></button></form>

@@ -126,7 +126,7 @@ try {
   await assert.rejects(store.read('inbox', ['..', '..', 'outside', 'secret.pdf']), /مسار غير صالح/);
   await assert.rejects(store.read('inbox', ['nothing.pdf']), /غير موجود/);
   await refused(files(egypt.token, 'ask', { bridgeId: made.id, kind: 'read', root: 'outside', path: 'secret.pdf' }), /طلب غير صالح/);
-  await refused(files(egypt.token, 'ask', { bridgeId: made.id, kind: 'write', root: 'inbox', path: 'x.pdf' }), /طلب غير صالح/);
+  await refused(files(egypt.token, 'ask', { bridgeId: made.id, kind: 'delete', root: 'inbox', path: 'x.pdf' }), /طلب غير صالح/);
   assert.deepEqual(fs.readdirSync(roots.inbox).sort(), ['scan-0001.pdf'], 'Nothing written in the folders');
 
   // Naming the day's scans from afar (owner, 16 November 2026: «can't make me do it in egypt's side?»): the office
@@ -166,6 +166,30 @@ try {
   {const older = remoteStore({ ...bridges[0], version: '1.4.1' }, (a, d) => files(egypt.token, a, d));
    assert.equal(older.keeps, false);
    await assert.rejects(older.copy(named, 'daily', ['14-11-2026', 'مواثيق'], ours), /الإصدار 1\.5/, 'An older files program: told to update');}
+  // The papers of a delivery of payment orders saved in its own folder from afar (owner, 24 November 2026), replacing
+  // one of that name or leaving it, as the person chose.
+  {const paper = name => new Blob([new TextEncoder().encode(name)]), folder = ['شركة الاختبار', 'حافظة'], at = path.join(roots.orders, ...folder);
+   assert.equal(store.writes, true);
+   assert.deepEqual(await store.write('orders', folder, 'مدين - 250000001 - حافظة.docx', paper('first'), false), { name: 'مدين - 250000001 - حافظة.docx', written: true });
+   assert.equal(fs.readFileSync(path.join(at, 'مدين - 250000001 - حافظة.docx'), 'utf8'), 'first', 'Written in the new sub-folder');
+   assert.deepEqual(await store.write('orders', folder, 'مدين - 250000001 - حافظة.docx', paper('second'), false), { name: 'مدين - 250000001 - حافظة.docx', written: false }, 'Skipped: there already');
+   assert.equal(fs.readFileSync(path.join(at, 'مدين - 250000001 - حافظة.docx'), 'utf8'), 'first');
+   assert.deepEqual(await store.write('orders', folder, 'مدين - 250000001 - حافظة.docx', paper('second'), true), { name: 'مدين - 250000001 - حافظة.docx', written: true }, 'Replaced, as chosen');
+   assert.equal(fs.readFileSync(path.join(at, 'مدين - 250000001 - حافظة.docx'), 'utf8'), 'second');
+   assert.deepEqual(fs.readdirSync(at), ['مدين - 250000001 - حافظة.docx'], 'Nothing half-written left beside it');
+   await refused(files(egypt.token, 'ask', { bridgeId: made.id, kind: 'write', root: 'daily', path: '14-11-2026/x.docx', to: 'skip', data: 'eA==' }), /أوامر الأداء فقط/);
+   await refused(files(egypt.token, 'ask', { bridgeId: made.id, kind: 'write', root: 'orders', path: 'شركة الاختبار/x.pdf', to: 'skip', data: 'eA==' }), /أوامر الأداء فقط/, 'Word papers only');
+   await refused(files(egypt.token, 'ask', { bridgeId: made.id, kind: 'write', root: 'orders', path: 'x.docx', to: 'skip', data: 'eA==' }), /أوامر الأداء فقط/, 'Inside a folder');
+   await refused(files(egypt.token, 'ask', { bridgeId: made.id, kind: 'write', root: 'orders', path: 'شركة الاختبار/x.docx', to: 'maybe', data: 'eA==' }), /الاستبدال أو التخطي/);
+   await refused(files(viewer.token, 'ask', { bridgeId: made.id, kind: 'write', root: 'orders', path: 'شركة الاختبار/x.docx', to: 'skip', data: 'eA==' }));
+   await assert.rejects(store.write('cases', ['WS-1'], 'x.docx', paper('x'), false), /أوامر الأداء فقط/);
+   const older = remoteStore({ ...bridges[0], version: '1.4.1' }, (a, d) => files(egypt.token, a, d));
+   assert.equal(older.writes, false); await assert.rejects(older.write('orders', folder, 'y.docx', paper('y'), false), /الإصدار 1\.5/);
+   // On the office computer itself, through the files program.
+   const local1 = await local('POST', '/write', { root: 'orders', path: 'شركة الاختبار/صحيفة دعوى', name: 'مدين - صحيفة دعوى.docx', replace: false, data: Buffer.from('claim').toString('base64') });
+   assert.deepEqual(local1, { status: 200, data: { name: 'مدين - صحيفة دعوى.docx', written: true } });
+   assert.equal((await local('POST', '/write', { root: 'orders', path: 'شركة الاختبار', name: 'x.exe', replace: true, data: 'eA==' })).status, 400, 'Word papers only');
+   assert.equal((await local('POST', '/write', { root: 'orders', path: '../..', name: 'x.docx', replace: true, data: 'eA==' })).status, 400, 'Never outside its folders');}
 
   // Listings travel compressed (owner, 16 November 2026: the cases folder was 3 MB each time).
   await db.exec('reset role');

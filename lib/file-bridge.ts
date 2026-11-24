@@ -7,7 +7,7 @@ import { dailyToCase, inTurns, keepScan, renameDaily, ROOT_KEYS, type Entry, typ
 
 export type BridgeConn = { url: string; apikey: string; key: string };
 export type BridgeState = { state: 'starting' | 'on' | 'error' | 'revoked'; error: string; name: string };
-type Question = { id: string; kind: 'list' | 'read' | 'rename' | 'copy' | 'keep'; root: RootKey; path: string; depth: number; to?: string | null };
+type Question = { id: string; kind: 'list' | 'read' | 'rename' | 'copy' | 'keep' | 'write'; root: RootKey; path: string; depth: number; to?: string | null };
 /** A piece of an answer, and the largest file sent to another branch (as the program). */
 export const CHUNK = 768 * 1024, MAX_REMOTE_FILE = 50 * 1024 * 1024;
 /** How many entries one listing may hold, and how a compressed one is marked. */
@@ -96,6 +96,15 @@ export function bridgeLoop(conn: BridgeConn, store: Store, has: (k: RootKey) => 
         if (q.root !== 'daily' || p.length < 2) throw new Error('الحفظ باسم مواثيق في المسح اليومي فقط.');
         if (!name || name.startsWith('.') || /[\\/:*?"<>|\u0000-\u001f]/.test(name)) throw new Error('اسم غير صالح.');
         const r = await keepScan(store, { name: p[p.length - 1], size: 0, modified: 0, root: 'daily', dir: p.slice(0, -1) }, name);
+        return await send(q.id, new TextEncoder().encode(JSON.stringify(r)), 'application/json');
+      }
+      // A Word paper from afar into a folder of the payment orders; the paper comes with the question, given once.
+      if (q.kind === 'write') {
+        const p = parts(q.path);
+        if (q.root !== 'orders' || p.length < 2 || !store.write || !/\.docx$/i.test(p[p.length - 1])) throw new Error('حفظ الأوراق عن بُعد في مجلدات أوامر الأداء فقط.');
+        const { data } = await call<{ data: string | null }>('upload', { id: q.id });
+        if (!data) throw new Error('لم يصل الملف.');
+        const r = await store.write('orders', p.slice(0, -1), p[p.length - 1], new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))]), q.to === 'replace');
         return await send(q.id, new TextEncoder().encode(JSON.stringify(r)), 'application/json');
       }
       const blob = await store.read(q.root, parts(q.path));

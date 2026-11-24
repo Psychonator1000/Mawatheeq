@@ -30,6 +30,9 @@ export type ReadOptions={digits?:()=>Promise<Worker>;shared?:boolean;drop?:()=>v
   /** Only these pages (1-based; -1 the last), in this order; otherwise the first `maxPages`. */ pages?:number[];
   /** Whether a page's numbers pass is still needed, given what the pages read so far say; without it, it runs whenever
    *  the page has numbers or dates in it. */ wantNumbers?:(page:number,textSoFar:string)=>boolean;
+  /** A card's page: read in English too, in two layouts, whatever the Arabic reading made of it (a civil ID card's
+   *  machine-readable lines; lib/document-fields.ts, civilIdSex). Its numbers pass is not needed then. */
+  english?:boolean;
   /** Also read the page's blue stamps on their own (`also`), or only them (`only`: the page's print is not read). */
   stamps?:'also'|'only';
   /** Waited for before each heavy step (drawing a page, handing it to the engine), so the reading gives way to the person. */ pause?:()=>Promise<void>};
@@ -99,7 +102,16 @@ export async function readPDFPages(pdf:PDFDocumentProxy,canvasFactory:()=>HTMLCa
             }
           }
           if(marks){ink=marks.length;stamps=marks.length?await readStamps(worker,marks,canvasFactory,signal,scale):'';}
-          if(needsNumericReading(text)&&(!opts.wantNumbers||opts.wantNumbers(i,[...pages.filter(p=>!p.warning).map(p=>`الصفحة ${p.page}\n${p.text}`),`الصفحة ${i}\n${text}`].join('\n\n')))){
+          if(opts.english){
+            const eng=opts.digits?await interruptible(opts.digits(),signal):worker;
+            if(!opts.digits)await worker.reinitialize('eng');
+            try{for(const mode of ['6','11']){await opts.pause?.();check(signal);
+              await eng.setParameters({tessedit_pageseg_mode:mode as PSM,user_defined_dpi:String(Math.round(scale*72))});
+              text+='\n\nقراءة إنجليزية:\n'+(await interruptible(eng.recognize(canvas),signal,45000)).data.text;}}
+            catch(e){if(signal.aborted)throw aborted();/* The Arabic reading stays. */}
+            finally{if(!opts.digits)await worker.reinitialize('ara+eng');}
+          }
+          else if(needsNumericReading(text)&&(!opts.wantNumbers||opts.wantNumbers(i,[...pages.filter(p=>!p.warning).map(p=>`الصفحة ${p.page}\n${p.text}`),`الصفحة ${i}\n${text}`].join('\n\n')))){
             // Latin date stamps and receipt codes need a separate recognition pass.
             // Render at scanner resolution then smooth the enlargement so small
             // digits in one-bit image masks do not become jagged blocks.
@@ -163,7 +175,7 @@ async function readStamps(worker:Worker,marks:ReturnType<typeof stampPictures>,c
   return out.filter(Boolean).join('\n');
 }
 
-export async function extractPDF(file:File|Blob,onProgress:Progress,signal:AbortSignal,maxPages=Infinity,engine?:OcrEngine,plan:Pick<ReadOptions,'pages'|'wantNumbers'|'pause'|'stamps'>={}){
+export async function extractPDF(file:File|Blob,onProgress:Progress,signal:AbortSignal,maxPages=Infinity,engine?:OcrEngine,plan:Pick<ReadOptions,'pages'|'wantNumbers'|'pause'|'stamps'|'english'>={}){
   check(signal);onProgress(0,'تجهيز قارئ PDF واللغة العربية…');
   const pdfjs=await import('pdfjs-dist');
   // The worker is loaded through a small patch for browsers without Map.getOrInsertComputed.

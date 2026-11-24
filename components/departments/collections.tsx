@@ -1,6 +1,6 @@
 import {Fragment,lazy,Suspense,useCallback,useEffect,useMemo,useRef,useState,type ReactElement} from 'react';
 import {COURTS,NATIONALITIES,WEEKDAYS,weekdayOf,suggestions} from '@/lib/choices';
-import {Plus,FileCheck2,Scale,Link2,Trash2,UserPlus,ListChecks,FileText,Users,ScrollText,Wallet,History,ClipboardList,Printer,Copy,UserCheck,type LucideIcon} from 'lucide-react';
+import {Plus,Building2,FileCheck2,Scale,Link2,Trash2,UserPlus,ListChecks,FileText,Users,ScrollText,Wallet,History,ClipboardList,Printer,Copy,UserCheck,type LucideIcon} from 'lucide-react';
 import BatchPrint from './batch-print';
 import {DayBars,Meter,PulseStrip,PulseTile} from '../pulse';
 import {collectionLine} from '@/lib/collection-line';
@@ -54,7 +54,7 @@ export default function Collections({cases,access}:{cases:CaseSummary[];access:P
   const group=<T extends {subjectId:string}>(list:T[])=>{const m=new Map<string,T[]>();for(const r of list)m.set(r.subjectId,[...(m.get(r.subjectId)||[]),r]);return m};
   return {files,allStatements,allPayments,statementsOf:group(allStatements),paymentsOf:group(allPayments)};
  },[rows]);
- const [search,setSearch]=useState(''),[status,setStatus]=useState('active'),[fileStatus,setFileStatus]=useState(''),[batch,setBatch]=useState(''),[linked,setLinked]=useState(''),[assignee,setAssignee]=useState(''),[page,setPage]=useState(1),[editing,setEditingRaw]=useState<CollectionRecord|null>(null);
+ const [search,setSearch]=useState(''),[status,setStatus]=useState('active'),[fileStatus,setFileStatus]=useState(''),[batch,setBatch]=useState(''),[delivery,setDelivery]=useState(''),[linked,setLinked]=useState(''),[assignee,setAssignee]=useState(''),[page,setPage]=useState(1),[editing,setEditingRaw]=useState<CollectionRecord|null>(null);
  const [picked,setPicked]=useState<Set<string>>(()=>new Set()),[assignTo,setAssignTo]=useState(''),[bulkStatus,setBulkStatus]=useState(''),[bulkClient,setBulkClient]=useState(''),[bulkBusy,setBulkBusy]=useState(false);
  const [check,setCheck]=useState(''),[company,setCompany]=useState(''),[moreFilters,setMoreFilters]=useState(false),[clients,setClients]=useState<ClientOption[]>([]);
  // Client profiles to link files to; offered to staff with all-case scope.
@@ -76,7 +76,7 @@ export default function Collections({cases,access}:{cases:CaseSummary[];access:P
  const pdfOf=(r:CollectionRecord)=>{const m=/^أمر أداء \(PDF\):\s*(.+)$/.exec(String(r.payload.sourceReference||'').trim());return m?m[1]:''};
  const pos=(r:CollectionRecord)=>position(r.payload,(paymentsOf.get(r.id)||[]).map(p=>p.payload));
  const filtered=files.filter(r=>(status==='all'||status==='archived'?status==='all'||r.archived:!r.archived)
-  &&(!fileStatus||(fileStatus==='none'?!r.payload.fileStatus:r.payload.fileStatus===fileStatus))&&(!batch||r.payload.batchNumber===batch)&&(!linked||(linked==='yes')===!!r.caseId)&&(!assignee||(assignee==='none'?!r.payload.assignedTo:r.payload.assignedTo===assignee))
+  &&(!fileStatus||(fileStatus==='none'?!r.payload.fileStatus:r.payload.fileStatus===fileStatus))&&(!batch||r.payload.batchNumber===batch)&&(!delivery||(delivery==='none'?!r.delivery:r.delivery===delivery))&&(!linked||(linked==='yes')===!!r.caseId)&&(!assignee||(assignee==='none'?!r.payload.assignedTo:r.payload.assignedTo===assignee))
   &&(!company||r.payload.company===company)&&(!check||(check==='nophone'?!r.payload.phone:check==='badcivil'?badCivil(r):check==='shared'?sameDebtor(r).length>0:check==='noclient'?!r.payload.clientEntityId:check==='claimneeds'?missingDocumentFields(r.payload,'claim').length>0:check==='unprinted'?!(r.printed?.bundle&&r.printed?.claim):check==='printed'?!!(r.printed?.bundle&&r.printed?.claim):check==='problems'?problems(r).length>0:true))
   &&normalizeSearch([r.payload.code,r.payload.company,r.payload.defendant,...[...(r.payload.plaintiffs||[]),...(r.payload.defendants||[])].flatMap(x=>[x.name,x.civilId,x.phone]),r.payload.fileAutoNumber,r.payload.orderAuto,r.payload.orderNumber,r.payload.lawsuitNumber,r.payload.civilId,r.payload.account,r.payload.customerId,r.payload.phone,r.payload.batchNumber,r.payload.tag1,r.payload.tag2,r.payload.tag3,r.payload.tag4].join(' ')).includes(normalizeSearch(search)));
  const pages=Math.max(1,Math.ceil(filtered.length/PER_PAGE)),current=Math.min(page,pages);
@@ -128,6 +128,7 @@ export default function Collections({cases,access}:{cases:CaseSummary[];access:P
   {view==='print'&&<div className="work-desk-body"><BatchPrint canExport={access.canExport} canImport={access.canEdit&&access.caseScope==='all'} clients={clients} onImported={reload} version={rows}/></div>}
   {view==='files'&&<>
   <CollectionPulse active={active} pos={pos} statements={allStatements} today={today} assignee={assignee} onAssignee={v=>{setAssignee(v);setPage(1)}} linked={linked} onLinked={v=>{setLinked(v);setPage(1)}} onDue={()=>setView('due')}/>
+  <Deliveries active={active} chosen={delivery} onChoose={v=>{setDelivery(v);setPage(1)}}/>
   <div className="status-chips" role="group" aria-label="حالة الملف">{['',...FILE_STATUSES].map(s=>{const n=active.filter(r=>!s||r.payload.fileStatus===s).length;return (n||!s||fileStatus===s)&&<button type="button" key={s||'all'} className={'chip'+(fileStatus===s?' on':'')} onClick={()=>{setFileStatus(s);setPage(1)}}>{s||'كل الحالات'} <b>{n}</b></button>})}
    {(()=>{const n=active.filter(r=>problems(r).length).length;return (n>0||check==='problems')&&<button type="button" className={'chip warn'+(check==='problems'?' on':'')} onClick={()=>{setCheck(check==='problems'?'':'problems');setPage(1)}} title="ملفات ينقصها الموكل أو الخصم أو المبلغ أو الرقم المدني، أو رقمها المدني غير صحيح">ناقصة أو بها أخطاء <b>{n}</b></button>})()}
    {/* The files whose papers were not printed yet (owner, 23 November 2026), apart from those already printed. */}
@@ -420,4 +421,23 @@ function CollectionPulse({active,pos,statements,today,assignee,onAssignee,linked
   <PulseTile title="على من" sub="الملفات النشطة لكل موظف" parts={[...top.map(([k,n],i)=>({label:k,value:n,tone:tones[i],on:assignee===k,onClick:()=>onAssignee(assignee===k?'':k)})),...(rest?[{label:'آخرون',value:rest,tone:'grey' as const}]:[]),{label:'غير موزّع',value:none,tone:'red',on:assignee==='none',onClick:()=>onAssignee(assignee==='none'?'':'none')}]}/>
   <PulseTile title="الارتباط بقضية" value={active.length} sub="ملف نشط" parts={[{label:'مرتبطة بقضية',value:withCase,tone:'green',on:linked==='yes',onClick:()=>onLinked(linked==='yes'?'':'yes')},{label:'بلا قضية بعد',value:active.length-withCase,tone:'amber',on:linked==='no',onClick:()=>onLinked(linked==='no'?'':'no')}]}/>
  </PulseStrip>;
+}
+
+/**
+ * The deliveries of payment orders as sections (owner, 24 November 2026: «see how this shows here? I want it to also show
+ * in tahseel as sections»): one line each, as in «أوامر الأداء», with its files and how many were printed; a line shows
+ * its files alone. A file's delivery is recorded when its folder of «أوامر الأداء» is opened in «الملفات».
+ */
+function Deliveries({active,chosen,onChoose}:{active:CollectionRecord[];chosen:string;onChoose:(v:string)=>void}){
+ const groups=new Map<string,CollectionRecord[]>();
+ for(const r of active)if(r.delivery)groups.set(r.delivery,[...(groups.get(r.delivery)||[]),r]);
+ if(!groups.size)return null;
+ const none=active.filter(r=>!r.delivery).length,top=Math.max(...[...groups.values()].map(g=>g.length));
+ const line=(key:string,label:string,list:number,printed:number|null)=><li key={key}><button type="button" className={'story-row delivery-row e-'+(printed!==null&&printed>=list?'green':'amber')+(chosen===key?' on':'')} aria-pressed={chosen===key} onClick={()=>onChoose(chosen===key?'':key)}>
+  <span className="story-name"><Building2 size={14} aria-hidden/> <bdi>{label}</bdi></span><Meter pct={Math.round(list/top*100)} tone={printed!==null&&printed>=list?'green':'brand'} label={list===1?'ملف واحد':list===2?'ملفان':list%100>=3&&list%100<=10?`${list} ملفات`:`${list} ملفاً`}/>
+  <span className="muted">{printed===null?'':printed>=list?'طُبعت كلها':`طُبع ${printed} من ${list}`}</span></button></li>;
+ return <ul className="story-list delivery-list" aria-label="التسليمات">
+  {[...groups.entries()].sort((a,b)=>arCompare(a[0],b[0])).map(([name,list])=>line(name,name,list.length,list.filter(r=>r.printed?.bundle&&r.printed?.claim).length))}
+  {none>0&&line('none','بلا تسليم مسجل',none,null)}
+ </ul>;
 }

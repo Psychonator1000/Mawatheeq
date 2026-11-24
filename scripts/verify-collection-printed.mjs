@@ -28,4 +28,19 @@ await d('mark_printed', { items: [{ id, kind: 'bundle' }], printed: false });
 r = (await d('records_page', {})).find(x => x.id === id);
 assert.deepEqual(r.printed, {});
 await assert.rejects(d('mark_printed', { items: [{ id, kind: 'nope' }] }));
-console.log('Passed printed marks: each paper marked printed with when and by whom, taken back, bad kinds refused.');
+// The delivery each file came in (owner, 24 November 2026: the folders of «أوامر الأداء» as sections of التحصيل): set
+// where none is recorded, kept when set again, changed only when asked; the file's own revision untouched.
+await db.exec('reset role');await db.exec(fs.readFileSync('supabase/migrations/20270105000000_collection_deliveries.sql','utf8'));await db.exec('set role anon'); // safe to run again
+const other = crypto.randomUUID();
+await d('save_record', { record: { id: other, workspace: 'collections', kind: 'file', caseId: '', subjectId: '', revision: 0, payload: { code: 'X-2', company: 'شركة', defendant: 'خصم آخر', amount: '2' } } });
+const before = (await d('records_page', {})).find(x => x.id === id).revision;
+assert.equal(r.delivery, '', 'None yet');
+assert.equal((await d('set_delivery', { items: [id, other], delivery: 'تسليم عدد 2 امر اداء 13-10-2026' })).set, 2);
+assert.equal((await d('set_delivery', { items: [id], delivery: 'تسليم آخر' })).set, 0, 'Kept: set already');
+r = (await d('records_page', {})).find(x => x.id === id);
+assert.equal(r.delivery, 'تسليم عدد 2 امر اداء 13-10-2026'); assert.equal(r.revision, before, 'The file itself is not changed');
+assert.equal((await d('set_delivery', { items: [id], delivery: 'تسليم آخر', replace: true })).set, 1, 'Changed when asked');
+assert.equal((await d('records_page', {})).find(x => x.id === id).delivery, 'تسليم آخر');
+await assert.rejects(d('set_delivery', { items: [id], delivery: '  ' }), /اسم التسليم/);
+await assert.rejects(d('set_delivery', { items: [crypto.randomUUID()], delivery: 'x' }));
+console.log('Passed printed marks: each paper marked printed with when and by whom, taken back, bad kinds refused; each file\'s delivery recorded once, changed only when asked.');

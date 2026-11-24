@@ -602,6 +602,8 @@ try{
     assert.equal(zip.suggestedFilename(),'شركة اختبار.zip');
     await line.getByRole('button',{name:'الحافظة والصحيفة'}).click();const papers=page.getByRole('region',{name:'طباعة شركة اختبار'});
     await papers.getByText(/^\d+ من ملفات المجلد لها ملف تحصيل: 0 جاهز، و\d+ ينقصه شيء/).waitFor({timeout:30000});await papers.getByText(/^ينقصها: /).waitFor();
+    // Saved in the delivery's own folder too, «حافظة» and «صحيفة دعوى» inside it (owner, 24 November 2026).
+    await papers.getByText('تُحفظ الأوراق أيضاً في مجلدي «حافظة» و«صحيفة دعوى» داخل هذا المجلد.').waitFor();
     assert.equal(await papers.getByRole('button',{name:/معاينة وطباعة/}).isDisabled(),true,'Nothing ready to print');await screen('file-room-orders-print');
     await papers.getByRole('button',{name:'إغلاق'}).click();await papers.waitFor({state:'detached'});
     // A payment order renamed in its company's folder (owner, 23 November 2026).
@@ -613,6 +615,14 @@ try{
     await orderFiles.getByRole('button',{name:'حفظ الاسم'}).click();await orderFiles.getByText('أمر '+autos[0]+'.pdf').waitFor();
     await page.evaluate(()=>{FileSystemFileHandle.prototype.move=window.__move});
     assert.ok((await page.evaluate(async()=>{const o=await (await (await navigator.storage.getDirectory()).getDirectoryHandle('orders')).getDirectoryHandle('شركة اختبار'),n=[];for await(const [k] of o.entries())n.push(k);return n})).includes('أمر '+autos[0]+'.pdf'),'Renamed in the folder');
+    // The delivery each file came in, recorded from its folder when «أوامر الأداء» opened, shows as a section of التحصيل
+    // (owner, 24 November 2026: «I want it to also show in tahseel as sections»).
+    {let n=0;for(let k=0;k<60&&!n;k++){await db.exec('reset role');n=(await db.query("select count(*)::int n from mawatheeq_private.collection_deliveries where delivery='شركة اختبار'")).rows[0].n;await db.exec('set role anon');if(!n)await page.waitForTimeout(500)}
+     assert.ok(n>0,'Recorded from the folder');
+     await switchTo('التحصيل');const sections=page.getByRole('list',{name:'التسليمات'});await sections.getByRole('button',{name:/شركة اختبار/}).click();
+     await page.getByText(/^1 \/ /).or(page.locator('.collection-code').first()).first().waitFor();await screen('collections-deliveries');
+     assert.equal(await sections.getByRole('button',{name:/شركة اختبار/}).getAttribute('aria-pressed'),'true','Its files alone');
+     await switchTo('الملفات');}
    }}
   // From another branch with nothing installed (owner, 15 November 2026: «it's chrome in kuwait, zen in egypt»): this
   // Chrome, which holds the folders, answers with one button; a Zen-like page elsewhere then sees the inbox and opens a scan.

@@ -102,6 +102,21 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
     }
     throw new Error('يوجد ملفات كثيرة بالاسم نفسه في هذا المجلد.');
   }
+  /** A Word paper made by the app, written into a folder (made if needed) (owner, 24 November 2026: the papers of a
+   * delivery of payment orders saved in its own folder): one of that name replaced, or left as it was, as chosen. */
+  async function writePaper(key, rel, name, buf, replace) {
+    const want = safePart(name);
+    if (path.extname(want).toLowerCase() !== '.docx') throw Object.assign(new Error('أوراق Word فقط.'), { status: 400 });
+    if (buf.length > 20_000_000) throw Object.assign(new Error('الملف كبير جداً.'), { status: 413 });
+    const dir = await inside(key, rel, { create: true }), dest = path.join(dir, want), there = await fsp.stat(dest).catch(() => null);
+    if (there && !there.isFile()) throw Object.assign(new Error('يوجد مجلد بهذا الاسم.'), { status: 409 });
+    if (there && !replace) return { name: want, written: false };
+    // Written beside it first, then put in its place, so a cut never leaves half a paper.
+    const part = dest + '.mawatheeq-part';
+    await fsp.writeFile(part, buf);
+    await fsp.rename(part, dest).catch(async e => { await fsp.rm(part, { force: true }); throw e; });
+    return { name: want, written: true };
+  }
   /** Another name for a file in its folder (owner, 15 November 2026: «make it so that I can rename files»): the same kind
    * of file, never over another file, nothing else moved. */
   async function rename(key, rel, from, to) {
@@ -190,6 +205,14 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
         if (q.root !== 'daily' || p.length < 2) throw new Error('الحفظ باسم مواثيق في المسح اليومي فقط.');
         return await send(q.id, Buffer.from(JSON.stringify(await copy({ root: 'daily', path: p.join('/') }, { root: 'daily', path: [...p.slice(0, -1), KEPT_DIR].join('/') }, String(q.to || '').trim()))), 'application/json');
       }
+      // A Word paper from afar into a folder of the payment orders; the paper comes with the question, given once.
+      if (q.kind === 'write') {
+        const p = parts(q.path);
+        if (q.root !== 'orders' || p.length < 2) throw new Error('حفظ الأوراق عن بُعد في مجلدات أوامر الأداء فقط.');
+        const { data } = await call('upload', { id: q.id });
+        if (!data) throw new Error('لم يصل الملف.');
+        return await send(q.id, Buffer.from(JSON.stringify(await writePaper('orders', p.slice(0, -1), p[p.length - 1], Buffer.from(data, 'base64'), q.to === 'replace'))), 'application/json');
+      }
       if (q.kind !== 'read') throw new Error('طلب غير معروف.');
       const file = await inside(q.root, parts(q.path)), st = await fsp.stat(file);
       if (!st.isFile()) throw new Error('ليس ملفاً.');
@@ -268,6 +291,7 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
       }
       if (req.method === 'POST' && url.pathname === '/copy') { const b = await readBody(req); return json(200, await copy(b.from || {}, b.to || {}, b.name)); }
       if (req.method === 'POST' && url.pathname === '/rename') { const b = await readBody(req); return json(200, await rename(b.root, parts(b.path), String(b.from || ''), String(b.to || ''))); }
+      if (req.method === 'POST' && url.pathname === '/write') { const b = await readBody(req); return json(200, await writePaper(b.root, parts(b.path), String(b.name || ''), Buffer.from(String(b.data || ''), 'base64'), b.replace === true)); }
       if (req.method === 'POST' && url.pathname === '/note') { const b = await readBody(req); return json(200, await writeNote(b.root, String(b.name || ''), String(b.text ?? ''))); }
       return json(404, { error: 'غير موجود.' });
     } catch (e) {

@@ -18,6 +18,7 @@ export type DepartmentRecord<P=Record<string,string>> = {
  caseId:string;subjectId:string;payload:P;revision:number;archived:boolean;createdAt:string;updatedAt:string;createdBy:string;updatedBy:string;
  /** A collection file's papers printed: when, and by whom (owner, 23 November 2026). */
  printed?:Partial<Record<'claim'|'bundle',{at:string;by:string}>>;
+ /** The delivery of payment orders the file came in: the folder of «أوامر الأداء» its order's PDF is in. */ delivery?:string;
  review:{recordRevision:number;caseRevision:number;reviewer:string;createdAt:string;sourceReference:string}|null;
 };
 /** Follow-up fields of a collection file (status, assignee, instalments, tags, closing). Changing only these keeps the source review. */
