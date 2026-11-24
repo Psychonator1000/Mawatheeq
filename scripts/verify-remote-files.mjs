@@ -10,7 +10,16 @@ import http from 'node:http';
 import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { createFilesServer, CHUNK } from '../public/helper/mawatheeq-files.mjs';
-import { remoteStore, filesIn, folderSummaries, dailyCounts, autoDaily, dayParts, findOrderPdfs, endsWithCode } from '../lib/file-room.ts';
+import { remoteStore, filesIn, folderSummaries, dailyCounts, autoDaily, dayParts, findOrderPdfs, endsWithCode, keptCopy, keepsFromAfar } from '../lib/file-room.ts';
+
+// A scan's copy under Mawatheeq's name is told by its size, and by its time when two scans of the day are the same size.
+{const scan = (name, size, modified) => ({ name, size, modified, root: 'daily', dir: ['1-1-2027'] }), copy = (name, size, modified) => ({ ...scan(name, size, modified), dir: ['1-1-2027', 'مواثيق'] });
+ const day = [scan('a.pdf', 10, 1000), scan('b.pdf', 20, 5000), scan('c.pdf', 20, 90000)], kept = [copy('م أ كود 1.pdf', 10, 777), copy('م ج كود 3.pdf', 20, 90500)];
+ assert.equal(keptCopy(day[0], kept, day)?.name, 'م أ كود 1.pdf', 'The only scan of its size: its copy whatever the time');
+ assert.equal(keptCopy(day[1], kept, day), undefined, 'Two of the same size: the time tells, and this one has none kept');
+ assert.equal(keptCopy(day[2], kept, day)?.name, 'م ج كود 3.pdf');
+ assert.equal(keptCopy(scan('d.pdf', 30, 0), kept, day), undefined);
+ assert.deepEqual(['1.4.1', '1.5.0', '2.0.0', 'browser', null, ''].map(keepsFromAfar), [false, true, true, true, false, false]);}
 
 const db = new PGlite({ extensions: { pgcrypto } });
 await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
@@ -139,6 +148,24 @@ try {
   await refused(files(viewer.token, 'ask', { bridgeId: made.id, kind: 'copy', root: 'daily', path: '14-11-2026/' + named.name, to: 'WS-1' }));
   await assert.rejects(store.copy(inbox[0], 'cases', ['WS-1'], 'x.pdf'), /جهاز المكتب نفسه/);
   assert.deepEqual(fs.readdirSync(roots.inbox).sort(), ['scan-0001.pdf'], 'The inbox untouched');
+  // Kept under Mawatheeq's name in the day's «مواثيق» folder (owner, 24 November 2026: the office still names its scans by
+  // hand with its current system's codes), the scan left as the office named it; and from there into its case's folder.
+  assert.equal(store.keeps, true, 'A files program from 1.5 keeps scans from afar');
+  const ours = 'م نوتة حضور جلسة 14-11-2026 كود WS-1.pdf';
+  assert.deepEqual(await store.copy(named, 'daily', ['14-11-2026', 'مواثيق'], ours), { name: ours, copied: true });
+  assert.deepEqual(fs.readdirSync(path.join(roots.daily, '14-11-2026')).sort(), [named.name, 'مواثيق'].sort(), 'The scan itself stays as it was');
+  assert.equal(fs.readFileSync(path.join(roots.daily, '14-11-2026', 'مواثيق', ours), 'utf8'), '%PDF-1.4 older');
+  assert.deepEqual(await store.copy(named, 'daily', ['14-11-2026', 'مواثيق'], ours), { name: ours, copied: false }, 'Never twice');
+  assert.deepEqual(await store.copy({ ...named, name: ours, dir: ['14-11-2026', 'مواثيق'] }, 'cases', ['WS-9'], ours), { name: ours, copied: true }, 'Into its case\'s folder under Mawatheeq\'s name');
+  assert.ok(fs.existsSync(path.join(roots.cases, 'WS-9', ours)));
+  await refused(files(egypt.token, 'ask', { bridgeId: made.id, kind: 'keep', root: 'cases', path: 'WS-1/x.pdf', to: 'y.pdf' }), /المسح اليومي فقط/);
+  await refused(files(egypt.token, 'ask', { bridgeId: made.id, kind: 'keep', root: 'daily', path: 'x.pdf', to: 'y.pdf' }), /المسح اليومي فقط/, 'Only a scan inside a day\'s folder');
+  await refused(files(egypt.token, 'ask', { bridgeId: made.id, kind: 'keep', root: 'daily', path: '14-11-2026/x.pdf', to: '../y.pdf' }), /اسم غير صالح/);
+  await refused(files(viewer.token, 'ask', { bridgeId: made.id, kind: 'keep', root: 'daily', path: '14-11-2026/' + named.name, to: 'y.pdf' }));
+  await assert.rejects(store.copy(named, 'daily', ['15-11-2026', 'مواثيق'], ours), /جهاز المكتب نفسه/, 'Only into the scan\'s own day');
+  {const older = remoteStore({ ...bridges[0], version: '1.4.1' }, (a, d) => files(egypt.token, a, d));
+   assert.equal(older.keeps, false);
+   await assert.rejects(older.copy(named, 'daily', ['14-11-2026', 'مواثيق'], ours), /الإصدار 1\.5/, 'An older files program: told to update');}
 
   // Listings travel compressed (owner, 16 November 2026: the cases folder was 3 MB each time).
   await db.exec('reset role');

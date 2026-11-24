@@ -24,10 +24,12 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = '1.4.1';
+export const VERSION = '1.5.0';
 /** A piece of an answer sent to the server, and the largest file sent to another branch. */
 export const CHUNK = 768 * 1024, MAX_REMOTE_FILE = 50 * 1024 * 1024;
 export const ROOT_KEYS = ['inbox', 'daily', 'cases', 'orders'];
+/** The day's folder of Mawatheeq's names (the app's KEPT_DIR). */
+const KEPT_DIR = 'مواثيق';
 const DEFAULT_PORT = 47821;
 // The office's site on Cloudflare (owner, 17 November 2026) and, until it is retired, its first address on GitHub.
 const DEFAULT_ORIGINS = ['https://mawatheeq.pages.dev', 'https://psychonator1000.github.io', 'http://localhost:8080', 'http://127.0.0.1:8080', 'http://localhost:4175', 'http://127.0.0.1:4175'];
@@ -180,6 +182,13 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
         const p = parts(q.path);
         if (q.root !== 'daily' || !p.length) throw new Error('النسخ عن بُعد من المسح اليومي إلى ملفات القضايا فقط.');
         return await send(q.id, Buffer.from(JSON.stringify(await copy({ root: 'daily', path: p.join('/') }, { root: 'cases', path: safePart(String(q.to || '').trim()) }, p[p.length - 1]))), 'application/json');
+      }
+      // A scan of the day kept under Mawatheeq's name in that day's «مواثيق» folder (owner, 24 November 2026): the scan
+      // itself is left as the office named it.
+      if (q.kind === 'keep') {
+        const p = parts(q.path);
+        if (q.root !== 'daily' || p.length < 2) throw new Error('الحفظ باسم مواثيق في المسح اليومي فقط.');
+        return await send(q.id, Buffer.from(JSON.stringify(await copy({ root: 'daily', path: p.join('/') }, { root: 'daily', path: [...p.slice(0, -1), KEPT_DIR].join('/') }, String(q.to || '').trim()))), 'application/json');
       }
       if (q.kind !== 'read') throw new Error('طلب غير معروف.');
       const file = await inside(q.root, parts(q.path)), st = await fsp.stat(file);

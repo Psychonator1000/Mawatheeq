@@ -36,6 +36,9 @@ export interface Store {
   note(root: RootKey, name: string, text: string): Promise<void>;
   /** Gives a file another name in its folder (never over another file); not from another branch. */
   rename?(root: RootKey, dir: string[], from: string, to: string): Promise<string>;
+  /** Whether a day's scan can be kept under Mawatheeq's name in that day's «مواثيق» folder (`keepScan`); from afar, an
+   *  office computer whose files program is 1.5 or later, or its browser. */
+  keeps: boolean;
 }
 
 // ---- the browser's own folder access (Chrome or Edge) ------------------------------------------------------------
@@ -107,7 +110,7 @@ export function browserStore(roots: Roots): Store {
     return d;
   };
   return {
-    kind: 'browser',
+    kind: 'browser', keeps: true,
     label: root => roots[root]?.name || '',
     async list(root, dir) {
       const handles: FileSystemHandle[] = [];
@@ -202,7 +205,7 @@ export async function setHelperBridge(bridge: { url: string; apikey: string; key
 export function helperStore(status: HelperStatus): Store {
   const q = (root: RootKey, path: string[]) => `root=${root}&path=${encodeURIComponent(path.join('/'))}`;
   return {
-    kind: 'helper',
+    kind: 'helper', keeps: true,
     label: root => status.roots[root]?.path || '',
     list: async (root, dir) => (await helperFetch('/list?' + q(root, dir))).json(),
     read: async (root, path) => (await helperFetch('/read?' + q(root, path))).blob(),
@@ -242,7 +245,7 @@ function offlineError(b: Pick<Bridge, 'name' | 'lastSeen'>) {
  */
 export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause, opts: { offline?: boolean } = {}): Store {
   const listed = new Map<string, Entry[]>(), key = (root: RootKey, dir: string[]) => root + '\u0000' + dir.join('/');
-  async function ask(kind: 'list' | 'read' | 'rename' | 'copy', root: RootKey, path: string[], depth = 0, to?: string): Promise<{ blob: Blob; mime: string }> {
+  async function ask(kind: 'list' | 'read' | 'rename' | 'copy' | 'keep', root: RootKey, path: string[], depth = 0, to?: string): Promise<{ blob: Blob; mime: string }> {
     // Shown as away: looked again before refusing, since it may have come back since the page opened.
     if (opts.offline) {
       const now = (await (async () => call<{ bridges: Bridge[] }>('bridges'))().catch(() => null))?.bridges.find(x => x.id === bridge.id);
@@ -331,8 +334,17 @@ export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause, opts:
       }
       return name;
     },
-    // From afar, only a named scan of the day into its case's folder (under the same name), done by the office computer.
+    keeps: keepsFromAfar(bridge.version),
+    // From afar, only a named scan of the day into its case's folder (under the same name), or a scan of the day kept
+    // under Mawatheeq's name in that day's «مواثيق» folder, done by the office computer.
     copy: async (item, root, dir, name) => {
+      if (item.root === 'daily' && root === 'daily' && dir.length === item.dir.length + 1 && dir.at(-1) === KEPT_DIR && item.dir.every((p, i) => p === dir[i])) {
+        if (!keepsFromAfar(bridge.version)) throw new Error('حدّث برنامج الملفات على جهاز المكتب (الإصدار 1.5 أو أحدث) لحفظ الأسماء من هنا.');
+        const r = JSON.parse(await (await ask('keep', 'daily', [...item.dir, item.name], 0, name)).blob.text()) as { name: string; copied: boolean };
+        const k = key('daily', dir), have = listed.get(k) || [];
+        if (!have.some(e => e.name === r.name)) listed.set(k, [...have, { name: r.name, kind: 'file', size: item.size, modified: item.modified }]);
+        return r;
+      }
       if (item.root !== 'daily' || root !== 'cases' || dir.length !== 1 || name !== item.name) throw new Error('الترتيب والنسخ من جهاز المكتب نفسه فقط.');
       const r = JSON.parse(await (await ask('copy', 'daily', [...item.dir, item.name], 0, dir[0])).blob.text()) as { name: string; copied: boolean };
       // The listing shown follows: the file in its folder, and the folder itself when it is new.
@@ -435,10 +447,35 @@ export async function renameDaily(store: Store, dir: string[], from: string, to:
  * save put a copy in the case file?»); the folder is made when it is not there yet. The inbox's note then tells that the
  * scan it came from is in that case. Never copied twice.
  */
+/**
+ * Mawatheeq's names beside the office's own (owner, 24 November 2026: «we use our codes but people still use their own …
+ * the app makes a subfolder with our code and still pushes the codes to the case files»): while the office still names
+ * its scans by hand in Windows with the codes of its current system, the app never renames a scan of the day. It keeps a
+ * copy under Mawatheeq's name in that day's «مواثيق» folder (and in the case's folder), so the person naming them in
+ * Windows finds the day's scans exactly as he left them.
+ */
+export const KEPT_DIR = 'مواثيق';
+export const keepScan = (store: Store, item: FileItem, name: string) => store.copy(item, 'daily', [...item.dir, KEPT_DIR], name);
+/** The copy kept of a scan: the same size (and, when two scans of the day are the same size, the same time). */
+export function keptCopy(item: FileItem, kept: FileItem[], day: FileItem[]): FileItem | undefined {
+  const same = kept.filter(k => k.size === item.size);
+  if (!same.length) return undefined;
+  if (day.filter(f => f.size === item.size).length === 1) return same[0];
+  return same.find(k => Math.abs(k.modified - item.modified) < 3000);
+}
+/** A files program from 1.5 (or the office computer's browser) keeps scans from afar. */
+export const keepsFromAfar = (version: string | null | undefined) => {
+  if (version === 'browser') return true;
+  const [a, b] = String(version || '').split('.').map(Number);
+  return a > 1 || (a === 1 && b >= 5);
+};
 export async function dailyToCase(store: Store, item: FileItem, code: string) {
   const dir = [safeName(code)], r = await store.copy(item, 'cases', dir, item.name);
   const placed = await loadPlaced(store), path = [...item.dir, item.name].join('/');
-  const from = Object.entries(placed).find(([, v]) => v.to.some(p => p.where === 'daily' && p.path === path));
+  // A copy kept under Mawatheeq's name («مواثيق» of its day) stands for the day's scan of the same size beside it.
+  const day = item.dir.at(-1) === KEPT_DIR ? item.dir.slice(0, -1).join('/') + '/' : '';
+  const size = day ? (await store.list('daily', item.dir).catch(() => [])).find(e => e.name === item.name)?.size ?? item.size : 0;
+  const from = Object.entries(placed).find(([, v]) => v.to.some(p => p.where === 'daily' && (day ? v.size === size && p.path.startsWith(day) && !p.path.slice(day.length).includes('/') : p.path === path)));
   if (from) await notePlaced(store, [{ item: { name: from[0], size: from[1].size, modified: 0, root: 'inbox', dir: [] }, where: 'cases', dir, name: r.name }]).catch(() => {});
   return r;
 }

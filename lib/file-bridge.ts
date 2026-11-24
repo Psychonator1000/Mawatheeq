@@ -3,11 +3,11 @@
 // Chrome there already holds the four folders (lib/file-room.ts browserStore), so it answers what a colleague elsewhere
 // asks with nothing to install: the same questions and pieces as «برنامج الملفات» (public/helper/mawatheeq-files.mjs),
 // through the server's mawatheeq_files_bridge. Seeing and downloading only; nothing is written from afar.
-import { dailyToCase, inTurns, renameDaily, ROOT_KEYS, type Entry, type RootKey, type Store } from './file-room.ts';
+import { dailyToCase, inTurns, keepScan, renameDaily, ROOT_KEYS, type Entry, type RootKey, type Store } from './file-room.ts';
 
 export type BridgeConn = { url: string; apikey: string; key: string };
 export type BridgeState = { state: 'starting' | 'on' | 'error' | 'revoked'; error: string; name: string };
-type Question = { id: string; kind: 'list' | 'read' | 'rename' | 'copy'; root: RootKey; path: string; depth: number; to?: string | null };
+type Question = { id: string; kind: 'list' | 'read' | 'rename' | 'copy' | 'keep'; root: RootKey; path: string; depth: number; to?: string | null };
 /** A piece of an answer, and the largest file sent to another branch (as the program). */
 export const CHUNK = 768 * 1024, MAX_REMOTE_FILE = 50 * 1024 * 1024;
 /** How many entries one listing may hold, and how a compressed one is marked. */
@@ -88,6 +88,14 @@ export function bridgeLoop(conn: BridgeConn, store: Store, has: (k: RootKey) => 
         if (q.root !== 'daily' || !p.length) throw new Error('النسخ عن بُعد من المسح اليومي إلى ملفات القضايا فقط.');
         if (!code || code.startsWith('.') || /[\\/:*?"<>|\u0000-\u001f]/.test(code)) throw new Error('كود غير صالح.');
         const r = await dailyToCase(store, { name: p[p.length - 1], size: 0, modified: 0, root: 'daily', dir: p.slice(0, -1) }, code);
+        return await send(q.id, new TextEncoder().encode(JSON.stringify(r)), 'application/json');
+      }
+      // A scan of the day kept under Mawatheeq's name in that day's «مواثيق» folder; the scan itself stays as it is.
+      if (q.kind === 'keep') {
+        const p = parts(q.path), name = String(q.to || '').trim();
+        if (q.root !== 'daily' || p.length < 2) throw new Error('الحفظ باسم مواثيق في المسح اليومي فقط.');
+        if (!name || name.startsWith('.') || /[\\/:*?"<>|\u0000-\u001f]/.test(name)) throw new Error('اسم غير صالح.');
+        const r = await keepScan(store, { name: p[p.length - 1], size: 0, modified: 0, root: 'daily', dir: p.slice(0, -1) }, name);
         return await send(q.id, new TextEncoder().encode(JSON.stringify(r)), 'application/json');
       }
       const blob = await store.read(q.root, parts(q.path));

@@ -17,7 +17,7 @@ import {lastSitting} from '@/lib/case-desk';
 import {fullCase} from '@/lib/shared-backend';
 import {cachedUser} from '@/lib/boot-cache';
 import {assetUrl} from '@/lib/asset-url';
-import {HELPER_FILES,HELPER_INSTALL_FILES,ROOTS,ROOT_KEYS,allowed,autoDaily,browserStore,canPick,dailyCounts,endsWithCode,fileToCase,fileToOrders,filesIn,folderSummaries,foldersIn,helperStatus,helperStore,loadPlaced,loadRoots,notePlaced,openFile,pickRoot,placesOf,readFile,remoteStore,remoteKept,REMOTE_SWITCH,renameDaily,dailyToCase,safeName,REMOTE_FRESH,loadKept,VIEW_FILE,saveFile,suggestName,typedName,saveRoots,setHelperBridge,setHelperRoots,
+import {HELPER_FILES,HELPER_INSTALL_FILES,ROOTS,ROOT_KEYS,allowed,autoDaily,browserStore,canPick,dailyCounts,endsWithCode,fileToCase,fileToOrders,filesIn,folderSummaries,foldersIn,helperStatus,helperStore,loadPlaced,loadRoots,notePlaced,openFile,pickRoot,placesOf,readFile,remoteStore,remoteKept,REMOTE_SWITCH,dailyToCase,safeName,KEPT_DIR,keepScan,keptCopy,REMOTE_FRESH,loadKept,VIEW_FILE,saveFile,suggestName,typedName,saveRoots,setHelperBridge,setHelperRoots,
  type Bridge,type Entry,type FileItem,type Viewing,type Folder,type HelperStatus,type Placed,type RootKey,type Roots,type Store} from '@/lib/file-room';
 import {filesRequest} from '@/lib/local-auth';
 import {backendAddress} from '@/lib/supabase-client';
@@ -46,10 +46,15 @@ const placedFilesAr=(n:number)=>n===1?'رُتب ملف واحد':n===2?'رُتب
  * or into a company's payment orders. The originals always stay in «الوارد». Every list says what it holds.
  */
 export default function FileRoom({cases,access}:{cases:CaseSummary[];access:Permissions}){
- const [way,setWay]=useState<Way|null>(null),[tab,setTab]=useState<Tab>('inbox'),[tick,setTick]=useState(0),[fresh,setFresh]=useState(false);
- // A newer listing from the office computer than the one shown: offered, never swapped in under the person's hands.
- useEffect(()=>{const on=()=>setFresh(true);addEventListener(REMOTE_FRESH,on);return()=>removeEventListener(REMOTE_FRESH,on)},[]);
+ const [way,setWay]=useState<Way|null>(null),[tab,setTab]=useState<Tab>('inbox'),[tick,setTick]=useState(0),[fresh,setFresh]=useState(false),[held,setHeld]=useState(false);
  const reload=useCallback(()=>setTick(t=>t+1),[]);
+ // A newer listing from the office computer than the one shown is taken in by itself, with a small notice (owner, 24
+ // November 2026: «can this be an automatic process with only a notification … instead of it taking the whole page»);
+ // never under the person's hands: while a scan is being named or looked at, it waits until that is closed.
+ useEffect(()=>{const on=()=>setFresh(true);addEventListener(REMOTE_FRESH,on);return()=>removeEventListener(REMOTE_FRESH,on)},[]);
+ useEffect(()=>{if(!fresh||held)return;
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the newer listing taken in once nothing is open
+  setFresh(false);reload();toast('تحدّثت القوائم من جهاز المكتب.',{id:'files-fresh',duration:3000})},[fresh,held,reload]);
  // Another office computer answering in place of this one (owner, 17 November 2026: the Kuwait PC set up again on the
  // new address kept its old, silent twin): the page moves to it by itself.
  useEffect(()=>{const on=()=>reload();addEventListener(REMOTE_SWITCH,on);return()=>removeEventListener(REMOTE_SWITCH,on)},[reload]);
@@ -96,12 +101,11 @@ export default function FileRoom({cases,access}:{cases:CaseSummary[];access:Perm
   {blocked.length>0&&<div className="notice file-room-allow" role="status"><ShieldCheck size={16}/><span>يحتاج المتصفح إذنك لفتح مجلدات الشبكة في هذه الجلسة.</span><button type="button" className="btn primary" onClick={()=>void allowAll()}>السماح بالوصول</button></div>}
   {remote&&(way.offline?<div className="notice soft" role="status"><Globe size={16} aria-hidden/><span>«{way.bridge.name}» غير متصل الآن{way.bridge.lastSeen?` (آخر اتصال ${when(Date.parse(way.bridge.lastSeen))})`:''}. تُعرض قوائم مجلداته كما رآها هذا الجهاز آخر مرة؛ فتح الملفات وتنزيلها يعودان حين يتصل. اضغط «تحديث» بعد تشغيله.</span></div>
    :<div className="notice" role="status"><Globe size={16} aria-hidden/><span>تتصفح ملفات «{way.bridge.name}» من فرع آخر: عرض وتنزيل وتسمية الملفات في المسح اليومي وملفات القضايا، والنسخ إلى القضايا وأوامر الأداء من جهاز المكتب نفسه. تظهر القوائم فوراً كما رآها هذا الجهاز آخر مرة، وتُحدَّث من جهاز المكتب في الخلفية.</span></div>)}
-  {remote&&fresh&&<div className="notice" role="status"><RefreshCw size={16} aria-hidden/><span>وصلت قائمة أحدث من جهاز المكتب.</span><button type="button" className="btn" onClick={()=>{setFresh(false);reload()}}>عرض الأحدث</button></div>}
   {missing.length>0&&!blocked.length&&tab!=='setup'&&!remote&&<div className="notice" role="status"><FolderPlus size={16}/><span>لم يُحدد بعد: {missing.map(k=>ROOTS[k].label).join('، ')}.</span><button type="button" className="btn" onClick={()=>setTab('setup')}>تحديد المجلدات</button></div>}
   <div className="work-desk-body">
    {tab==='setup'&&(way.kind==='helper'?<HelperSetup status={way.status} onSaved={status=>setWay({kind:'helper',status})}/>:way.kind==='browser'?<BrowserSetup roots={way.roots} ok={way.ok} onSaved={reload}/>:null)}
-   {tab==='inbox'&&(ready('inbox')?<InboxTab key={tick} store={store} ready={ready} cases={cases} canEdit={access.canEdit&&!remote}/>:need('inbox'))}
-   {tab==='daily'&&(ready('daily')?<DailyTab key={tick} store={store} cases={cases} canEdit={access.canEdit&&!(way.kind==='remote'&&way.offline)} canRecord={access.canEdit&&canReadCases(access)} ready={ready}/>:need('daily'))}
+   {tab==='inbox'&&(ready('inbox')?<InboxTab key={tick} store={store} ready={ready} cases={cases} canEdit={access.canEdit&&!remote} onHold={setHeld}/>:need('inbox'))}
+   {tab==='daily'&&(ready('daily')?<DailyTab key={tick} store={store} cases={cases} canEdit={access.canEdit&&!(way.kind==='remote'&&way.offline)} canRecord={access.canEdit&&canReadCases(access)} ready={ready} onHold={setHeld}/>:need('daily'))}
    {tab==='cases'&&(ready('cases')?<CasesTab key={tick} store={store} cases={cases} canEdit={access.canEdit&&!(way.kind==='remote'&&way.offline)}/>:need('cases'))}
    {tab==='explore'&&<ExplorerTab key={tick} store={store} ready={ready}/>}
    {tab==='orders'&&(ready('orders')?<OrdersTab key={tick} store={store} canPrint={access.canExport&&canOpen(access,'collections')} canRename={access.canEdit&&!!store.rename&&!(way.kind==='remote'&&way.offline)}/>:need('orders'))}
@@ -250,8 +254,9 @@ function FileViewer(){
 }
 type Show='pending'|'case'|'orders'|'all';
 /** «الوارد»: what the scanner put on the share; each scan copied by day by itself, then into a case or a company's payment orders. */
-function InboxTab({store,ready,cases,canEdit}:{store:Store;ready:(k:RootKey)=>boolean;cases:CaseSummary[];canEdit:boolean}){
+function InboxTab({store,ready,cases,canEdit,onHold}:{store:Store;ready:(k:RootKey)=>boolean;cases:CaseSummary[];canEdit:boolean;onHold:(on:boolean)=>void}){
  const [files,setFiles]=useState<FileItem[]|null>(null),[placed,setPlaced]=useState<Placed>({}),[open,setOpen]=useState<FileItem|null>(null),[busy,setBusy]=useState(false),[show,setShow]=useState<Show>('pending');
+ useEffect(()=>{onHold(!!open);return()=>onHold(false)},[open,onHold]);
  const [title,setTitle]=useState(''),[code,setCode]=useState(''),[company,setCompany]=useState(''),[preview,setPreview]=useState(''),[previewError,setPreviewError]=useState('');
  const [companies,setCompanies]=useState<string[]>([]),[now]=useState(()=>Date.now());
  useEffect(()=>{let live=true;void (async()=>{
@@ -352,21 +357,29 @@ function SuggestBox({label,value,onChange,options,placeholder,disabled,inputRef,
  * is new, and Enter saves and opens the next scan. «اقتراح الأسماء» reads each scan's first page on this computer and fills
  * in what it is and, through the case register, its code; nothing is renamed until the person saves it.
  */
-function DailyTab({store,cases,canEdit,canRecord=false,ready}:{store:Store;cases:CaseSummary[];canEdit:boolean;canRecord?:boolean;ready:(k:RootKey)=>boolean}){
+// The day chosen, kept when the page takes in a newer listing (for this tab of the browser only).
+const DAY_KEY='mawatheeq.files-day',chosenDay=()=>{try{return sessionStorage.getItem(DAY_KEY)||''}catch{return ''}},choose=(d:string)=>{try{sessionStorage.setItem(DAY_KEY,d)}catch{/* private mode: the latest day */}};
+function DailyTab({store,cases,canEdit,canRecord=false,ready,onHold}:{store:Store;cases:CaseSummary[];canEdit:boolean;canRecord?:boolean;ready:(k:RootKey)=>boolean;onHold:(on:boolean)=>void}){
  // A session note's decision recorded in its case from here (owner, 16 November 2026: «after it read and knew which pdf
  // corresponds to which case … change the current status»): the handwriting is typed by the person reading it, never guessed.
  const [rec,setRec]=useState(false),[recDate,setRecDate]=useState(''),[recDecision,setRecDecision]=useState(''),[recNext,setRecNext]=useState(''),[recDetails,setRecDetails]=useState('');
- const [days,setDays]=useState<Map<string,{count:number;dir:string[]}>|null>(null),[day,setDay]=useState(''),[files,setFiles]=useState<FileItem[]>([]),[now]=useState(()=>Date.now()),[zipping,setZipping]=useState('');
+ const [days,setDays]=useState<Map<string,{count:number;dir:string[]}>|null>(null),[day,setDay]=useState(''),[files,setFiles]=useState<FileItem[]>([]),[kept,setKept]=useState<FileItem[]>([]),[now]=useState(()=>Date.now()),[zipping,setZipping]=useState('');
  const [naming,setNaming]=useState<FileItem|null>(null),[title,setTitle]=useState(''),[code,setCode]=useState(''),[busy,setBusy]=useState(false),[last,setLast]=useState(''),[preview,setPreview]=useState('');
  const [folderCodes,setFolderCodes]=useState<string[]>([]),[copyChoice,setCopyChoice]=useState<boolean|null>(null);
  // The reading of the scans goes on in the background, whichever tab or page is open (lib/scan-reading.ts).
  const {hints:allHints,reading:job}=useScanReading(),hintOf=(f:FileItem)=>allHints.get(hintKey(f));
  const namingRef=useRef<FileItem|null>(null),titleInput=useRef<HTMLInputElement>(null);
- const canRename=canEdit&&!!store.rename;
- useEffect(()=>{let live=true;dailyCounts(store).then(d=>{if(live){setDays(d);const last=[...d.keys()].sort().at(-1);if(last)setDay(last)}}).catch(e=>{if(live)setDays(new Map());toast.error((e as Error).message)});return()=>{live=false}},[store]);
+ useEffect(()=>{onHold(!!naming);return()=>onHold(false)},[naming,onHold]);
+ // The scans are never renamed here while the office names them by hand in Windows with its current system's codes:
+ // a copy under Mawatheeq's name goes into the day's «مواثيق» folder (lib/file-room.ts, KEPT_DIR).
+ const canRename=canEdit&&store.keeps,olderHelper=canEdit&&store.kind==='remote'&&!store.keeps;
+ useEffect(()=>{let live=true;dailyCounts(store).then(d=>{if(live){setDays(d);const was=chosenDay(),last=was&&d.has(was)?was:[...d.keys()].sort().at(-1);if(last)setDay(last)}}).catch(e=>{if(live)setDays(new Map());toast.error((e as Error).message)});return()=>{live=false}},[store]);
  useEffect(()=>{const dir=day&&days?.get(day)?.dir;if(!dir){
   // eslint-disable-next-line react-hooks/set-state-in-effect -- no day chosen: nothing to list
-  setFiles([]);return}let live=true;filesIn(store,'daily',dir).then(f=>{if(live)setFiles(f)}).catch(()=>{if(live)setFiles([])});return()=>{live=false}},[store,day,days]);
+  setFiles([]);setKept([]);return}let live=true;
+  filesIn(store,'daily',dir).then(f=>{if(live)setFiles(f)}).catch(()=>{if(live)setFiles([])});
+  filesIn(store,'daily',[...dir,KEPT_DIR]).then(f=>{if(live)setKept(f)}).catch(()=>{if(live)setKept([])});
+  return()=>{live=false}},[store,day,days]);
  // The case folders' names count as known codes too (a folder made before its case was entered).
  useEffect(()=>{if(!canRename||!ready('cases'))return;let live=true;foldersIn(store,'cases').then(f=>{if(live)setFolderCodes(f)}).catch(()=>{});return()=>{live=false}},[store,canRename,ready]);
  // The scan open in the bar gets what was found for it, unless something was already typed there.
@@ -386,8 +399,10 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready}:{store:Store;cases
  const codeOptions=useMemo(()=>[...codes.values()].map(c=>({value:c.code,hint:c.hint})),[codes]);
  if(!days)return <p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ قراءة المسح اليومي…</p>;
  const keys=[...days.keys()].sort(),total=keys.reduce((n,k)=>n+days.get(k)!.count,0),month=todayISO().slice(0,7);
- const last14=Array.from({length:14},(_,i)=>{const d=new Date(now-(13-i)*86400000).toISOString().slice(0,10);return {label:formatDate(d).slice(0,5),value:days.get(d)?.count||0,tone:(d===day?'amber':'brand') as 'amber'|'brand',on:d===day,onClick:()=>setDay(d)}});
- const raw=files.filter(f=>unnamed(f.name)),known=(c:string)=>codes.has(normalizeSearch(c)),suggested=raw.filter(f=>hintOf(f)?.title);
+ const last14=Array.from({length:14},(_,i)=>{const d=new Date(now-(13-i)*86400000).toISOString().slice(0,10);return {label:formatDate(d).slice(0,5),value:days.get(d)?.count||0,tone:(d===day?'amber':'brand') as 'amber'|'brand',on:d===day,onClick:()=>{choose(d);setDay(d)}}});
+ // Done: named by hand in Windows, or kept under Mawatheeq's name.
+ const keptOf=(f:FileItem)=>keptCopy(f,kept,files),done=(f:FileItem)=>!unnamed(f.name)||!!keptOf(f);
+ const raw=files.filter(f=>!done(f)),known=(c:string)=>codes.has(normalizeSearch(c)),suggested=raw.filter(f=>hintOf(f)?.title);
  const typed=code.trim(),found=typed?codes.get(normalizeSearch(typed)):undefined;
  const folderSet=new Set(folderCodes.map(f=>normalizeSearch(f))),hasFolder=(c:string)=>folderSet.has(normalizeSearch(safeName(c)));
  // A copy in the case's folder: by itself when the folder is there, only when chosen when it would be made.
@@ -404,18 +419,17 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready}:{store:Store;cases
  function start(f:FileItem|null){namingRef.current=f;setNaming(f);setCopyChoice(null);setRec(false);setRecDecision('');setRecNext('');setRecDetails('');setRecDate(f?hintOf(f)?.session||day:'');if(!f)return;
   const h=hintOf(f),own=splitName(f.name,known);setTitle(own.title||h?.title||'');setCode(own.code||h?.code||'');
   requestAnimationFrame(()=>titleInput.current?.focus())}
- // After a save: the next scan still unnamed after this one, else the first one before it.
- const nextAfter=(name:string,list:FileItem[])=>{const i=list.findIndex(f=>f.name===name),rest=[...list.slice(i+1),...list.slice(0,Math.max(i,0))];return rest.find(f=>unnamed(f.name))||null};
- // A scan renamed to «what it is» and its code, in its day folder; the files after it in the list stay as they are.
- async function renameTo(x:FileItem,what:string,withCode:string,list:FileItem[]){
+ // After a save: the next scan still waiting after this one, else the first one before it (`also`: just kept).
+ const nextAfter=(name:string,list:FileItem[],also:string[]=[])=>{const i=list.findIndex(f=>f.name===name),rest=[...list.slice(i+1),...list.slice(0,Math.max(i,0))];return rest.find(f=>!done(f)&&!also.includes(f.name))||null};
+ // A scan kept under «what it is» and its code in the day's «مواثيق» folder; the scan itself stays as it is.
+ async function keepTo(x:FileItem,what:string,withCode:string,have:FileItem[]){
   // As the office names its scans (owner, 23 November 2026): «م حافظة منا 18-11-2026 كود 913», with Mawatheeq's code.
   const base=typedName(x.name,officeName(what,withCode));
   // Two scans of the same kind for one code on one day: the second becomes «… (2)».
-  const taken=new Set(list.filter(f=>f.name!==x.name).map(f=>f.name.toLowerCase()));
+  const taken=new Set(have.map(f=>f.name.toLowerCase()));
   let to=base;for(let n=2;taken.has(to.toLowerCase());n++)to=base.replace(/(\.[a-z0-9]{2,5})?$/i,m=>` (${n})${m}`);
-  // On the office computer itself the inbox's note follows the new name (from afar the office computer does it).
-  const got=to===x.name?x.name:store.kind==='remote'?await store.rename!('daily',x.dir,x.name,to):await renameDaily(store,x.dir,x.name,to);
-  return {got,list:list.map(f=>f.name===x.name?{...f,name:got}:f)};
+  const r=await keepScan(store,x,to),copy:FileItem={name:r.name,size:x.size,modified:x.modified,root:'daily',dir:[...x.dir,KEPT_DIR]};
+  return {copy,have:[...have.filter(f=>f.name!==r.name),copy]};
  }
  // The named scan put in its case's folder too, under the same name; the folder is made when it is new (the person
  // chose to, beside the code).
@@ -436,30 +450,30 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready}:{store:Store;cases
   // The decision first: when it cannot be recorded, nothing else is done, so the scan stays to try again.
   if(recording)try{await recordSession()}catch(e){toast.error('لم يُسجل القرار: '+(e as Error).message);setBusy(false);return}
   // A note whose decision is recorded now is the office's «نوتة حضور + قرار جلسة».
-  try{const r=await renameTo(x,recording?title.replace(/^نوتة حضور جلسة/,'نوتة حضور + قرار جلسة'):title,typed,files);
+  try{const r=await keepTo(x,recording?title.replace(/^نوتة حضور جلسة/,'نوتة حضور + قرار جلسة'):title,typed,kept);
    let note=recording?` · سُجل قرار الجلسة في ${typed}`:'';
-   if(willCopy)try{await toCase({...x,name:r.got},typed);note+=` · ونُسخ إلى مجلد ${typed}`}catch(e){toast.error(`سُمّي الملف، لكن تعذر نسخه إلى مجلد ${typed}: `+(e as Error).message)}
-   setFiles(r.list);setLast(r.got+note);start(nextAfter(r.got,r.list))}
-  catch(e){toast.error('تعذرت إعادة التسمية: '+(e as Error).message)}finally{setBusy(false)}}
+   if(willCopy)try{await toCase(r.copy,typed);note+=` · ونُسخ إلى مجلد ${typed}`}catch(e){toast.error(`حُفظ الاسم، لكن تعذر نسخه إلى مجلد ${typed}: `+(e as Error).message)}
+   setKept(r.have);setLast(r.copy.name+note);start(nextAfter(x.name,files,[x.name]))}
+  catch(e){toast.error('تعذر حفظ الاسم: '+(e as Error).message)}finally{setBusy(false)}}
  // A suggestion taken as it is, from its line, or every suggestion that names the document at once (owner, 16 November
  // 2026: «after a suggested name, how do I commit to it»).
- async function accept(xs:FileItem[]){if(busy||!xs.length)return;setBusy(true);let list=files,done=0,lastName='';const failed:string[]=[];
+ async function accept(xs:FileItem[]){if(busy||!xs.length)return;setBusy(true);let have=kept,count=0,lastName='';const failed:string[]=[],took:string[]=[];
   try{for(const x of xs){const h=hintOf(x);if(!h?.title)continue;
-    try{const r=await renameTo(x,h.title,h.code,list);list=r.list;lastName=r.got;done++;
+    try{const r=await keepTo(x,h.title,h.code,have);have=r.have;lastName=r.copy.name;took.push(x.name);count++;
      // Into its case's folder too when that folder is there already (a new code's folder is made only from the bar).
-     if(h.code&&ready('cases')&&hasFolder(h.code))await toCase({...x,name:r.got},h.code).catch(e=>failed.push(`${r.got}: ${(e as Error).message}`))}
+     if(h.code&&ready('cases')&&hasFolder(h.code))await toCase(r.copy,h.code).catch(e=>failed.push(`${r.copy.name}: ${(e as Error).message}`))}
     catch(e){failed.push(`${x.name}: ${(e as Error).message}`)}}}
-  finally{setFiles(list);if(lastName)setLast(lastName);setBusy(false)}
-  if(naming&&!list.some(f=>f.name===naming.name))start(null);
-  if(done>1)toast.success(`سُمّي ${filesAr(done)} بالأسماء المقترحة.`);if(failed.length)toast.error(failed.join(' · '))}
+  finally{setKept(have);if(lastName)setLast(lastName);setBusy(false)}
+  if(naming&&took.includes(naming.name))start(null);
+  if(count>1)toast.success(`حُفظت أسماء ${filesAr(count)} في مجلد «${KEPT_DIR}».`);if(failed.length)toast.error(failed.join(' · '))}
  const state=!typed?{tone:'muted',text:'بلا كود: يُحفظ باسم المستند وحده'}:found?{tone:'ok',text:'✓ '+found.hint}:{tone:'new',text:'كود جديد: ليس في سجل القضايا ولا في ملفات القضايا'};
  const position=naming?raw.findIndex(f=>f.name===naming.name):-1;
  const list=<ul className="story-list file-lines case-files day-files" aria-label={'ملفات '+formatDate(day)}><li className="story-head" aria-hidden><span>الملف</span><span>الوقت</span><span>الحجم</span><span>{canRename?'الاسم المقترح':''}</span><span/></li>
-  {files.map(f=>{const h=hintOf(f),bare=unnamed(f.name);return <li key={f.name}><div className={'story-row e-'+(bare?'amber':'green')+(naming?.name===f.name?' on':'')}>
+  {files.map(f=>{const h=hintOf(f),copy=keptOf(f),bare=unnamed(f.name)&&!copy;return <li key={f.name}><div className={'story-row e-'+(bare?'amber':'green')+(naming?.name===f.name?' on':'')}>
    <span className="story-name"><button type="button" className="text-link" title="فتح" onClick={()=>{openFile(store,f).catch(e=>toast.error('تعذر فتح الملف: '+(e as Error).message))}}><FileText size={14} aria-hidden/> <bdi>{f.name}</bdi></button></span>
    <span className="story-num">{new Date(f.modified).toTimeString().slice(0,5)}</span><span className="muted">{size(f.size)}</span>
-   <span className="line-story">{bare&&h?(canRename?<button type="button" className="text-link" title="فتحه في شريط التسمية لتعديله" onClick={()=>start(f)}><bdi>{h.title?officeName(h.title,h.code):'— · '+h.code}</bdi></button>:<bdi>{h.title?officeName(h.title,h.code):'— · '+h.code}</bdi>):bare?'لم يُسمَّ بعد':''}</span>
-   <span className="row-actions">{canRename&&bare&&h?.title&&<button type="button" className="btn scan-accept" aria-label={'اعتماد الاسم المقترح لـ '+f.name} title={'يحفظه باسم: '+officeName(h.title,h.code)} disabled={busy} onClick={()=>void accept([f])}><Check size={14}/> اعتماد</button>}
+   <span className="line-story">{bare&&h?(canRename?<button type="button" className="text-link" title="فتحه في شريط التسمية لتعديله" onClick={()=>start(f)}><bdi>{h.title?officeName(h.title,h.code):'— · '+h.code}</bdi></button>:<bdi>{h.title?officeName(h.title,h.code):'— · '+h.code}</bdi>):bare?'لم يُسمَّ بعد':copy?<span className="muted" title={`نسخة باسم مواثيق في مجلد «${KEPT_DIR}» لهذا اليوم`}>{KEPT_DIR}: <bdi>{copy.name.replace(/\.[a-z0-9]{2,5}$/i,'')}</bdi></span>:''}</span>
+   <span className="row-actions">{canRename&&bare&&h?.title&&<button type="button" className="btn scan-accept" aria-label={'اعتماد الاسم المقترح لـ '+f.name} title={`يحفظ نسخة في مجلد «${KEPT_DIR}» باسم: `+officeName(h.title,h.code)} disabled={busy} onClick={()=>void accept([f])}><Check size={14}/> اعتماد</button>}
     {canRename&&<button type="button" className="icon-btn" aria-label={'تسمية '+f.name} title="تسمية" disabled={busy} onClick={()=>start(f)}><PencilLine size={15}/></button>}</span></div></li>})}</ul>;
  return <>
   <PulseStrip label="ملخص المسح اليومي">
@@ -468,13 +482,14 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready}:{store:Store;cases
   </PulseStrip>
   <div className="file-day-pick"><div className="field"><span id="file-day-label">اليوم</span>
    {/* The day and its buttons on one line, the same height (owner, 16 November 2026: «you always never align the buttons»). */}
-   <div className="file-day-row"><select aria-labelledby="file-day-label" aria-label="اليوم" value={day} onChange={e=>{start(null);setDay(e.target.value)}}>{[...keys].reverse().map(k=><option key={k} value={k}>{formatDate(k)} ({days.get(k)!.count})</option>)}</select>
+   <div className="file-day-row"><select aria-labelledby="file-day-label" aria-label="اليوم" value={day} onChange={e=>{start(null);choose(e.target.value);setDay(e.target.value)}}>{[...keys].reverse().map(k=><option key={k} value={k}>{formatDate(k)} ({days.get(k)!.count})</option>)}</select>
    {files.length>0&&<button type="button" className="btn" disabled={!!zipping} onClick={()=>{const dir=days.get(day)?.dir;setZipping('…');zipDownload(store,files,dir?.join('-')||day,n=>setZipping(`${n} من ${files.length}`)).catch(e=>toast.error('تعذر التنزيل: '+(e as Error).message)).finally(()=>setZipping(''))}}>{zipping?<LoaderCircle className="spin" size={14}/>:<FolderDown size={14}/>} {zipping?`جارٍ التجهيز ${zipping}`:`تنزيل ملفات اليوم (${files.length})`}</button>}
-   {canRename&&raw.length>0&&<button type="button" className="btn" disabled={busy} onClick={()=>start(naming&&unnamed(naming.name)?naming:raw[0])}><PencilLine size={14}/> تسمية الملفات ({raw.length})</button>}
-   {canRename&&suggested.length>0&&<button type="button" className="btn" disabled={busy} title="يحفظ كل ملف له اسم مقترح بهذا الاسم وكوده" onClick={()=>void accept(suggested)}><Check size={14}/> اعتماد المقترحات ({suggested.length})</button>}
+   {canRename&&raw.length>0&&<button type="button" className="btn" disabled={busy} onClick={()=>start(naming&&!done(naming)?naming:raw[0])}><PencilLine size={14}/> تسمية الملفات ({raw.length})</button>}
+   {canRename&&suggested.length>0&&<button type="button" className="btn" disabled={busy} title={`يحفظ نسخة من كل ملف له اسم مقترح، بهذا الاسم وكوده، في مجلد «${KEPT_DIR}» لهذا اليوم`} onClick={()=>void accept(suggested)}><Check size={14}/> اعتماد المقترحات ({suggested.length})</button>}
    {canRename&&(job?<button type="button" className="btn" title="تستمر القراءة وإن انتقلت إلى قسم أو صفحة أخرى" onClick={()=>scanReading.stop()}><LoaderCircle className="spin" size={14}/> قراءة {job.done} من {job.total} · إيقاف</button>
     :raw.some(f=>/\.pdf$/i.test(f.name)&&!hintOf(f))&&<button type="button" className="btn" title="يقرأ الصفحة الأولى من كل ملف على هذا الجهاز ويقترح اسمه وكوده، ويستمر وإن انتقلت إلى قسم أو صفحة أخرى" onClick={()=>void scanReading.start(store,raw,cases)}><Wand2 size={14}/> اقتراح الأسماء تلقائياً</button>)}</div></div></div>
-  {last&&<p className="subtitle file-named-last" role="status">آخر ما سُمّي: <bdi>{last}</bdi>{!raw.length?' · سُمّيت كل ملفات هذا اليوم.':''}</p>}
+  {olderHelper&&<p className="subtitle" role="status">لحفظ الأسماء من هنا يلزم تحديث برنامج الملفات على جهاز المكتب إلى الإصدار 1.5: ضع هذا الملف مكان القديم في <bdi dir="ltr">C:\Mawatheeq\Files</bdi> <a className="btn" href={assetUrl('/helper/mawatheeq-files.mjs')} download aria-label="تنزيل mawatheeq-files.mjs"><Download size={14}/> <bdi>mawatheeq-files.mjs</bdi></a> ثم شغّل <bdi>install-mawatheeq-files.bat</bdi> كمسؤول مرة أخرى (تبقى المجلدات كما هي).</p>}
+  {canRename&&<p className="subtitle file-named-last" role="status">{last?<>آخر ما سُمّي: <bdi>{last}</bdi>{!raw.length?' · سُمّيت كل ملفات هذا اليوم.':''} · </>:null}تبقى ملفات اليوم بأسمائها في المكتب؛ تُحفظ أسماء مواثيق نسخاً في مجلد «{KEPT_DIR}» لهذا اليوم وفي مجلد القضية.</p>}
   {!files.length?<Empty title="لا ملفات في هذا اليوم" text="اختر يوماً آخر."/>:!naming?list:<div className="file-inbox">
    <div className="file-inbox-list">{list}</div>
    <aside className="file-inbox-side" aria-label="تسمية الملف">
@@ -493,7 +508,7 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready}:{store:Store;cases
        {recNeedsNext&&<DateField label={recDecision==='حجز للحكم'||recDecision==='مد أجل النطق بالحكم'?'موعد النطق بالحكم':'الجلسة التالية'} value={recNext} onChange={setRecNext}/>}
        <label className="field scan-record-details"><span>التفاصيل (كما كُتبت)</span><input value={recDetails} onChange={e=>setRecDetails(e.target.value)} placeholder="مثل: للتقرير، قدمنا حافظة" disabled={busy}/></label>
       </div>}</fieldset>}
-     {title.trim()&&<p className="subtitle">يُحفظ باسم: <bdi>{typedName(naming.name,officeName(recording?title.replace(/^نوتة حضور جلسة/,'نوتة حضور + قرار جلسة'):title,typed)).replace(/\.[a-z0-9]{2,5}$/i,'')}</bdi>{willCopy&&<> · ونسخة في مجلد القضية <bdi>{typed}</bdi></>}</p>}
+     {title.trim()&&<p className="subtitle">تُحفظ نسخة في «{KEPT_DIR}» باسم: <bdi>{typedName(naming.name,officeName(recording?title.replace(/^نوتة حضور جلسة/,'نوتة حضور + قرار جلسة'):title,typed)).replace(/\.[a-z0-9]{2,5}$/i,'')}</bdi>{willCopy&&<> · ونسخة في مجلد القضية <bdi>{typed}</bdi></>}</p>}
      <div className="scan-rename-actions"><button type="submit" className="btn primary" disabled={busy||!title.trim()}>{busy?<LoaderCircle className="spin" size={14}/>:<Check size={15}/>} حفظ والتالي</button>
       <button type="button" className="btn" disabled={busy} onClick={()=>start(nextAfter(naming.name,files))}>تخطٍّ</button><button type="button" className="btn" onClick={()=>start(null)}><X size={15}/> إغلاق</button></div>
      <small className="muted">Enter يحفظ ويفتح الملف التالي · Esc يغلق</small>
