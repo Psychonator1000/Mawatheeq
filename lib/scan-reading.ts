@@ -5,7 +5,7 @@
 import { useSyncExternalStore } from 'react';
 import { loadKept, readFile, saveKept, type FileItem, type Store } from './file-room';
 import { caseCode } from './domain';
-import { isSessionNote, officeDate, scanCase, scanDate, scanKind, scanPaperDate, scanTitle, sessionNearScan } from './scan-names';
+import { isSessionNote, officeDate, scanCase, scanDate, scanKind, scanPaperDate, scanTitle, sessionNearScan, stampKind } from './scan-names';
 
 /** What a scan is, its case's code, and for a session note the session's date (yyyy-mm-dd) when written on it. */
 export type Hint = { title: string; code: string; session?: string };
@@ -15,7 +15,7 @@ type State = { hints: Map<string, Hint>; reading: { done: number; total: number 
 /** Kept by day folder, name and size: a scan renamed or replaced is a new one. */
 export const hintKey = (f: FileItem) => `${f.dir.join('/')}/${f.name}|${f.size}`;
 // «-4»: the office's names, learnt from its named scans (owner, 23 November 2026); older suggestions are worked out again.
-const KEPT = 'scan-hints-4', LIMIT = 3000;
+const KEPT = 'scan-hints-5', LIMIT = 3000;
 
 let state: State = { hints: new Map(), reading: null };
 let stopper: AbortController | null = null, loaded: Promise<void> | null = null, saving = Promise.resolve();
@@ -68,8 +68,16 @@ export const scanReading = {
           const text = pages.map(p => p.text).join('\n'), c = scanCase(text, cases);
           // A judgment is named by what it decided and by the stamps of its copy: on its last page (owner, 23 November 2026,
           // learnt from the office's named scans); that page is read for judgments only.
-          const last = scanKind(text) === 'حكم' && total > 1 ? (await extractPDF(file, () => {}, ctrl.signal, 1, engine, { pages: [-1] })).map(p => p.text).join('\n') : '';
-          const what = scanTitle(text, { pages: total, last }), note = isSessionNote(what);
+          // Its copies are told by the court's blue stamps (lib/stamp-ink.ts), there or, when the last page is a blank or a
+          // certificate, on the page before it.
+          let last = '', stamps = '';
+          if (scanKind(text) === 'حكم') {
+            const end = total > 1 ? await extractPDF(file, () => {}, ctrl.signal, 1, engine, { pages: [-1], stamps: 'also' }) : await extractPDF(file, () => {}, ctrl.signal, 1, engine, { pages: [1], stamps: 'only' });
+            if (total > 1) last = end.map(p => p.text).join('\n');
+            stamps = end.map(p => p.stamps || '').join('\n');
+            if (!stampKind(stamps) && total > 2) stamps += '\n' + (await extractPDF(file, () => {}, ctrl.signal, 1, engine, { pages: [-2], stamps: 'only' })).map(p => p.stamps || '').join('\n');
+          }
+          const what = scanTitle(text, { pages: total, last, stamps }), note = isSessionNote(what);
           const d = note ? scanDate(text, true).split(' ') : [], session = d.length === 3 ? sessionNearScan(`${d[2]}-${d[1].padStart(2, '0')}-${d[0].padStart(2, '0')}`, f.modified) : '';
           // As the office names it: the session's date on the papers of a session, else the day it was scanned (the day
           // folder, «23-11-2026»).

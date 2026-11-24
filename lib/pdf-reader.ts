@@ -2,8 +2,10 @@ import type {PDFDocumentProxy} from 'pdfjs-dist';
 import type {Worker,PSM} from 'tesseract.js';
 import {assessText,cleanDocumentText,needsNumericReading,numericReadings} from './document-fields';
 import {assetUrl} from './asset-url';
+import {inkBoxes,inkPicture} from './stamp-ink';
 
-export type PDFPageText={page:number;text:string;method:'text'|'ocr';confidence?:number;warning?:string};
+export type PDFPageText={page:number;text:string;method:'text'|'ocr';confidence?:number;warning?:string;
+  /** With `stamps`: how many blue stamps the scanned page carries, and what they say read on their own. */ ink?:number;stamps?:string};
 type Progress=(percent:number,message:string)=>void;
 const aborted=()=>new DOMException('تم إلغاء القراءة','AbortError');
 function check(signal:AbortSignal){if(signal.aborted)throw aborted();}
@@ -28,6 +30,8 @@ export type ReadOptions={digits?:()=>Promise<Worker>;shared?:boolean;drop?:()=>v
   /** Only these pages (1-based; -1 the last), in this order; otherwise the first `maxPages`. */ pages?:number[];
   /** Whether a page's numbers pass is still needed, given what the pages read so far say; without it, it runs whenever
    *  the page has numbers or dates in it. */ wantNumbers?:(page:number,textSoFar:string)=>boolean;
+  /** Also read the page's blue stamps on their own (`also`), or only them (`only`: the page's print is not read). */
+  stamps?:'also'|'only';
   /** Waited for before each heavy step (drawing a page, handing it to the engine), so the reading gives way to the person. */ pause?:()=>Promise<void>};
 // The same renderer/OCR pipeline is used by the browser and the source-PDF regression check.
 // `maxPages` reads only the first pages, for bundles whose data is at the front (a payment order's first four pages).
@@ -55,7 +59,8 @@ export async function readPDFPages(pdf:PDFDocumentProxy,canvasFactory:()=>HTMLCa
         const content=await interruptible(page.getTextContent(),signal);
         let text=cleanDocumentText(content.items.map(it=>'str' in it?it.str+(it.hasEOL?'\n':' '):'').join(''));
         let method:PDFPageText['method']='text',confidence:number|undefined;
-        if(!assessText(text).usable){
+        let ink:number|undefined,stamps:string|undefined;
+        if(opts.stamps==='only'||!assessText(text).usable){
           method='ocr';
           if(!worker){
             const pending=getWorker(value=>ocrProgress(value)).then(w=>{if(signal.aborted){void w.terminate();throw aborted();}return w;});
@@ -70,6 +75,12 @@ export async function readPDFPages(pdf:PDFDocumentProxy,canvasFactory:()=>HTMLCa
           await opts.pause?.();check(signal);
           renderTask=page.render({canvasContext:ctx,viewport,canvas,background:'#ffffff'});
           await interruptible(renderTask.promise,signal);
+          // The stamps are taken from the page as drawn, before the numbers pass draws over it.
+          const marks=opts.stamps?stampPictures(ctx,canvas.width,canvas.height,scale):undefined;
+          if(opts.stamps==='only'){
+            ink=marks!.length;stamps=marks!.length?await readStamps(worker,marks!,canvasFactory,signal,scale):'';
+            pages.push({page:i,text:'',method,ink,stamps});continue;
+          }
           await worker.setParameters({tessedit_pageseg_mode:'3' as PSM,preserve_interword_spaces:'0',user_defined_dpi:String(Math.round(scale*72))});
           onProgress((at-.75)/total*100,`قراءة النص المصوّر في الصفحة ${at} من ${total}`);
           ocrProgress=p=>onProgress((at-.75+.4*p)/total*100,`قراءة النص المصوّر في الصفحة ${at} من ${total}`);
@@ -87,6 +98,7 @@ export async function readPDFPages(pdf:PDFDocumentProxy,canvasFactory:()=>HTMLCa
               result=retry;text=cleanDocumentText(result.data.text);confidence=result.data.confidence;
             }
           }
+          if(marks){ink=marks.length;stamps=marks.length?await readStamps(worker,marks,canvasFactory,signal,scale):'';}
           if(needsNumericReading(text)&&(!opts.wantNumbers||opts.wantNumbers(i,[...pages.filter(p=>!p.warning).map(p=>`الصفحة ${p.page}\n${p.text}`),`الصفحة ${i}\n${text}`].join('\n\n')))){
             // Latin date stamps and receipt codes need a separate recognition pass.
             // Render at scanner resolution then smooth the enlargement so small
@@ -112,7 +124,7 @@ export async function readPDFPages(pdf:PDFDocumentProxy,canvasFactory:()=>HTMLCa
           }
         }
         const quality=assessText(text);
-        pages.push({page:i,text,method,confidence,...(!quality.usable||(confidence!==undefined&&confidence<55)?{warning:'قراءة غير واضحة؛ راجع الصفحة الأصلية.'}:{})});
+        pages.push({page:i,text,method,confidence,...(ink!==undefined?{ink,stamps}:{}),...(!quality.usable||(confidence!==undefined&&confidence<55)?{warning:'قراءة غير واضحة؛ راجع الصفحة الأصلية.'}:{})});
       }catch(e){
         if(signal.aborted)throw aborted();
         renderTask?.cancel();
@@ -127,7 +139,31 @@ export async function readPDFPages(pdf:PDFDocumentProxy,canvasFactory:()=>HTMLCa
   }finally{signal.removeEventListener('abort',cancel);if(worker&&!opts.shared)await worker.terminate().catch(()=>{});}
 }
 
-export async function extractPDF(file:File|Blob,onProgress:Progress,signal:AbortSignal,maxPages=Infinity,engine?:OcrEngine,plan:Pick<ReadOptions,'pages'|'wantNumbers'|'pause'>={}){
+/** The blue stamps of a drawn page as pictures of their own (black on white), the three largest. */
+function stampPictures(ctx:CanvasRenderingContext2D,width:number,height:number,scale:number){
+  const dpi=scale*72,{data}=ctx.getImageData(0,0,width,height);
+  return inkBoxes(data,width,height,Math.max(8,Math.round(40*dpi/300))).slice(0,3).map(box=>inkPicture(data,width,height,box,Math.round(20*dpi/300)));
+}
+/** What the stamps say: each read alone, as a block of lines and as scattered words (round seals, crooked stamps). */
+async function readStamps(worker:Worker,marks:ReturnType<typeof stampPictures>,canvasFactory:()=>HTMLCanvasElement,signal:AbortSignal,scale:number){
+  const out:string[]=[];
+  for(const mark of marks){
+    const canvas=canvasFactory();
+    try{
+      canvas.width=mark.width;canvas.height=mark.height;
+      canvas.getContext('2d')!.putImageData(new ImageData(mark.data,mark.width,mark.height),0,0);
+      for(const mode of ['6','11']){
+        check(signal);
+        await worker.setParameters({tessedit_pageseg_mode:mode as PSM,user_defined_dpi:String(Math.round(scale*72))});
+        out.push(cleanDocumentText((await interruptible(worker.recognize(canvas),signal,45000)).data.text));
+      }
+    }catch(e){if(signal.aborted)throw aborted();}
+    finally{canvas.width=canvas.height=0;}
+  }
+  return out.filter(Boolean).join('\n');
+}
+
+export async function extractPDF(file:File|Blob,onProgress:Progress,signal:AbortSignal,maxPages=Infinity,engine?:OcrEngine,plan:Pick<ReadOptions,'pages'|'wantNumbers'|'pause'|'stamps'>={}){
   check(signal);onProgress(0,'تجهيز قارئ PDF واللغة العربية…');
   const pdfjs=await import('pdfjs-dist');
   // The worker is loaded through a small patch for browsers without Map.getOrInsertComputed.

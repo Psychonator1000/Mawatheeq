@@ -209,10 +209,27 @@ export function sessionNearScan(session: string, scanned: number) {
 }
 
 /**
+ * What the court's blue stamps on a judgment say (lib/stamp-ink.ts), as the reader gives them, misreadings kept: the
+ * executory form («الصيغة التنفيذية: يجب على الجهة التي يناط بها التنفيذ أن تبادر إليه متى طلب منها، وعلى كل سلطة أن
+ * تعين على إجرائه ولو باستعمال القوة الجبرية متى طلب منها ذلك طبقاً للقانون») or a copy for service («صورة طبق الأصل
+ * سلمت … للإعلان بتاريخ … التوقيع»). Several of its phrases are needed, since a stamp reads badly; '' when neither.
+ */
+const EXEC_STAMP = [/الص[يرل]\S{1,3}\s/, /الت\S{2,4}[دذ]ي[هة]/, /[سم]لط[هة]/, /[طص]ل\S\s*\S?[مس]\S?[نم]?ها|م[نت]ي\s+طلب/, /الجبري|العبري|الجدري|الحسبري|الصبري|القو[هي]\s/,
+  /علي\s+ال?[جح]ه/, /[يب][نب]اط|ينا[مط]?\s+بها|يرام\s+بي/, /[تيبنف]ب?ادر/, /[يب][جح]ب\s+علي|جح\s+علي/];
+const COPY_STAMP = [/صور[هت]\s/, /طبق\s+ال|طابق\s|[لط]\S?بق\s+الا|الا\S?صل|الاصل/, /س\S?لم[تهة]/, /لل[اإ]\S{0,2}لان|\sعلان|للاعلان/];
+export function stampKind(stamps: string): '' | 'صيغة تنفيذية' | 'صورة طبق الاصل للاعلان' {
+  const t = ' ' + normalizeSearch(stamps).replace(/\s+/g, ' ') + ' ';
+  const exec = EXEC_STAMP.filter(re => re.test(t)).length, copy = COPY_STAMP.filter(re => re.test(t)).length;
+  if (exec >= 2 && exec > copy) return 'صيغة تنفيذية';
+  if (copy >= 2 && copy > exec || copy >= 1 && !exec) return 'صورة طبق الاصل للاعلان';
+  return '';
+}
+
+/**
  * What a scan is, as the office names it (owner, 23 November 2026), from its first page and, when read, how many pages it
  * has and its last page (a judgment's ruling and the stamps of its copies are there). Its date and code are added after.
  */
-export function scanTitle(text: string, scan: { pages?: number; last?: string } = {}) {
+export function scanTitle(text: string, scan: { pages?: number; last?: string; stamps?: string } = {}) {
   const kind = scanKind(text), t = normalizeSearch(text), last = normalizeSearch(scan.last || ''), both = t + ' ' + last, ours = OURS.test(text);
   if (kind === 'شهادة') return /م?[نت]طوق/.test(t.slice(0, 200)) || /شهاده\s*م?[نت]طوق|يوجد\s*بسجلاتها[\s\S]{0,400}صدر\s*الحكم/.test(t) ? 'شهادة منطوق حكم' : /لم\s*يطعن|عدم\s*حص\S{0,2}ول|سجلات\s*محكمه\s*الاست/.test(t) ? 'شهادة بعدم حصول استئناف' : 'شهادة بقرار جلسة';
   if (kind === 'قيد دعوى') return /تظلم/.test(t) ? 'صحيفة تظلم منا' : /محكمه\s*التمييز|التمييز/.test(t) ? 'مذكرة تمييز' : (scan.pages || 1) > 6 ? 'ملف الدعوى' : 'صحيفة دعوى منا';
@@ -232,6 +249,9 @@ export function scanTitle(text: string, scan: { pages?: number; last?: string } 
     if (own) return own[0];
     // Its last page a certificate that nobody appealed: the executory copy with it, as the office files them together.
     if (/لم\s*يطعن|عدم\s*حص\S{0,2}ول|سجلات\s*محكمه\s*الاست/.test(last)) return 'صيغة تنفيذية + شهادة بعدم حصول استئناف';
+    // Its blue stamps, read on their own: an executory copy or a copy for service.
+    const stamp = stampKind(scan.stamps || '');
+    if (stamp) return stamp;
     if (/الصيغه\s*التنفيذيه|يناط\s*بها\s*التنفيذ/.test(both)) return 'صيغة تنفيذية';
     if (/صوره\s*طبق\s*الاصل|طبق\s*الاصل|للاعلان/.test(last)) return 'صورة طبق الاصل للاعلان';
     // A referral sets the expert to work and keeps the case open («يودع الخبير تقريره», «أبقت الفصل»); a final judgment

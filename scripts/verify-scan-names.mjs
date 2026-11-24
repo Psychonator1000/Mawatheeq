@@ -2,7 +2,8 @@
 // first page tells what the document is and the session's date, and the case register gives the code from the court's
 // automated number or the other party's full name. Texts below are as the reader gives them from real scans (misreadings kept).
 import assert from 'node:assert/strict';
-import { DATED, isSessionNote, officeDate, officeName, scanCase, scanDate, scanKind, scanPaperDate, scanTitle, sessionNearScan, splitOfficeName } from '../lib/scan-names.ts';
+import { DATED, isSessionNote, officeDate, officeName, scanCase, scanDate, scanKind, scanPaperDate, scanTitle, sessionNearScan, splitOfficeName, stampKind } from '../lib/scan-names.ts';
+import { inkBoxes, inkPicture, stampInk } from '../lib/stamp-ink.ts';
 import { endsWithCode } from '../lib/file-room.ts';
 
 const note = 'MAWATHEEQ_ LEGAL CONSULTANTS & LAW FIRM للاستشارات القانونبة وأعمال المحاماة نوتة حضور عن يوم 2026/11/16 أمام الخبرة | شركة الاتصالات المتنقلة مدعية الخصسسم | مريم سعدون مبارك سعدون مدعى عليه | موضوع الدعوى: مطالبة يمبلغ 4381/446 د.ك قرار آخر جلسة: نحضر بتوكيل ونقدم مذكرة دفاع وحافظة مستندات';
@@ -137,4 +138,41 @@ assert.equal(scanPaperDate('حافظة منا', 'حافظة مستندات جل�
 assert.equal(scanPaperDate('مذكرة الخصم', 'مذكرة بدفاع الموافق 2026/11/4', '7-11-2026'), '4-11-2026');
 assert.equal(scanPaperDate('مذكرة منا', 'مذكرة بدفاع الموافق 756/11/5', '9-11-2026'), '9-11-2026', 'No impossible year: the day of the scan');
 assert.equal(scanPaperDate('حكم أول درجة', 'جلسة 2026/11/4', '7-11-2026'), '', 'No date on a judgment');
-console.log('Passed scan names: kinds as the office names them (judgments by what they decided, receipts, executory formulas), session dates, whose bundle or memo, codes from the automated number or the full name, no guesses, and names in the office\'s way with Mawatheeq\'s codes.');
+
+// The court's blue stamps (lib/stamp-ink.ts), read on their own: readings as the reader gives them, misreadings kept.
+const execStamp = 'وزارة العدل المحكمة الكلية الصيعة التميدية على الجهة التى ينا بها السميد ان يبادر يه متى طلب سنها. وملى كل سلطة ان تعين على إجرائه ولو باستعمال القوة الجبرية';
+const execStamp2 = 'الصلفه اللنفينية جح على الحهه الي يباط بها التعيد ال ببادر له منى طب مها. وعلى كل لطة أن نعين على جراده';
+const copyStamp = 'صورة طابق الأصل, سلمت 9 الو جهة للإصلان بتاريغ التوقيع';
+const copyStamp2 = 'صورة طنبق الاوك سبلمت را انوكي التوقيع';
+assert.equal(stampKind(execStamp), 'صيغة تنفيذية');
+assert.equal(stampKind(execStamp2), 'صيغة تنفيذية', 'Badly read, still several of its phrases');
+assert.equal(stampKind('الصيقة لناشضدذية ال عليالجهة ان تعادر اليه منى طلف مند كل ملطة ان بمين على حرا و استعمال القوة الجدرية مني ويه لك طبقا للفادو التوقيع'), 'صيغة تنفيذية', '«طبقاً للقانون» is not «طبق الأصل»');
+assert.equal(stampKind(copyStamp), 'صورة طبق الاصل للاعلان');
+assert.equal(stampKind(copyStamp2), 'صورة طبق الاصل للاعلان');
+assert.equal(stampKind('وزارة العدل محكمة محافظة العاصمة'), '', 'A round seal alone says neither');
+assert.equal(stampKind(''), '');
+const plain = 'باسم حضرة صاحب السمو أمير دولة الكويت المحكمة الكلية بالجلسة المنعقدة علنا';
+assert.equal(scanTitle(plain, { pages: 4, last: 'حكمت المحكمة بإلزام المدعى عليه', stamps: execStamp }), 'صيغة تنفيذية');
+assert.equal(scanTitle(plain, { pages: 4, last: 'حكمت المحكمة بإلزام المدعى عليه', stamps: copyStamp }), 'صورة طبق الاصل للاعلان');
+assert.equal(scanTitle(plain, { pages: 4, last: 'حكمت المحكمة بإلزام المدعى عليه', stamps: 'وزارة العدل محكمة' }), 'حكم أول درجة', 'No readable stamp: as before');
+assert.equal(scanTitle(plain, { pages: 5, last: 'شهادة بأن الحكم لم يطعن عليه بالاستئناف', stamps: execStamp }), 'صيغة تنفيذية + شهادة بعدم حصول استئناف', 'The certificate with it still names both');
+assert.equal(scanTitle('State Of Kuwait Court of Appeal باسم حضرة صاحب السمو أمير دولة الكويت', { pages: 3, stamps: copyStamp }), 'حكم استئناف', 'The court first');
+
+// Finding the stamps on a drawn page: blue ink apart from black print, grey paper and specks.
+assert.ok(stampInk(40, 90, 200) && !stampInk(30, 30, 35) && !stampInk(200, 200, 210) && !stampInk(200, 40, 60), 'Blue, not black, grey paper or red');
+const W = 400, H = 300, px = new Uint8ClampedArray(W * H * 4).fill(255);
+const paint = (x0, y0, w, h, [r, g, b], every = 1) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x += every) { const i = (y * W + x) * 4; px[i] = r; px[i + 1] = g; px[i + 2] = b; } };
+paint(20, 20, 360, 40, [20, 20, 25], 2);   // the black print
+paint(200, 120, 160, 100, [40, 90, 200], 3); // a blue stamp
+paint(30, 250, 6, 6, [40, 90, 200]);       // a blue speck
+const boxes = inkBoxes(px, W, H, 10);
+assert.equal(boxes.length, 1, 'One stamp: the print and the speck are not stamps');
+assert.deepEqual([boxes[0].x, boxes[0].y, boxes[0].width, boxes[0].height], [200, 120, 160, 100]);
+const pic = inkPicture(px, W, H, boxes[0], 5);
+assert.deepEqual([pic.width, pic.height], [170, 110]);
+assert.equal(pic.data[(5 * 170 + 5) * 4], 0, 'The stamp\'s ink drawn black');
+assert.equal(pic.data[(5 * 170 + 6) * 4], 255, 'Between its strokes, white');
+assert.equal(pic.data[0], 255, 'Its margin white');
+assert.deepEqual(inkBoxes(new Uint8ClampedArray(16 * 4).fill(255), 4, 4, 10), [], 'A page smaller than a square');
+
+console.log('Passed scan names: kinds as the office names them (judgments by what they decided, receipts, executory formulas, the court\'s blue stamps), session dates, whose bundle or memo, codes from the automated number or the full name, no guesses, and names in the office\'s way with Mawatheeq\'s codes.');

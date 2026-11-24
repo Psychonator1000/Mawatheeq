@@ -550,7 +550,7 @@ try{
     for await(const d of daily.values())if(d.kind==='directory')for await(const f of d.values())if(f.kind==='file'){const size=(await f.getFile()).size;
      hints[`${d.name}/${f.name}|${size}`]=f.name==='scan-0002.pdf'?{title:'صحيفة دعوى',code:'TEST-1',at:Date.now()}:{title:'حكم',code:'TEST-1',at:Date.now()}}
     const db=await new Promise((ok,no)=>{const r=indexedDB.open('mawatheeq-file-room',1);r.onupgradeneeded=()=>r.result.createObjectStore('roots');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
-    await new Promise(ok=>{const t=db.transaction('roots','readwrite');t.objectStore('roots').put(hints,'scan-hints-4');t.oncomplete=ok})});
+    await new Promise(ok=>{const t=db.transaction('roots','readwrite');t.objectStore('roots').put(hints,'scan-hints-5');t.oncomplete=ok})});
    await page.getByRole('button',{name:'الوارد',exact:true}).click();await page.getByRole('group',{name:'أقسام الملفات'}).getByRole('button',{name:'المسح اليومي'}).click();
    const day=page.getByRole('list',{name:/^ملفات /});await day.getByText('م صحيفة دعوى كود TEST-1').waitFor();await screen('file-room-suggested');
    // Chrome may refuse to rename in place on a network share (owner, 16 November 2026): the file is copied under its new
