@@ -608,7 +608,7 @@ try{
   // number in «أوامر الأداء» (owner, 15 November 2026: «quick access to files for easier rescan»).
   {await db.exec('reset role');const autos=(await db.query("select distinct coalesce(nullif(payload->>'fileAutoNumber',''),payload->>'orderAuto') n from mawatheeq_private.department_records where workspace='collections' and kind='file' and not archived and coalesce(nullif(payload->>'fileAutoNumber',''),payload->>'orderAuto') ~ '^[0-9]{9}$'")).rows.map(r=>r.n);await db.exec('set role anon');
    if(autos.length){
-    await page.evaluate(async ns=>{const root=await navigator.storage.getDirectory(),o=await (await root.getDirectoryHandle('orders')).getDirectoryHandle('شركة اختبار');for(const n of ns){const f=await o.getFileHandle(n+'.pdf',{create:true});const w=await f.createWritable();await w.write(new Blob(['%PDF-1.4 again'],{type:'application/pdf'}));await w.close()}},autos);
+    await page.evaluate(async ns=>{const root=await navigator.storage.getDirectory(),o=await (await root.getDirectoryHandle('orders')).getDirectoryHandle('شركة اختبار');for(const n of [...ns,'أمر بلا ملف']){const f=await o.getFileHandle(n+'.pdf',{create:true});const w=await f.createWritable();await w.write(new Blob(['%PDF-1.4 again'],{type:'application/pdf'}));await w.close()}},autos);
     await switchTo('التحصيل');await click('طباعة الحافظة والدعوى');await page.getByLabel('عرض',{exact:true}).last().selectOption('missing');
     await page.getByRole('button',{name:'إعادة قراءة الناقصة (1)'}).waitFor();await page.locator('.batch-table').getByRole('button',{name:'إعادة القراءة'}).click();
     await page.getByText('بدأت إعادة قراءة أمر واحد. راجعها واحفظها من شريط القراءة.').first().waitFor({timeout:30000});await screen('batch-print-rescan');
@@ -624,6 +624,11 @@ try{
     // Saved in the delivery's own folder too, «حافظة» and «صحيفة دعوى» inside it (owner, 24 November 2026).
     await papers.getByText('تُحفظ الأوراق أيضاً في مجلدي «حافظة» و«صحيفة دعوى» داخل هذا المجلد.').waitFor();
     assert.equal(await papers.getByRole('button',{name:/معاينة وطباعة/}).isDisabled(),true,'Nothing ready to print');await screen('file-room-orders-print');
+    // An order with no collection file is read and saved from here (owner, 24 November 2026); once given to the reading it
+    // is told as being read (or as not saved), never offered again (owner, 25 November 2026: «now it's recounting?»).
+    await papers.getByRole('button',{name:'إضافة أمرين إلى التحصيل'}).click();await page.getByText(/^بدأت قراءة أمرين/).first().waitFor({timeout:30000});
+    await papers.getByText(/من هذا المجلد في الخلفية|تلقائياً: راجعها من شريط القراءة/).first().waitFor();
+    assert.equal(await papers.getByRole('button',{name:/إلى التحصيل$/}).count(),0,'Not offered again while it is in the reading');
     await papers.getByRole('button',{name:'إغلاق'}).click();await papers.waitFor({state:'detached'});
     // A payment order renamed in its company's folder (owner, 23 November 2026).
     await line.getByRole('button',{name:'ملفات شركة اختبار'}).click();const orderFiles=page.getByRole('list',{name:'ملفات شركة اختبار'});
@@ -638,7 +643,10 @@ try{
     // (owner, 24 November 2026: «I want it to also show in tahseel as sections»).
     {let n=0;for(let k=0;k<60&&!n;k++){await db.exec('reset role');n=(await db.query("select count(*)::int n from mawatheeq_private.collection_deliveries where delivery='شركة اختبار'")).rows[0].n;await db.exec('set role anon');if(!n)await page.waitForTimeout(500)}
      assert.ok(n>0,'Recorded from the folder');
-     await switchTo('التحصيل');const sections=page.getByRole('list',{name:'التسليمات'});await sections.getByRole('button',{name:/شركة اختبار/}).click();
+     await switchTo('التحصيل');
+     // The two orders not saved wait in التحصيل's reading bar for review; set aside here.
+     await page.getByRole('status',{name:'قراءة أوامر الأداء'}).getByRole('button',{name:'تجاهل'}).click();await page.getByRole('status',{name:'قراءة أوامر الأداء'}).waitFor({state:'detached'});
+     const sections=page.getByRole('list',{name:'التسليمات'});await sections.getByRole('button',{name:/شركة اختبار/}).click();
      await page.getByText(/^1 \/ /).or(page.locator('.collection-code').first()).first().waitFor();await screen('collections-deliveries');
      assert.equal(await sections.getByRole('button',{name:/شركة اختبار/}).getAttribute('aria-pressed'),'true','Its files alone');
      await switchTo('الملفات');}

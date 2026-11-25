@@ -70,6 +70,10 @@ if (typeof window !== 'undefined') for (const t of ['pointerdown', 'keydown', 'w
 const idle = () => new Promise<void>(r => { const w = window as Window & { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number };
   if (w.requestIdleCallback) w.requestIdleCallback(() => r(), { timeout: 1500 }); else setTimeout(r, 50); });
 async function giveWay() {
+  // Nobody is using a page in the background, and there the browser runs its waits only every few seconds or once a
+  // minute: the reading goes straight on (owner, 25 November 2026: «left it for half an hour and now it's recounting?»;
+  // 13 of 189 orders in 50 minutes, stalled while the tab was hidden).
+  if (document.hidden) return;
   const start = performance.now();
   while (performance.now() - lastInput < 800 && performance.now() - start < 4000) await new Promise(r => setTimeout(r, 200));
   await idle();

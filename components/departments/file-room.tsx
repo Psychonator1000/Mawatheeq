@@ -30,6 +30,7 @@ import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from '.
 import {zipFileName} from '@/lib/zip-names';
 import {SCAN_KINDS,isSessionNote,officeName,splitOfficeName} from '@/lib/scan-names';
 import {hintKey,scanReading,useScanReading} from '@/lib/scan-reading';
+import {useOrderReading} from '@/lib/order-reading';
 
 type Tab='inbox'|'daily'|'cases'|'orders'|'explore'|'setup';
 /** How this browser reaches the folders: through «برنامج الملفات» (any browser), the browser's own folder access (Chrome or Edge), or not yet. */
@@ -591,9 +592,14 @@ let collectionFiles:Promise<CollectionRecord[]>|null=null;
 function FolderPapers({folder,store,canSave,onClose}:{folder:Folder;store:Store;canSave:boolean;onClose:()=>void}){
  const [records,setRecords]=useState<CollectionRecord[]|null>(null),[kinds,setKinds]=useState<'bundle'|'claim'|'both'>('both');
  const [progress,setProgress]=useState<{done:number;total:number}|null>(null),[preview,setPreview]=useState<WordItem[]|null>(null),[failed,setFailed]=useState<{name:string;reason:string}[]>([]);
+ // This folder's orders still being read in the background (owner, 25 November 2026: «left it for half an hour and now
+ // it's recounting?»): told as such, never offered to be added again; read afresh when the last of them is saved.
+ const {items:reading}=useOrderReading(),mine=reading.filter(i=>i.delivery===folder.name),inReading=new Set(mine.map(i=>i.file.name));
+ const left=mine.filter(i=>i.status==='waiting'||i.status==='reading').length,stuck=mine.length-left,[fetched,setFetched]=useState(0),wasLeft=useRef(left);
+ useEffect(()=>{if(wasLeft.current>0&&left===0)setFetched(n=>n+1);wasLeft.current=left},[left]);
  // Read afresh each time the panel opens: files made from the folder's orders since show at once.
  useEffect(()=>{let live=true;(collectionFiles=departmentPages<CollectionRecord>('collections','records_page').then(r=>r.filter(x=>x.kind==='file'&&!x.archived)))
-  .then(r=>{if(live)setRecords(r)}).catch(e=>{collectionFiles=null;if(live){toast.error((e as Error).message);onClose()}});return()=>{live=false}},[onClose]);
+  .then(r=>{if(live)setRecords(r)}).catch(e=>{collectionFiles=null;if(live){toast.error((e as Error).message);onClose()}});return()=>{live=false}},[onClose,fetched]);
  const wanted:PaperKind[]=kinds==='both'?['bundle','claim']:[kinds];
  const match=useMemo(()=>{
   if(!records)return null;
@@ -604,6 +610,7 @@ function FolderPapers({folder,store,canSave,onClose}:{folder:Folder;store:Store;
    if(!r)none.push(x.name);else if(!seen.has(r.id)){seen.add(r.id);found.push(r)}}
   return {found,none};
  },[records,folder]);
+ const rest=(match?.none||[]).filter(n=>!inReading.has(n));
  const ready=(match?.found||[]).filter(r=>wanted.every(k=>!missingDocumentFields(r.payload,k).length)),lacking=(match?.found||[]).filter(r=>!ready.includes(r));
  // The papers saved in the delivery's own folder too, «حافظة» and «صحيفة دعوى» inside it (owner, 24 November 2026: «I
  // need this button to also save automatically as subfolders inside the main folder … if it got printed again then ask to
@@ -656,8 +663,10 @@ function FolderPapers({folder,store,canSave,onClose}:{folder:Folder;store:Store;
    <p className="subtitle">{match.found.length?`${match.found.length} من ملفات المجلد لها ملف تحصيل: ${ready.length} جاهز`+(lacking.length?`، و${lacking.length} ينقصه شيء`:''):'لا ملف تحصيل لأي ملف في هذا المجلد.'}{match.none.length?` · ${match.none.length} بلا ملف تحصيل بالرقم الآلي في اسمه`:''}</p>
    {lacking.length>0&&<p className="muted folder-papers-lacking">ينقصها: {lacking.slice(0,6).map(r=>`${tidyName(r.payload.defendant||r.payload.code||'')} (${wanted.flatMap(k=>missingDocumentFields(r.payload,k)).filter((v,i,a)=>a.indexOf(v)===i).slice(0,3).join('، ')})`).join(' · ')}{lacking.length>6?` و${lacking.length-6} غيرها`:''}</p>}
    <div className="batch-bar"><button type="button" className="btn primary" disabled={!ready.length||!!progress} onClick={()=>void run()}>{progress?<><LoaderCircle className="spin" size={14}/> جارٍ الإنشاء {progress.done} من {progress.total}…</>:<><Printer size={14}/> معاينة وطباعة {wanted.map(k=>PAPER_LABELS[k]).join(' و')} ({ready.length})</>}</button><button type="button" className="btn" onClick={onClose}>إغلاق</button></div>
-   {canSave&&match.none.length>0&&<div className="batch-bar">{queuing?<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ جلب الأوامر {queuing.done} من {queuing.total}…</p>
-    :<button type="button" className="btn" onClick={()=>void readOrders(match.none)} title="تُقرأ أوامر هذا المجلد التي لا ملف تحصيل لها، ويُحفظ كل أمر ملفاً في «التحصيل» حين يُقرأ"><FileText size={14}/> إضافة {match.none.length===1?'أمر واحد':match.none.length===2?'أمرين':`${match.none.length} ${match.none.length%100>=3&&match.none.length%100<=10?'أوامر':'أمراً'}`} إلى التحصيل</button>}</div>}
+   {left>0&&<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> تُقرأ {left===1?'أمر واحد':left===2?'أمران':left<=10?left+' أوامر':left+' أمراً'} من هذا المجلد في الخلفية، ويُحفظ كل أمر في «التحصيل» حين يُقرأ.</p>}
+   {stuck>0&&<p className="muted">{stuck===1?'أمر واحد لم يُحفظ':stuck===2?'أمران لم يُحفظا':stuck+' أوامر لم تُحفظ'} تلقائياً: راجعها من شريط القراءة في «التحصيل».</p>}
+   {canSave&&rest.length>0&&<div className="batch-bar">{queuing?<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ جلب الأوامر {queuing.done} من {queuing.total}…</p>
+    :<button type="button" className="btn" onClick={()=>void readOrders(rest)} title="تُقرأ أوامر هذا المجلد التي لا ملف تحصيل لها، ويُحفظ كل أمر ملفاً في «التحصيل» حين يُقرأ"><FileText size={14}/> إضافة {rest.length===1?'أمر واحد':rest.length===2?'أمرين':`${rest.length} ${rest.length%100>=3&&rest.length%100<=10?'أوامر':'أمراً'}`} إلى التحصيل</button>}</div>}
    {canSave&&!saves&&<p className="muted">لحفظ الأوراق في هذا المجلد يلزم برنامج الملفات 1.5 على جهاز المكتب.</p>}
    {saves&&<p className="muted">تُحفظ الأوراق أيضاً في مجلدي «{PAPER.bundle}» و«{PAPER.claim}» داخل هذا المجلد.</p>}
    {saving&&<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ الحفظ في المجلد {saving.done} من {saving.total}…</p>}
