@@ -26,7 +26,7 @@ export function listCases(records: CaseRecord[], rules: Rules, q: ListQuery, tod
       if (!hit) return false;
     }
     const s = caseState(c, rules, today);
-    return matchesCaseFilters(c, q.filters, booked)
+    return matchesCaseFilters(c, q.filters, booked, rules)
       && (!q.filters.analysisField || analysisValue(c, s, q.filters.analysisField) === q.filters.analysisValue)
       && (!q.outcome || s.outcome === q.outcome)
       && (!q.type || (c.type || 'يحتاج مراجعة') === q.type)

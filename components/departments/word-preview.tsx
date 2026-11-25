@@ -1,4 +1,4 @@
-import {useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import {AArrowDown,AArrowUp,Download,FileText,LoaderCircle,Printer} from 'lucide-react';
 import {toast} from 'sonner';
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from '../ui/dialog';
@@ -24,7 +24,10 @@ export function fileNames(items:WordItem[],names:Record<string,string>){
  * corrected right on the page. Each paper is named before it is downloaded (the opposite party's name unless changed);
  * what downloads is the clean Word file with the corrections in it.
  */
-export default function WordPreview({items,onClose,onPrinted}:{items:WordItem[];onClose:()=>void;onPrinted?:(list:WordItem[])=>void}){
+// `onFinal`: the papers as downloaded or printed (corrected, under the names given here), for saving them in their
+// delivery's folder too (owner, 25 November 2026: «so these doesn't save into the same folder?»); `extra`: what that
+// saving asks or says, shown in this window.
+export default function WordPreview({items,onClose,onPrinted,onFinal,extra}:{items:WordItem[];onClose:()=>void;onPrinted?:(list:WordItem[])=>void;onFinal?:(list:WordItem[])=>void;extra?:ReactNode}){
  const [current,setCurrent]=useState(items[0]?.id||''),[names,setNames]=useState<Record<string,string>>(()=>Object.fromEntries(items.map(i=>[i.id,i.name])));
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[edited,setEdited]=useState<Set<string>>(new Set());
  const docs=useRef(new Map<string,WordDoc>()),shown=useRef(''),area=useRef<HTMLDivElement>(null),body=useRef<HTMLDivElement>(null);
@@ -52,17 +55,18 @@ export default function WordPreview({items,onClose,onPrinted}:{items:WordItem[];
  },[loading]);
  const final=fileNames(items,names);
  const blobOf=(it:WordItem)=>{const d=docs.current.get(it.id);return d?wordBlob(d):it.blob};
+ const finalOf=(list:WordItem[])=>list.map(it=>({...it,name:final[it.id],blob:blobOf(it)}));
  async function download(list:WordItem[]){
   setBusy(true);
   try{
    keep();
    // A paper downloaded or sent to the printer counts as printed (owner, 23 November 2026).
-   if(list.length===1){saveBlob(blobOf(list[0]),final[list[0].id]+'.docx');toast.success('نُزّل ملف Word.');onPrinted?.(list);return}
+   if(list.length===1){saveBlob(blobOf(list[0]),final[list[0].id]+'.docx');toast.success('نُزّل ملف Word.');onPrinted?.(list);onFinal?.(finalOf(list));return}
    // Several papers download as one folder (a .zip) named after the paper: «حافظة»; with both papers, a folder for each.
    const PizZip=(await import('pizzip')).default,zip=new PizZip(),both=new Set(list.map(it=>it.kind)).size>1;
    for(const it of list)zip.file((both?PAPER[it.kind]+'/':'')+final[it.id]+'.docx',new Uint8Array(await blobOf(it).arrayBuffer()),{binary:true});
    saveBlob(zip.generate({type:'blob',mimeType:'application/zip',compression:'STORE',encodeFileName:zipFileName as never/* its types say Buffer; a byte string is what it reads */}),(both?`${PAPER.bundle} و${PAPER.claim.split(' ')[0]}`:PAPER[list[0].kind])+'.zip');
-   toast.success(`نُزّل ${list.length} ملفات Word في مجلد واحد.`);onPrinted?.(list);
+   toast.success(`نُزّل ${list.length} ملفات Word في مجلد واحد.`);onPrinted?.(list);onFinal?.(finalOf(list));
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  // The text selected on the page (or the whole paper) one point larger or smaller; drawn again at once, the same text
@@ -85,7 +89,7 @@ export default function WordPreview({items,onClose,onPrinted}:{items:WordItem[];
    keep();
    const ready:WordDoc[]=[];
    for(const it of list){let d=docs.current.get(it.id);if(!d){d=await openWord(it.blob);docs.current.set(it.id,d)}ready.push(d)}
-   await printWords(ready);onPrinted?.(list);
+   await printWords(ready);onPrinted?.(list);onFinal?.(finalOf(list));
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  return <Dialog open onOpenChange={o=>{if(!o&&!busy)onClose()}}><DialogContent dir="rtl" className="office-dialog word-preview-dialog" onOpenAutoFocus={e=>e.preventDefault()}>
@@ -109,6 +113,7 @@ export default function WordPreview({items,onClose,onPrinted}:{items:WordItem[];
     </div>
    </div>
   </div>
+  {extra}
   <div className="actions word-preview-actions">
    <button className="btn" disabled={busy||loading} onClick={()=>void print(many?items:[item])}><Printer size={16}/> {many?`طباعة الكل (${items.length})`:'طباعة'}</button>
    {many&&<button className="btn" disabled={busy||loading} onClick={()=>void print([item])}>طباعة هذا فقط</button>}

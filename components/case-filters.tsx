@@ -6,7 +6,9 @@ import type { ClientEntity } from '@/lib/clients';
 import type { CaseRecord } from '@/lib/domain';
 import { caseMonth, fileStatusOf, MONTH_NAMES, type CaseFilters } from '@/lib/case-browse';
 import {SelectList} from './filter-select';
-import {arCompare,arNumericCompare} from '@/lib/domain';
+import {arCompare,arNumericCompare,DEFAULT_RULES,type Rules} from '@/lib/domain';
+import ExtraFilterFields from './case-extra-filters';
+import {NO_EXTRA_FILTERS} from '@/lib/case-browse';
 
 const unique = (values: string[]) => [...new Set(values.filter(Boolean))].sort((a, b) => arNumericCompare(a, b));
 // The lists behind the filter fields, worked out once per list of cases: the bar is rebuilt on every page switch,
@@ -17,16 +19,18 @@ export function baseOptions(records: CaseRecord[]) {
   if (!o) { o = { years: unique(records.map(c => caseMonth(c.date).slice(0, 4))).reverse(), codes: unique(records.map(c => c.code)), opponents: unique(records.map(c => c.opponent)) }; optionCache.set(records, o); }
   return o;
 }
-export default function CaseFilterFields({ records, inView, clients, filters, onChange, onClear, hasFilters, total }: {
+export default function CaseFilterFields({ records, inView, extraBase, rules = DEFAULT_RULES, clients, filters, onChange, onClear, hasFilters, total }: {
   records: CaseRecord[]; clients: ClientEntity[]; filters: CaseFilters; onChange: (key: keyof CaseFilters, value: string) => void;
   onClear: () => void; hasFilters: boolean; total: number;
   /** The cases the other choices leave (the section picked on a tile included), which the lawyer and status counts
    *  count (owner, 24 November 2026: «I choose etisalat but the count didn't change»); all of them when not given. */
   inView?: CaseRecord[];
+  /** The cases the choices other than the finer filters leave, which those count; `inView` when not given. */
+  extraBase?: CaseRecord[]; rules?: Rules;
 }) {
   const opponentList = useId(), codeList = useId();
   // The detailed fields fold away until asked for, and stay open while one of them is set.
-  const [open, setOpen] = useState(false), set = [filters.year, filters.month, filters.code, filters.clientEntityId, filters.opponent, filters.lawyerSet, filters.fileStatus, filters.sessions].filter(Boolean).length;
+  const [open, setOpen] = useState(false), set = [filters.year, filters.month, filters.code, filters.clientEntityId, filters.opponent, filters.lawyerSet, filters.fileStatus, filters.sessions, ...Object.keys(NO_EXTRA_FILTERS).map(k => filters[k as keyof CaseFilters])].filter(Boolean).length;
   const options = useMemo(() => { const base = baseOptions(records);
     return filters.year && !base.years.includes(filters.year) ? { ...base, years: unique([...base.years, filters.year]).reverse() } : base; }, [records, filters.year]);
   // Typing suggestions: only the entries matching what is typed (at most 30). Listing every code and opponent put
@@ -63,6 +67,8 @@ export default function CaseFilterFields({ records, inView, clients, filters, on
       {/* The next session (owner, 24 November 2026: «how many galasat are yet to come»). */}
       <label className="field"><span>الجلسات</span><SelectList aria-label="الجلسات" value={filters.sessions || ''} onChange={e => onChange('sessions', e.target.value)}>
         <option value="">الكل</option><option value="week">جلسة خلال أسبوع</option><option value="month">جلسة خلال شهر</option><option value="upcoming">لها جلسة قادمة</option><option value="none">بلا جلسة قادمة</option></SelectList></label>
+      {/* The judgment's type and result and the lawyer have their own lists above the register; not twice. */}
+      <ExtraFilterFields records={extraBase || inView || records} filters={filters} rules={rules} onChange={onChange} hide={['judgmentType', 'result', 'lawyerName']}/>
     </div>}
     <datalist id={codeList}>{codeHints.map(value => <option key={value} value={value}/>)}</datalist>
     <datalist id={opponentList}>{opponentHints.map(value => <option key={value} value={value}/>)}</datalist>

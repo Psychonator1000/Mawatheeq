@@ -2,7 +2,7 @@
 // as the template («same exact font, same exact size, same exact literally everything»). Synthetic data only.
 import fs from 'node:fs';import assert from 'node:assert/strict';import { createRequire } from 'node:module';
 import { PGlite } from '@electric-sql/pglite';import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
-import { guessGender, partyGender, genderWords, genderLine, nationalityPhrase, paperAddress, civilIdSex, extractFields, numericReadings, looksLikeCard } from '../lib/document-fields.ts';
+import { genderUnsure, guessGender, partyGender, genderWords, genderLine, nationalityPhrase, paperAddress, civilIdSex, extractFields, numericReadings, looksLikeCard } from '../lib/document-fields.ts';
 
 // The debtor's civil ID card at the end of each payment order (owner, 24 November 2026, learnt from 189 orders): its
 // machine-readable line, «Sex», or «الجنس» on the Kuwait Mobile ID screen; readings as the reader gives them (synthetic).
@@ -81,4 +81,18 @@ await assert.rejects(d('save_record', file({ defendants: [{ id: crypto.randomUUI
 await d('save_record', file({}, r.revision));
 r = (await d('records_page', {})).find(x => x.id === id);
 assert.ok(!r.payload.defendantGender, 'Not chosen: left to the name');
+// «make sure mrs is accurate» (owner, 25 November 2026): names the guess missed, titles, and names that do not tell.
+for (const [name, want] of [['خلود سالم احمد', 'f'], ['سناء سالم احمد', 'f'], ['لاشيني راجا', 'f'], ['الدكتور منصور سالم', 'm'], ['الدكتورة نور سالم', 'f'], ['المهندسة سارة احمد', 'f']])
+  assert.equal(guessGender(name), want, name);
+for (const name of ['وعد سالم احمد', 'نور سالم احمد', 'دمشق سالم احمد']) assert.ok(genderUnsure(name, ''), name + ': a person chooses');
+for (const name of ['محمد سالم', 'عبدالله سالم', 'حنان سالم', 'المها سالم', 'فاطمه سالم', 'سلامه سالم', 'الدكتور منصور سالم', 'الدكتورة نور سالم']) assert.ok(!genderUnsure(name, ''), name);
+assert.ok(!genderUnsure('وعد سالم احمد', 'f'), 'chosen on the file');
+assert.ok(!genderUnsure('', ''), 'no name: the name is what is missing');
+{const ts=(await import('typescript')).default,compile=(file,rep={})=>{let c=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;for(const [a,b] of Object.entries(rep))c=c.replaceAll(a,b);return 'data:text/javascript;base64,'+Buffer.from(c).toString('base64')};
+ const fieldsURL=compile('lib/document-fields.ts',{"'./kuwait-areas.ts'":"'"+compile('lib/kuwait-areas.ts')+"'"});
+ const {missingDocumentFields,GENDER_UNSURE}=await import(compile('lib/collection-documents.ts',{"'./document-fields'":"'"+fieldsURL+"'"}));
+ const data={defendant:'خصم اختبار',defendantGender:'',evidence:[]};
+ assert.ok(missingDocumentFields(data,'claim').includes(GENDER_UNSURE),'The claim waits for a choice');
+ assert.ok(!missingDocumentFields({...data,defendantGender:'m'},'claim').includes(GENDER_UNSURE),'Chosen: it prints');
+ assert.ok(!missingDocumentFields({...data,defendant:'محمد سالم'},'claim').includes(GENDER_UNSURE),'A name that tells');}
 console.log('Passed «السيد/السيدة»: women\'s and men\'s first names, the choice on the file first, «كويتية الجنسية», «المدعى عليها», the boss\'s address style, his claim as the template with fields only (no data, no initials, no names), and the server keeping the choice and refusing anything else.');

@@ -168,6 +168,7 @@ assert.equal(extractFields(['الصفحة 1','باسم حضرة صاحب الس�
  assert.equal(civilIdAddressNumber(card),'12345678');
  assert.equal(withCardAddressNumber('الأحمدي - الرقة - ق 1 - الرقم الآلي للعنوان: 12345698',civilIdAddressNumber(card)),'الأحمدي - الرقة - ق 1 - الرقم الآلي للعنوان: 12345678');
  assert.equal(withCardAddressNumber('الأحمدي - الرقة - ق 1 - الرقم الآلي للعنوان: 23456789','12345678'),'الأحمدي - الرقة - ق 1 - الرقم الآلي للعنوان: 23456789','Another address stays');}
+assert.equal(extractFields(['الصفحة 1','طلب استصدار أمر أداء','ضد: سالم احمد علي','الصفحة 2','رقم القضية الالى ..... : 262000000','رقم القفيسسسسه .... : 26000123 امر إاداء جزئىي','لتاريخ الاجراء ......... : 2026-07-07','الصفحة 3','أمر أداء رقم / 2026'].join('\n'),'x.pdf').orderNumber,'123/2026','The receipt\'s case number when the order left it blank');
 console.log('Passed: localized labels, Arabic digits, date formats, invalid dates, empty/garbled text, filename code, cancellation, decoder assets, scanned payment orders (voted amount, order number, receipt fee, date and number, clean debtor name, statement number).');
 
 const source=process.argv[2];

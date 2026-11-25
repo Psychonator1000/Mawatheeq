@@ -8,7 +8,8 @@ import {canOpen,canReadCases,type Permissions} from '@/lib/permissions';
 import {departmentPages,type CollectionRecord} from '@/lib/departments';
 import {missingDocumentFields} from '@/lib/collection-documents';
 import {makePapers,markPrinted,setDelivery,PAPER_LABELS,type PaperKind} from './papers';
-import WordPreview,{PAPER,fileNames,type WordItem} from './word-preview';
+import WordPreview,{PAPER,type WordItem} from './word-preview';
+import {useFolderPapers} from './folder-papers';
 import {clientName,tidyName} from '@/lib/clients';
 import {normalizeSearch} from '@/lib/case-browse';
 import {formatDate,todayISO,caseCode,type CaseRecord} from '@/lib/domain';
@@ -634,30 +635,9 @@ function FolderPapers({folder,store,canSave,onClose}:{folder:Folder;store:Store;
  },[records,folder]);
  const onList=new Set(shared.map(f=>f.file)),rest=(match?.none||[]).filter(n=>!inReading.has(n)&&!onList.has(n));
  const ready=(match?.found||[]).filter(r=>wanted.every(k=>!missingDocumentFields(r.payload,k).length)),lacking=(match?.found||[]).filter(r=>!ready.includes(r));
- // The papers saved in the delivery's own folder too, «حافظة» and «صحيفة دعوى» inside it (owner, 24 November 2026: «I
- // need this button to also save automatically as subfolders inside the main folder … if it got printed again then ask to
- // either overwrite or skip the already made files»).
- const saves=canSave&&store.writes&&!!store.write;
- const [clash,setClash]=useState<{count:number;answer:(replace:boolean|null)=>void}|null>(null),[saving,setSaving]=useState<{done:number;total:number}|null>(null);
- async function save(made:WordItem[]){
-  const names=fileNames(made,{}),dirOf=(it:WordItem)=>[folder.name,PAPER[it.kind]];
-  const there=new Set<string>();
-  for(const kind of [...new Set(made.map(it=>it.kind))])for(const e of await store.list('orders',[folder.name,PAPER[kind]]).catch(()=>[]))if(e.kind==='file')there.add(PAPER[kind]+'/'+e.name);
-  const again=made.filter(it=>there.has(PAPER[it.kind]+'/'+names[it.id]+'.docx')).length;
-  // Made before: asked once for all of them; closing the question saves nothing.
-  const replace=again?await new Promise<boolean|null>(answer=>setClash({count:again,answer})):false;
-  setClash(null);if(replace===null)return;
-  let written=0,skipped=0;const failed:string[]=[];setSaving({done:0,total:made.length});
-  for(const it of made){
-   try{const r=await store.write!('orders',dirOf(it),names[it.id]+'.docx',it.blob,replace);if(r.written)written++;else skipped++}
-   catch(e){failed.push(`${names[it.id]}: ${(e as Error).message}`)}
-   setSaving(s=>s&&{...s,done:s.done+1});
-  }
-  setSaving(null);
-  if(written)toast.success(`حُفظت ${written===1?'ورقة واحدة':written===2?'ورقتان':written<=10?written+' أوراق':written+' ورقة'} في مجلد «${folder.name}»${skipped?`، وتُركت ${skipped} كما هي`:''}.`);
-  else if(skipped)toast.message(`تُركت الأوراق المحفوظة من قبل كما هي (${skipped}).`);
-  if(failed.length)toast.error('تعذر حفظ بعض الأوراق في المجلد: '+failed.slice(0,3).join(' · '));
- }
+ // The papers saved in the delivery's own folder too (./folder-papers.tsx), asked about when made before.
+ const saves=canSave&&store.writes&&!!store.write,folderPapers=useFolderPapers();
+ const save=(made:WordItem[])=>folderPapers.save(store,folder.name,made);
  // The orders of the folder with no collection file yet, made into collection files from here (owner, 24 November 2026:
  // «add awamr al adaa in the collection by a click of a button … they should be saved once read»): put on the list the
  // office's computers read together (owner, 25 November 2026: «faster to work with»), this one helping; each order is
@@ -669,7 +649,7 @@ function FolderPapers({folder,store,canSave,onClose}:{folder:Folder;store:Store;
    if(n)toast.success(`أُضيف ${ordersAr(n)} إلى القراءة: يقرؤها هذا الجهاز ومعه كل جهاز في المكتب يساعد، ويُحفظ كل أمر في «التحصيل» حين يُقرأ. تستمر القراءة وإن انتقلت إلى صفحة أو تبويب آخر.`);
    else toast.message('هذه الأوامر في القراءة بالفعل.')}
   catch(e){toast.error((e as Error).message)}finally{setQueuing(false)}}
- async function run(){setFailed([]);try{const {made,failed}=await makePapers(ready,wanted,(done,total)=>setProgress({done,total}));setFailed(failed);if(failed.length)toast.error(`تعذر إنشاء ${failed.length} مستند.`);if(made.length){if(saves)await save(made);setPreview(made)}}finally{setProgress(null)}}
+ async function run(){setFailed([]);try{const {made,failed}=await makePapers(ready,wanted,(done,total)=>setProgress({done,total}));setFailed(failed);if(failed.length)toast.error(`تعذر إنشاء ${failed.length} مستند.`);if(made.length)setPreview(made)}finally{setProgress(null)}}
  return <div className="folder-papers" role="region" aria-label={'طباعة '+folder.name}>
   {!match?<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ مطابقة الملفات بملفات التحصيل…</p>:<>
    <div className="batch-kinds" role="group" aria-label="نوع المستند">{([['bundle','حافظة مستندات'],['claim','صحيفة الدعوى'],['both','الاثنان معاً']] as const).map(([k,label])=><button key={k} type="button" className={'btn '+(kinds===k?'primary':'')} aria-pressed={kinds===k} onClick={()=>setKinds(k)}>{label}</button>)}</div>
@@ -686,12 +666,10 @@ function FolderPapers({folder,store,canSave,onClose}:{folder:Folder;store:Store;
     :<button type="button" className="btn" onClick={()=>void add(rest)} title="تُقرأ أوامر هذا المجلد التي لا ملف تحصيل لها، ويُحفظ كل أمر ملفاً في «التحصيل» حين يُقرأ"><FileText size={14}/> إضافة {rest.length===1?'أمر واحد':rest.length===2?'أمرين':`${rest.length} ${rest.length%100>=3&&rest.length%100<=10?'أوامر':'أمراً'}`} إلى التحصيل</button>}</div>}
    {canSave&&!saves&&<p className="muted">لحفظ الأوراق في هذا المجلد يلزم برنامج الملفات 1.5 على جهاز المكتب.</p>}
    {saves&&<p className="muted">تُحفظ الأوراق أيضاً في مجلدي «{PAPER.bundle}» و«{PAPER.claim}» داخل هذا المجلد.</p>}
-   {saving&&<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ الحفظ في المجلد {saving.done} من {saving.total}…</p>}
-   {clash&&<div className="notice folder-papers-clash" role="alertdialog" aria-label="أوراق محفوظة من قبل"><span>{clash.count===1?'ورقة واحدة من هذه محفوظة':`${clash.count} من هذه الأوراق محفوظة`} في المجلد من قبل.</span>
-    <button type="button" className="btn primary" onClick={()=>clash.answer(true)}>استبدالها</button><button type="button" className="btn" onClick={()=>clash.answer(false)}>تخطيها</button><button type="button" className="btn" onClick={()=>clash.answer(null)}>عدم الحفظ</button></div>}
+   {!preview&&folderPapers.ui}
    {failed.length>0&&<ul className="muted">{failed.map(f=><li key={f.name}>{f.name}: {f.reason}</li>)}</ul>}
   </>}
-  {preview&&<WordPreview items={preview} onClose={()=>setPreview(null)} onPrinted={list=>void markPrinted(list).catch(()=>{})}/>}
+  {preview&&<WordPreview items={preview} onClose={()=>setPreview(null)} onPrinted={list=>void markPrinted(list).catch(()=>{})} onFinal={list=>{if(saves)void save(list)}} extra={folderPapers.ui}/>}
  </div>;
 }
 

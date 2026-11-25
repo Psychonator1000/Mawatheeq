@@ -199,7 +199,8 @@ export function extractFields(raw:string,filename=''):DocumentData {
   const chunks=text.split(/(?:^|\n)الصفحة\s+\d+\s*\n/).filter(Boolean);
   const order=chunks.find(t=>/طلب\s*استصدار\s*امر\s*اداء/.test(t))||text;
   const statement=chunks.find(t=>/كشف\s*حساب\s*لمشترك|تاريخ\s*الفاتور[ةه]/.test(t))||'';
-  const receipt=chunks.find(t=>/رقم\s*الايصال|رسوم\s*قضائية|F\d{6,12}/i.test(t))||'';
+  // The court's receipt, in either of its layouts (the second: «رقم القضية الالى … تاريخ الاجراء»; a hearing slip has the first, never the second).
+  const receipt=chunks.find(t=>/رقم\s*الايصال|رسوم\s*قضائية|F\d{6,12}/i.test(t))||chunks.find(t=>/رقم\s*القضي[ةه]\s*الال[يى]/.test(t)&&/تاريخ\s*الاجراء/.test(t))||'';
   const demand=chunks.find(t=>/حيث انكم مدينون/.test(t))||chunks.find(t=>/كتاب\s*التكليف\s*بالوفاء/.test(t))||'';
   const originalOrder=original.split(/(?:^|\n)الصفحة\s+\d+\s*\n/).find(t=>/طلب\s*استصدار\s*[اأ]مر\s*[اأ]داء/.test(t))||original;
 
@@ -318,11 +319,14 @@ export function extractFields(raw:string,filename=''):DocumentData {
   if(!d.orderNumber){const m=order.match(/امر\s+\S{1,8}\s+رقم\s*[:\-]?\s*(\d{5,7})(?:\s*[/\\]\s*|\s+)(20\d{2})(?!\d)/);if(m)d.orderNumber=`${m[1]}/${m[2]}`;}
   // The line read the wrong way round, the number before its words and «أمر» misread («2025 / 526678 أداء رقم al»).
   if(!d.orderNumber){const m=order.match(/(?<!\d)(?:(20\d{2})\s*[/\\]\s*(\d{5,7})|(\d{5,7})\s*[/\\]\s*(20\d{2}))\s*(?:امر\s*)?اداء\s*رقم/);if(m)d.orderNumber=m[1]?`${m[2]}/${m[1]}`:`${m[3]}/${m[4]}`;}
-  if(!d.orderNumber){const c=receipt.match(/(?:^|\n|رقم\s*القضي[ةه]\s*:?)\s*(\d{2})(\d{6})\s*(?:المحكم|\n)/);if(c)d.orderNumber=`${c[2]}/20${c[1]}`;}
+  // The receipt's case number is the order's, after its year («26000123 امر اداء جزئي» for 123/2026; the label can be
+  // garbled, «رقم القفيسسسسه»): taken when the order's own line left the number blank (owner, 25 November 2026).
+  const receiptCase=receipt.match(/(?:^|\n|رقم\s*القضي[ةه]\s*:?|رقم\s*الق\S{0,12}\s*[.…]*\s*:)\s*(\d{2})(\d{6})(?!\d)\s*(?:المحكم|ا\S?مر|\n)/);
+  if(!d.orderNumber&&receiptCase)d.orderNumber=`${String(Number(receiptCase[2]))}/20${receiptCase[1]}`;
   // The receipt prints the case as its year and number («26512345»): the same number with another year on the order is
   // a misread year (owner, 25 November 2026: «2025» read for «2026»).
-  {const c=receipt.match(/(?:^|\n|رقم\s*القضي[ةه]\s*:?)\s*(\d{2})(\d{6})\s*(?:المحكم|\n)/),[num,year]=d.orderNumber.split('/');
-   if(c&&num===c[2]&&year&&year!==`20${c[1]}`&&Math.abs(Number(year)-Number(`20${c[1]}`))===1)d.orderNumber=`${num}/20${c[1]}`;}
+  {const c=receiptCase,[num,year]=d.orderNumber.split('/');
+   if(c&&num===String(Number(c[2]))&&year&&year!==`20${c[1]}`&&Math.abs(Number(year)-Number(`20${c[1]}`))===1)d.orderNumber=`${num}/20${c[1]}`;}
   const court=order.match(/محكمة\s*(العاصمة|الاحمدي|الجهراء|حولي|الفروانية|مبارك الكبير)\s*الجزئية/);
   d.court=court?`جزئي ${court[1]}`:get(/(جزئي\s*(?:العاصمة|الاحمدي|الجهراء|حولي|الفروانية|مبارك الكبير))/);
   const nationality=tidy(order.match(/الجنسي[ةه]\s*[:\-]?\s*([^\n:]{2,30}?)(?=\s*الرقم|\n)/)?.[1]||'');
@@ -500,9 +504,14 @@ export type Gender = 'm' | 'f';
 const arabicKey = (s: string) => s.replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[ـ\u064b-\u065f\u0670]/g, '');
 const MEN_ENDING_H = new Set(['حمزه', 'اسامه', 'طلحه', 'عبيده', 'معاويه', 'عطيه', 'جمعه', 'قتيبه', 'عكرمه', 'خليفه', 'حذيفه', 'عروه', 'ربيعه', 'شيبه', 'ضمره', 'عنتره', 'مسلمه', 'سلامه', 'نوفه', 'طه', 'وجيه', 'نبيه', 'فقيه', 'سيبويه', 'ماجه', 'شاه', 'عبده', 'حماده', 'ابوطه']);
 // Learnt from the civil ID cards of 189 payment orders (24 November 2026): «أفراح», «هناء», «أنوار» are women; «فجري» a man.
-const WOMEN = new Set(['افراح', 'هناء', 'انوار', 'مريم', 'زينب', 'هند', 'سعاد', 'امل', 'مني', 'هدي', 'ليلي', 'سلمي', 'نهي', 'سلوي', 'لبني', 'بشري', 'ندي', 'رؤي', 'ضحي', 'دعاء', 'اسماء', 'شيماء', 'نجلاء', 'هيفاء', 'وفاء', 'صفاء', 'رجاء', 'عبير', 'حنان', 'ايمان', 'نوال', 'احلام', 'سهام', 'ابتسام', 'وئام', 'مرام', 'ريم', 'رهف', 'شهد', 'دلال', 'نسرين', 'ياسمين', 'شيرين', 'نيفين', 'جيهان', 'سوزان', 'كوثر', 'عفاف', 'هيام', 'الهام', 'افنان', 'غدير', 'عهود', 'اريج', 'نوف', 'بدور', 'بشاير', 'موضي', 'عذاري', 'اماني', 'تهاني', 'بندري', 'البندري', 'العنود', 'عنود', 'جواهر', 'مها', 'هيا', 'رشا', 'لما', 'رنا', 'دينا', 'رولا', 'لينا', 'ريما', 'دانيا', 'علا', 'هاجر', 'فريال', 'مشاعل', 'وعد', 'سديم', 'اسرار', 'نوير', 'فجر', 'سحر', 'قمر', 'نجود', 'شوق', 'رغد', 'غلا', 'رزان', 'جنان', 'حلا', 'ميار', 'لجين', 'رحاب', 'انتصار', 'اعتماد', 'منار', 'نور', 'ماري', 'ماريا', 'ماورين', 'دونا', 'سابرا', 'روز', 'روزا', 'انجيل', 'جوي', 'ميشيل']);
+const WOMEN = new Set(['خلود', 'سناء', 'لاشيني', 'اسيل', 'هديل', 'وجدان', 'جود', 'لين', 'تالا', 'ليان', 'مي', 'ميس', 'روان', 'رهف', 'ابرار', 'تسنيم', 'ريهام', 'سماح', 'فاتن', 'نادين', 'يارا', 'سهي', 'شروق', 'اشواق', 'تغريد', 'اسراء', 'الاء', 'ولاء', 'بتول', 'زهور', 'وداد', 'ابتهال', 'مناير', 'ايناس', 'سوسن', 'فدوي', 'رباب', 'زينات', 'كريمان', 'افراح', 'هناء', 'انوار', 'مريم', 'زينب', 'هند', 'سعاد', 'امل', 'مني', 'هدي', 'ليلي', 'سلمي', 'نهي', 'سلوي', 'لبني', 'بشري', 'ندي', 'رؤي', 'ضحي', 'دعاء', 'اسماء', 'شيماء', 'نجلاء', 'هيفاء', 'وفاء', 'صفاء', 'رجاء', 'عبير', 'حنان', 'ايمان', 'نوال', 'احلام', 'سهام', 'ابتسام', 'وئام', 'مرام', 'ريم', 'رهف', 'شهد', 'دلال', 'نسرين', 'ياسمين', 'شيرين', 'نيفين', 'جيهان', 'سوزان', 'كوثر', 'عفاف', 'هيام', 'الهام', 'افنان', 'غدير', 'عهود', 'اريج', 'نوف', 'بدور', 'بشاير', 'موضي', 'عذاري', 'اماني', 'تهاني', 'بندري', 'البندري', 'العنود', 'عنود', 'جواهر', 'مها', 'هيا', 'رشا', 'لما', 'رنا', 'دينا', 'رولا', 'لينا', 'ريما', 'دانيا', 'علا', 'هاجر', 'فريال', 'مشاعل', 'وعد', 'سديم', 'اسرار', 'نوير', 'فجر', 'سحر', 'قمر', 'نجود', 'شوق', 'رغد', 'غلا', 'رزان', 'جنان', 'حلا', 'ميار', 'لجين', 'رحاب', 'انتصار', 'اعتماد', 'منار', 'نور', 'ماري', 'ماريا', 'ماورين', 'دونا', 'سابرا', 'روز', 'روزا', 'انجيل', 'جوي', 'ميشيل']);
+// Titles before a name («الدكتور منصور …» is not named «الدكتور»); the feminine ones say «السيدة» by themselves.
+const TITLE = /^\s*(?:(?:السيد|الدكتور|المهندس|الشيخ|المحامي|الاستاذ|الأستاذ)[ةه]?|السادة|د\.|م\.)\s*\/?\s*/;
+const WOMAN_TITLE = /^\s*(?:السيد|الدكتور|المهندس|الشيخ|المحامي|الاستاذ|الأستاذ)[ةه]/;
+const firstName = (name: string) => arabicKey(String(name || '').replace(TITLE, '').replace(TITLE, '').trim()).split(/\s+/)[0] || '';
 export function guessGender(name: string): Gender {
-  const first = arabicKey(String(name || '').replace(/^\s*(السيد[ةه]?|السادة)\s*\/?\s*/, '').trim()).split(/\s+/)[0] || '';
+  if (WOMAN_TITLE.test(String(name || ''))) return 'f';
+  const first = firstName(name);
   if (!first || /^عبد/.test(first) || /الله$/.test(first)) return 'm';
   // «المها»: a name written with «ال».
   if (WOMEN.has(first) || WOMEN.has(first.replace(/^ال(?=\S\S)/, ''))) return 'f';
@@ -515,10 +524,38 @@ const UNISEX = new Set(['نور', 'وعد', 'فجر', 'قمر', 'امل', 'جو�
  * «حنان» and «هدى» saved as «السيد»): then nothing, and the name decides. A name given to both keeps what was read.
  */
 export function sureSex(sex: '' | 'm' | 'f', name: string): '' | 'm' | 'f' {
-  const first = arabicKey(String(name || '').replace(/^\s*(السيد[ةه]?|السادة)\s*\/?\s*/, '').trim()).split(/\s+/)[0] || '';
+  const first = firstName(name);
   if (!sex || !first || UNISEX.has(first)) return sex;
   const woman = WOMEN.has(first) || WOMEN.has(first.replace(/^ال(?=\S\S)/, '')), man = /^عبد/.test(first) || /الله$/.test(first);
   return (sex === 'm' && woman) || (sex === 'f' && man) ? '' : sex;
+}
+// Men's first names met on the office's files and common in Kuwait, for telling a name known to be a man's from one
+// not known at all (`genderUnsure`). Names in «عبد…» and «…الله» are men's already.
+const MEN = new Set(['محمد', 'احمد', 'محمود', 'مصطفي', 'فهد', 'خالد', 'ناصر', 'علي', 'يوسف', 'راكان', 'بدر', 'سالم', 'سلطان', 'لؤي', 'سعود', 'نواف',
+  'عادل', 'صالح', 'راشد', 'مشاري', 'فيصل', 'جراح', 'جمال', 'سعد', 'سعيد', 'مشعل', 'ابراهيم', 'طلال', 'عمر', 'عمرو', 'عيسي', 'فلاح', 'جابر', 'جاسم',
+  'عيد', 'حمد', 'حمود', 'سلمان', 'مبارك', 'رائد', 'فاروق', 'منذر', 'سامح', 'انور', 'ثاني', 'جحيل', 'همام', 'خلف', 'منصور', 'غازي', 'حسين', 'حسن',
+  'ماجد', 'موسي', 'وليد', 'مهدي', 'مشعان', 'امين', 'داود', 'جميل', 'حاتم', 'سمير', 'طارق', 'نصر', 'مساعد', 'اسلام', 'نصار', 'هشام', 'راجح', 'رجا',
+  'بشار', 'اسماعيل', 'صلاح', 'دعيج', 'يعقوب', 'نايف', 'مطر', 'جواد', 'غريب', 'شهاب', 'عدنان', 'عسيم', 'فجري', 'رهق', 'اريك', 'سانتوش', 'كازي',
+  'بريلال', 'عبيد', 'عبيدان', 'عايض', 'عوض', 'مرزوق', 'بندر', 'تركي', 'زياد', 'ضاري', 'مطلق', 'شبيب', 'هادي', 'صقر', 'عباس', 'حيدر', 'كريم',
+  'كمال', 'وائل', 'باسل', 'ثامر', 'زيد', 'نبيل', 'رامي', 'شريف', 'اشرف', 'ياسر', 'ياسين', 'عماد', 'ايمن', 'عصام', 'خليل', 'اياد', 'رياض', 'فارس',
+  'معاذ', 'انس', 'بلال', 'عثمان', 'ابوبكر', 'عزيز', 'متعب', 'مشعل', 'حجي', 'حجاج', 'دخيل', 'دهام', 'ذياب', 'زايد', 'سامي', 'سيف', 'شافي', 'شاكر',
+  'ضيف', 'عامر', 'عايد', 'عقاب', 'عواد', 'غانم', 'فالح', 'فرحان', 'فواز', 'قاسم', 'كاظم', 'لافي', 'مانع', 'مثني', 'محسن', 'مرشد', 'مزيد', 'مشرف',
+  'مطيع', 'مفرح', 'مناور', 'منير', 'مهند', 'نادر', 'نجم', 'نزار', 'هاني', 'هايف', 'هزاع', 'وسام', 'يحيي', 'يزيد', 'جعفر', 'حامد', 'حمدان', 'خضر',
+  'رشيد', 'رضا', 'زكريا', 'شعبان', 'صابر', 'صفوان', 'طلق', 'عاطف', 'عبيد', 'عزام', 'عطا', 'علاء', 'عوده', 'غسان', 'فتحي', 'فراس',
+  'فؤاد', 'قيس', 'مازن', 'مالك', 'مجدي', 'مدحت', 'مراد', 'مروان', 'معتز', 'مقبل', 'ممدوح', 'مهنا', 'نشمي', 'نعيم', 'هلال', 'وحيد', 'وضاح', 'سليمان',
+  'سلامه', 'حمزه', 'اسامه', 'عيال', 'جويعد', 'دغيم', 'ظاهر', 'عساف', 'عناد', 'فيحان', 'مسفر', 'مشل', 'مطني', 'مهدي', 'نهار', 'هليل', 'شايع', 'ضويحي']);
+/**
+ * No السيد/السيدة chosen on the file and the first name does not tell for sure (one given to both, or one not known):
+ * the file waits for a person to choose rather than print a guess (owner, 25 November 2026: «make sure mrs is accurate»).
+ */
+export function genderUnsure(name: string, chosen: unknown): boolean {
+  if (chosen === 'm' || chosen === 'f' || WOMAN_TITLE.test(String(name || ''))) return false;
+  const first = firstName(name);
+  if (!first || /[A-Za-z]/.test(first)) return false;
+  if (UNISEX.has(first)) return true;
+  if (/^عبد/.test(first) || /الله$/.test(first) || MEN.has(first) || MEN_ENDING_H.has(first)) return false;
+  if (WOMEN.has(first) || WOMEN.has(first.replace(/^ال(?=\S\S)/, '')) || /ه$/.test(first)) return false;
+  return true;
 }
 /** The gender chosen on the file, else guessed from the name. */
 export const partyGender = (chosen: unknown, name: string): Gender => chosen === 'f' || chosen === 'm' ? chosen : guessGender(name);

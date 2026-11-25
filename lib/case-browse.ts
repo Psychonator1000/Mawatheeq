@@ -1,11 +1,16 @@
-import { type CaseRecord, caseCode, todayISO } from './domain.ts';
+import { type CaseRecord, type Rules, caseCode, caseState, todayISO, arNumericCompare, DEFAULT_RULES } from './domain.ts';
 import { nextSitting, shiftDays } from './case-desk.ts';
 import type { ClientEntity } from './clients';
 
 export type CaseFilters = { search: string; year: string; month: string; code: string; client: string; opponent: string; numberStatus: string; category: string; clientEntityId: string; analysisField:string;analysisValue:string;
   /** «none»: cases with no lawyer named; «set»: cases with one. */ lawyerSet?: string; /** The file's recorded status (منتهي، تنفيذ، متداول…), «-» for none. */ fileStatus?: string;
-  /** Its next session (owner, 24 November 2026): «upcoming» today or later, «week» within seven days, «month» within thirty, «none» none ahead. */ sessions?: string };
-export const EMPTY_CASE_FILTERS: CaseFilters = { search: '', year: '', month: '', code: '', client: '', opponent: '', numberStatus: '', category: '', clientEntityId: '', analysisField:'',analysisValue:'', lawyerSet: '', fileStatus: '', sessions: '' };
+  /** Its next session (owner, 24 November 2026): «upcoming» today or later, «week» within seven days, «month» within thirty, «none» none ahead. */ sessions?: string;
+  /** The finer filters (`EXTRA_FIELDS`): a value each, «-» for none. */ appeal?: string; judgmentType?: string; result?: string; deadline?: string; court?: string; lawyerName?: string; role?: string; execution?: string; caseNumberSet?: string;
+  /** The judgment's dates from and to (ISO), and words of its subject or ruling. */ from?: string; to?: string; subject?: string };
+export const EMPTY_CASE_FILTERS: CaseFilters = { search: '', year: '', month: '', code: '', client: '', opponent: '', numberStatus: '', category: '', clientEntityId: '', analysisField:'',analysisValue:'', lawyerSet: '', fileStatus: '', sessions: '',
+  appeal: '', judgmentType: '', result: '', deadline: '', court: '', lawyerName: '', role: '', execution: '', caseNumberSet: '', from: '', to: '', subject: '' };
+/** The finer filters' keys, blank: what the counts of those choices start from. */
+export const NO_EXTRA_FILTERS: Partial<CaseFilters> = { appeal: '', judgmentType: '', result: '', deadline: '', court: '', lawyerName: '', role: '', execution: '', caseNumberSet: '', from: '', to: '', subject: '' };
 /** A case's recorded file status as shown and filtered: the text as stored, trimmed. */
 export const fileStatusOf = (record: CaseRecord) => String(record.legacyStatus ?? '').trim();
 const analysisFields=['type','outcome','status','appeal','appealRecorded'];
@@ -97,7 +102,7 @@ function searchText(record: CaseRecord) {
   haystacks.set(record, { raw, text });
   return text;
 }
-export function matchesCaseFilters(record: CaseRecord, filters: CaseFilters, booked?: Map<string, string>) {
+export function matchesCaseFilters(record: CaseRecord, filters: CaseFilters, booked?: Map<string, string>, rules: Rules = DEFAULT_RULES) {
   const includes = (value: unknown, term: string) => !term || normalizeSearch(value).includes(normalizeSearch(term));
   const month = caseMonth(record.date);
   return (!filters.year || month.slice(0, 4) === filters.year)
@@ -110,6 +115,7 @@ export function matchesCaseFilters(record: CaseRecord, filters: CaseFilters, boo
     && (!filters.lawyerSet || (filters.lawyerSet === 'none') === !String(record.lawyer ?? '').trim())
     && (!filters.fileStatus || (filters.fileStatus === '-' ? !fileStatusOf(record) : fileStatusOf(record) === filters.fileStatus))
     && (!filters.sessions || sessionsMatch(record, filters.sessions, todayISO(), booked))
+    && matchesExtraFilters(record, filters, rules)
     && (!filters.search || searchText(record).includes(normalizeSearch(filters.search)));
 }
 /**
@@ -236,4 +242,53 @@ export function codeFirst<T extends Pick<CaseRecord, 'code'>>(records: T[], sear
   if (!/^[a-z]?\d+$/i.test(num)) return records;
   const rank = (r: T) => { if (ins && !(r as { insurance?: unknown }).insurance) return 2; const code = normalizeSearch(r.code); return code === num ? 0 : code.startsWith(num) ? 1 : 2; };
   return records.map((r, i) => ({ r, i, k: rank(r) })).sort((a, b) => a.k - b.k || a.i - b.i).map(x => x.r);
+}
+
+// The finer filters (owner, 25 November 2026: «add extreme filters here including cases with and without "طعن"»): a
+// value per case for each, «-» when it has none. Shared by the cases register and «كشوف القضايا».
+type ExtraKey = 'appeal' | 'judgmentType' | 'result' | 'deadline' | 'court' | 'lawyerName' | 'role' | 'execution' | 'caseNumberSet';
+type ExtraField = { key: ExtraKey; label: string; none: string; valueOf: (c: CaseRecord, s: ReturnType<typeof caseState>) => string; names?: Record<string, string> };
+const text = (v: unknown) => String(v ?? '').trim();
+export const EXTRA_FIELDS: ExtraField[] = [
+  { key: 'appeal', label: 'الطعن', none: '—', valueOf: (_c, s) => s.appeal === 'تم' ? 'yes' : s.appeal === 'لا يوجد' ? 'no' : 'unsure', names: { yes: 'مطعون فيه', no: 'لا طعن', unsure: 'الطعن غير مؤكد' } },
+  { key: 'judgmentType', label: 'نوع الحكم', none: 'بلا نوع', valueOf: c => text(c.type) === 'حكم ابتدائي' ? 'حكم أول درجة' : text(c.type) },
+  { key: 'result', label: 'نتيجة الحكم', none: 'غير محدد', valueOf: (_c, s) => s.outcome },
+  { key: 'deadline', label: 'مهلة الطعن', none: '—', valueOf: (_c, s) => s.alert },
+  { key: 'court', label: 'المحكمة', none: 'بلا محكمة', valueOf: c => text(c.court) },
+  { key: 'lawyerName', label: 'اسم المحامي', none: 'بلا محامٍ', valueOf: c => text(c.lawyer) },
+  { key: 'role', label: 'صفة الموكل', none: 'بلا صفة', valueOf: c => text(c.role) },
+  { key: 'execution', label: 'التنفيذ', none: 'بلا بيان', valueOf: c => text(c.executionNote) },
+  { key: 'caseNumberSet', label: 'رقم القضية', none: '—', valueOf: c => text(c.caseNumber) ? 'set' : 'none', names: { set: 'مسجل', none: 'غير مسجل' } },
+];
+/** Whether a case passes the finer filters (`skip`: one of them left out, for counting its own choices). */
+export function matchesExtraFilters(c: CaseRecord, f: Partial<CaseFilters>, rules: Rules = DEFAULT_RULES, today = todayISO(), skip?: string) {
+  let s: ReturnType<typeof caseState> | undefined;
+  for (const field of EXTRA_FIELDS) {
+    const want = f[field.key]; if (!want || field.key === skip) continue;
+    s ??= caseState(c, rules, today);
+    if ((field.valueOf(c, s) || '-') !== want) return false;
+  }
+  const date = text(c.date);
+  if (f.from && !(date && date >= f.from)) return false;
+  if (f.to && !(date && date <= f.to)) return false;
+  if (f.subject && !normalizeSearch(`${c.subject || ''} ${c.ruling || ''}`).includes(normalizeSearch(f.subject))) return false;
+  return true;
+}
+/** Each finer filter's values among the cases the other choices leave, with how many cases hold each, busiest first. */
+export function extraFilterCounts(records: CaseRecord[], f: Partial<CaseFilters>, rules: Rules = DEFAULT_RULES, today = todayISO()) {
+  const out = {} as Record<ExtraKey, [string, number][]>;
+  for (const field of EXTRA_FIELDS) {
+    const m = new Map<string, number>();
+    for (const c of records) if (matchesExtraFilters(c, f, rules, today, field.key)) { const v = field.valueOf(c, caseState(c, rules, today)) || '-'; m.set(v, (m.get(v) || 0) + 1); }
+    const picked = f[field.key]; if (picked && !m.has(picked)) m.set(picked, 0);
+    out[field.key] = [...m.entries()].sort((a, b) => field.names ? Object.keys(field.names).indexOf(a[0]) - Object.keys(field.names).indexOf(b[0]) : b[1] - a[1] || arNumericCompare(a[0], b[0]));
+  }
+  return out;
+}
+/** The finer filters chosen, in words, for a printed statement's heading. */
+export function describeExtraFilters(f: Partial<CaseFilters>) {
+  const parts = EXTRA_FIELDS.filter(field => f[field.key]).map(field => { const v = f[field.key]!; return `${field.label}: ${v === '-' ? field.none : field.names?.[v] || v}`; });
+  if (f.from || f.to) parts.push(`تاريخ الحكم: ${f.from ? 'من ' + f.from.split('-').reverse().join('/') : ''}${f.from && f.to ? ' ' : ''}${f.to ? 'إلى ' + f.to.split('-').reverse().join('/') : ''}`);
+  if (f.subject) parts.push(`الموضوع: ${f.subject}`);
+  return parts.join(' · ');
 }

@@ -289,3 +289,31 @@ console.log('Passed one code sequence, duplicate detection and code-first search
   assert.deepEqual(codeFirst(list, '12').map(r => r.id), ['b', 'i']);
   console.log('insurance codes OK');
 }
+
+// The finer filters (owner, 25 November 2026: «add extreme filters here including cases with and without "طعن"»).
+{
+  const { matchesExtraFilters, extraFilterCounts, describeExtraFilters } = await import('../lib/case-browse.ts');
+  const list = [
+    fixture('appealed', { code: '1', date: '2026-01-10', type: 'حكم أول درجة', outcome: 'لصالحنا', appealRecorded: 'تم الاستئناف', court: 'الكلية', lawyer: 'أ. سالم', role: 'مدعي', caseNumber: '123/2026', subject: 'مطالبة مالية' }),
+    fixture('none', { code: '2', date: '2026-02-10', type: 'حكم استئناف', outcome: 'غير صالحنا', appealRecorded: 'لا يوجد', court: 'الاستئناف', lawyer: '', role: 'مدعى عليه', caseNumber: '', subject: 'إيجارات' }),
+    fixture('unsure', { code: '3', date: '', type: 'حكم أول درجة', outcome: 'غير محدد', court: 'الكلية', lawyer: 'أ. سالم', role: 'مدعي' }),
+  ];
+  const pick = f => list.filter(c => matchesCaseFilters(c, { ...EMPTY_CASE_FILTERS, ...f })).map(c => c.id);
+  assert.deepEqual(pick({ appeal: 'yes' }), ['appealed'], 'with an appeal');
+  assert.deepEqual(pick({ appeal: 'no' }), ['none'], 'without an appeal');
+  assert.deepEqual(pick({ appeal: 'unsure' }), ['unsure']);
+  assert.deepEqual(pick({ judgmentType: 'حكم أول درجة', court: 'الكلية' }), ['appealed', 'unsure']);
+  assert.deepEqual(pick({ result: 'غير صالحنا' }), ['none']);
+  assert.deepEqual(pick({ lawyerName: '-' }), ['none'], 'no lawyer');
+  assert.deepEqual(pick({ role: 'مدعى عليه' }), ['none']);
+  assert.deepEqual(pick({ caseNumberSet: 'none' }), ['none', 'unsure']);
+  assert.deepEqual(pick({ from: '2026-02-01' }), ['none'], 'judged from a date');
+  assert.deepEqual(pick({ to: '2026-01-31' }), ['appealed'], 'judged up to a date; none without a date');
+  assert.deepEqual(pick({ subject: 'ايجار' }), ['none'], 'words of the subject, spelling aside');
+  assert.ok(matchesExtraFilters(list[0], {}), 'no choice keeps every case');
+  const counts = extraFilterCounts(list, { appeal: 'yes' });
+  assert.deepEqual(counts.appeal, [['yes', 1], ['no', 1], ['unsure', 1]], 'each choice counts the cases the other choices leave');
+  assert.deepEqual(counts.court, [['الكلية', 1]], 'the other choices count within the picked appeal');
+  assert.equal(describeExtraFilters({ appeal: 'no', court: 'الكلية', from: '2026-01-01' }), 'الطعن: لا طعن · المحكمة: الكلية · تاريخ الحكم: من 01/01/2026');
+  console.log('finer filters OK');
+}

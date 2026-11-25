@@ -94,6 +94,8 @@ try{
   await bar.getByRole('button',{name:'تجاهل'}).click();await bar.waitFor({state:'detached'});}
  await click('ملف تحصيل جديد');await page.getByLabel('القضية المرتبطة',{exact:true}).selectOption('ui-case-0');
  for(const [label,value] of [['المدعي (الموكل)','شركة اختبار التحصيل'],['المدعى عليه','خصم اختبار التحصيل'],['الرقم المدني للمدعى عليه','200000000001'],['الجنسية','كويتي'],['العنوان','عنوان تجريبي'],['رقم الاشتراك (الخط)','50000000'],['الرقم المدني للمدعي','SYN-1'],['السجل التجاري للمدعي','SYN-2'],['رقم العقد / الحساب','SYN-ACCOUNT'],['مبلغ المطالبة (د.ك)','125.125'],['رقم أمر الأداء','1/2026'],['محكمة أمر الأداء','محكمة تجريبية'],['رقم الدعوى','1'],['سنة الدعوى','2026'],['محكمة الجلسة','محكمة تجريبية'],['رقم الدائرة','1'],['مرجع المصدر الذي تمت مطابقته','عقد تجريبي 1']])await field(label,value);
+ // «خصم» says neither «السيد» nor «السيدة»: chosen, as a person would (the papers wait for it: verify-party-gender).
+ await page.getByRole('combobox',{name:'السيد أو السيدة'}).click();await page.getByRole('option',{name:'السيد',exact:true}).click();
  await page.getByLabel('الدائرة',{exact:true}).selectOption({label:'تجاري كلي'});assert.equal(await page.getByLabel('رقم الدائرة',{exact:true}).inputValue(),'1','The circuit number stays when the kind is picked after it');
  for(const label of ['تاريخ رفض أمر الأداء','تاريخ التكليف بالوفاء','تاريخ كشف الحساب','تاريخ الجلسة'])await pickToday(label);
  // The hearing day follows the hearing date (a choice, not typed).
@@ -105,7 +107,7 @@ try{
   // The hearing entered on the file is printed in full (blanks for one not known yet: verify-order-import).
   const text=claim.replace(/<[^>]+>/g,''),line=text.slice(text.indexOf('ستنعقد علناً'),text.indexOf('الساعة الثامنة'));
   assert.match(line,/في يوم \S+ الموافق \d{2}\/\d{2}\/\d{4} الدائرة \(تجاري كلي \/ 1\)/,'The hearing line: '+JSON.stringify(line));}await downloadWord('إنشاء حافظة Word','عقد تجريبي تمت مراجعته','خصم اختبار التحصيل - حافظة');
- // «السيد أو السيدة» (owner, 23 November 2026: «Mr and Mrs is a must»): a man by his name here; chosen «السيدة» on the
+ // «السيد أو السيدة» (owner, 23 November 2026: «Mr and Mrs is a must»): a man as chosen above; chosen «السيدة» on the
  // file, the claim and the bundle word themselves for a woman.
  {const t=x=>x.replace(/<[^>]+>/g,'');let claim=t(await downloadWord('إنشاء صحيفة Word','شركة اختبار التحصيل','خصم اختبار التحصيل - صحيفة دعوى'));
   assert.ok(claim.includes('السيد/ خصم اختبار التحصيل')&&claim.includes('كويتي الجنسية، ويحمل')&&claim.includes('أعلنته بالآتي')&&!claim.includes('إليها'),'A man: السيد، ويحمل، أعلنته');

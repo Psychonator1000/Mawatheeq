@@ -12,7 +12,7 @@ import {toast} from 'sonner';
 import {departmentRequest} from '@/lib/local-auth';
 import {type CaseSummary,type CollectionData,type CollectionRecord,newDepartmentRecord} from '@/lib/departments';
 import type {Permissions} from '@/lib/permissions';
-import {oddName,blankDocument,amountInWords,guessGender,joinNames,partyLabel,partyNames,type CollectionParty} from '@/lib/document-fields';
+import {oddName,genderUnsure,blankDocument,amountInWords,guessGender,joinNames,partyLabel,partyNames,type CollectionParty} from '@/lib/document-fields';
 import {COLLECTION_FIELDS,COLLECTION_LABELS,missingDocumentFields,missingFieldKeys} from '@/lib/collection-documents';
 import {ALL_FILE_STATUSES as FILE_STATUSES,CLOSED_STATUSES,STATEMENT_CATEGORIES,STATEMENT_STATUSES,PAYMENT_TYPES,dueStatements,fils,kwd,kwdPlain,position,civilIdValid,debtorKey,roundRobin} from '@/lib/collections';
 import {clientName,tidyName} from '@/lib/clients';
@@ -71,7 +71,7 @@ export default function Collections({cases,access}:{cases:CaseSummary[];access:P
  const problems=(r:CollectionRecord)=>{const p=r.payload,debtor=partyLabel(p.defendant,p.defendants);
   // A name the scan got wrong reads as filled in (owner, 25 November 2026: six files named «المبلغ», others with stray Latin letters).
   const odd=oddName(debtor);
-  const out=[!partyLabel(p.company,p.plaintiffs)&&'الموكل',!debtor&&'الخصم',odd&&'اسم الخصم يحتاج تدقيق',!fils(p.amount)&&'المبلغ',!p.civilId&&'الرقم المدني',badCivil(r)&&'رقم مدني غير صحيح'].filter(Boolean) as string[];
+  const out=[!partyLabel(p.company,p.plaintiffs)&&'الموكل',!debtor&&'الخصم',odd&&'اسم الخصم يحتاج تدقيق',!odd&&debtor&&genderUnsure(partyNames(p.defendant,p.defendants)[0]||'',p.defendantGender)&&'السيد أو السيدة يحتاج تحديد',!fils(p.amount)&&'المبلغ',!p.civilId&&'الرقم المدني',badCivil(r)&&'رقم مدني غير صحيح'].filter(Boolean) as string[];
   const claim=[...missingFieldKeys(p).entries()].filter(([k,kinds])=>kinds.includes('claim')&&!['company','defendant','amount'].includes(k)).map(([k])=>k==='amountWords'?'المبلغ كتابة':COLLECTION_LABELS[k]||k);
   // Only what stops printing counts (owner, 14 November 2026: the receipt number and the statement's date made complete
   // files look broken; the claim leaves the statement's date as a dotted blank to fill in by hand).

@@ -16,7 +16,8 @@ import {attendsCourt,type Member,type WorkItem} from '@/lib/office';
 import {SelectList} from './filter-select';
 import PageNavigation from './page-navigation';
 import {NUMBER_FIELDS,ROLL_FIELDS,ROLL_SORTS,modesFor,passesRollRules,rollOptions,rollValue,ruleActive,sortRoll,splitValues,type RollField,type RollItem,type RollMode,type RollRule,type RollSort} from '@/lib/roll-filter';
-import {normalizeSearch} from '@/lib/case-browse';
+import {normalizeSearch,matchesExtraFilters,describeExtraFilters,type CaseFilters} from '@/lib/case-browse';
+import ExtraFilterFields from './case-extra-filters';
 import {PulseStrip,PulseTile,type PulsePart} from './pulse';
 import {ageOf,consultationLine,sinceAr,stayLine,type When} from '@/lib/desk-line';
 import {daysAr} from '@/lib/case-line';
@@ -217,15 +218,23 @@ function Followup(p:Props){
 }
 function Statements(p:Props){
  const [by,setBy]=useState<'client'|'lawyer'|'court'>('client'),[value,setValue]=useState(''),[open,setOpen]=useState(true);
+ // The finer filters of the register here too (owner, 25 November 2026: «add extreme filters here including cases with and without "طعن"»).
+ const [extra,setExtra]=useState<Partial<CaseFilters>>({}),[more,setMore]=useState(false),rules=p.rules||DEFAULT_RULES;
+ const extraSet=Object.values(extra).filter(Boolean).length,described=describeExtraFilters(extra);
  const keyOf=(c:CaseRecord)=>by==='client'?clientName(c)||'':by==='lawyer'?String(c.lawyer||''):String(c.court||'');
  const values=[...new Set(p.records.map(keyOf).map(s=>s.trim()).filter(Boolean))].sort();
- const rows=value?p.records.filter(c=>keyOf(c).trim()===value&&(!open||!c.archived)):[];
+ const base=useMemo(()=>value?p.records.filter(c=>keyOf(c).trim()===value&&(!open||!c.archived)):[],[p.records,value,open,by]);// eslint-disable-line react-hooks/exhaustive-deps -- keyOf follows «by»
+ const rows=useMemo(()=>base.filter(c=>matchesExtraFilters(c,extra,rules)),[base,extra,rules]);
  const line=(c:CaseRecord)=>{const l=lastSitting(c);return [ref(c),String(c.caseNumber||''),parties(c),String(c.court||''),String(l?.decision||l?.text||''),formatDate(nextSitting(c)),c.date?`${c.type} ${formatDate(c.date)} — ${c.outcome}`:'لم يصدر']};
  const headers=['القضية','رقم القضية','الأطراف','المحكمة','آخر قرار','الجلسة القادمة','الحكم'];
  const label={client:'الموكل',lawyer:'المحامي',court:'المحكمة'}[by];
  return <Panel title="كشوف القضايا" note="كشف بقضايا موكل أو محامٍ أو محكمة: آخر قرار، الجلسة القادمة والحكم. يصلح للإرسال إلى الموكل."
-  actions={p.canExport&&!!rows.length&&<button className="btn" onClick={()=>print(p.canExport,`كشف قضايا ${label}: ${value}`,`${rows.length} قضية${open?' مفتوحة':''}`,headers,rows.map(line),p.printedBy,[8,9,24,12,16,9,18])}><Printer size={15}/> طباعة الكشف</button>}>
-  <div className="desk-toolbar"><OfficeSelect label="الكشف حسب" value={by} onChange={v=>{setBy(v as typeof by);setValue('')}} options={[['client','الموكل'],['lawyer','المحامي'],['court','المحكمة']]}/><OfficeSelect label={label} value={value} onChange={setValue} options={[['','اختر'],...values.map(v=>[v,v] as [string,string])]}/><label className="checkbox-line"><input type="checkbox" checked={open} onChange={e=>setOpen(e.target.checked)}/> القضايا المفتوحة فقط</label></div>
+  actions={p.canExport&&!!rows.length&&<button className="btn" onClick={()=>print(p.canExport,`كشف قضايا ${label}: ${value}`,`${rows.length} قضية${open?' مفتوحة':''}${described?' — '+described:''}`,headers,rows.map(line),p.printedBy,[8,9,24,12,16,9,18])}><Printer size={15}/> طباعة الكشف</button>}>
+  <div className="desk-toolbar"><OfficeSelect label="الكشف حسب" value={by} onChange={v=>{setBy(v as typeof by);setValue('')}} options={[['client','الموكل'],['lawyer','المحامي'],['court','المحكمة']]}/><OfficeSelect label={label} value={value} onChange={setValue} options={[['','اختر'],...values.map(v=>[v,v] as [string,string])]}/><label className="checkbox-line"><input type="checkbox" checked={open} onChange={e=>setOpen(e.target.checked)}/> القضايا المفتوحة فقط</label>
+   <button type="button" className={'btn more-filters'+(extraSet?' on':'')} aria-expanded={more||extraSet>0} onClick={()=>setMore(m=>!m)}>تصفية متقدمة{extraSet?` (${extraSet})`:''}</button>
+   {extraSet>0&&<button type="button" className="text-link" onClick={()=>setExtra({})}>مسح التصفية</button>}</div>
+  {(more||extraSet>0)&&<div className="case-filter-grid"><ExtraFilterFields records={base} filters={extra} rules={rules} onChange={(k,v)=>setExtra(f=>({...f,[k]:v}))} hide={by==='lawyer'?['lawyerName']:by==='court'?['court']:[]}/></div>}
+  {value&&extraSet>0&&<p className="muted" aria-live="polite">{rows.length} من {base.length} قضية بعد التصفية</p>}
   {!value?<Empty title={`اختر ${label}`} text="يظهر الكشف هنا ويمكن طباعته."/>:!rows.length?<Empty/>:<div className="table-wrap"><table className="office-table"><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map(c=><tr key={c.id}>{line(c).map((v,i)=><td key={i}>{i===0?<CaseCell c={c} onOpen={p.onOpen}/>:v||'—'}</td>)}</tr>)}</tbody></table></div>}
  </Panel>;
 }
