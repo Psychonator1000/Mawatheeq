@@ -1,5 +1,5 @@
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
-import {AArrowDown,AArrowUp,Download,FileText,LoaderCircle,Printer} from 'lucide-react';
+import {AArrowDown,AArrowUp,Download,FileText,FolderDown,LoaderCircle,Printer} from 'lucide-react';
 import {toast} from 'sonner';
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from '../ui/dialog';
 import {saveBlob} from '../shared';
@@ -27,7 +27,9 @@ export function fileNames(items:WordItem[],names:Record<string,string>){
 // `onFinal`: the papers as downloaded or printed (corrected, under the names given here), for saving them in their
 // delivery's folder too (owner, 25 November 2026: «so these doesn't save into the same folder?»); `extra`: what that
 // saving asks or says, shown in this window.
-export default function WordPreview({items,onClose,onPrinted,onFinal,extra}:{items:WordItem[];onClose:()=>void;onPrinted?:(list:WordItem[])=>void;onFinal?:(list:WordItem[])=>void;extra?:ReactNode}){
+// `folders`: where `onFinal` saves them, said in this window, with a button to save there alone (owner, 25 November 2026:
+// «how do I know which button to press that will put them in their own folders inside the main folder?»).
+export default function WordPreview({items,onClose,onPrinted,onFinal,extra,folders}:{items:WordItem[];onClose:()=>void;onPrinted?:(list:WordItem[])=>void;onFinal?:(list:WordItem[])=>void;extra?:ReactNode;folders?:string}){
  const [current,setCurrent]=useState(items[0]?.id||''),[names,setNames]=useState<Record<string,string>>(()=>Object.fromEntries(items.map(i=>[i.id,i.name])));
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[edited,setEdited]=useState<Set<string>>(new Set());
  const docs=useRef(new Map<string,WordDoc>()),shown=useRef(''),area=useRef<HTMLDivElement>(null),body=useRef<HTMLDivElement>(null);
@@ -113,12 +115,14 @@ export default function WordPreview({items,onClose,onPrinted,onFinal,extra}:{ite
     </div>
    </div>
   </div>
+  {folders&&onFinal&&<p className="muted word-preview-folders">{folders}</p>}
   {extra}
   <div className="actions word-preview-actions">
    <button className="btn" disabled={busy||loading} onClick={()=>void print(many?items:[item])}><Printer size={16}/> {many?`طباعة الكل (${items.length})`:'طباعة'}</button>
    {many&&<button className="btn" disabled={busy||loading} onClick={()=>void print([item])}>طباعة هذا فقط</button>}
    {many?<><button className="btn primary" disabled={busy||loading} onClick={()=>void download(items)}><Download size={16}/> تنزيل الكل ({items.length})</button><button className="btn" disabled={busy||loading} onClick={()=>void download([item])}>تنزيل هذا الملف فقط</button></>
     :<button className="btn primary" disabled={busy||loading} onClick={()=>void download(items)}><Download size={16}/> تنزيل Word</button>}
+   {folders&&onFinal&&<button className="btn" disabled={busy||loading} onClick={()=>{keep();onFinal(finalOf(many?items:[item]))}} title="يحفظ الأوراق في مجلد التسليم دون تنزيلها أو طباعتها"><FolderDown size={16}/> حفظ في مجلد التسليم فقط{many?` (${items.length})`:''}</button>}
    <button className="btn" disabled={busy} onClick={onClose}>إغلاق</button></div>
  </DialogContent></Dialog>;
 }

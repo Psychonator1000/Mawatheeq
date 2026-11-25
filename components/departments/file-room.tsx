@@ -669,7 +669,7 @@ function FolderPapers({folder,store,canSave,onClose}:{folder:Folder;store:Store;
    {!preview&&folderPapers.ui}
    {failed.length>0&&<ul className="muted">{failed.map(f=><li key={f.name}>{f.name}: {f.reason}</li>)}</ul>}
   </>}
-  {preview&&<WordPreview items={preview} onClose={()=>setPreview(null)} onPrinted={list=>void markPrinted(list).catch(()=>{})} onFinal={list=>{if(saves)void save(list)}} extra={folderPapers.ui}/>}
+  {preview&&<WordPreview items={preview} onClose={()=>setPreview(null)} onPrinted={list=>void markPrinted(list).catch(()=>{})} onFinal={saves?list=>void save(list):undefined} extra={folderPapers.ui} folders={saves?`عند التنزيل أو الطباعة تُحفظ الأوراق أيضاً في مجلد «${folder.name}»، داخل «حافظة» و«صحيفة دعوى». أو احفظها هناك وحدها بزر «حفظ في مجلد التسليم فقط».`:undefined}/>}
  </div>;
 }
 

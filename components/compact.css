@@ -2220,7 +2220,7 @@ body:has(.day-bar) .back-to-top{bottom:88px}
 .case-authors .text-link{align-self:flex-start;display:inline-flex;align-items:center;gap:4px;font-size:12px}
 
 /* A paper already printed, beside its ✓ on the print page. */
-.batch-paper .batch-printed{font-style:normal;font-size:11px;color:#2f7d57;font-weight:600}
+.batch-paper .batch-printed{font-style:normal;display:inline-flex;color:#2f7d57;margin-inline-start:1px}
 
 /* The employee's workspace cards in their setup, smaller and still (owner, 23 November 2026). */
 .workspace-preview{margin-top:12px;padding:12px 14px;border:1px dashed var(--border);border-radius:12px}
@@ -2273,3 +2273,4 @@ button.explore-row{all:unset;box-sizing:border-box;width:100%;cursor:pointer;dis
 .passkeys-list li{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--card)}
 .passkeys-list li>span{flex:1;display:grid;gap:2px}.passkeys-list small{color:var(--muted-foreground);font-size:12px}
 .passkeys-staff{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;margin:6px 0}
+.word-preview-folders{margin:4px 0 0;font-size:12.5px;line-height:1.5}
