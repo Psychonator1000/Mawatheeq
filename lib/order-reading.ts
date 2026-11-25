@@ -86,7 +86,7 @@ async function giveWay() {
 
 async function run() {
   if (state.running) return;
-  const { extractPDF, createOcrEngine } = await import('./pdf-reader'); const { extractFields, civilIdSex, civilIdNationality, looksLikeCard } = await import('./document-fields');
+  const { extractPDF, createOcrEngine } = await import('./pdf-reader'); const { extractFields, civilIdSex, civilIdNationality, civilIdAddressNumber, withCardAddressNumber, statementNationality, sureSex, looksLikeCard } = await import('./document-fields');
   const ctrl = new AbortController(); stopper = ctrl; set({ running: true });
   const { lanes } = capacity();
   // Each lane keeps its own two engines for all the orders it reads, and takes the next order still waiting
@@ -124,9 +124,12 @@ async function run() {
           for (const card of [[-3], [-2]]) {
             if ((data.defendantGender && data.nationality) || !(data.company || data.defendant)) break;
             const got = await extractPDF(it.file, () => {}, ctrl.signal, PAGES, engine, { pages: card, english: true, pause: giveWay }).catch(() => []);
-            const text = pagesText(got), sex = civilIdSex(text, true), nation = civilIdNationality(text);
+            const text = pagesText(got), sex = sureSex(civilIdSex(text, true), data.defendant), nation = civilIdNationality(text), number = civilIdAddressNumber(text);
             if (sex && !data.defendantGender) data = { ...data, defendantGender: sex };
-            if (nation && !data.nationality) data = { ...data, nationality: nation };
+            // The card's nationality over the order's when nothing else backs the order (no statement naming the same
+            // country), and the card's address number over a digit or two misread on the order (owner, 25 November 2026).
+            if (nation && nation !== data.nationality && (!data.nationality || !statementNationality(pagesText(pages)))) data = { ...data, nationality: nation };
+            if (number) data = { ...data, address: withCardAddressNumber(data.address, number) };
             // The card was there (read or not): the page after it is the power of attorney; the first name decides, as before.
             if (sex || nation || looksLikeCard(text)) break;
           }

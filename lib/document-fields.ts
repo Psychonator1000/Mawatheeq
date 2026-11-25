@@ -1,5 +1,5 @@
 export type Evidence = {id:string;included:boolean;date:string;description:string;pages:number};
-import {withGovernorate} from './kuwait-areas.ts';
+import {withGovernorate,governorateOf} from './kuwait-areas.ts';
 export type DocumentData = {company:string;defendant:string;civilId:string;nationality:string;address:string;address2:string;amount:string;amountWords:string;account:string;phone:string;orderNumber:string;court:string;rejectedDate:string;demandDate:string;statementDate:string;companyCivil:string;companyRegister:string;email:string;code:string;hearingCourt:string;hearingDay:string;hearingDate:string;hearingCircuit:string;lawsuitNumber:string;lawsuitYear:string;receiptDate:string;receiptFee:string;receiptNumber:string;orderAuto:string;evidence:Evidence[];[key:string]:unknown};
 export const blankDocument = ():DocumentData => ({company:'',defendant:'',civilId:'',nationality:'',address:'',address2:'',amount:'',amountWords:'',account:'',phone:'',orderNumber:'',court:'',rejectedDate:'',demandDate:'',statementDate:'',companyCivil:'',companyRegister:'',email:'',code:'',hearingCourt:'',hearingDay:'',hearingDate:'',hearingCircuit:'',lawsuitNumber:'',lawsuitYear:'',receiptDate:'',receiptFee:'',receiptNumber:'',orderAuto:'',evidence:[]});
 export const normalizeDigits = (text:string) => text.replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-1776));
@@ -22,6 +22,12 @@ const datePattern=/(?:20\d{2}\s*[-/.]\s*\d{1,2}\s*[-/.]\s*\d{1,2}|\d{1,2}\s*[-/.
 const datesIn=(text:string)=>Array.from(text.matchAll(datePattern),m=>parseDocumentDate(m[0])).filter(Boolean);
 const after=(text:string,label:RegExp,limit=130)=>{const m=label.exec(text);return m ? text.slice(m.index+m[0].length,m.index+m[0].length+limit) : '';};
 const money=(s:string)=>s.replace(/٬/g,'').replace(/٫/g,'.').replace(/,(?=\d{3}$)/,'.').replace(/,/g,'');
+/** How many digits apart two numbers are (insertions, deletions, changes). */
+function digitDistance(a:string,b:string){
+  const row=Array.from({length:b.length+1},(_,i)=>i);
+  for(let i=1;i<=a.length;i++){let prev=row[0];row[0]=i;for(let j=1;j<=b.length;j++){const cur=row[j];row[j]=Math.min(row[j]+1,row[j-1]+1,prev+(a[i-1]===b[j-1]?0:1));prev=cur;}}
+  return row[b.length];
+}
 const selectNumber=(text:string,pattern:RegExp)=>{const counts=new Map<string,number>();for(const m of text.matchAll(pattern)){const value=m[1];counts.set(value,(counts.get(value)||0)+1)}return [...counts].sort((a,b)=>b[1]-a[1])[0]?.[0]||'';};
 
 export function numericReadings(raw:string){
@@ -55,11 +61,58 @@ export const looksLikeCard=(raw:string)=>{const t=matchText(raw);return CIVIL_CA
 const NATIONS:Record<string,string>={KWT:'كويتي الجنسية',SAU:'السعودية',EGY:'مصر',IND:'الهند',PHL:'الفلبين',SYR:'سوريا',LKA:'سيريلانكا',BGD:'بنغلاديش',
  BHR:'البحرين',JOR:'الاردن',IRQ:'العراق',AFG:'افغانستان',SDN:'السودان',OMN:'عمان',IRN:'ايران',PAK:'باكستان',NPL:'نيبال',LBN:'لبنان',YEM:'اليمن',
  QAT:'قطر',ARE:'الامارات',PSE:'فلسطين',ETH:'اثيوبيا',IDN:'اندونيسيا'};
+// A country however the papers or the scan write it (owner, 25 November 2026: «الكويثت», «مصر ي», «Kuwait»): its
+// card code, or '' when it is not one the office meets.
+const NATION_STEMS:[string,RegExp][]=[['KWT',/^(?:ال)?كو[يى]?[تث]{1,2}|^kuwait/],['EGY',/^مصر|^egypt/],['SAU',/^(?:المملك[ةه]العربي[ةه])?(?:ال)?سعود|^saudi/],
+ ['BHR',/^(?:ال)?بحرين|^bahrain/],['SYR',/^سور|^syria/],['JOR',/^(?:ال)?[اأ]رد[نن]|^jordan/],['IRQ',/^(?:ال)?عرا?ق|^iraq/],['LBN',/^لبنا?ن|^leban/],
+ ['YEM',/^(?:ال)?يمن|^yemen/],['IND',/^(?:ال)?هند|^india/],['PHL',/^(?:ال)?فلبين|^philippin|^filipin/],['LKA',/^سي?ري?لانك|^srilank/],['BGD',/^بنغلاد|^بنجلاد|^bangla/],
+ ['IRN',/^[اإ]يران|^iran/],['PAK',/^باكستان|^pakistan/],['NPL',/^نيبال|^nepal/],['SDN',/^(?:ال)?سودان|^sudan/],['OMN',/^(?:سلطن[ةه])?عمان|^oman/],
+ ['QAT',/^قطر|^qatar/],['ARE',/^(?:ال)?[اإ]مارات|^emirat|^uae/],['PSE',/^فلسطين|^palestin/],['ETH',/^[اإ]ثيوبي|^ethiopi/],['IDN',/^[اإ]ندونيسي|^indonesi/],
+ ['AFG',/^[اأ]فغان|^afghan/]];
+export function nationKey(raw:string):string{
+  const v=String(raw||'').toLowerCase().replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/[^a-z\u0621-\u064A]/g,'').replace(/الجنسي[ةه]$/,'');
+  if(!v||/غيرمحدد|المقيمين|بدون|غيرقانوني/.test(v))return '';
+  return NATION_STEMS.find(([,re])=>re.test(v))?.[0]||'';
+}
+// The card's own nationality word («… كويتي ذكر» under «الجنسية»), on a card's page alone: never «كويتي الجنسية» of a
+// lawyer in a power of attorney.
+const CARD_WORDS:[string,RegExp][]=[['KWT',/كويتي/],['EGY',/مصري/],['SAU',/سعودي/],['BHR',/بحريني/],['SYR',/سوري/],['JOR',/[اأ]ردني/],['IRQ',/عراقي/],
+ ['LBN',/لبناني/],['YEM',/يمني/],['IND',/هندي/],['PHL',/فلبيني/],['IRN',/[اإ]يراني/],['PAK',/باكستاني/],['SDN',/سوداني/],['BGD',/بنغلاديشي/]];
 /** The nationality on a civil ID card's machine-readable line (KWT, EGY …), or '' when it is not there or not known. */
 export function civilIdNationality(raw:string):string{
  const text=matchText(raw);
  for(const w of text.match(/[A-Z0-9<]{12,}/g)||[]){const m=w.match(/(?:\d|[BOS])[MF][0-9OSB]{6}[0-9OSB<]?([A-Z]{3})/);if(m){const code=m[1]==='KVT'?'KWT':m[1];if(NATIONS[code])return NATIONS[code]}}
+ if(/الجنسي[ةه]/.test(text)&&/الجنس(?![\u0621-\u064a])|ذكر|انث[يا]/.test(text)&&!/المحامي|بصفت|وكال[ةه]|الموكل/.test(text)){
+  const found=new Set(CARD_WORDS.filter(([,re])=>new RegExp('(?:^|[^\\u0621-\\u064a])'+re.source+'[ةه]?(?![\\u0621-\\u064a])(?!\\s*الجنسي)').test(text)).map(([c])=>c));
+  if(found.size===1){const code=[...found][0];if(NATIONS[code])return NATIONS[code]}
+ }
  return '';
+}
+/** The country the company's statement gives the subscriber («الجنسيه Kuwait»), as its card code, or ''. */
+export function statementNationality(raw:string):string{
+  const statement=matchText(raw).split(/(?:^|\n)الصفحة\s+\d+\s*\n/).find(t=>/كشف\s*حساب\s*لمشترك|تاريخ\s*الفاتور[ةه]/.test(t))||'';
+  return nationKey(statement.match(/الجنسي[ةه]\s*[:|\-]?\s*([^\n|:]{2,30})/)?.[1]||'');
+}
+/** A nationality written as the office's files write it («كويتي الجنسية», «مصر»), or as read when it is no known country. */
+export const plainNationality=(raw:string)=>{
+  const code=nationKey(raw),fold=(v:string)=>v.replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/\s+/g,' ').trim();
+  return code&&NATIONS[code]&&fold(raw)!==fold(NATIONS[code])?NATIONS[code]:tidy(raw);
+};
+/** The address number on a civil ID card's machine line (the eight digits after «KWT»), or ''. */
+export function civilIdAddressNumber(raw:string):string{
+ const text=matchText(raw),seen=new Map<string,number>();
+ for(const w of text.match(/[A-Z0-9<]{12,}/g)||[]){const m=w.match(/[MF][0-9OSB]{6}[0-9OSB<]?K[WVN]T(\d{8})(?!\d)/);if(m)seen.set(m[1],(seen.get(m[1])||0)+1)}
+ return [...seen].sort((a,b)=>b[1]-a[1])[0]?.[0]||'';
+}
+/**
+ * An address whose number is a digit or two off the card's takes the card's (owner, 25 November 2026: «12345698» read on
+ * an order for «12345678»). A number further off is another address (the debtor moved), and stays.
+ */
+export function withCardAddressNumber(address:string,card:string):string{
+ const own=String(address||'').match(/للعنوان\s*:?\s*(\d{8})(?!\d)/)?.[1];
+ // Digits misread in place: the same length, one or two places different.
+ const apart=own&&card&&own.length===card.length?[...own].filter((c,i)=>c!==card[i]).length:99;
+ return own&&apart>0&&apart<=2?address.replace(own,card):address;
 }
 /** `card`: the text is the card's page alone, where the value by itself («ذكر», «Female») is safe to take. */
 export function civilIdSex(raw:string,card=false):''|'m'|'f'{
@@ -121,6 +174,14 @@ function topValue(values:string[]){
   let best='',n=0;for(const v of values){const c=count.get(key(v))!;if(c>n){best=v;n=c}}return best;
 }
 /** The court receipt's two sums (each with three decimals): the judicial fee and the claim value. */
+/** The words of an amount, plainly spelled, for comparing a reading with the amount written out. */
+const wordKey=(s:string)=>s.replace(/[\u064B-\u065F]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').split(/[\s،,]+/)
+  .map(w=>w.replace(/^و(?=\S{3,})/,'').replace(/ا$/,'')).filter(w=>w.length>1&&!/^(?:فقط|لا|غير|دينار|كويتي|كويتيا|فلس|فلسا|فلسآ)$/.test(w));
+/** How much of the amount written out a reading's own words share (0 to 1). */
+function wordsAgree(amount:string,words:string){
+  const a=new Set(wordKey(amountInWords(amount))),b=new Set(wordKey(words));if(!a.size||!b.size)return 0;
+  let n=0;for(const w of a)if(b.has(w))n++;return n/Math.max(a.size,b.size);
+}
 function receiptValues(receipt:string){
   const values=[...new Set(Array.from(receipt.matchAll(/(?:^|[\s:])(\d+[.,٫]\d{3})(?=\s|د|$)/g),m=>money(m[1])))].map(Number).filter(v=>v>0);
   if(values.length!==2)return {fee:'',claim:''};
@@ -156,9 +217,18 @@ export function extractFields(raw:string,filename=''):DocumentData {
   d.defendant=tidy(originalOrder.match(defendantPattern)?.[1]?.split(/الجنسية|الجنسيه|الرقم|مواليد/)[0]||'');
   if(!d.defendant)d.defendant=tidy(original.match(/(?:اسم\s*المشترك|المعلن إليه|المطلوب ضده)\s*[:/\-]?\s*([^\n\d]{5,80})/)?.[1]||'');
   // A name read with stray Latin letters is replaced by a clean reading of the same name elsewhere in the order.
+  // The labels before it can be garbled too («نأمر المقدم Dads خلود …», «اسم المشترك خلود … FT»), and a label is never
+  // taken for the name on the line below it (owner, 25 November 2026: «الطرف الثانى» over «المبلغ» named a file
+  // «المبلغ»). Of the clean readings, the one that begins like the name read first.
   if(!d.defendant||/[a-z]/i.test(d.defendant)){
-    const clean=[originalOrder.match(/نأمر\s*المقدم\s*(?:ضده|ده)\s*:\s*([^\n:0-9]{5,100})/)?.[1],original.match(/الطرف\s*الثان[يى]\s*[:\-]?\s*([^\n:0-9]{5,100})/)?.[1]].map(v=>tidy(v||'')).find(v=>v&&!/[a-z]/i.test(v));
-    if(clean)d.defendant=clean;
+    const first=d.defendant.split(/\s+/)[0]||'';
+    const clean=[
+      originalOrder.match(/نأمر[ \t]*(?:ب[اإ]لزام[ \t]*)?المقدم[ \t]*(?:ض[دذ][هة]|ده|[A-Za-z|\]\[]{1,8})?[ \t]*[:/\-]?[ \t]*([\u0621-\u064A][\u0621-\u064A \t]{4,100})/)?.[1],
+      original.match(/الطرف[ \t]*الثان[يى][ \t]*[:\-][ \t]*([^\n:0-9]{5,100})/)?.[1],
+      original.match(/اسم[ \t]*المشترك[ \t|:\-]*([\u0621-\u064A][\u0621-\u064A \t]{4,80})/)?.[1],
+    ].map(v=>tidy((v||'').split(/الجنسي|الرقم|مواليد|بأن\s/)[0])).filter(v=>v&&!/[a-z]/i.test(v)&&!NOT_A_NAME.test(v)&&v.split(/\s+/).length>=2);
+    const pick=clean.find(v=>first&&v.split(/\s+/)[0]===first)||clean[0];
+    if(pick)d.defendant=pick;
   }
   // The court receipt prints the debtor's whole name on the line after the creditor's: when it carries on the name read
   // above (same words, then more), the name above lost its end in the scan (owner, 14 November 2026: «… الحاج» for
@@ -168,9 +238,44 @@ export function extractFields(raw:string,filename=''):DocumentData {
    const onReceipt=at>=0?lines.slice(at+1).find(l=>/^[\u0621-\u064A\s]{5,100}$/.test(l)&&!/رسوم|المحكم[ةه]|جدول|امر|اداء|قضائي/.test(l)&&!NOT_A_NAME.test(l))||'':'';
    const key=(v:string)=>v.replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/\s+/g,' ').trim();
    if(onReceipt&&(!d.defendant||(key(onReceipt).startsWith(key(d.defendant)+' ')&&onReceipt.split(/\s+/).length-d.defendant.split(/\s+/).length<=3)))d.defendant=onReceipt;}
+  // The same name is printed again on the receipt, the statement and the letters: a letter or two misread in one copy
+  // («التحطاني» on the order, «القحطاني» three times elsewhere; owner, 25 November 2026) is outvoted by the others.
+  {const words=d.defendant.split(/\s+/).filter(Boolean),key=(v:string)=>v.replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه');
+   if(words.length>=3&&words.every(w=>/^[\u0621-\u064A]+$/.test(w))){
+     const count=new Map<string,number>();
+     for(const line of original.split('\n')){
+       const parts=line.replace(/[|"“”«»()]/g,' ').split(/\s+/).filter(Boolean);
+       for(let i=0;i+words.length<=parts.length;i++){
+         if(key(parts[i])!==key(words[0]))continue;
+         const copy=parts.slice(i,i+words.length);
+         if(!copy.every(w=>/^[\u0621-\u064A]+$/.test(w)))continue;
+         const apart=copy.reduce((n,w,j)=>n+digitDistance(key(w),key(words[j])),0);
+         if(apart<=2){const v=copy.join(' ');count.set(v,(count.get(v)||0)+1);}
+       }
+     }
+     const own=[...count].filter(([v])=>key(v)===key(d.defendant)).reduce((n,[,c])=>n+c,0);
+     const best=[...count].filter(([v])=>key(v)!==key(d.defendant)).sort((a,b)=>b[1]-a[1])[0];
+     if(best&&best[1]>Math.max(own,1)&&!NOT_A_NAME.test(best[0]))d.defendant=best[0];
+   }}
+  // «خيراله» for «خيرالله»: a letter of «الله» lost in a compound name.
+  d.defendant=d.defendant.replace(/(^|\s)(عبد|خير|فضل|نصر|جاد|عطا|حسب|فتح|رزق|ضيف|عوض|جار|سعد|هب[ةه]|حمد|نعم[ةه]|دخيل|عبيد)\s?اله(?=\s|$)/g,'$1$2الله');
   if(NOT_A_NAME.test(d.defendant))d.defendant='';
   d.civilId=selectNumber(order,/الرقم\s*المد[نتم][يى]\s*[:\-]?\s*([23]\d{11})\b/g)||selectNumber(text,/(?<!\d)([23]\d{11})(?!\d)/g);
-  d.account=selectNumber(statement+'\n'+order+'\n'+text,/(?:حساب|عقد|العقد|الحساب)\s*(?:رقم)?\s*[:\-]?\s*(\d{1,4}[.]\d{6,12})\b/g)||get(/\b(1\.\d{7,10})\b/);
+  // A little junk between the label and the number («رقم العقد CT | 1.34641772») is passed over. When the order and the
+  // statement read the account differently (a digit misread in one, owner 25 November 2026: «1.34541772» for
+  // «1.34641772»), every other reading of it in the bundle (the contract form's «1346417726» …) votes for the nearer, and
+  // a tie goes to the company's printed statement.
+  const accountPattern=/(?:حساب|عقد|العقد|الحساب)\s*(?:رقم)?[^\d\n]{0,8}?(\d{1,4}[.]\d{5,12})(?!\d)/g;
+  d.account=selectNumber(statement+'\n'+order+'\n'+text,accountPattern)||get(/\b(1\.\d{7,10})\b/);
+  {const onStatement=selectNumber(statement,accountPattern),onOrder=selectNumber(order,accountPattern),digits=(v:string)=>v.replace(/\D/g,'');
+   if(onStatement&&onOrder&&onStatement!==onOrder){
+     let forStatement=0,forOrder=0;
+     for(const m of text.matchAll(/(?<![\d.])(1[\d.]{7,12}\d)(?![\d.])/g)){
+       const r=digits(m[1]),a=digitDistance(r,digits(onStatement)),b=digitDistance(r,digits(onOrder));
+       if(Math.min(a,b)<=2&&a!==b){if(a<b)forStatement++;else forOrder++;}
+     }
+     d.account=forOrder>forStatement?onOrder:onStatement;
+   }}
   if(!d.account)d.account=selectNumber(order+'\n'+text,/كشف\s*حساب\s*رقم\s*[:\-]?\s*(\d{8,12})\b/g);
   d.phone=subscriptionLines(statement||text)||tidy((statement||text).match(/(?:رقم\s*(?:الاشتراك|الخط)|خط\s*الاشتراك|الهاتف\s*النقال)\s*[:\-]?\s*([569]\d{7})\b/)?.[1]||'');
   const amounts=[...order.matchAll(/(?:مبلغ|بمبلغ|المديونية|قيمة\s*الدعوي)[^\d\n]{0,30}(\d+(?:[,٬]\d{3})*[.٫]\d{1,3}|\d+,\d{3}|\d+(?=\s*(?:د\.?ك|دينار)))(?![\d.,٫])/g)].map(m=>money(m[1]));
@@ -179,6 +284,20 @@ export function extractFields(raw:string,filename=''):DocumentData {
   const claim=receiptValues(receipt).claim;
   const voted=[...amounts.filter(v=>v.includes('.')),...(claim?[claim]:[])];
   d.amount=topValue(voted.length?voted:amounts)||'';
+  // The amount in words («فقط ستمائة و خمسة و أربعون دينارا … و ستون فلساً لا غير») settles which reading of the figures
+  // is right when a copy lost a digit (owner, 25 November 2026: «345.06» read on an order for 645.060, which its receipt,
+  // its statement and its words all said): every reading, the statement's too, is checked against the words.
+  // Written out after «فقط» or in brackets after the figures («600.952 د.ك (ستمائة دينار كويتي وتسعمائة …)»).
+  const bracketed=text.match(/(\d+(?:[.٫]\d{1,3})?)\s*د\.?\s*ك\.?\s*\(\s*(?:فقط\s*)?([\u0621-\u064A\s]{8,200}?)\s*(?:لا\s*غير\s*)?\)/);
+  const words=text.match(/فقط\s+([^\n]{8,160}?)\s*لا\s*غير/)?.[1]||bracketed?.[2]||'';
+  if(words){
+    const statementAmounts=statement.split('\n').filter(l=>/\d{1,2}\/\d{1,2}\/\d{4}|اجمالي|المستحق/.test(l)).flatMap(l=>[...l.matchAll(/(?<![\d.])(\d{1,6}[.٫]\d{2,3})(?![\d.])/g)].map(m=>money(m[1])));
+    const seen=new Map<string,string>();for(const v of [...voted,...amounts,...statementAmounts,...(bracketed?[money(bracketed[1])]:[])])if(Number(v)>0&&!seen.has(String(Number(v))))seen.set(String(Number(v)),v);
+    const scored=[...seen.values()].map(v=>({v,s:wordsAgree(v,words)})).sort((x,y)=>y.s-x.s);
+    if(scored[0]&&scored[0].s>=0.6&&(scored.length<2||scored[0].s>scored[1].s)&&Number(scored[0].v)!==Number(d.amount)){
+      const best=scored[0].v;d.amount=/\.\d{3}$/.test(best)?best:[...seen.values()].concat(voted).find(v=>Number(v)===Number(best)&&/\.\d{3}$/.test(v))||Number(best).toFixed(3);
+    }
+  }
   d.amountWords=amountInWords(d.amount);
   const orderMatch=order.match(/امر\s*(?:ال)?اداء\s*(?:رقم)?\s*[:\-]?\s*(\d{1,8})\s*[/\\]\s*(\d{1,8})/);
   if(orderMatch){const [,a,b]=orderMatch;if(/^20\d{2}$/.test(b))d.orderNumber=`${a}/${b}`;else if(/^20\d{2}$/.test(a))d.orderNumber=`${b}/${a}`;}
@@ -186,22 +305,41 @@ export function extractFields(raw:string,filename=''):DocumentData {
   // from what follows «اداء رقم»; failing that, from the case number on the court receipt (25523032 → 523032/2025).
   if(!d.orderNumber){
     const line=(order.match(/اداء\s*رقم\s*[:\-]?\s*([\d\s/\\]{6,24})/)?.[1]||'').replace(/[^\d]+/g,' ').trim();
-    const year=line.match(/20\d{2}/)?.[0],num=line.split(' ').map(t=>t.length>=10&&t.startsWith('20')?t.slice(-6):t).find(t=>/^\d{5,7}$/.test(t)&&!/^20\d{2}\d?$/.test(t));
+    const year=line.match(/20\d{2}/)?.[0];let num=line.split(' ').map(t=>t.length>=10&&t.startsWith('20')?t.slice(-6):t).find(t=>/^\d{5,7}$/.test(t)&&!/^20\d{2}\d?$/.test(t));
+    // The slash read as a digit («512345 / 2024» → «7512345 2024»): order numbers have six digits, so a seventh in front
+    // that looks like a slash (7, 1) is the slash (owner, 25 November 2026).
+    const raw=order.match(/اداء\s*رقم\s*[:\-]?\s*([\d\s/\\]{6,24})/)?.[1]||'';
+    if(num&&num.length===7&&/^[71]/.test(num)&&!/[/\\]/.test(raw))num=num.slice(1);
     if(year&&num)d.orderNumber=`${num}/${year}`;
   }
   // «أداء» itself misread (seen on a real order stored sideways: «أمر shal رقم 563705/ 2024»): one short word between
   // «أمر» and «رقم», then the number and a year.
-  if(!d.orderNumber){const m=order.match(/امر\s+\S{1,8}\s+رقم\s*[:\-]?\s*(\d{5,7})\s*[/\\]\s*(20\d{2})(?!\d)/);if(m)d.orderNumber=`${m[1]}/${m[2]}`;}
+  // The slash can drift past the year in the scan («رقم 534567 2024/7», owner 25 November 2026).
+  if(!d.orderNumber){const m=order.match(/امر\s+\S{1,8}\s+رقم\s*[:\-]?\s*(\d{5,7})(?:\s*[/\\]\s*|\s+)(20\d{2})(?!\d)/);if(m)d.orderNumber=`${m[1]}/${m[2]}`;}
   // The line read the wrong way round, the number before its words and «أمر» misread («2025 / 526678 أداء رقم al»).
   if(!d.orderNumber){const m=order.match(/(?<!\d)(?:(20\d{2})\s*[/\\]\s*(\d{5,7})|(\d{5,7})\s*[/\\]\s*(20\d{2}))\s*(?:امر\s*)?اداء\s*رقم/);if(m)d.orderNumber=m[1]?`${m[2]}/${m[1]}`:`${m[3]}/${m[4]}`;}
   if(!d.orderNumber){const c=receipt.match(/(?:^|\n|رقم\s*القضي[ةه]\s*:?)\s*(\d{2})(\d{6})\s*(?:المحكم|\n)/);if(c)d.orderNumber=`${c[2]}/20${c[1]}`;}
+  // The receipt prints the case as its year and number («26512345»): the same number with another year on the order is
+  // a misread year (owner, 25 November 2026: «2025» read for «2026»).
+  {const c=receipt.match(/(?:^|\n|رقم\s*القضي[ةه]\s*:?)\s*(\d{2})(\d{6})\s*(?:المحكم|\n)/),[num,year]=d.orderNumber.split('/');
+   if(c&&num===c[2]&&year&&year!==`20${c[1]}`&&Math.abs(Number(year)-Number(`20${c[1]}`))===1)d.orderNumber=`${num}/20${c[1]}`;}
   const court=order.match(/محكمة\s*(العاصمة|الاحمدي|الجهراء|حولي|الفروانية|مبارك الكبير)\s*الجزئية/);
   d.court=court?`جزئي ${court[1]}`:get(/(جزئي\s*(?:العاصمة|الاحمدي|الجهراء|حولي|الفروانية|مبارك الكبير))/);
   const nationality=tidy(order.match(/الجنسي[ةه]\s*[:\-]?\s*([^\n:]{2,30}?)(?=\s*الرقم|\n)/)?.[1]||'');
   // Latin from a scan («yma») is no nationality: left empty, so it is checked by hand (owner, 14 November 2026).
-  d.nationality=/^(?:الكويت|كويتي|Kuwait)$/i.test(nationality)?'كويتي الجنسية':/[A-Za-z]/.test(nationality)?'':nationality;
+  d.nationality=nationKey(nationality)?plainNationality(nationality):/[A-Za-z]/.test(nationality)?'':nationality;
+  // The company's statement prints the subscriber's nationality too («الجنسيه Kuwait»): when it names another country,
+  // one of the two was typed wrong (owner, 25 November 2026: «البحرين» on an order, «Kuwait» on its statement and card),
+  // so neither is taken and the civil ID card decides; no card, the file is left to check by hand.
+  const onStatement=statementNationality(raw);
+  if(onStatement&&nationKey(d.nationality)&&onStatement!==nationKey(d.nationality))d.nationality='';
+  if(!d.nationality&&onStatement&&!nationality)d.nationality=NATIONS[onStatement]||'';
   const opponentPart=after(order,/(?:^|\n)\s*ضد\s*:/,700);
-  d.address=tidy(opponentPart.match(/(?:مو[طظ]ن[هة]\s*[:\-.؛]?|(?:العنوان|عنوانه|ويعلن في)\s*[:\-])\s*([^\n]{5,180})/)?.[1]||'');
+  const home=opponentPart.match(/(?:مو[طظ]ن[هة]\s*[:\-.؛]?|(?:العنوان|عنوانه|ويعلن في)\s*[:\-])\s*([^\n]{5,180})(?:\n\s*([^\n]*))?/);
+  d.address=tidy(home?.[1]||'');
+  // The address's own number put on the next line by the scan («… الرقم الآلي للعنوان» / «11223344»).
+  const spilled=/الرقم\s*ال[اآ]لي\s*للعنوان\s*:?\s*$/.test(d.address)&&home?.[2]?.match(/^\s*(\d{7,9})(?!\d)/)?.[1];
+  if(spilled)d.address=`${d.address.replace(/\s*:?\s*$/,'')}: ${spilled}`;
   // A scan that garbles the label («موطنة», no colon) or puts the line out of order (owner, 14 November 2026: 250254890
   // came out with no address): the first line of the order shaped like an address («… - ق 4 - ش 4 - م 259») that is not
   // the creditor's own, the one under «مقدمه».
@@ -212,8 +350,15 @@ export function extractFields(raw:string,filename=''):DocumentData {
   }
   if(!d.address)d.address=tidy((demand||text).match(/(?:العنوان|عنوانه|ويعلن في|المقيم)\s*[:/\-]\s*([^\n]{5,180})/)?.[1]||'');
   const detailedAddress=demand.split('\n').find(line=>/قطع[ةه]\s*\d/.test(line)&&/شارع\s*\d/.test(line)&&/منزل/.test(line));
-  if(detailedAddress){
+  // The fuller address of the demand letter is the boss's way of writing it, but only when it is the order's own place:
+  // the same block and street. A letter sent to another address (a postal list, an older home) leaves the order's.
+  const blockStreet=(v:string)=>[v.match(/(?:^|[\s\-])(?:ق|قطع[ةه])\s*(\d+)/)?.[1],v.match(/(?:^|[\s\-])(?:ش|شارع)\s*(\d+)/)?.[1]];
+  const [orderBlock,orderStreet]=blockStreet(d.address),[letterBlock,letterStreet]=blockStreet(detailedAddress||'');
+  if(detailedAddress&&!((orderBlock&&letterBlock&&orderBlock!==letterBlock)||(orderStreet&&letterStreet&&orderStreet!==letterStreet))){
+    // The letter can leave out the governorate («شمال غرب الصليبيخات - قطعة 1 …»): the order's own is kept.
+    const orderGovernorate=governorateOf(withGovernorate(d.address).split(/\s+-\s+/)[0]||'');
     d.address=tidy(detailedAddress).replace(/^[ل)]\s+/,'').replace(/\s*-?\s*الرقم\s*$/,'');
+    if(orderGovernorate&&!governorateOf(d.address.replace(/[\[\]|{}]/g,'').split(/\s+-\s+/)[0].trim()))d.address=`${orderGovernorate} - ${d.address}`;
     const unit=after(demand,/المقيم\s*\//,100).split('\n')[0];
     const unitNumber=unit.match(/\b\d{7,9}\b/)?.[0];
     if(unitNumber)d.address2=`الرقم الآلي للوحدة: ${unitNumber}`;
@@ -222,8 +367,16 @@ export function extractFields(raw:string,filename=''):DocumentData {
   // back from the area that follows (lib/kuwait-areas.ts), then the address keeps the Arabic and its numbers only
   // (owner, 14 November 2026: «we need the full address though»).
   // Read on the flattened text (أ/إ/آ as ا, ى as ي) but written as the order spells it: «سلوى», not «سلوي».
+  // The address's number is printed again on the letters («الرقم الآلي للوحدة 12345678», three times): a digit misread
+  // in the order's copy («12345698») is outvoted (owner, 25 November 2026).
+  {const own=d.address.match(/للعنوان\s*:?\s*(\d{8})(?!\d)/)?.[1];
+   if(own){const all=[...text.matchAll(/(?<!\d)(\d{8})(?!\d)/g)].map(m=>m[1]),times=(v:string)=>all.filter(x=>x===v).length;
+     const better=[...new Set(all)].filter(v=>v!==own&&digitDistance(v,own)===1&&times(v)>=2&&times(v)>times(own)).sort((a,b)=>times(b)-times(a))[0];
+     if(better)d.address=d.address.replace(own,better);}}
   d.address=spelledAsWritten(d.address,text,original);
-  d.address=withGovernorate(d.address).replace(/الرقم\s+الالي/g,'الرقم الآلي').replace(/[A-Za-z][A-Za-z.'’]*(?:\s+[A-Za-z][A-Za-z.'’]*)*/g,' ').replace(/\s{2,}/g,' ').replace(/(?:\s*-\s*){2,}/g,' - ').replace(/^[\s\-–,.،]+|[\s\-–,.،]+$/g,'').trim();
+  d.address=withGovernorate(d.address).replace(/الرقم\s+الالي/g,'الرقم الآلي').replace(/[A-Za-z][A-Za-z.'’]*(?:\s+[A-Za-z][A-Za-z.'’]*)*/g,' ').replace(/[\[\]|{}=«»]/g,' ').replace(/([\u0621-\u064A])\s+(?=(?:قطع[ةه]|ق)\s*\d)/g,'$1 - ').replace(/\s{2,}/g,' ').replace(/(?:\s*-\s*){2,}/g,' - ').replace(/^[\s\-–,.،]+|[\s\-–,.،]+$/g,'').trim()
+    // «… منزل 25 - الرقم الآلي للعنوان» with its number lost to the next line: the label alone is dropped (owner, 25 November 2026).
+    .replace(/[\s\-–,.،]*الرقم(?:\s*الآلي|\s*الالي)?(?:\s*لل(?:عنوان|وحد[ةه]))?\s*:?$/,'').trim();
   d.code=get(/(?:كود|الكود)\s*[:\-]?\s*(\d{1,6})(?!\d)/)||tidy(matchText(filename).match(/(?:كود|code)\s*[_: -]?\s*(\d{1,6})(?!\d)/i)?.[1]||'');
   // «بعثة» is often read as Latin junk («King بريدية فى تاريخ : 21-05-2025»): the date is also found after «بريدية فى
   // تاريخ» and after «بتكليفه بضرورة الوفاء», which opens the same sentence (owner, 14 November 2026).
@@ -248,7 +401,7 @@ export function extractFields(raw:string,filename=''):DocumentData {
   d.companyRegister=tidy(statement.match(/C\.?\s*R\.?\s*[:\-]?\s*(\d{3,10})\b/i)?.[1]||'');
   // The debtor's civil ID card at the end of the bundle tells «السيد» or «السيدة».
   const sex=civilIdSex(original);
-  if(sex)d.defendantGender=sex;
+  if(sureSex(sex,d.defendant))d.defendantGender=sureSex(sex,d.defendant);
   return d;
 }
 
@@ -354,6 +507,18 @@ export function guessGender(name: string): Gender {
   // «المها»: a name written with «ال».
   if (WOMEN.has(first) || WOMEN.has(first.replace(/^ال(?=\S\S)/, ''))) return 'f';
   return /ه$/.test(first) && !MEN_ENDING_H.has(first) ? 'f' : 'm';
+}
+// Names given to both (a card says which).
+const UNISEX = new Set(['نور', 'وعد', 'فجر', 'قمر', 'امل', 'جوي', 'روز']);
+/**
+ * A sex read from a card or a page, unless the debtor's first name says otherwise for sure (owner, 25 November 2026:
+ * «حنان» and «هدى» saved as «السيد»): then nothing, and the name decides. A name given to both keeps what was read.
+ */
+export function sureSex(sex: '' | 'm' | 'f', name: string): '' | 'm' | 'f' {
+  const first = arabicKey(String(name || '').replace(/^\s*(السيد[ةه]?|السادة)\s*\/?\s*/, '').trim()).split(/\s+/)[0] || '';
+  if (!sex || !first || UNISEX.has(first)) return sex;
+  const woman = WOMEN.has(first) || WOMEN.has(first.replace(/^ال(?=\S\S)/, '')), man = /^عبد/.test(first) || /الله$/.test(first);
+  return (sex === 'm' && woman) || (sex === 'f' && man) ? '' : sex;
 }
 /** The gender chosen on the file, else guessed from the name. */
 export const partyGender = (chosen: unknown, name: string): Gender => chosen === 'f' || chosen === 'm' ? chosen : guessGender(name);

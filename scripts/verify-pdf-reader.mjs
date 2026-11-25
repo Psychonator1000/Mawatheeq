@@ -104,6 +104,70 @@ for(const junk of ['King','ay','بعثة'])assert.equal(extractFields(['الصف
 for(const [first,last] of [['مقدمه: . شركة الاتصالات الكويتية',''],['مقدمه: شر كة الاتصالات الكويتية',''],['مقدمه: ...','بأن يؤدي الى : شركة الاتصالات الكويتية'],['مقدمه:','بأن يؤدى إلى شر كة الاتصالات الكويتية']]){
  const f=extractFields(['الصفحة 1','طلب استصدار أمر أداء',first,'ضد: حاتم حسيني الجنسية: الهند الرقم المدني: 291070501516','يدين الطالب المقدم ضده بمبلغ: 932.279 د.ك',last,'مبلغ: 932.279 د.ك فقط'].join('\n'),'250256450.pdf');
  assert.equal(f.company,'شركة الاتصالات الكويتية',`creditor read through «${first}» / «${last}»`);}
+// The lessons of 25 November 2026 (twenty collection files read short or wrong from their orders), each on made-up papers.
+{const {nationKey,plainNationality,civilIdNationality,statementNationality}=await import(fieldsURL);
+ const order=(...lines)=>['الصفحة 1','طلب استصدار أمر أداء','مقدمه: شركة الاتصالات الكويتية',...lines].join('\n');
+ // Labels garbled around the debtor's name: the clean copy of the same name, never the label under «الطرف الثانى».
+ {const f=extractFields([order('ضد: سالم احمد AY الكندري الجنسية: الكويت الرقم المدني: 290010100123','نأمر المقدم Dads سالم احمد علي الكندري','بأن يؤدى إلى : شركة الاتصالات الكويتية'),
+  'الصفحة 2','الطرف الأول','الطرف الثانى','المبلغ','قيمة الدعوى'].join('\n'),'x.pdf');
+  assert.equal(f.defendant,'سالم احمد علي الكندري','A garbled «نأمر المقدم ضده» still gives the clean name');}
+ {const f=extractFields([order('ضد: سالم احمد FF الكندري الجنسية: الكويت'),'الصفحة 2','كشف حساب لمشترك','| اسم المشترك سالم احمد علي الكندري FT','رقم العقد | 1.3123456'].join('\n'),'x.pdf');
+  assert.equal(f.defendant,'سالم احمد علي الكندري','«اسم المشترك» with Latin at its end');}
+ {const f=extractFields([order('ضد: سالم احمد AY الكندري'),'الصفحة 2','الطرف الأول','الطرف الثانى','المبلغ'].join('\n'),'x.pdf');
+  assert.notEqual(f.defendant,'المبلغ','A label is never a name');}
+ // Nationality however the scan writes it; order against statement; the card's own word, never a lawyer's.
+ for(const [raw,want] of [['الكويثت','كويتي الجنسية'],['مصر ي','مصر'],['مصرى','مصر'],['Kuwait','كويتي الجنسية'],['الأردن','الأردن'],['المقيمين بصورة غير قانونية','المقيمين بصورة غير قانونية']])
+  assert.equal(plainNationality(raw),want,raw);
+ assert.equal(nationKey('yma'),'');
+ assert.equal(extractFields(order('ضد: سالم احمد علي الجنسية : الكويثت الرقم المدني: 290010100123'),'x.pdf').nationality,'كويتي الجنسية');
+ const conflict=[order('ضد: سالم احمد علي . الجنسية : البحرين الرقم المدني 290010100123'),'الصفحة 2','كشف حساب لمشترك خارج الخدمة','رقم العقد 1.31234','| الجنسيه Kuwait'].join('\n');
+ assert.equal(statementNationality(conflict),'KWT');
+ assert.equal(extractFields(conflict,'x.pdf').nationality,'','Order and statement disagree: the card decides');
+ assert.equal(extractFields(conflict,'x.pdf').account,'1.31234','A five-decimal account');
+ assert.equal(civilIdNationality('الاسم\nالجنسية الجنس\nالشارع 4 كويتي ذكر'),'كويتي الجنسية');
+ assert.equal(civilIdNationality('المحامي / سالم احمد ؛ كويتي الجنسية ؛ الرقم المدني 290010100123\nالجنسية : الجنس'),'');
+ // The demand letter's fuller address only when it is the order's own place; scan brackets dropped.
+ const withLetter=(orderLine,letterLine)=>extractFields([order('ضد: سالم احمد علي الجنسية: الكويت',orderLine),'الصفحة 3','كتاب التكليف بالوفاء','حيث انكم مدينون',letterLine].join('\n'),'x.pdf').address;
+ assert.equal(withLetter('و موطنه: الفروانية - الفردوس - ق 7 - ش 2 - م 30','] الفردوس - قطعة 7 - شارع 2 - قسيمة 30 - منزل 4'),'الفروانية - الفردوس - قطعة 7 - شارع 2 - قسيمة 30 - منزل 4');
+ assert.match(withLetter('و موطنه: الفروانية - الفردوس - ق 7 - ش 2 - م 30','الفردوس - قطعة 7 - شارع 3 - قسيمة 9 - منزل 2'),/ق 7 - ش 2 - م 30/,'A letter to another place leaves the order\'s address');
+ // A copy of the amount that lost a digit: the amount written out settles it.
+ assert.equal(extractFields(order('ضد: سالم احمد علي','يدين الطالب المقدم ضده بمبلغ: 545.06 د.ك','مبلغ: 645.060 د.ك فقط ستمائة و خمسة و اربعون دينارا و ستون فلسا لا غير','مبلغ: 545.06 د.ك'),'x.pdf').amount,'645.060');
+ // The slash of «510372 / 2024» read as a seventh digit.
+ assert.equal(extractFields(order('أمر أداء رقم 7510372 2024'),'x.pdf').orderNumber,'510372/2024');
+}
+{const f=extractFields(['الصفحة 1','طلب استصدار أمر أداء','ضد: سالم احمد علي الجنسية: الكويت','و موطنه: الجهراء - النسيم - ق 2 - ش 11 - م 8 - الرقم الآلي للعنوان','11223344'].join('\n'),'x.pdf');
+ assert.equal(f.address,'الجهراء - النسيم - ق 2 - ش 11 - م 8 - الرقم الآلي للعنوان: 11223344')}
+{const f=extractFields(['الصفحة 1','طلب استصدار أمر أداء','ضد: سالم احمد علي الجنسية: الكويت','و موطنه: الجهراء - النسيم - ق 2 - ش 11 - م 8 - الرقم الآلي للعنوان','بأن يؤدى'].join('\n'),'x.pdf');
+ assert.equal(f.address,'الجهراء - النسيم - ق 2 - ش 11 - م 8')}
+{const {sureSex}=await import(fieldsURL);
+ assert.equal(sureSex('m','حنان سالم احمد'),'','A woman\'s name read as a man: the name decides');
+ assert.equal(sureSex('m','هدى سالم احمد'),'');
+ assert.equal(sureSex('f','عبدالله سالم احمد'),'');
+ assert.equal(sureSex('f','نور سالم احمد'),'f','A name given to both keeps the card');
+ assert.equal(sureSex('m','نور سالم احمد'),'m');
+ assert.equal(sureSex('f','حنان سالم احمد'),'f');assert.equal(sureSex('m','سالم احمد'),'m');}
+{const f=extractFields(['الصفحة 1','طلب استصدار أمر أداء','ضد: سالم احمد علي','يدين الطالب المقدم ضده بمبلغ: 2 دك بموجب | كشف حساب رقم 1.34541772','الصفحة 2','كشف حساب لمشترك','| رقم العقد CT | 1.34641772','الصفحة 6','رقم الحساب 1346417726 Account No.'].join('\n'),'x.pdf');
+ assert.equal(f.account,'1.34641772','A digit misread on the order: the other readings settle the account');}
+{const f=extractFields(['الصفحة 1','طلب استصدار أمر أداء','ضد: سالم احمد علي','كشف حساب رقم 1.34541772','الصفحة 2','كشف حساب لمشترك','رقم العقد 1.34641772'].join('\n'),'x.pdf');
+ assert.equal(f.account,'1.34641772','A tie goes to the statement');}
+{const f=extractFields(['الصفحة 1','طلب استصدار أمر أداء','مقدمه: شركة الاتصالات الكويتية','ضد: سالم ناصر فهد التحطاني . الجنسية : الكويت','الصفحة 2','F1000002','شركة الاتصالات الكويتية','','سالم ناصر فهد القحطاني','','31.355','الصفحة 3','كشف حساب لمشترك','سالم ناصر فهد القحطاني'].join('\n'),'x.pdf');
+ assert.equal(f.defendant,'سالم ناصر فهد القحطاني','A letter misread in the order\'s copy of the name, outvoted');}
+{const f=extractFields(['الصفحة 1','طلب استصدار أمر أداء','ضد: سالم ناصر فهد القحطاني','الصفحة 2','كشف حساب لمشترك','سالم ناصر فهد القحطان'].join('\n'),'x.pdf');
+ assert.equal(f.defendant,'سالم ناصر فهد القحطاني','One other copy never outvotes the order');}
+// The other layout of orders: «نأمر بإلزام المقدم ضده:», the amount written out in brackets after the figures.
+{const f=extractFields(['الصفحة 1','طلب استصدار أمر أداء','مقدمه: شركة الاتصالات الكويتية','صضد','السيد/سالم فهد ناصر خبرالله رقم مدنى: 290010100123',
+ 'ضده بموجب كشف حساب رقم 1.17703333 بقيمة 600.952 د.ك (ستمائة دينار كويتي وتسعمائة واثنان','وخمسون فلسا)','الشركة « بمبلغ 900.952د.ك',
+ 'نأمر بإلزام المقدم ضده: سالم فهد ناصر خيراله . أن يؤدي','اسم المشترك سالم sles طه pd الله'].join('\n'),'x.pdf');
+ assert.equal(f.defendant,'سالم فهد ناصر خيرالله');assert.equal(f.amount,'600.952');}
+assert.equal(extractFields(['الصفحة 1','طلب استصدار أمر أداء','ضد: سالم احمد علي','و موطنه: الجهراء - النهضة - ق 2 - ش 210 - م 40','الصفحة 3','حيث انكم مدينون','الجهراء - = النهضة قطعة 2 - شارع 210 - قسيمة 40 - منزل 1'].join('\n'),'x.pdf').address,'الجهراء - النهضة - قطعة 2 - شارع 210 - قسيمة 40 - منزل 1');
+assert.equal(extractFields(['الصفحة 1','باسم حضرة صاحب السمو أمير دولة الكويت','أمر ell رقم 534567 2024/7','طلب استصدار أمر أداء'].join('\n'),'x.pdf').orderNumber,'534567/2024');
+{const f=extractFields(['الصفحة 1','باسم حضرة صاحب السمو أمير دولة الكويت','2025 / 512345 أداء رقم','طلب استصدار أمر أداء','ضد: سالم احمد علي','و موطنه: الأحمدي - الرقة - ق 2 - ش 3 - م 40 - الرقم الالي للعنوان: 12345698,','الصفحة 2','رقم الايصال','F1000001','26512345 المحكمة الكلية','الصفحة 5','الرقم الآلي للوحدة 12345678','الرقم الألي للوحدة 12345678'].join('\n'),'x.pdf');
+ assert.equal(f.orderNumber,'512345/2026','The receipt\'s year for the same number');assert.match(f.address,/12345678$/,'The address number outvoted');}
+{const {civilIdAddressNumber,withCardAddressNumber}=await import(fieldsURL);
+ const card='IDKWTA100000001290010100123<<<\n9001011M2908063KWT12345678<<<7\n9001011M2908063KVT12345678<<<7';
+ assert.equal(civilIdAddressNumber(card),'12345678');
+ assert.equal(withCardAddressNumber('الأحمدي - الرقة - ق 1 - الرقم الآلي للعنوان: 12345698',civilIdAddressNumber(card)),'الأحمدي - الرقة - ق 1 - الرقم الآلي للعنوان: 12345678');
+ assert.equal(withCardAddressNumber('الأحمدي - الرقة - ق 1 - الرقم الآلي للعنوان: 23456789','12345678'),'الأحمدي - الرقة - ق 1 - الرقم الآلي للعنوان: 23456789','Another address stays');}
 console.log('Passed: localized labels, Arabic digits, date formats, invalid dates, empty/garbled text, filename code, cancellation, decoder assets, scanned payment orders (voted amount, order number, receipt fee, date and number, clean debtor name, statement number).');
 
 const source=process.argv[2];
