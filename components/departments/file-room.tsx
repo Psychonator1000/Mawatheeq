@@ -814,6 +814,7 @@ function OrdersTab({store,canPrint,canRename}:{store:Store;canPrint:boolean;canR
      {canPrint&&f.count>0&&<button type="button" className={'btn'+(printing===f.name?' primary':'')} aria-expanded={printing===f.name} onClick={()=>setPrinting(printing===f.name?'':f.name)}><Printer size={14}/> الحافظة والصحيفة</button>}
     </span></div>
     {printing===f.name&&<FolderPapers folder={f} store={store} canSave={canRename} onClose={()=>setPrinting('')}/>}
+    {open===f.name&&<SubFolders store={store} dir={[f.name]}/>}
     {open===f.name&&<ul className="file-sublist" aria-label={'ملفات '+f.name}>{(f.files||[]).map(x=><li key={x.name}>{naming?.name===x.name&&naming.folder===f.name
      ?<form className="case-file-rename" onSubmit={e=>{e.preventDefault();void rename(f,x,naming.value)}}><input aria-label={'الاسم الجديد لـ '+x.name} value={naming.value} onChange={e=>setNaming({...naming,value:e.target.value})} autoFocus disabled={!!renaming}/>
       <button type="submit" className="icon-btn" aria-label="حفظ الاسم" disabled={!!renaming}>{renaming?<LoaderCircle className="spin" size={14}/>:<Check size={14}/>}</button><button type="button" className="icon-btn" aria-label="إلغاء" disabled={!!renaming} onClick={()=>setNaming(null)}><X size={14}/></button></form>
@@ -822,4 +823,28 @@ function OrdersTab({store,canPrint,canRename}:{store:Store;canPrint:boolean;canR
      {canRename&&naming?.name!==x.name&&<button type="button" className="icon-btn" aria-label={'إعادة تسمية '+x.name} title="إعادة تسمية" disabled={!!renaming} onClick={()=>setNaming({folder:f.name,name:x.name,value:x.name.replace(/\.[^.]+$/,'')})}><PencilLine size={13}/></button>}</li>)}</ul>}
    </li>})}</ul>}
  </>;
+}
+
+/**
+ * The folders inside a delivery's folder («حافظة», «صحيفة دعوى», where its papers are saved), each opened to its files
+ * (owner, 25 November 2026: «make see subfolders»).
+ */
+function SubFolders({store,dir}:{store:Store;dir:string[]}){
+ const [subs,setSubs]=useState<string[]|null>(null),[open,setOpen]=useState(''),[files,setFiles]=useState<Record<string,FileItem[]>>({});
+ useEffect(()=>{let live=true;foldersIn(store,'orders',dir).then(d=>{if(live)setSubs(d.sort((a,b)=>a.localeCompare(b,'ar')))}).catch(()=>{if(live)setSubs([])});return()=>{live=false}
+ // eslint-disable-next-line react-hooks/exhaustive-deps -- the path's text, not a new list each time
+ },[store,dir.join('/')]);
+ async function toggle(name:string){
+  if(open===name){setOpen('');return}
+  setOpen(name);
+  if(!files[name])setFiles(await filesIn(store,'orders',[...dir,name]).then(list=>({...files,[name]:list})).catch(e=>{toast.error((e as Error).message);return {...files,[name]:[]}}));
+ }
+ if(!subs?.length)return null;
+ return <ul className="file-sublist file-subfolders" aria-label={'مجلدات داخل '+dir.at(-1)}>{subs.map(name=><li key={name}>
+  <button type="button" className="text-link" aria-expanded={open===name} onClick={()=>void toggle(name)}>{open===name?<FolderOpen size={13} aria-hidden/>:<FolderTree size={13} aria-hidden/>} <bdi>{name}</bdi>{files[name]&&<small className="muted"> ({files[name].length})</small>}</button>
+  {open===name&&(files[name]?<ul className="file-sublist" aria-label={'ملفات '+name}>{files[name].map(x=><li key={x.name}>
+   <button type="button" className="text-link" onClick={()=>{openFile(store,x).catch(e=>toast.error('تعذر فتح الملف: '+(e as Error).message))}}><FileText size={13} aria-hidden/> <bdi>{x.name}</bdi></button>
+   <small className="muted">{formatDate(new Date(x.modified).toISOString().slice(0,10))}</small></li>)}{!files[name].length&&<li className="muted">لا ملفات</li>}</ul>
+   :<p className="day-empty" role="status"><LoaderCircle className="spin" size={13}/> جارٍ القراءة…</p>)}
+ </li>)}</ul>;
 }
