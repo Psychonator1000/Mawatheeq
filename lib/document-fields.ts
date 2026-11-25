@@ -42,10 +42,25 @@ export function needsNumericReading(raw:string){
  */
 // M or F, then the card's expiry and its check digit, then the holder's nationality (KWT, IND, EGY …); the reader often
 // loses the birth date before it («B6F2610139KWT») and reads W as V («M2408224KVT»).
+/** A field's label read in place of the debtor's name («المبلغ», «التاريخ» …). */
+export const NOT_A_NAME=/^(?:ال)?(?:مبلغ|تاريخ|بيان|اسم|عنوان|رقم|مدعي|مدعى|مطلوب|جنسي[ةه]|رسوم|ملاحظات|المبلغ\s*المطلوب)$/;
+/** A debtor's name the scan got wrong: a label («المبلغ»), or Latin letters mixed into an Arabic name («حبيبه محمد alae الهكري»). */
+export const oddName=(name:unknown)=>{const n=String(name??'').trim();return !!n&&(NOT_A_NAME.test(n)||(/[A-Za-z]/.test(n)&&/[\u0621-\u064A]/.test(n)))};
 const MRZ_SEX=/(?:\d|[BOS])([MF])[0-9OSB]{6}[0-9OSB<]?[A-Z<]{3}/;
 const CIVIL_CARD=/civil\s*id|state\s*of\s*kuwait|idkwt|البطاق[ةه]\s*المدني[ةه]|هوي[ةه]\s*الكويت|الجنس/i;
 /** Whether a page is a civil ID card's (its number, its machine-readable lines, the Kuwait Mobile ID screen's fields). */
 export const looksLikeCard=(raw:string)=>{const t=matchText(raw);return CIVIL_CARD.test(t)||/<<<|الرقم\s*المدني|مسلسل\s*(?:اخر|آخر)\s*بطاق/.test(t)};
+// The holder's nationality from the same line (owner, 25 November 2026: «check and fix those»: ten files of a delivery
+// lacked it, their order's line unreadable), written as the office's files write it.
+const NATIONS:Record<string,string>={KWT:'كويتي الجنسية',SAU:'السعودية',EGY:'مصر',IND:'الهند',PHL:'الفلبين',SYR:'سوريا',LKA:'سيريلانكا',BGD:'بنغلاديش',
+ BHR:'البحرين',JOR:'الاردن',IRQ:'العراق',AFG:'افغانستان',SDN:'السودان',OMN:'عمان',IRN:'ايران',PAK:'باكستان',NPL:'نيبال',LBN:'لبنان',YEM:'اليمن',
+ QAT:'قطر',ARE:'الامارات',PSE:'فلسطين',ETH:'اثيوبيا',IDN:'اندونيسيا'};
+/** The nationality on a civil ID card's machine-readable line (KWT, EGY …), or '' when it is not there or not known. */
+export function civilIdNationality(raw:string):string{
+ const text=matchText(raw);
+ for(const w of text.match(/[A-Z0-9<]{12,}/g)||[]){const m=w.match(/(?:\d|[BOS])[MF][0-9OSB]{6}[0-9OSB<]?([A-Z]{3})/);if(m){const code=m[1]==='KVT'?'KWT':m[1];if(NATIONS[code])return NATIONS[code]}}
+ return '';
+}
 /** `card`: the text is the card's page alone, where the value by itself («ذكر», «Female») is safe to take. */
 export function civilIdSex(raw:string,card=false):''|'m'|'f'{
   const text=matchText(raw),mrz=(text.match(/[A-Z0-9<]{12,}/g)||[]).map(w=>w.match(MRZ_SEX)?.[1]).find(Boolean);
@@ -149,9 +164,11 @@ export function extractFields(raw:string,filename=''):DocumentData {
   // above (same words, then more), the name above lost its end in the scan (owner, 14 November 2026: «… الحاج» for
   // «… الحاج محمد»).
   {const lines=receipt.split('\n').map(l=>tidy(l)).filter(Boolean),at=lines.findIndex(l=>/^(?:ال)?شرك[ةه]\s/.test(l));
-   const onReceipt=at>=0?lines.slice(at+1).find(l=>/^[\u0621-\u064A\s]{5,100}$/.test(l)&&!/رسوم|المحكم[ةه]|جدول|امر|اداء|قضائي/.test(l))||'':'';
+   // A label of the receipt is no name (owner, 25 November 2026: six files named «المبلغ»).
+   const onReceipt=at>=0?lines.slice(at+1).find(l=>/^[\u0621-\u064A\s]{5,100}$/.test(l)&&!/رسوم|المحكم[ةه]|جدول|امر|اداء|قضائي/.test(l)&&!NOT_A_NAME.test(l))||'':'';
    const key=(v:string)=>v.replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/\s+/g,' ').trim();
    if(onReceipt&&(!d.defendant||(key(onReceipt).startsWith(key(d.defendant)+' ')&&onReceipt.split(/\s+/).length-d.defendant.split(/\s+/).length<=3)))d.defendant=onReceipt;}
+  if(NOT_A_NAME.test(d.defendant))d.defendant='';
   d.civilId=selectNumber(order,/الرقم\s*المد[نتم][يى]\s*[:\-]?\s*([23]\d{11})\b/g)||selectNumber(text,/(?<!\d)([23]\d{11})(?!\d)/g);
   d.account=selectNumber(statement+'\n'+order+'\n'+text,/(?:حساب|عقد|العقد|الحساب)\s*(?:رقم)?\s*[:\-]?\s*(\d{1,4}[.]\d{6,12})\b/g)||get(/\b(1\.\d{7,10})\b/);
   if(!d.account)d.account=selectNumber(order+'\n'+text,/كشف\s*حساب\s*رقم\s*[:\-]?\s*(\d{8,12})\b/g);

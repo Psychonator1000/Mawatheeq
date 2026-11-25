@@ -1,4 +1,5 @@
 import type {CollectionData} from './departments';
+import {oddName} from './document-fields';
 export const COLLECTION_FIELDS:[string,[string,string][]][]=[
  ['الأطراف والعنوان',[['company','المدعي (الموكل)'],['defendant','المدعى عليه'],['defendantGender','السيد أو السيدة'],['defendantJob','وظيفة / إقامة المدعى عليه'],['civilId','الرقم المدني للمدعى عليه'],['nationality','الجنسية'],['address','العنوان'],['address2','تفاصيل إضافية للعنوان'],['companyCivil','الرقم المدني للمدعي'],['companyRegister','السجل التجاري للمدعي'],['phone','رقم الاشتراك (الخط)']]],
  ['المطالبة وأمر الأداء',[['code','رقم ملف التحصيل'],['customerId','رقم العميل لدى الموكل'],['fileAutoNumber','الرقم الآلي لأمر الأداء (أعلى الطلب)'],['account','رقم العقد / الحساب'],['amount','مبلغ المطالبة (د.ك)'],['orderNumber','رقم أمر الأداء'],['court','محكمة أمر الأداء'],['rejectedDate','تاريخ رفض أمر الأداء'],['demandDate','تاريخ التكليف بالوفاء'],['statementDate','تاريخ كشف الحساب']]],
@@ -24,6 +25,9 @@ export function missingFieldKeys(data:CollectionData):Map<string,('claim'|'bundl
 }
 export function missingDocumentFields(data:CollectionData,kind:'claim'|'bundle') {
  const missing=required[kind].filter(k=>!String(data[k]||'').trim()).map(k=>COLLECTION_LABELS[k]||'المبلغ كتابة');
+ // A misread name is no name to print (owner, 25 November 2026: «المبلغ» printed as the debtor would be wrong): the file
+ // waits, and reading its order again may put it right.
+ if(oddName(data.defendant)&&!missing.includes(COLLECTION_LABELS.defendant))missing.push(COLLECTION_LABELS.defendant+' (يحتاج تدقيق)');
  if(kind==='bundle'&&!data.evidence.some(e=>e.included))missing.push('مستند واحد على الأقل بالحافظة');
  return missing;
 }

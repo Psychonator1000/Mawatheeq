@@ -86,7 +86,7 @@ async function giveWay() {
 
 async function run() {
   if (state.running) return;
-  const { extractPDF, createOcrEngine } = await import('./pdf-reader'); const { extractFields, civilIdSex, looksLikeCard } = await import('./document-fields');
+  const { extractPDF, createOcrEngine } = await import('./pdf-reader'); const { extractFields, civilIdSex, civilIdNationality, looksLikeCard } = await import('./document-fields');
   const ctrl = new AbortController(); stopper = ctrl; set({ running: true });
   const { lanes } = capacity();
   // Each lane keeps its own two engines for all the orders it reads, and takes the next order still waiting
@@ -120,14 +120,15 @@ async function run() {
           }
           // «السيد» or «السيدة» from the debtor's civil ID card, the bundle's last document before the two pages of the power
           // of attorney (owner, 24 November 2026: learnt from 189 of the office's orders); the page before it if not there.
+          // The nationality from the same card when the order's own line was unreadable (owner, 25 November 2026).
           for (const card of [[-3], [-2]]) {
-            if (data.defendantGender || !(data.company || data.defendant)) break;
+            if ((data.defendantGender && data.nationality) || !(data.company || data.defendant)) break;
             const got = await extractPDF(it.file, () => {}, ctrl.signal, PAGES, engine, { pages: card, english: true, pause: giveWay }).catch(() => []);
-            const text = pagesText(got), sex = civilIdSex(text, true);
-            if (sex) data = { ...data, defendantGender: sex };
-            // The card was there but its sex could not be read: the page after it is the power of attorney; the first
-            // name decides, as before.
-            else if (looksLikeCard(text)) break;
+            const text = pagesText(got), sex = civilIdSex(text, true), nation = civilIdNationality(text);
+            if (sex && !data.defendantGender) data = { ...data, defendantGender: sex };
+            if (nation && !data.nationality) data = { ...data, nationality: nation };
+            // The card was there (read or not): the page after it is the power of attorney; the first name decides, as before.
+            if (sex || nation || looksLikeCard(text)) break;
           }
           // Nothing read (every page timed out on a busy computer, or an unreadable scan) is a failure to read again, not
           // an order to save: an empty reading used to be saved as an empty file (owner, 12 November 2026).

@@ -18,6 +18,7 @@ import {StatusMessage} from './shared';
 import {PulseStrip,PulseTile} from '../pulse';
 import {tidyName} from '@/lib/clients';
 import {addDays,todayISO} from '@/lib/domain';
+import {Deliveries} from './deliveries';
 
 type Kind='claim'|'bundle';
 const KINDS:Record<Kind,{label:string}>={bundle:{label:'حافظة مستندات'},claim:{label:'صحيفة الدعوى'}};
@@ -31,7 +32,7 @@ type Row={record:CollectionRecord;missing:Record<Kind,string[]>};
  */
 export default function BatchPrint({canExport,canImport=false,clients=[],onImported,version:outer}:{canExport:boolean;canImport?:boolean;clients?:{id:string;name:string}[];onImported?:()=>void;version?:unknown}){
  const [records,setRecords]=useState<CollectionRecord[]|null>(null),[error,setError]=useState(''),[version,setVersion]=useState(0);
- const [kinds,setKinds]=useState<'bundle'|'claim'|'both'>('bundle'),[search,setSearch]=useState(''),[from,setFrom]=useState(''),[to,setTo]=useState(''),[show,setShow]=useState<'unprinted'|'printed'|'ready'|'missing'|'all'>('unprinted'),[client,setClient]=useState(''),[batch,setBatch]=useState('');
+ const [kinds,setKinds]=useState<'bundle'|'claim'|'both'>('bundle'),[search,setSearch]=useState(''),[from,setFrom]=useState(''),[to,setTo]=useState(''),[show,setShow]=useState<'unprinted'|'printed'|'ready'|'missing'|'all'>('unprinted'),[client,setClient]=useState(''),[batch,setBatch]=useState(''),[delivery,setDelivery]=useState('');
  const [preview,setPreview]=useState<WordItem[]|null>(null);
  const [selected,setSelected]=useState<Set<string>>(new Set()),[progress,setProgress]=useState<{done:number;total:number}|null>(null),[skipped,setSkipped]=useState<{name:string;reason:string}[]>([]);
  // Read again when the collections page saved (a file completed by a new reading).
@@ -47,7 +48,10 @@ export default function BatchPrint({canExport,canImport=false,clients=[],onImpor
  const who=(row:Row)=>tidyName(row.record.payload.company||'').trim();
  const clientsHere=useMemo(()=>{const m=new Map<string,number>();for(const r of rows){const k=tidyName(r.record.payload.company||'').trim();if(k)m.set(k,(m.get(k)||0)+1)}return [...m.entries()].sort((a,b)=>b[1]-a[1])},[rows]);
  const batchesHere=useMemo(()=>{const m=new Map<string,number>();for(const r of rows){if(client&&tidyName(r.record.payload.company||'').trim()!==client)continue;const k=String(r.record.payload.batchNumber||'').trim();if(k)m.set(k,(m.get(k)||0)+1)}return [...m.entries()].sort((a,b)=>a[0].localeCompare(b[0],'ar',{numeric:true}))},[rows,client]);
- const visible=rows.filter(row=>(!client||who(row)===client)&&(!batch||String(row.record.payload.batchNumber||'').trim()===batch)&&(show==='all'||(show==='missing'?!ready(row):show==='unprinted'?ready(row)&&!printedAll(row.record,wanted):show==='printed'?printedAll(row.record,wanted):ready(row)))&&(!from||row.record.payload.hearingDate>=from)&&(!to||row.record.payload.hearingDate<=to)&&normalizeSearch([row.record.payload.code,row.record.payload.company,row.record.payload.defendant,row.record.payload.lawsuitNumber].join(' ')).includes(normalizeSearch(search)))
+ // The deliveries as sections here too (owner, 25 November 2026: «why don't the files organization carry over to the
+ // actual good use case of printing?»): a delivery's files alone, printed or not by the papers chosen.
+ const inDelivery=(row:Row)=>!delivery||(delivery==='none'?!row.record.delivery:row.record.delivery===delivery);
+ const visible=rows.filter(row=>inDelivery(row)&&(!client||who(row)===client)&&(!batch||String(row.record.payload.batchNumber||'').trim()===batch)&&(show==='all'||(show==='missing'?!ready(row):show==='unprinted'?ready(row)&&!printedAll(row.record,wanted):show==='printed'?printedAll(row.record,wanted):ready(row)))&&(!from||row.record.payload.hearingDate>=from)&&(!to||row.record.payload.hearingDate<=to)&&normalizeSearch([row.record.payload.code,row.record.payload.company,row.record.payload.defendant,row.record.payload.lawsuitNumber].join(' ')).includes(normalizeSearch(search)))
   .sort((a,b)=>(a.record.payload.hearingDate||'9999').localeCompare(b.record.payload.hearingDate||'9999')||(a.record.payload.code||'').localeCompare(b.record.payload.code||''));
  const chosen=visible.filter(row=>selected.has(row.record.id)&&ready(row));
  const allChosen=visible.filter(ready).length>0&&visible.filter(ready).every(row=>selected.has(row.record.id));
@@ -94,6 +98,7 @@ export default function BatchPrint({canExport,canImport=false,clients=[],onImpor
  return <section className="panel batch-print"><div className="department-toolbar"><h2><FileStack size={20}/> طباعة الحافظة والدعوى</h2>{canImport&&records&&<CollectionImport files={records} clients={clients} label="إنشاء ملفات من Excel" onImported={ids=>{setSelected(new Set(ids));setVersion(v=>v+1);onImported?.()}} onDone={()=>setVersion(v=>v+1)}/>}</div>
   <p className="subtitle">اختر الملفات الجاهزة ونوع المستند (أو أنشئ الملفات من كشف Excel)، فيظهر كل مستند كما سيُطبع لتعدله في الصفحة، ثم يُنزَّل كل مستند في ملف Word باسم المدعى عليه.</p>
   <div className="batch-kinds" role="group" aria-label="نوع المستند">{([['bundle','حافظة مستندات'],['claim','صحيفة الدعوى'],['both','الاثنان معاً']] as const).map(([k,label])=><button key={k} className={'btn '+(kinds===k?'primary':'')} aria-pressed={kinds===k} onClick={()=>setKinds(k)}>{label}</button>)}</div>
+  <Deliveries active={rows.map(r=>r.record)} chosen={delivery} onChoose={v=>{setDelivery(v);setSelected(new Set())}} printed={r=>printedAll(r,wanted)}/>
   <div className="department-filters"><Field label="بحث في ملفات الطباعة" value={search} onChange={setSearch}/><DateField label="جلسة من" value={from} onChange={setFrom}/><DateField label="جلسة إلى" value={to} onChange={setTo}/><OfficeSelect label="عرض" value={show} onChange={v=>{setShow(v as typeof show);setSelected(new Set())}} options={[['unprinted','جاهزة ولم تُطبع بعد'],['printed','طُبعت'],['ready','كل الجاهزة للطباعة'],['missing','غير الجاهزة (ينقصها)'],['all','كل الملفات النشطة']]}/>
    <OfficeSelect label="الموكل" value={client} onChange={v=>{setClient(v);setBatch('');setSelected(new Set())}} options={[['','كل الموكلين'],...clientsHere.map(([k,n])=>[k,`${k} (${n})`] as [string,string])]}/>
    {batchesHere.length>0&&<OfficeSelect label="الباتش" value={batch} onChange={v=>{setBatch(v);setSelected(new Set())}} options={[['','كل الباتشات'],...batchesHere.map(([k,n])=>[k,`${k} (${n})`] as [string,string])]}/>}</div>
@@ -108,7 +113,7 @@ export default function BatchPrint({canExport,canImport=false,clients=[],onImpor
    {canImport&&(lacking.length>0||!!rescanning)&&<div className="batch-bar batch-rescan">{rescanning?<span className="tag" role="status"><LoaderCircle className="spin" size={13}/> {rescanning}</span>
     :<button className="btn" onClick={()=>void rescan(lacking)} title="يبحث عن ملف PDF لكل ملف ناقص في مجلد أوامر الأداء ويقرؤه من جديد"><RefreshCw size={15}/> إعادة قراءة الناقصة ({lacking.length})</button>}</div>}
    {progress&&<div className="batch-progress" aria-hidden><i style={{width:`${Math.round(progress.done/Math.max(1,progress.total)*100)}%`}}/></div>}
-   <BatchPulse rows={rows.filter(row=>(!client||who(row)===client)&&(!batch||String(row.record.payload.batchNumber||'').trim()===batch))}/>
+   <BatchPulse rows={rows.filter(row=>inDelivery(row)&&(!client||who(row)===client)&&(!batch||String(row.record.payload.batchNumber||'').trim()===batch))}/>
    <div className="table-wrap"><table className="office-table batch-table"><thead><tr><th aria-label="تحديد"/><th>الملف</th><th>الأطراف</th><th>المبلغ</th><th>الجلسة</th><th>الأوراق</th><th>الحالة</th></tr></thead>
     <tbody>{visible.map(row=>{const ok=ready(row),p=row.record.payload,paper=(k:Kind)=><span className={'batch-paper '+(row.missing[k].length?'no':'ok')} title={row.missing[k].length?'ينقص: '+row.missing[k].join('، '):'جاهزة للطباعة'}>{row.missing[k].length?'✗':'✓'} {k==='bundle'?'حافظة':'صحيفة'}{row.record.printed?.[k]?<em className="batch-printed" title={'طُبعت '+new Date(row.record.printed[k]!.at).toLocaleString('ar-KW',{timeZone:'Asia/Kuwait'})+(row.record.printed[k]!.by?' · '+row.record.printed[k]!.by:'')}> · طُبعت</em>:null}</span>;
      return <tr key={row.record.id} className={'batch-row '+(ok?'edge-green':'edge-amber ledger-void')}><td><input type="checkbox" aria-label={'تحديد '+(p.code||p.defendant)} disabled={!ok} checked={ok&&selected.has(row.record.id)} onChange={()=>toggle(row.record.id)}/></td>

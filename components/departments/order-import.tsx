@@ -4,7 +4,7 @@ import {toast} from 'sonner';
 import {departmentRequest} from '@/lib/local-auth';
 import {type CollectionRecord,newDepartmentRecord} from '@/lib/departments';
 import {COLLECTION_LABELS,missingFieldKeys} from '@/lib/collection-documents';
-import {type DocumentData} from '@/lib/document-fields';
+import {oddName,type DocumentData} from '@/lib/document-fields';
 import {ORDER_FIELDS,clientNameOnFiles,existingOrderFile,fallbackClient,fieldsToCheck,filesPerClient,guessClient,orderSave} from '@/lib/order-import';
 import {orderReading,patchOrder,useOrderReading,type OrderItem,type Only} from '@/lib/order-reading';
 
@@ -31,6 +31,8 @@ export const quickPlan=(files:CollectionRecord[])=>(file:File):Only|undefined=>{
  const auto=file.name.match(/(?<!\d)(\d{9})(?!\d)/)?.[1],have=auto&&files.find(f=>!f.archived&&(f.payload.orderAuto===auto||f.payload.fileAutoNumber===auto));
  if(!auto||!have)return undefined;
  const need=[...missingFieldKeys(have.payload).entries()].filter(([,kinds])=>kinds.includes('claim')).map(([k])=>k);
+ // A misread name, or a nationality only the debtor's card may give: the whole order is read (owner, 25 November 2026).
+ if(oddName(have.payload.defendant)||need.includes('nationality'))return undefined;
  const pages=need.map(k=>FIELD_PAGES[k as keyof DocumentData]);
  return need.length&&pages.every(Boolean)?{pages:[...new Set(pages.flat() as number[])].sort((a,b)=>a-b),auto,need}:undefined;
 };

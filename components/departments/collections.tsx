@@ -1,6 +1,6 @@
 import {Fragment,lazy,Suspense,useCallback,useEffect,useMemo,useRef,useState,type ReactElement} from 'react';
 import {COURTS,NATIONALITIES,WEEKDAYS,weekdayOf,suggestions} from '@/lib/choices';
-import {Plus,Building2,FileCheck2,Scale,Link2,Trash2,UserPlus,ListChecks,FileText,Users,ScrollText,Wallet,History,ClipboardList,Printer,Copy,UserCheck,type LucideIcon} from 'lucide-react';
+import {Plus,FileCheck2,Scale,Link2,Trash2,UserPlus,ListChecks,FileText,Users,ScrollText,Wallet,History,ClipboardList,Printer,Copy,UserCheck,type LucideIcon} from 'lucide-react';
 import BatchPrint from './batch-print';
 import {DayBars,Meter,PulseStrip,PulseTile} from '../pulse';
 import {collectionLine} from '@/lib/collection-line';
@@ -12,7 +12,7 @@ import {toast} from 'sonner';
 import {departmentRequest} from '@/lib/local-auth';
 import {type CaseSummary,type CollectionData,type CollectionRecord,newDepartmentRecord} from '@/lib/departments';
 import type {Permissions} from '@/lib/permissions';
-import {blankDocument,amountInWords,guessGender,joinNames,partyLabel,partyNames,type CollectionParty} from '@/lib/document-fields';
+import {oddName,blankDocument,amountInWords,guessGender,joinNames,partyLabel,partyNames,type CollectionParty} from '@/lib/document-fields';
 import {COLLECTION_FIELDS,COLLECTION_LABELS,missingDocumentFields,missingFieldKeys} from '@/lib/collection-documents';
 import {ALL_FILE_STATUSES as FILE_STATUSES,CLOSED_STATUSES,STATEMENT_CATEGORIES,STATEMENT_STATUSES,PAYMENT_TYPES,dueStatements,fils,kwd,kwdPlain,position,civilIdValid,debtorKey,roundRobin} from '@/lib/collections';
 import {clientName,tidyName} from '@/lib/clients';
@@ -35,6 +35,7 @@ import {onLiveSettled} from '@/lib/live';
 import {markPrinted,printedLine} from './papers';
 import {useBooksAvailable} from '@/lib/books-api';
 import {arCompare} from '@/lib/domain';
+import {Deliveries} from './deliveries';
 
 const QuickInvoice=lazy(()=>import('./books-outside').then(m=>({default:m.QuickInvoice})));
 
@@ -67,7 +68,10 @@ export default function Collections({cases,access}:{cases:CaseSummary[];access:P
  // PDF it was read from, so a bad reading is traced to its order at a glance.
  // What a file still lacks: the essentials and everything its statement of claim needs (owner, 14 November 2026: a file
  // only looks fine when it can be printed).
- const problems=(r:CollectionRecord)=>{const p=r.payload;const out=[!partyLabel(p.company,p.plaintiffs)&&'الموكل',!partyLabel(p.defendant,p.defendants)&&'الخصم',!fils(p.amount)&&'المبلغ',!p.civilId&&'الرقم المدني',badCivil(r)&&'رقم مدني غير صحيح'].filter(Boolean) as string[];
+ const problems=(r:CollectionRecord)=>{const p=r.payload,debtor=partyLabel(p.defendant,p.defendants);
+  // A name the scan got wrong reads as filled in (owner, 25 November 2026: six files named «المبلغ», others with stray Latin letters).
+  const odd=oddName(debtor);
+  const out=[!partyLabel(p.company,p.plaintiffs)&&'الموكل',!debtor&&'الخصم',odd&&'اسم الخصم يحتاج تدقيق',!fils(p.amount)&&'المبلغ',!p.civilId&&'الرقم المدني',badCivil(r)&&'رقم مدني غير صحيح'].filter(Boolean) as string[];
   const claim=[...missingFieldKeys(p).entries()].filter(([k,kinds])=>kinds.includes('claim')&&!['company','defendant','amount'].includes(k)).map(([k])=>k==='amountWords'?'المبلغ كتابة':COLLECTION_LABELS[k]||k);
   // Only what stops printing counts (owner, 14 November 2026: the receipt number and the statement's date made complete
   // files look broken; the claim leaves the statement's date as a dotted blank to fill in by hand).
@@ -423,21 +427,3 @@ function CollectionPulse({active,pos,statements,today,assignee,onAssignee,linked
  </PulseStrip>;
 }
 
-/**
- * The deliveries of payment orders as sections (owner, 24 November 2026: «see how this shows here? I want it to also show
- * in tahseel as sections»): one line each, as in «أوامر الأداء», with its files and how many were printed; a line shows
- * its files alone. A file's delivery is recorded when its folder of «أوامر الأداء» is opened in «الملفات».
- */
-function Deliveries({active,chosen,onChoose}:{active:CollectionRecord[];chosen:string;onChoose:(v:string)=>void}){
- const groups=new Map<string,CollectionRecord[]>();
- for(const r of active)if(r.delivery)groups.set(r.delivery,[...(groups.get(r.delivery)||[]),r]);
- if(!groups.size)return null;
- const none=active.filter(r=>!r.delivery).length,top=Math.max(...[...groups.values()].map(g=>g.length));
- const line=(key:string,label:string,list:number,printed:number|null)=><li key={key}><button type="button" className={'story-row delivery-row e-'+(printed!==null&&printed>=list?'green':'amber')+(chosen===key?' on':'')} aria-pressed={chosen===key} onClick={()=>onChoose(chosen===key?'':key)}>
-  <span className="story-name"><Building2 size={14} aria-hidden/> <bdi>{label}</bdi></span><Meter pct={Math.round(list/top*100)} tone={printed!==null&&printed>=list?'green':'brand'} label={list===1?'ملف واحد':list===2?'ملفان':list%100>=3&&list%100<=10?`${list} ملفات`:`${list} ملفاً`}/>
-  <span className="muted">{printed===null?'':printed>=list?'طُبعت كلها':`طُبع ${printed} من ${list}`}</span></button></li>;
- return <ul className="story-list delivery-list" aria-label="التسليمات">
-  {[...groups.entries()].sort((a,b)=>arCompare(a[0],b[0])).map(([name,list])=>line(name,name,list.length,list.filter(r=>r.printed?.bundle&&r.printed?.claim).length))}
-  {none>0&&line('none','بلا تسليم مسجل',none,null)}
- </ul>;
-}

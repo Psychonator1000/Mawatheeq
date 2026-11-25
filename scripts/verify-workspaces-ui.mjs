@@ -653,6 +653,15 @@ try{
      const sections=page.getByRole('list',{name:'التسليمات'});await sections.getByRole('button',{name:/شركة اختبار/}).click();
      await page.getByText(/^1 \/ /).or(page.locator('.collection-code').first()).first().waitFor();await screen('collections-deliveries');
      assert.equal(await sections.getByRole('button',{name:/شركة اختبار/}).getAttribute('aria-pressed'),'true','Its files alone');
+     // And on the print page, where they are used most (owner, 25 November 2026: «why don't the files organization carry
+     // over to the actual good use case of printing?»).
+     await click('طباعة الحافظة والدعوى');await page.getByLabel('عرض',{exact:true}).last().selectOption('all');
+     const printSections=page.getByRole('list',{name:'التسليمات'}).last(),allRows=await page.locator('.batch-table tbody tr').count();
+     await printSections.getByRole('button',{name:/شركة اختبار/}).click();
+     assert.equal(await printSections.getByRole('button',{name:/شركة اختبار/}).getAttribute('aria-pressed'),'true');
+     const inIt=await page.locator('.batch-table tbody tr').count();
+     assert.ok(inIt>0&&inIt<allRows,`Its files alone on the print page (${inIt} of ${allRows})`);await screen('batch-print-deliveries');
+     await printSections.getByRole('button',{name:/شركة اختبار/}).click();
      await switchTo('الملفات');}
    }}
   // From another branch with nothing installed (owner, 15 November 2026: «it's chrome in kuwait, zen in egypt»): this

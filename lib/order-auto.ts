@@ -22,12 +22,12 @@ export async function saveReadOrder(data: DocumentData, fileName: string, delive
     departmentRequest<{ id: string; name: string }[]>('client_options', { workspace: 'collections' }).catch(() => []),
   ]).then(([files, clients]) => ({ files, clients }));
   const k = await known.catch(e => { known = null; throw e; });
-  const held = filesPerClient(k.files), have = existingOrderFile(data, k.files);
+  const source = 'أمر أداء (PDF): ' + fileName, held = filesPerClient(k.files), have = existingOrderFile(data, k.files, source);
   const guess = String(have?.payload.clientEntityId || '') || guessClient(data.company || '', k.clients, held);
   const list = guessed.get(delivery) || [];
   if (guess) guessed.set(delivery, [...list, guess]);
   const client = guess || fallbackClient(list, held);
-  const out = orderSave(data, 'أمر أداء (PDF): ' + fileName, client, k.files, k.clients);
+  const out = orderSave(data, source, client, k.files, k.clients);
   let id = have?.id || '';
   if (out) {
     const record = out.have ? { ...out.have, payload: out.payload } as CollectionRecord : newDepartmentRecord('collections', 'file', out.payload) as unknown as CollectionRecord;

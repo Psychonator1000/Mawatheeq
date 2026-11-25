@@ -1,7 +1,7 @@
 // Collection files from scanned payment-order bundles («أمر أداء» PDFs): what was read, what a person should check,
 // which client the order belongs to, and the new file's details. Reading happens on the user's own computer.
 import { normalizeSearch } from './case-browse.ts';
-import { amountInWords, blankDocument, type DocumentData, type Evidence } from './document-fields.ts';
+import { amountInWords, blankDocument, oddName, type DocumentData, type Evidence } from './document-fields.ts';
 
 /** The fields a new collection file takes from the order, in the order they are checked on screen. */
 type TextField = Exclude<keyof DocumentData, 'evidence'> & string;
@@ -88,6 +88,39 @@ export function orderEvidence(d: DocumentData): Evidence[] {
   ];
 }
 
+/**
+ * An amount as the server takes it (digits, at most three decimals, above zero), or '' when it cannot be (owner,
+ * 25 November 2026: five orders were refused whole for their amount): Arabic digits, thousands separators and spaces are
+ * put right; what is still not an amount is left empty, to be filled in on the file.
+ */
+export function cleanMoney(v: unknown): string {
+  let s = String(v ?? '').trim().replace(/[٠-٩]/g, c => String(c.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, c => String(c.charCodeAt(0) - 0x6f0)).replace(/٫/g, '.').replace(/[٬\s]/g, '');
+  s = (s.includes('.') ? s.replace(/,/g, '') : s.replace(/,(?=\d{3}$)/, '.').replace(/,/g, '')).replace(/^(\d+\.\d{3})0+$/, '$1');
+  return /^\d{1,9}(\.\d{1,3})?$/.test(s) && Number(s) > 0 ? s : '';
+}
+/** The order's automatic number from its PDF's name (the office names each by it), set right when the scan misread one or two digits of it. */
+function autoFromName(read: string, source: string): string {
+  const named = source.match(/(?<!\d)\d{9}(?!\d)/)?.[0] || '';
+  if (!named || !read) return read || named;
+  return [...read].filter((c, i) => c !== named[i]).length <= 2 ? named : read;
+}
+
+/**
+ * The debtor's name and nationality from the same person's other files (the same civil ID) when the scan missed or
+ * misread them, and those files all agree (owner, 25 November 2026: «just fill the mistakes but teach the app to be
+ * better»: six names and two nationalities were found this way).
+ */
+export function fromSameDebtor<F extends { archived?: boolean; payload: Record<string, unknown> }>(read: DocumentData, files: F[]): DocumentData {
+  const civil = String(read.civilId || '').trim();
+  if (!civil) return read;
+  const same = files.filter(f => String(f.payload.civilId || '').trim() === civil);
+  const one = (values: unknown[], key = (v: string) => v) => { const vs = [...new Set(values.map(v => String(v ?? '').trim()).filter(Boolean))]; return new Set(vs.map(key)).size === 1 ? vs.sort((a, b) => b.length - a.length)[0] : ''; };
+  const nameKey = (v: string) => normalizeSearch(v).replace(/ى/g, 'ي');
+  const name = !read.defendant.trim() || oddName(read.defendant) ? one(same.map(f => f.payload.defendant).filter(v => !oddName(v)), nameKey) : '';
+  const nation = !String(read.nationality || '').trim() ? one(same.map(f => f.payload.nationality)) : '';
+  return { ...read, ...(name ? { defendant: name } : {}), ...(nation ? { nationality: nation } : {}) };
+}
+
 /** A new collection file's details from a checked order. */
 export function orderPayload(d: DocumentData, extra: { clientEntityId?: string; source: string }) {
   const amount = d.amount.trim();
@@ -101,7 +134,8 @@ export function orderPayload(d: DocumentData, extra: { clientEntityId?: string; 
  */
 export function fillEmpty<T extends Record<string, unknown> & { evidence?: Evidence[] }>(file: T, read: DocumentData): T {
   const out: Record<string, unknown> = { ...file };
-  for (const [k, v] of Object.entries(read)) if (k !== 'evidence' && typeof v === 'string' && v.trim() && !String(out[k] ?? '').trim()) out[k] = v;
+  // A misread name on the file counts as empty: a better reading puts it right (owner, 25 November 2026).
+  for (const [k, v] of Object.entries(read)) if (k !== 'evidence' && typeof v === 'string' && v.trim() && (!String(out[k] ?? '').trim() || (k === 'defendant' && oddName(out[k]) && !oddName(v)))) out[k] = v;
   if (read.amount && !String(file.amountWords ?? '').trim()) out.amountWords = amountInWords(String(out.amount || read.amount));
   if (!file.evidence?.some(e => e.included)) out.evidence = orderEvidence(out as unknown as DocumentData);
   return out as T;
@@ -111,11 +145,13 @@ export function fillEmpty<T extends Record<string, unknown> & { evidence?: Evide
  * The collection file a read order completes: one already made for the same automatic number, or (the scan having
  * missed it) the same payment order for the same debtor (owner, 14 November 2026: «so that we don't find dups»).
  */
-export function existingOrderFile<F extends { archived?: boolean; payload: Record<string, unknown> }>(d: DocumentData | undefined, files: F[]): F | undefined {
+export function existingOrderFile<F extends { archived?: boolean; payload: Record<string, unknown> }>(d: DocumentData | undefined, files: F[], source = ''): F | undefined {
   if (!d) return undefined;
-  if (d.orderAuto) return files.find(f => !f.archived && (f.payload.orderAuto === d.orderAuto || f.payload.fileAutoNumber === d.orderAuto));
-  return d.orderNumber ? files.find(f => !f.archived && f.payload.orderNumber === d.orderNumber
-    && ((!!d.civilId && f.payload.civilId === d.civilId) || (!!d.defendant.trim() && normalizeSearch(f.payload.defendant) === normalizeSearch(d.defendant)))) : undefined;
+  const found = d.orderAuto ? files.find(f => !f.archived && (f.payload.orderAuto === d.orderAuto || f.payload.fileAutoNumber === d.orderAuto))
+    : d.orderNumber ? files.find(f => !f.archived && f.payload.orderNumber === d.orderNumber
+      && ((!!d.civilId && f.payload.civilId === d.civilId) || (!!d.defendant.trim() && normalizeSearch(f.payload.defendant) === normalizeSearch(d.defendant)))) : undefined;
+  // Or the file made from the very same PDF (owner, 25 November 2026: one order saved three times, its numbers unread).
+  return found || (source ? files.find(f => !f.archived && f.payload.sourceReference === source) : undefined);
 }
 type SavedFile = { id: string; archived?: boolean; updatedAt?: string; payload: Record<string, unknown> & { clientEntityId?: string; company?: string } };
 /**
@@ -127,12 +163,13 @@ type SavedFile = { id: string; archived?: boolean; updatedAt?: string; payload: 
  */
 export function orderSave<F extends SavedFile>(read: DocumentData, source: string, client: string, files: F[], clients: { id: string; name: string }[]):
   { have: F; payload: F['payload'] } | { have: null; payload: ReturnType<typeof orderPayload> } | null {
+  read = fromSameDebtor({ ...read, orderAuto: autoFromName(String(read.orderAuto || ''), source), amount: cleanMoney(read.amount), receiptFee: cleanMoney(read.receiptFee) }, files);
   const name = client ? clientNameOnFiles(client, files as ClientFile[], clients) : '';
   const shown = name ? { ...read, company: name } : read;
   const prev = [...files].filter(f => !f.archived && (client ? f.payload.clientEntityId === client : normalizeSearch(f.payload.company) === normalizeSearch(shown.company))
     && (f.payload.companyCivil || f.payload.companyRegister)).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))[0];
   const data = { ...shown, ...(prev ? { companyCivil: shown.companyCivil || String(prev.payload.companyCivil || ''), companyRegister: shown.companyRegister || String(prev.payload.companyRegister || ''), email: shown.email || String(prev.payload.email || '') } : {}) };
-  const have = existingOrderFile(read, files);
+  const have = existingOrderFile(read, files, source);
   if (have) {
     const keep = String(have.payload.clientEntityId || '') || client, keepName = keep ? clientNameOnFiles(keep, files as ClientFile[], clients) : '';
     const payload = { ...fillEmpty(have.payload, data), clientEntityId: keep, ...(keepName ? { company: keepName } : {}) } as F['payload'];

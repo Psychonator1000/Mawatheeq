@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { clientNameOnFiles, existingOrderFile, fallbackClient, fieldsToCheck, filesPerClient, fillEmpty, guessClient, orderPayload, orderSave, pagesText } from '../lib/order-import.ts';
-import { blankDocument , handwrittenBlanks, extractFields, withAllParties } from '../lib/document-fields.ts';
+import { cleanMoney, clientNameOnFiles, existingOrderFile, fromSameDebtor, fallbackClient, fieldsToCheck, filesPerClient, fillEmpty, guessClient, orderPayload, orderSave, pagesText } from '../lib/order-import.ts';
+import { NOT_A_NAME, blankDocument , civilIdNationality, handwrittenBlanks, extractFields, withAllParties } from '../lib/document-fields.ts';
 import { isOrderList, mapOrderList } from '../lib/collections.ts';
 const good = { ...blankDocument(), orderAuto: '251234567', orderNumber: '612345/2025', company: 'شركة الاختبار', defendant: 'خالد سالم عبدالله', civilId: '290010100123',
   address: 'حولي - ق 1', amount: '512.25', account: '1234567890', demandDate: '2024-11-06', statementDate: '2024-04-08', receiptNumber: 'F0123456', receiptFee: '12.806', receiptDate: '2025-04-23', court: 'جزئي العاصمة' };
@@ -95,4 +95,34 @@ assert.equal(withAllParties({ ...blankDocument(), company: 'شركة الاتص�
  out = orderSave({ ...read, address: 'خيطان' }, 'x', 'c1', made, clients);
  assert.equal(out.have.id, 'f2'); assert.equal(out.payload.address, 'خيطان', 'Completes the empty field');
  assert.equal(orderSave(read, 'x', 'c1', [...files, { id: 'f3', archived: false, payload: { ...made[1].payload, address: 'الجهراء' } }], clients), null, 'Nothing to add: left as it is');}
+// What made 19 files of a delivery incomplete or wrong (owner, 25 November 2026: «check and fix those»).
+{// Amounts as the server takes them; one that cannot be is left empty, never refusing the whole order.
+ assert.deepEqual(['1,234.500', '٨٦٩٫٠٤٠', '12,500', ' 627.71 ', '641.0000', '0', '0.000', 'abc', '1234567890'].map(cleanMoney), ['1234.500', '869.040', '12.500', '627.71', '641.000', '', '', '', '']);
+ const read = { ...blankDocument(), orderAuto: '260612410', company: 'الشركة الوطنية للاتصالات', defendant: 'سالم احمد', civilId: '290010100123', amount: '1,234.500', receiptFee: 'x' };
+ let out = orderSave(read, 'أمر أداء (PDF): 260619410.pdf', '', [], []);
+ assert.equal(out.payload.orderAuto, '260619410', 'Two digits misread: the PDF\'s own name, the office\'s numbering, is right');
+ assert.deepEqual([out.payload.amount, out.payload.receiptFee], ['1234.500', ''], 'Amount put right, a fee that is no amount left empty');
+ assert.equal(orderSave({ ...read, orderAuto: '' }, 'أمر أداء (PDF): 262099100.pdf', '', [], []).payload.orderAuto, '262099100', 'Unread: taken from the name');
+ assert.equal(orderSave({ ...read, orderAuto: '251207960' }, 'أمر أداء (PDF): 260619410.pdf', '', [], []).payload.orderAuto, '251207960', 'A wholly other number is the order\'s own');
+ // The same PDF read again finds the file it made, even with neither number read (one order had been saved three times).
+ const made = [{ id: 'd1', archived: false, payload: { sourceReference: 'أمر أداء (PDF): 262099100.pdf', defendant: 'خالد', orderAuto: '' } }];
+ assert.equal(existingOrderFile({ ...read, orderAuto: '' }, made, 'أمر أداء (PDF): 262099100.pdf')?.id, 'd1');
+ out = orderSave({ ...read, orderAuto: '', orderNumber: '' }, 'أمر أداء (PDF): 262099100.pdf', '', made, []);
+ assert.equal(out?.have?.id, 'd1', 'Completed, not made a fourth time');
+ // A label of the receipt is no name; the card gives the nationality.
+ assert.ok(['المبلغ', 'مبلغ', 'التاريخ'].every(n => NOT_A_NAME.test(n)) && !NOT_A_NAME.test('مبارك سعد'));
+ assert.equal(civilIdNationality('IDKWT0000000000290010100123<<<\n9001015F2101174KWT12345678<<<0'), 'كويتي الجنسية');
+ assert.equal(civilIdNationality('A328824562284022801156<<< B6M2610139EGY21386686<<<8'), 'مصر');
+ assert.equal(civilIdNationality('IDKWT0000000<<< 9001015M2408224KVT12345678<<<0'), 'كويتي الجنسية', 'W read as V');
+ assert.equal(civilIdNationality('no card here'), '');}
+// What the same debtor's other files know fills a missed or misread name and nationality, when they agree («just fill the
+// mistakes but teach the app to be better»); a misread name on a file gives way to a clean reading.
+{const files = [{ id: 'a', payload: { civilId: '295041800574', defendant: 'راكان مفرح عوض الهاجري', nationality: 'كويتي الجنسية' } }, { id: 'b', payload: { civilId: '295041800574', defendant: 'راكان مفرح عوض الهاجرى', nationality: '' } }];
+ const read = { ...blankDocument(), civilId: '295041800574', defendant: 'المبلغ' };
+ assert.deepEqual([fromSameDebtor(read, files).defendant, fromSameDebtor(read, files).nationality], ['راكان مفرح عوض الهاجري', 'كويتي الجنسية']);
+ assert.equal(fromSameDebtor({ ...read, defendant: 'سالم' }, files).defendant, 'سالم', 'A clean reading is kept');
+ const torn = [...files, { id: 'c', payload: { civilId: '295041800574', defendant: 'خالد سالم', nationality: 'مصر' } }];
+ assert.deepEqual([fromSameDebtor(read, torn).defendant, fromSameDebtor(read, torn).nationality], ['المبلغ', ''], 'Files that disagree give nothing');
+ assert.equal(fillEmpty({ defendant: 'حبيبه محمد alae الهكري', evidence: [] }, { ...blankDocument(), defendant: 'حبيبه محمد صالح الهكري' }).defendant, 'حبيبه محمد صالح الهكري');
+ assert.equal(fillEmpty({ defendant: 'سالم احمد', evidence: [] }, { ...blankDocument(), defendant: 'سالم احمد علي' }).defendant, 'سالم احمد', 'A sound name on the file is never replaced');}
 console.log('Passed order import: fields to check, client from the creditor\'s name, new file details and bundle documents, client lists of payment orders, completing files made from a list, the claim\'s company lines in order.');
