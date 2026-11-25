@@ -2046,6 +2046,7 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
 .order-folders .file-sublist{grid-column:1/-1}
 .folder-papers{grid-column:1/-1;display:flex;flex-direction:column;gap:8px;margin:6px 0 10px;padding:12px 14px;border:1px solid var(--line,#e7dcd6);border-radius:12px;background:var(--card,#fff)}
 .folder-papers .subtitle,.folder-papers-lacking{margin:0;font-size:13px}
+.folder-papers .batch-kinds{display:flex;flex-wrap:wrap;gap:6px}
 .file-inbox{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(320px,1fr);gap:12px;min-height:0;flex:1 1 auto}
 .file-inbox-list{min-width:0;display:flex;flex-direction:column;gap:6px;overflow:auto}
 .file-inbox-side{min-width:0;border:1px solid var(--border);border-radius:12px;background:var(--card);padding:10px;display:flex;flex-direction:column;gap:8px;overflow:auto}

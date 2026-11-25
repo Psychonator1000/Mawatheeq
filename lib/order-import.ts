@@ -106,3 +106,37 @@ export function fillEmpty<T extends Record<string, unknown> & { evidence?: Evide
   if (!file.evidence?.some(e => e.included)) out.evidence = orderEvidence(out as unknown as DocumentData);
   return out as T;
 }
+
+/**
+ * The collection file a read order completes: one already made for the same automatic number, or (the scan having
+ * missed it) the same payment order for the same debtor (owner, 14 November 2026: «so that we don't find dups»).
+ */
+export function existingOrderFile<F extends { archived?: boolean; payload: Record<string, unknown> }>(d: DocumentData | undefined, files: F[]): F | undefined {
+  if (!d) return undefined;
+  if (d.orderAuto) return files.find(f => !f.archived && (f.payload.orderAuto === d.orderAuto || f.payload.fileAutoNumber === d.orderAuto));
+  return d.orderNumber ? files.find(f => !f.archived && f.payload.orderNumber === d.orderNumber
+    && ((!!d.civilId && f.payload.civilId === d.civilId) || (!!d.defendant.trim() && normalizeSearch(f.payload.defendant) === normalizeSearch(d.defendant)))) : undefined;
+}
+type SavedFile = { id: string; archived?: boolean; updatedAt?: string; payload: Record<string, unknown> & { clientEntityId?: string; company?: string } };
+/**
+ * What saving a read order does, the same whether it was checked on screen or saved as it was read (a delivery read
+ * whole from «الملفات», owner, 24 November 2026: «they should be saved once read»): the file it completes gets only its
+ * empty fields (null when it already has everything); otherwise a new file. The client's own details (civil and
+ * commercial register numbers, e-mail) come from the client's latest file; with a client, the creditor is written as the
+ * client's other files write it.
+ */
+export function orderSave<F extends SavedFile>(read: DocumentData, source: string, client: string, files: F[], clients: { id: string; name: string }[]):
+  { have: F; payload: F['payload'] } | { have: null; payload: ReturnType<typeof orderPayload> } | null {
+  const name = client ? clientNameOnFiles(client, files as ClientFile[], clients) : '';
+  const shown = name ? { ...read, company: name } : read;
+  const prev = [...files].filter(f => !f.archived && (client ? f.payload.clientEntityId === client : normalizeSearch(f.payload.company) === normalizeSearch(shown.company))
+    && (f.payload.companyCivil || f.payload.companyRegister)).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))[0];
+  const data = { ...shown, ...(prev ? { companyCivil: shown.companyCivil || String(prev.payload.companyCivil || ''), companyRegister: shown.companyRegister || String(prev.payload.companyRegister || ''), email: shown.email || String(prev.payload.email || '') } : {}) };
+  const have = existingOrderFile(read, files);
+  if (have) {
+    const keep = String(have.payload.clientEntityId || '') || client, keepName = keep ? clientNameOnFiles(keep, files as ClientFile[], clients) : '';
+    const payload = { ...fillEmpty(have.payload, data), clientEntityId: keep, ...(keepName ? { company: keepName } : {}) } as F['payload'];
+    return Object.keys(payload).some(k => JSON.stringify(payload[k]) !== JSON.stringify(have.payload[k])) ? { have, payload } : null;
+  }
+  return { have: null, payload: orderPayload(data, { clientEntityId: client, source }) };
+}

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { clientNameOnFiles, fallbackClient, fieldsToCheck, filesPerClient, fillEmpty, guessClient, orderPayload, pagesText } from '../lib/order-import.ts';
+import { clientNameOnFiles, existingOrderFile, fallbackClient, fieldsToCheck, filesPerClient, fillEmpty, guessClient, orderPayload, orderSave, pagesText } from '../lib/order-import.ts';
 import { blankDocument , handwrittenBlanks, extractFields, withAllParties } from '../lib/document-fields.ts';
 import { isOrderList, mapOrderList } from '../lib/collections.ts';
 const good = { ...blankDocument(), orderAuto: '251234567', orderNumber: '612345/2025', company: 'شركة الاختبار', defendant: 'خالد سالم عبدالله', civilId: '290010100123',
@@ -80,4 +80,19 @@ assert.equal(extractFields('الصفحة 1\nطلب استصدار أمر أدا�
 // The papers print a plaintiff without its Latin brand in brackets; the app keeps it (owner, 23 November 2026).
 assert.equal(withAllParties({ ...blankDocument(), company: 'شركة الإتصالات الكويتية ( Stc)', defendant: 'خالد' }).company, 'شركة الإتصالات الكويتية');
 assert.equal(withAllParties({ ...blankDocument(), company: 'شركة الاتصالات المتنقلة (اوريدو)', defendant: 'خالد' }).company, 'شركة الاتصالات المتنقلة (اوريدو)');
+// Saving a read order, the same when checked on screen and when a delivery is read whole from «الملفات» (owner, 24 November
+// 2026: «they should be saved once read»): a new file, the file it completes (empty fields only), or nothing to add.
+{const read = { ...blankDocument(), orderAuto: '250000001', orderNumber: '1234/2025', company: 'الشركة الوطنية للاتصالات', defendant: 'سالم احمد', civilId: '290010100123', amount: '120.500' };
+ const files = [{ id: 'f1', archived: false, updatedAt: '2026-11-01', payload: { clientEntityId: 'c1', company: 'Ooredoo', companyCivil: '111', companyRegister: '222', orderAuto: '250000009', defendant: 'خالد' } }];
+ const clients = [{ id: 'c1', name: 'Ooredoo' }];
+ let out = orderSave(read, 'أمر أداء (PDF): 250000001.pdf', 'c1', files, clients);
+ assert.equal(out.have, null); assert.equal(out.payload.company, 'Ooredoo', 'Written as the client\'s files write it');
+ assert.deepEqual([out.payload.companyCivil, out.payload.companyRegister, out.payload.clientEntityId], ['111', '222', 'c1'], 'The client\'s own details from its latest file');
+ assert.equal(out.payload.amountWords, 'مائة وعشرون ديناراً كويتياً وخمسمائة فلس');
+ const made = [...files, { id: 'f2', archived: false, payload: { ...out.payload, address: '' } }];
+ assert.equal(existingOrderFile(read, made)?.id, 'f2', 'Found by its automatic number');
+ assert.equal(existingOrderFile({ ...read, orderAuto: '' }, made)?.id, 'f2', 'Without it: the same order for the same debtor');
+ out = orderSave({ ...read, address: 'خيطان' }, 'x', 'c1', made, clients);
+ assert.equal(out.have.id, 'f2'); assert.equal(out.payload.address, 'خيطان', 'Completes the empty field');
+ assert.equal(orderSave(read, 'x', 'c1', [...files, { id: 'f3', archived: false, payload: { ...made[1].payload, address: 'الجهراء' } }], clients), null, 'Nothing to add: left as it is');}
 console.log('Passed order import: fields to check, client from the creditor\'s name, new file details and bundle documents, client lists of payment orders, completing files made from a list, the claim\'s company lines in order.');

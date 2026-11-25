@@ -580,6 +580,25 @@ try{
     for await(const h of daily.values())if(h.kind==='directory')for await(const [n,e] of h.entries()){if(e.kind!=='directory'){o[n]=true;continue}const k=[];for await(const [m] of e.entries())k.push(m);o[n]=k.sort()}return o});
    assert.deepEqual(await dayFolder(),{'scan-0001.pdf':true,'scan-0002.pdf':true,'مواثيق':['م صحيفة دعوى كود TEST-1.pdf','م نوتة حضور جلسة 16-11-2026 كود 99999.pdf']},'The day\'s scans as they were; Mawatheeq\'s names in its «مواثيق» folder');
    assert.deepEqual(await inCase('99999'),['م نوتة حضور جلسة 16-11-2026 كود 99999.pdf'],'The new code\'s folder made, as asked, with the copy');
+   // A scan the office already named by hand gets its copy too: its name kept, the code read from it in place of the
+   // office's (owner, 24 November 2026: «if the files already been named then keep the name and only change the code»).
+   await page.evaluate(async()=>{const root=await navigator.storage.getDirectory(),daily=await root.getDirectoryHandle('daily');let d;for await(const h of daily.values())if(h.kind==='directory')d=h;
+    const f=await d.getFileHandle('مذكرة دفاع 1234.pdf',{create:true}),w=await f.createWritable();await w.write(new Blob(['%PDF-1.4 named by hand'],{type:'application/pdf'}));await w.close();
+    const size=(await f.getFile()).size,db=await new Promise((ok,no)=>{const r=indexedDB.open('mawatheeq-file-room',1);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+    const all=await new Promise(ok=>{const q=db.transaction('roots').objectStore('roots').get('scan-hints-5');q.onsuccess=()=>ok(q.result||{})});
+    all[`${d.name}/مذكرة دفاع 1234.pdf|${size}`]={title:'مذكرة',code:'TEST-2',at:Date.now()};
+    await new Promise(ok=>{const t=db.transaction('roots','readwrite');t.objectStore('roots').put(all,'scan-hints-5');t.oncomplete=ok})});
+   await page.getByRole('group',{name:'أقسام الملفات'}).getByRole('button',{name:'الوارد',exact:true}).click();await page.getByRole('group',{name:'أقسام الملفات'}).getByRole('button',{name:'المسح اليومي'}).click();
+   await day.locator('.story-row.e-amber',{hasText:'مذكرة دفاع 1234.pdf'}).getByText('م مذكرة دفاع كود TEST-2').waitFor();
+   await day.getByRole('button',{name:'اعتماد الاسم المقترح لـ مذكرة دفاع 1234.pdf'}).click();
+   await day.locator('.story-row.e-green',{hasText:'مذكرة دفاع 1234.pdf'}).getByText('مواثيق: م مذكرة دفاع كود TEST-2').waitFor();
+   assert.deepEqual(await dayFolder(),{'scan-0001.pdf':true,'scan-0002.pdf':true,'مذكرة دفاع 1234.pdf':true,'مواثيق':['م صحيفة دعوى كود TEST-1.pdf','م مذكرة دفاع كود TEST-2.pdf','م نوتة حضور جلسة 16-11-2026 كود 99999.pdf']},'The office\'s name left on its scan; the copy carries Mawatheeq\'s code');
+   // The day's copies go to their cases' folders with one button: copied, never moved, and none twice.
+   await page.evaluate(async()=>{const root=await navigator.storage.getDirectory();await (await (await root.getDirectoryHandle('cases')).getDirectoryHandle('TEST-1')).removeEntry('م صحيفة دعوى كود TEST-1.pdf')});
+   await page.getByRole('button',{name:'نسخ إلى ملفات القضايا (3)'}).click();
+   await page.getByText('نُسخ ملف واحد إلى ملفات القضايا، وملفان كانا فيها من قبل.').waitFor();
+   assert.ok((await inCase('TEST-1')).includes('م صحيفة دعوى كود TEST-1.pdf')&&(await inCase('TEST-2')).includes('م مذكرة دفاع كود TEST-2.pdf'),'Each copy in its case\'s folder');
+   assert.equal((await dayFolder())['مواثيق'].length,3,'And still in the day\'s «مواثيق» folder');
    // The inbox knows where its scans went.
    await page.getByRole('group',{name:'أقسام الملفات'}).getByRole('button',{name:'الوارد',exact:true}).click();
    await page.getByRole('button',{name:/^في ملف قضية/}).click();

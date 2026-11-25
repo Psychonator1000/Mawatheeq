@@ -366,6 +366,7 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready,onHold}:{store:Stor
  const [days,setDays]=useState<Map<string,{count:number;dir:string[]}>|null>(null),[day,setDay]=useState(''),[files,setFiles]=useState<FileItem[]>([]),[kept,setKept]=useState<FileItem[]>([]),[now]=useState(()=>Date.now()),[zipping,setZipping]=useState('');
  const [naming,setNaming]=useState<FileItem|null>(null),[title,setTitle]=useState(''),[code,setCode]=useState(''),[busy,setBusy]=useState(false),[last,setLast]=useState(''),[preview,setPreview]=useState('');
  const [folderCodes,setFolderCodes]=useState<string[]>([]),[copyChoice,setCopyChoice]=useState<boolean|null>(null);
+ const [copying,setCopying]=useState<{done:number;total:number}|null>(null);
  // The reading of the scans goes on in the background, whichever tab or page is open (lib/scan-reading.ts).
  const {hints:allHints,reading:job}=useScanReading(),hintOf=(f:FileItem)=>allHints.get(hintKey(f));
  const namingRef=useRef<FileItem|null>(null),titleInput=useRef<HTMLInputElement>(null);
@@ -400,9 +401,15 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready,onHold}:{store:Stor
  if(!days)return <p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ قراءة المسح اليومي…</p>;
  const keys=[...days.keys()].sort(),total=keys.reduce((n,k)=>n+days.get(k)!.count,0),month=todayISO().slice(0,7);
  const last14=Array.from({length:14},(_,i)=>{const d=new Date(now-(13-i)*86400000).toISOString().slice(0,10);return {label:formatDate(d).slice(0,5),value:days.get(d)?.count||0,tone:(d===day?'amber':'brand') as 'amber'|'brand',on:d===day,onClick:()=>{choose(d);setDay(d)}}});
- // Done: named by hand in Windows, or kept under Mawatheeq's name.
- const keptOf=(f:FileItem)=>keptCopy(f,kept,files),done=(f:FileItem)=>!unnamed(f.name)||!!keptOf(f);
- const raw=files.filter(f=>!done(f)),known=(c:string)=>codes.has(normalizeSearch(c)),suggested=raw.filter(f=>hintOf(f)?.title);
+ // Done: kept under Mawatheeq's name in «مواثيق». Every scan of the day is, named by hand in Windows or not (owner, 24
+ // November 2026: «rename all the files even if they are already named … keep the name and only change the code»).
+ const keptOf=(f:FileItem)=>keptCopy(f,kept,files),done=(f:FileItem)=>!!keptOf(f);
+ const known=(c:string)=>codes.has(normalizeSearch(c));
+ // What its copy is named: a scan named by hand keeps its words and takes Mawatheeq's code, found by reading it (its
+ // own code is the current system's); an unnamed one takes what reading it found.
+ const proposal=(f:FileItem)=>{const h=hintOf(f);return unnamed(f.name)?{title:h?.title||'',code:h?.code||''}:{title:splitName(f.name,known).title,code:h?.code||''}};
+ const proposed=(f:FileItem)=>{const p=proposal(f);return unnamed(f.name)?!!p.title:!!p.title&&!!p.code};
+ const raw=files.filter(f=>!done(f)),suggested=raw.filter(proposed);
  const typed=code.trim(),found=typed?codes.get(normalizeSearch(typed)):undefined;
  const folderSet=new Set(folderCodes.map(f=>normalizeSearch(f))),hasFolder=(c:string)=>folderSet.has(normalizeSearch(safeName(c)));
  // A copy in the case's folder: by itself when the folder is there, only when chosen when it would be made.
@@ -417,7 +424,7 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready,onHold}:{store:Stor
   await api('/api/cases',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({case:{...c,procedures:[...procs,proc]}})});
  }
  function start(f:FileItem|null){namingRef.current=f;setNaming(f);setCopyChoice(null);setRec(false);setRecDecision('');setRecNext('');setRecDetails('');setRecDate(f?hintOf(f)?.session||day:'');if(!f)return;
-  const h=hintOf(f),own=splitName(f.name,known);setTitle(own.title||h?.title||'');setCode(own.code||h?.code||'');
+  const p=proposal(f);setTitle(p.title);setCode(p.code);
   requestAnimationFrame(()=>titleInput.current?.focus())}
  // After a save: the next scan still waiting after this one, else the first one before it (`also`: just kept).
  const nextAfter=(name:string,list:FileItem[],also:string[]=[])=>{const i=list.findIndex(f=>f.name===name),rest=[...list.slice(i+1),...list.slice(0,Math.max(i,0))];return rest.find(f=>!done(f)&&!also.includes(f.name))||null};
@@ -458,7 +465,7 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready,onHold}:{store:Stor
  // A suggestion taken as it is, from its line, or every suggestion that names the document at once (owner, 16 November
  // 2026: «after a suggested name, how do I commit to it»).
  async function accept(xs:FileItem[]){if(busy||!xs.length)return;setBusy(true);let have=kept,count=0,lastName='';const failed:string[]=[],took:string[]=[];
-  try{for(const x of xs){const h=hintOf(x);if(!h?.title)continue;
+  try{for(const x of xs){const h=proposal(x);if(!proposed(x))continue;
     try{const r=await keepTo(x,h.title,h.code,have);have=r.have;lastName=r.copy.name;took.push(x.name);count++;
      // Into its case's folder too when that folder is there already (a new code's folder is made only from the bar).
      if(h.code&&ready('cases')&&hasFolder(h.code))await toCase(r.copy,h.code).catch(e=>failed.push(`${r.copy.name}: ${(e as Error).message}`))}
@@ -466,14 +473,24 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready,onHold}:{store:Stor
   finally{setKept(have);if(lastName)setLast(lastName);setBusy(false)}
   if(naming&&took.includes(naming.name))start(null);
   if(count>1)toast.success(`حُفظت أسماء ${filesAr(count)} في مجلد «${KEPT_DIR}».`);if(failed.length)toast.error(failed.join(' · '))}
+ // The day's copies under Mawatheeq's name put in their cases' folders in one go (owner, 24 November 2026: «with a press
+ // of a button to move them to their corresponding case files … it's COPY not move»): a folder made for a code that has
+ // none; one already there with the same name and size is not copied again.
+ async function toCases(){const list=kept.map(k=>({k,code:splitOfficeName(k.name)?.code||''})).filter(x=>x.code);if(!list.length||copying)return;
+  setCopying({done:0,total:list.length});let copied=0,already=0;const failed:string[]=[];
+  for(const {k,code} of list){try{const r=await toCase(k,code);if(r.copied)copied++;else already++}catch(e){failed.push(`${k.name}: ${(e as Error).message}`)}setCopying(c=>c&&{...c,done:c.done+1})}
+  setCopying(null);
+  if(copied)toast.success(`نُسخ ${filesAr(copied)} إلى ملفات القضايا${already?`، و${filesAr(already)} ${already===1?'كان':already===2?'كانا':'كانت'} فيها من قبل`:''}.`);
+  else if(already)toast.success('كلها في ملفات القضايا من قبل.');
+  if(failed.length)toast.error('تعذر نسخ بعضها: '+failed.slice(0,3).join(' · '))}
  const state=!typed?{tone:'muted',text:'بلا كود: يُحفظ باسم المستند وحده'}:found?{tone:'ok',text:'✓ '+found.hint}:{tone:'new',text:'كود جديد: ليس في سجل القضايا ولا في ملفات القضايا'};
  const position=naming?raw.findIndex(f=>f.name===naming.name):-1;
  const list=<ul className="story-list file-lines case-files day-files" aria-label={'ملفات '+formatDate(day)}><li className="story-head" aria-hidden><span>الملف</span><span>الوقت</span><span>الحجم</span><span>{canRename?'الاسم المقترح':''}</span><span/></li>
-  {files.map(f=>{const h=hintOf(f),copy=keptOf(f),bare=unnamed(f.name)&&!copy;return <li key={f.name}><div className={'story-row e-'+(bare?'amber':'green')+(naming?.name===f.name?' on':'')}>
+  {files.map(f=>{const copy=keptOf(f),bare=!copy,p=proposal(f),h=proposed(f)?p:hintOf(f)&&unnamed(f.name)?p:undefined;return <li key={f.name}><div className={'story-row e-'+(bare?'amber':'green')+(naming?.name===f.name?' on':'')}>
    <span className="story-name"><button type="button" className="text-link" title="فتح" onClick={()=>{openFile(store,f).catch(e=>toast.error('تعذر فتح الملف: '+(e as Error).message))}}><FileText size={14} aria-hidden/> <bdi>{f.name}</bdi></button></span>
    <span className="story-num">{new Date(f.modified).toTimeString().slice(0,5)}</span><span className="muted">{size(f.size)}</span>
-   <span className="line-story">{bare&&h?(canRename?<button type="button" className="text-link" title="فتحه في شريط التسمية لتعديله" onClick={()=>start(f)}><bdi>{h.title?officeName(h.title,h.code):'— · '+h.code}</bdi></button>:<bdi>{h.title?officeName(h.title,h.code):'— · '+h.code}</bdi>):bare?'لم يُسمَّ بعد':copy?<span className="muted" title={`نسخة باسم مواثيق في مجلد «${KEPT_DIR}» لهذا اليوم`}>{KEPT_DIR}: <bdi>{copy.name.replace(/\.[a-z0-9]{2,5}$/i,'')}</bdi></span>:''}</span>
-   <span className="row-actions">{canRename&&bare&&h?.title&&<button type="button" className="btn scan-accept" aria-label={'اعتماد الاسم المقترح لـ '+f.name} title={`يحفظ نسخة في مجلد «${KEPT_DIR}» باسم: `+officeName(h.title,h.code)} disabled={busy} onClick={()=>void accept([f])}><Check size={14}/> اعتماد</button>}
+   <span className="line-story">{bare&&h?(canRename?<button type="button" className="text-link" title="فتحه في شريط التسمية لتعديله" onClick={()=>start(f)}><bdi>{h.title?officeName(h.title,h.code):'— · '+h.code}</bdi></button>:<bdi>{h.title?officeName(h.title,h.code):'— · '+h.code}</bdi>):bare?(unnamed(f.name)?'لم يُسمَّ بعد':hintOf(f)?'لم يُعرف كوده في مواثيق':'يُقرأ لمعرفة كوده في مواثيق'):copy?<span className="muted" title={`نسخة باسم مواثيق في مجلد «${KEPT_DIR}» لهذا اليوم`}>{KEPT_DIR}: <bdi>{copy.name.replace(/\.[a-z0-9]{2,5}$/i,'')}</bdi></span>:''}</span>
+   <span className="row-actions">{canRename&&bare&&proposed(f)&&<button type="button" className="btn scan-accept" aria-label={'اعتماد الاسم المقترح لـ '+f.name} title={`يحفظ نسخة في مجلد «${KEPT_DIR}» باسم: `+officeName(p.title,p.code)} disabled={busy} onClick={()=>void accept([f])}><Check size={14}/> اعتماد</button>}
     {canRename&&<button type="button" className="icon-btn" aria-label={'تسمية '+f.name} title="تسمية" disabled={busy} onClick={()=>start(f)}><PencilLine size={15}/></button>}</span></div></li>})}</ul>;
  return <>
   <PulseStrip label="ملخص المسح اليومي">
@@ -486,6 +503,7 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready,onHold}:{store:Stor
    {files.length>0&&<button type="button" className="btn" disabled={!!zipping} onClick={()=>{const dir=days.get(day)?.dir;setZipping('…');zipDownload(store,files,dir?.join('-')||day,n=>setZipping(`${n} من ${files.length}`)).catch(e=>toast.error('تعذر التنزيل: '+(e as Error).message)).finally(()=>setZipping(''))}}>{zipping?<LoaderCircle className="spin" size={14}/>:<FolderDown size={14}/>} {zipping?`جارٍ التجهيز ${zipping}`:`تنزيل ملفات اليوم (${files.length})`}</button>}
    {canRename&&raw.length>0&&<button type="button" className="btn" disabled={busy} onClick={()=>start(naming&&!done(naming)?naming:raw[0])}><PencilLine size={14}/> تسمية الملفات ({raw.length})</button>}
    {canRename&&suggested.length>0&&<button type="button" className="btn" disabled={busy} title={`يحفظ نسخة من كل ملف له اسم مقترح، بهذا الاسم وكوده، في مجلد «${KEPT_DIR}» لهذا اليوم`} onClick={()=>void accept(suggested)}><Check size={14}/> اعتماد المقترحات ({suggested.length})</button>}
+   {canRename&&ready('cases')&&kept.some(k=>splitOfficeName(k.name)?.code)&&<button type="button" className="btn" disabled={busy||!!copying} title={`ينسخ نسخ «${KEPT_DIR}» لهذا اليوم إلى مجلد كل قضية في «ملفات القضايا»، ويُنشئ مجلد القضية إن لم يكن موجوداً`} onClick={()=>void toCases()}>{copying?<><LoaderCircle className="spin" size={14}/> النسخ {copying.done} من {copying.total}</>:<><FolderInput size={14}/> نسخ إلى ملفات القضايا ({kept.filter(k=>splitOfficeName(k.name)?.code).length})</>}</button>}
    {canRename&&(job?<button type="button" className="btn" title="تستمر القراءة وإن انتقلت إلى قسم أو صفحة أخرى" onClick={()=>scanReading.stop()}><LoaderCircle className="spin" size={14}/> قراءة {job.done} من {job.total} · إيقاف</button>
     :raw.some(f=>/\.pdf$/i.test(f.name)&&!hintOf(f))&&<button type="button" className="btn" title="يقرأ الصفحة الأولى من كل ملف على هذا الجهاز ويقترح اسمه وكوده، ويستمر وإن انتقلت إلى قسم أو صفحة أخرى" onClick={()=>void scanReading.start(store,raw,cases)}><Wand2 size={14}/> اقتراح الأسماء تلقائياً</button>)}</div></div></div>
   {olderHelper&&<p className="subtitle" role="status">لحفظ الأسماء من هنا يلزم تحديث برنامج الملفات على جهاز المكتب إلى الإصدار 1.5: ضع هذا الملف مكان القديم في <bdi dir="ltr">C:\Mawatheeq\Files</bdi> <a className="btn" href={assetUrl('/helper/mawatheeq-files.mjs')} download aria-label="تنزيل mawatheeq-files.mjs"><Download size={14}/> <bdi>mawatheeq-files.mjs</bdi></a> ثم شغّل <bdi>install-mawatheeq-files.bat</bdi> كمسؤول مرة أخرى (تبقى المجلدات كما هي).</p>}
@@ -573,7 +591,8 @@ let collectionFiles:Promise<CollectionRecord[]>|null=null;
 function FolderPapers({folder,store,canSave,onClose}:{folder:Folder;store:Store;canSave:boolean;onClose:()=>void}){
  const [records,setRecords]=useState<CollectionRecord[]|null>(null),[kinds,setKinds]=useState<'bundle'|'claim'|'both'>('both');
  const [progress,setProgress]=useState<{done:number;total:number}|null>(null),[preview,setPreview]=useState<WordItem[]|null>(null),[failed,setFailed]=useState<{name:string;reason:string}[]>([]);
- useEffect(()=>{let live=true;(collectionFiles??=departmentPages<CollectionRecord>('collections','records_page').then(r=>r.filter(x=>x.kind==='file'&&!x.archived)))
+ // Read afresh each time the panel opens: files made from the folder's orders since show at once.
+ useEffect(()=>{let live=true;(collectionFiles=departmentPages<CollectionRecord>('collections','records_page').then(r=>r.filter(x=>x.kind==='file'&&!x.archived)))
   .then(r=>{if(live)setRecords(r)}).catch(e=>{collectionFiles=null;if(live){toast.error((e as Error).message);onClose()}});return()=>{live=false}},[onClose]);
  const wanted:PaperKind[]=kinds==='both'?['bundle','claim']:[kinds];
  const match=useMemo(()=>{
@@ -610,6 +629,26 @@ function FolderPapers({folder,store,canSave,onClose}:{folder:Folder;store:Store;
   else if(skipped)toast.message(`تُركت الأوراق المحفوظة من قبل كما هي (${skipped}).`);
   if(failed.length)toast.error('تعذر حفظ بعض الأوراق في المجلد: '+failed.slice(0,3).join(' · '));
  }
+ // The orders of the folder with no collection file yet, made into collection files from here (owner, 24 November 2026:
+ // «add awamr al adaa in the collection by a click of a button … they should be saved once read»): each PDF fetched in
+ // turn and given to the orders' reading, which goes on in the background on this computer and saves each order as its
+ // file once read, with this folder as its delivery (lib/order-auto.ts).
+ const [queuing,setQueuing]=useState<{done:number;total:number}|null>(null);
+ async function readOrders(names:string[]){
+  const {orderReading}=await import('@/lib/order-reading');
+  const queued=new Set(orderReading.get().items.filter(i=>i.status!=='failed').map(i=>i.file.name));
+  const todo=(folder.files||[]).filter(x=>names.includes(x.name)&&!queued.has(x.name));
+  if(!todo.length){toast.message('هذه الأوامر في القراءة بالفعل؛ تابعها وراجعها من «التحصيل».');return}
+  setQueuing({done:0,total:todo.length});let added=0;const failed:string[]=[];
+  for(const x of todo){
+   try{const blob=await readFile(store,x);orderReading.start([new File([blob],x.name,{type:'application/pdf',lastModified:x.modified})],undefined,folder.name);added++}
+   catch(e){failed.push(`${x.name}: ${(e as Error).message}`)}
+   setQueuing(q=>q&&{...q,done:q.done+1});
+  }
+  setQueuing(null);
+  if(added)toast.success(`بدأت قراءة ${added===1?'أمر واحد':added===2?'أمرين':added<=10?added+' أوامر':added+' أمراً'}: يُحفظ كل أمر ملفاً في «التحصيل» حين يُقرأ. تستمر القراءة على هذا الجهاز وإن انتقلت إلى صفحة أخرى.`);
+  if(failed.length)toast.error('تعذر جلب بعض الأوامر: '+failed.slice(0,3).join(' · '));
+ }
  async function run(){setFailed([]);try{const {made,failed}=await makePapers(ready,wanted,(done,total)=>setProgress({done,total}));setFailed(failed);if(failed.length)toast.error(`تعذر إنشاء ${failed.length} مستند.`);if(made.length){if(saves)await save(made);setPreview(made)}}finally{setProgress(null)}}
  return <div className="folder-papers" role="region" aria-label={'طباعة '+folder.name}>
   {!match?<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ مطابقة الملفات بملفات التحصيل…</p>:<>
@@ -617,6 +656,8 @@ function FolderPapers({folder,store,canSave,onClose}:{folder:Folder;store:Store;
    <p className="subtitle">{match.found.length?`${match.found.length} من ملفات المجلد لها ملف تحصيل: ${ready.length} جاهز`+(lacking.length?`، و${lacking.length} ينقصه شيء`:''):'لا ملف تحصيل لأي ملف في هذا المجلد.'}{match.none.length?` · ${match.none.length} بلا ملف تحصيل بالرقم الآلي في اسمه`:''}</p>
    {lacking.length>0&&<p className="muted folder-papers-lacking">ينقصها: {lacking.slice(0,6).map(r=>`${tidyName(r.payload.defendant||r.payload.code||'')} (${wanted.flatMap(k=>missingDocumentFields(r.payload,k)).filter((v,i,a)=>a.indexOf(v)===i).slice(0,3).join('، ')})`).join(' · ')}{lacking.length>6?` و${lacking.length-6} غيرها`:''}</p>}
    <div className="batch-bar"><button type="button" className="btn primary" disabled={!ready.length||!!progress} onClick={()=>void run()}>{progress?<><LoaderCircle className="spin" size={14}/> جارٍ الإنشاء {progress.done} من {progress.total}…</>:<><Printer size={14}/> معاينة وطباعة {wanted.map(k=>PAPER_LABELS[k]).join(' و')} ({ready.length})</>}</button><button type="button" className="btn" onClick={onClose}>إغلاق</button></div>
+   {canSave&&match.none.length>0&&<div className="batch-bar">{queuing?<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ جلب الأوامر {queuing.done} من {queuing.total}…</p>
+    :<button type="button" className="btn" onClick={()=>void readOrders(match.none)} title="تُقرأ أوامر هذا المجلد التي لا ملف تحصيل لها، ويُحفظ كل أمر ملفاً في «التحصيل» حين يُقرأ"><FileText size={14}/> إضافة {match.none.length===1?'أمر واحد':match.none.length===2?'أمرين':`${match.none.length} ${match.none.length%100>=3&&match.none.length%100<=10?'أوامر':'أمراً'}`} إلى التحصيل</button>}</div>}
    {canSave&&!saves&&<p className="muted">لحفظ الأوراق في هذا المجلد يلزم برنامج الملفات 1.5 على جهاز المكتب.</p>}
    {saves&&<p className="muted">تُحفظ الأوراق أيضاً في مجلدي «{PAPER.bundle}» و«{PAPER.claim}» داخل هذا المجلد.</p>}
    {saving&&<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ الحفظ في المجلد {saving.done} من {saving.total}…</p>}

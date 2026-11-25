@@ -5,8 +5,7 @@ import {departmentRequest} from '@/lib/local-auth';
 import {type CollectionRecord,newDepartmentRecord} from '@/lib/departments';
 import {COLLECTION_LABELS,missingFieldKeys} from '@/lib/collection-documents';
 import {type DocumentData} from '@/lib/document-fields';
-import {normalizeSearch} from '@/lib/case-browse';
-import {ORDER_FIELDS,clientNameOnFiles,fallbackClient,fieldsToCheck,filesPerClient,fillEmpty,guessClient,orderPayload} from '@/lib/order-import';
+import {ORDER_FIELDS,clientNameOnFiles,existingOrderFile,fallbackClient,fieldsToCheck,filesPerClient,guessClient,orderSave} from '@/lib/order-import';
 import {orderReading,patchOrder,useOrderReading,type OrderItem,type Only} from '@/lib/order-reading';
 
 /**
@@ -59,16 +58,11 @@ export function OrderReadingPanel({files,clients,onDone}:{files:CollectionRecord
  // A file already made for this order (from the client's list of orders) is completed rather than made again.
  // Without the automatic number (the scan missed it), the same payment order for the same debtor is that file too: it
  // made a second file for one order once (owner, 14 November 2026: «so that we don't find dups»).
- const existingFile=(d?:DocumentData)=>!d?undefined:d.orderAuto?files.find(f=>!f.archived&&(f.payload.orderAuto===d.orderAuto||f.payload.fileAutoNumber===d.orderAuto))
-  :d.orderNumber?files.find(f=>!f.archived&&f.payload.orderNumber===d.orderNumber&&((!!d.civilId&&f.payload.civilId===d.civilId)||(!!d.defendant.trim()&&normalizeSearch(f.payload.defendant)===normalizeSearch(d.defendant)))):undefined;
+ const existingFile=(d?:DocumentData)=>existingOrderFile(d,files);
  const existing=(d?:DocumentData)=>!!existingFile(d);
  // What reading the order again would add to the file it completes: only its empty fields (owner, 14 November 2026: «any
  // file that exists fully should be skipped»). A complete file is left as it is, with nothing saved.
  const adds=(have:CollectionRecord,payload:CollectionRecord['payload'])=>Object.keys(payload).filter(k=>JSON.stringify(payload[k as keyof typeof payload])!==JSON.stringify(have.payload[k as keyof typeof have.payload])).length;
- // The file this order completes: its empty fields filled, its client set, and the creditor written as the client's
- // other files write it when the file is that client's.
- const completed=(have:CollectionRecord,data:DocumentData,i:OrderItem)=>{const client=have.payload.clientEntityId||clientOf(i),name=client?clientNameOnFiles(client,files,clients):'';
-  return {...fillEmpty(have.payload,data),clientEntityId:client,...(name?{company:name}:{})}};
  const fieldsAr=(n:number)=>n===1?'حقلاً واحداً':n===2?'حقلين':n%100>=3&&n%100<=10?`${n} حقول`:`${n} حقلاً`;
  // The client is taken from the file this order completes, or guessed from the creditor's name, until it is chosen; an
  // order whose creditor the scan could not read goes to the client of the others (owner, 14 November 2026: «make a
@@ -90,15 +84,11 @@ export function OrderReadingPanel({files,clients,onDone}:{files:CollectionRecord
   for(const i of ready){
    // The client's own details (civil and commercial register numbers, e-mail) are the same on every file: they come
    // from the latest file of the same client, so nobody types them again.
-   const read=shown(i)!;
-   const prev=[...files].filter(f=>!f.archived&&(clientOf(i)?f.payload.clientEntityId===clientOf(i):normalizeSearch(f.payload.company)===normalizeSearch(read.company))&&(f.payload.companyCivil||f.payload.companyRegister)).sort((a,b)=>(b.updatedAt||'').localeCompare(a.updatedAt||''))[0];
-   const data={...read,...(prev?{companyCivil:read.companyCivil||prev.payload.companyCivil||'',companyRegister:read.companyRegister||prev.payload.companyRegister||'',email:read.email||prev.payload.email||''}:{})};
-   const have=existingFile(i.data);
+   const out=orderSave(shown(i)!,'أمر أداء (PDF): '+i.file.name,clientOf(i),files,clients);
    try{
-    if(have){const payload=completed(have,data,i);
-     if(!adds(have,payload)){unchanged++;saved.push(i.id);continue}
-     await departmentRequest('save_record',{workspace:'collections',record:{...have,payload}});}
-    else await departmentRequest('save_record',{workspace:'collections',record:newDepartmentRecord('collections','file',orderPayload(data,{clientEntityId:clientOf(i),source:'أمر أداء (PDF): '+i.file.name}))});
+    if(!out){unchanged++;saved.push(i.id);continue}
+    if(out.have)await departmentRequest('save_record',{workspace:'collections',record:{...out.have,payload:out.payload}});
+    else await departmentRequest('save_record',{workspace:'collections',record:newDepartmentRecord('collections','file',out.payload)});
     made++;saved.push(i.id)}
    catch(e){failed.push(`${i.file.name}: ${(e as Error).message}`)}
   }
@@ -130,7 +120,7 @@ export function OrderReadingPanel({files,clients,onDone}:{files:CollectionRecord
        {i.status==='reading'&&<span className="tag" role="status"><LoaderCircle className="spin" size={13}/> {i.message} ({Math.round(i.progress)}%)</span>}
        {i.status==='waiting'&&<span className="tag">بانتظار القراءة</span>}
        {i.status==='failed'&&<><span className="tag red" role="alert">تعذرت القراءة: {i.error}</span><button type="button" className="btn" onClick={()=>orderReading.retry(i.id)}>إعادة القراءة</button></>}
-       {i.status==='ready'&&(dup?(()=>{const have=existingFile(d)!,n=adds(have,completed(have,shown(i)!,i));return n?<span className="tag">يكمّل الملف الموجود بهذا الرقم الآلي: يضيف {fieldsAr(n)}</span>:(()=>{
+       {i.status==='ready'&&(dup?(()=>{const have=existingFile(d)!,o=orderSave(shown(i)!,'',clientOf(i),files,clients),n=o?adds(have,o.payload as CollectionRecord['payload']):0;return n?<span className="tag">يكمّل الملف الموجود بهذا الرقم الآلي: يضيف {fieldsAr(n)}</span>:(()=>{
         // «مكتمل» only for a file that can be printed; otherwise the reading added nothing and the file still lacks something (owner, 14 November 2026).
         const lacks=[...missingFieldKeys(have.payload).entries()].filter(([,kinds])=>kinds.includes('claim')).map(([k])=>k==='amountWords'?'المبلغ كتابة':COLLECTION_LABELS[k]||k);
         return lacks.length?<span className="tag amber" title="اكتب الناقص في الحقول أدناه ثم احفظ">لا جديد في هذه القراءة · ينقص الملف: {lacks.join('، ')}</span>:<span className="tag green">مكتمل · لن يتغير شيء</span>})()})():check.length?<span className="tag amber">{check.length} حقل للمراجعة</span>:<span className="tag green">جاهز</span>)}
