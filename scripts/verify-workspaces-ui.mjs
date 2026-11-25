@@ -500,7 +500,7 @@ try{
   // Filed scans leave the list of what waits, not the inbox.
   await inbox.getByText('scan-0002.pdf').waitFor({state:'detached'});await page.getByRole('button',{name:/^في ملف قضية/}).click();await inbox.getByText('scan-0002.pdf').waitFor();await inbox.getByText('في القضية TEST-2').waitFor();
   const placed=await page.evaluate(async()=>{const root=await navigator.storage.getDirectory(),names=async d=>{const o=[];for await(const [n] of d.entries())o.push(n);return o.sort()};
-   const day=new Date(),parts=[`${day.getDate()}-${day.getMonth()+1}-${day.getFullYear()}`];
+   const [y,m,dd]=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kuwait',year:'numeric',month:'numeric',day:'numeric'}).format(new Date()).split('-').map(Number),parts=[`${dd}-${m}-${y}`]; // the day in Kuwait, as the app files it
    let d=await root.getDirectoryHandle('daily');for(const p of parts)d=await d.getDirectoryHandle(p);
    const inbox=await root.getDirectoryHandle('inbox'),note=JSON.parse(await (await (await inbox.getFileHandle('.mawatheeq-placed.json')).getFile()).text());
    return {inbox:await names(inbox),daily:await names(d),caseFiles:await names(await (await root.getDirectoryHandle('cases')).getDirectoryHandle('TEST-2')),note:Object.fromEntries(Object.entries(note).map(([k,v])=>[k,v.to.map(t=>t.where).sort()]))}});
@@ -721,7 +721,7 @@ try{
    const inbox=zen.getByRole('list',{name:'ملفات الوارد'});await inbox.getByText('scan-0102.pdf').click();await zen.locator('iframe.file-preview').waitFor();
    await zen.getByLabel('اسم المستند',{exact:true}).fill('صحيفة الدعوى');await zen.getByLabel('كود القضية',{exact:true}).selectOption('TEST-3');
    await zen.getByRole('button',{name:'حفظ في ملف القضية'}).click();await zen.getByText('حُفظ في ملف القضية TEST-3.').first().waitFor();await zen.screenshot({path:artifacts+'/file-room-helper.png',fullPage:true});
-   const day=new Date(fs.statSync(path.join(dirs.inbox,'scan-0101.pdf')).mtimeMs),parts=[`${day.getDate()}-${day.getMonth()+1}-${day.getFullYear()}`];
+   const [ky,km,kd]=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kuwait',year:'numeric',month:'numeric',day:'numeric'}).format(new Date(fs.statSync(path.join(dirs.inbox,'scan-0101.pdf')).mtimeMs)).split('-').map(Number),parts=[`${kd}-${km}-${ky}`];
    assert.deepEqual(fs.readdirSync(dirs.inbox).sort(),['.mawatheeq-placed.json','scan-0101.pdf','scan-0102.pdf'],'Nothing leaves the inbox');
    assert.deepEqual(fs.readdirSync(path.join(dirs.daily,...parts)).sort(),['scan-0101.pdf','scan-0102.pdf']);
    assert.deepEqual(fs.readdirSync(path.join(dirs.cases,'TEST-3')),['صحيفة الدعوى TEST-3.pdf']);

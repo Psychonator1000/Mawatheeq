@@ -102,6 +102,25 @@ try {
   assert.equal((await call('POST', '/note', { body: { root: 'inbox', name: 'scan-0001.pdf', text: '{}' } })).status, 403, 'Never over a scan');
   assert.equal((await call('POST', '/note', { body: { root: 'inbox', name: '.mawatheeq-placed.json', text: 'not json' } })).status, 400);
   assert.equal(fs.readFileSync(path.join(dirs.inbox, 'scan-0001.pdf'), 'utf8'), '%PDF-1.4 one');
+  // Moving (owner, 25 November 2026): each scan into the day folder named (made when missing), out of the inbox; one
+  // already in that day with the same size only leaves the inbox; only day names, only from the inbox.
+  fs.writeFileSync(path.join(dirs.inbox, 'move-a.pdf'), 'AAAA');fs.writeFileSync(path.join(dirs.inbox, 'move-b.pdf'), 'BBBBBB');
+  r = await call('POST', '/move', { body: { path: 'move-a.pdf', to: '24-11-2026' } });
+  assert.equal(r.status, 200); assert.deepEqual(r.data, { name: 'move-a.pdf', moved: true });
+  assert.ok(!fs.existsSync(path.join(dirs.inbox, 'move-a.pdf')), 'Out of the inbox');
+  assert.equal(fs.readFileSync(path.join(dirs.daily, '24-11-2026', 'move-a.pdf'), 'utf8'), 'AAAA', 'In its day, made for it');
+  r = await call('POST', '/move', { body: { path: 'move-b.pdf', to: '25-11-2026' } });
+  assert.equal(fs.readFileSync(path.join(dirs.daily, '25-11-2026', 'move-b.pdf'), 'utf8'), 'BBBBBB', 'Another day, its own folder');
+  fs.writeFileSync(path.join(dirs.inbox, 'move-b.pdf'), 'BBBBBB');
+  r = await call('POST', '/move', { body: { path: 'move-b.pdf', to: '25-11-2026' } });
+  assert.deepEqual(r.data, { name: 'move-b.pdf', moved: true }); assert.ok(!fs.existsSync(path.join(dirs.inbox, 'move-b.pdf')));
+  assert.deepEqual(fs.readdirSync(path.join(dirs.daily, '25-11-2026')), ['move-b.pdf'], 'The same file already there: not twice');
+  fs.writeFileSync(path.join(dirs.inbox, 'move-b.pdf'), 'other');
+  r = await call('POST', '/move', { body: { path: 'move-b.pdf', to: '25-11-2026' } });
+  assert.equal(r.data.name, 'move-b (2).pdf', 'A different file of the same name');
+  assert.equal((await call('POST', '/move', { body: { path: 'scan-0002.pdf', to: '../x' } })).status, 400, 'Day names only');
+  assert.equal((await call('POST', '/move', { body: { path: '../outside/secret.pdf', to: '25-11-2026' } })).status >= 400, true, 'From the inbox only');
+  assert.ok(fs.existsSync(path.join(dirs.outside, 'secret.pdf')));
   console.log('Passed file helper: Mawatheeq pages only (other sites, other host names and pathless calls refused), full existing folders only, listing and reading inside them (no «..», no links out), copies that keep the original and its date, never copy twice or over another file, and its own hidden note only.');
 } finally {
   server.close(); fs.rmSync(tmp, { recursive: true, force: true });

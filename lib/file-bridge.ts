@@ -8,7 +8,7 @@ import { steadySleep } from './steady.ts';
 
 export type BridgeConn = { url: string; apikey: string; key: string };
 export type BridgeState = { state: 'starting' | 'on' | 'error' | 'revoked'; error: string; name: string };
-type Question = { id: string; kind: 'list' | 'read' | 'rename' | 'copy' | 'keep' | 'write'; root: RootKey; path: string; depth: number; to?: string | null };
+type Question = { id: string; kind: 'list' | 'read' | 'rename' | 'copy' | 'keep' | 'write' | 'move'; root: RootKey; path: string; depth: number; to?: string | null };
 /** A piece of an answer, and the largest file sent to another branch (as the program). */
 export const CHUNK = 768 * 1024, MAX_REMOTE_FILE = 50 * 1024 * 1024;
 /** How many entries one listing may hold, and how a compressed one is marked. */
@@ -97,6 +97,14 @@ export function bridgeLoop(conn: BridgeConn, store: Store, has: (k: RootKey) => 
         if (q.root !== 'daily' || p.length < 2) throw new Error('الحفظ باسم مواثيق في المسح اليومي فقط.');
         if (!name || name.startsWith('.') || /[\\/:*?"<>|\u0000-\u001f]/.test(name)) throw new Error('اسم غير صالح.');
         const r = await keepScan(store, { name: p[p.length - 1], size: 0, modified: 0, root: 'daily', dir: p.slice(0, -1) }, name);
+        return await send(q.id, new TextEncoder().encode(JSON.stringify(r)), 'application/json');
+      }
+      // A scan of the inbox moved into its day of the daily scans, as from this computer.
+      if (q.kind === 'move') {
+        const p = parts(q.path), day = String(q.to || '').trim();
+        if (q.root !== 'inbox' || !p.length || !store.move) throw new Error('النقل عن بُعد من الوارد إلى المسح اليومي فقط.');
+        if (!/^\d{1,2}-\d{1,2}-\d{4}$/.test(day)) throw new Error('يوم غير صالح.');
+        const r = await store.move({ name: p[p.length - 1], size: 0, modified: 0, root: 'inbox', dir: p.slice(0, -1) }, day);
         return await send(q.id, new TextEncoder().encode(JSON.stringify(r)), 'application/json');
       }
       // A Word paper from afar into a folder of the payment orders; the paper comes with the question, given once.

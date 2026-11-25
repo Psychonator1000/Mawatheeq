@@ -44,7 +44,18 @@ export interface Store {
   writes: boolean;
   /** Writes a paper made by the app into a folder (made if needed): one of that name is replaced, or left as it is. */
   write?(root: RootKey, dir: string[], name: string, blob: Blob, replace: boolean): Promise<{ name: string; written: boolean }>;
+  /** Whether a scan of «الوارد» can be moved into its day (`move`): this computer's browser, or the files program 1.6 or later. */
+  moves: boolean;
+  /** Moves a scan of «الوارد» into the day folder of «المسح اليومي» named (made if needed); one already there with the same
+   *  name and size is kept and the inbox's taken out. */
+  move?(item: FileItem, day: string): Promise<{ name: string; moved: boolean }>;
 }
+/** Files program 1.6 or later (or the browser itself): scans moved out of the inbox (owner, 25 November 2026). */
+export const movesFromAfar = (version: string | null | undefined) => {
+  if (version === 'browser') return true;
+  const [a, b] = String(version || '').split('.').map(Number);
+  return a > 1 || (a === 1 && b >= 6);
+};
 /** A file's bytes as base64, in pieces (a whole paper at once is too long for the browser's own conversion). */
 export async function toBase64(blob: Blob): Promise<string> {
   const bytes = new Uint8Array(await blob.arrayBuffer()); let s = '';
@@ -121,7 +132,14 @@ export function browserStore(roots: Roots): Store {
     return d;
   };
   return {
-    kind: 'browser', keeps: true, writes: true,
+    kind: 'browser', keeps: true, writes: true, moves: true,
+    async move(item, day) {
+      if (item.root !== 'inbox') throw new Error('النقل من الوارد إلى المسح اليومي فقط.');
+      const r = await this.copy(item, 'daily', [day], item.name);
+      // In its day (copied, or the same file there already): only then taken out of the inbox.
+      await (await at('inbox', item.dir)).removeEntry(item.name);
+      return { name: r.name, moved: true };
+    },
     async write(root, dir, name, blob, replace) {
       const d = await at(root, dir, true);
       if (!replace && await exists(d, name)) return { name, written: false };
@@ -223,7 +241,8 @@ export async function setHelperBridge(bridge: { url: string; apikey: string; key
 export function helperStore(status: HelperStatus): Store {
   const q = (root: RootKey, path: string[]) => `root=${root}&path=${encodeURIComponent(path.join('/'))}`;
   return {
-    kind: 'helper', keeps: true, writes: keepsFromAfar(status.version),
+    kind: 'helper', keeps: true, writes: keepsFromAfar(status.version), moves: movesFromAfar(status.version),
+    move: async (item, day) => (await helperFetch('/move', { method: 'POST', body: JSON.stringify({ path: [...item.dir, item.name].join('/'), to: day }) })).json(),
     write: async (root, dir, name, blob, replace) => (await helperFetch('/write', { method: 'POST', body: JSON.stringify({ root, path: dir.join('/'), name, replace, data: await toBase64(blob) }) })).json(),
     label: root => status.roots[root]?.path || '',
     list: async (root, dir) => (await helperFetch('/list?' + q(root, dir))).json(),
@@ -267,7 +286,7 @@ function offlineError(b: Pick<Bridge, 'name' | 'lastSeen'>) {
  */
 export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause, opts: { offline?: boolean } = {}): Store {
   const listed = new Map<string, Entry[]>(), key = (root: RootKey, dir: string[]) => root + '\u0000' + dir.join('/');
-  async function ask(kind: 'list' | 'read' | 'rename' | 'copy' | 'keep' | 'write', root: RootKey, path: string[], depth = 0, to?: string, data?: string): Promise<{ blob: Blob; mime: string }> {
+  async function ask(kind: 'list' | 'read' | 'rename' | 'copy' | 'keep' | 'write' | 'move', root: RootKey, path: string[], depth = 0, to?: string, data?: string): Promise<{ blob: Blob; mime: string }> {
     // Shown as away: looked again before refusing, since it may have come back since the page opened.
     if (opts.offline) {
       const now = (await (async () => call<{ bridges: Bridge[] }>('bridges'))().catch(() => null))?.bridges.find(x => x.id === bridge.id);
@@ -367,7 +386,16 @@ export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause, opts:
       }
       return name;
     },
-    keeps: keepsFromAfar(bridge.version), writes: keepsFromAfar(bridge.version),
+    keeps: keepsFromAfar(bridge.version), writes: keepsFromAfar(bridge.version), moves: movesFromAfar(bridge.version),
+    // A scan of the inbox moved into its day, by the office computer.
+    move: async (item, day) => {
+      if (item.root !== 'inbox') throw new Error('النقل من الوارد إلى المسح اليومي فقط.');
+      if (!movesFromAfar(bridge.version)) throw new Error('حدّث برنامج الملفات على جهاز المكتب (الإصدار 1.6 أو أحدث) لنقل الملفات من هنا.');
+      const r = JSON.parse(await (await ask('move', 'inbox', [...item.dir, item.name], 0, day)).blob.text()) as { name: string; moved: boolean };
+      const k = key('inbox', item.dir), have = listed.get(k);
+      if (have) listed.set(k, have.filter(e => e.name !== item.name));
+      return r;
+    },
     // A paper into a folder of the payment orders, written by the office computer.
     write: async (root, dir, name, blob, replace) => {
       if (root !== 'orders' || !dir.length) throw new Error('حفظ الأوراق عن بُعد في مجلدات أوامر الأداء فقط.');
@@ -467,7 +495,9 @@ export const safeName = (s: string) => s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, 
 export const caseFileName = (title: string, code: string, original: string) => `${safeName(title)} ${safeName(code)}${ext(original)}`;
 /** The day folder of a date, named as the office names its own: «15-11-2026», day-month-year, no leading zeros
  * (owner, 15 November 2026: the daily scan folder already holds «1-11-2026» … «14-11-2026»). */
-export function dayParts(t: number) { const d = new Date(t); return [`${d.getDate()}-${d.getMonth() + 1}-${d.getFullYear()}`]; }
+// The day in Kuwait, where the scans are made: a scan at half past midnight there is still the evening before in Egypt.
+const kuwaitDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuwait', year: 'numeric', month: 'numeric', day: 'numeric' });
+export function dayParts(t: number) { const [y, m, d] = kuwaitDate.format(new Date(t)).split('-').map(Number); return [`${d}-${m}-${y}`]; }
 export const fileToDaily = (store: Store, item: FileItem) => store.copy(item, 'daily', dayParts(item.modified), item.name);
 export const fileToCase = (store: Store, item: FileItem, code: string, title: string) => store.copy(item, 'cases', [safeName(code)], caseFileName(title, code, item.name));
 /**

@@ -24,7 +24,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = '1.5.0';
+export const VERSION = '1.6.0';
 /** A piece of an answer sent to the server, and the largest file sent to another branch. */
 export const CHUNK = 768 * 1024, MAX_REMOTE_FILE = 50 * 1024 * 1024;
 export const ROOT_KEYS = ['inbox', 'daily', 'cases', 'orders'];
@@ -101,6 +101,34 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
       return { name: n, copied: true };
     }
     throw new Error('يوجد ملفات كثيرة بالاسم نفسه في هذا المجلد.');
+  }
+  /** A scan of «الوارد» moved into its day of «المسح اليومي» («25-11-2026», made if needed) (owner, 25 November 2026:
+   * «add a button that MOVES (cuts) the files … to their appropriate daily scan»): the same name and size already there
+   * (the automatic copy) and the inbox's own is only removed; another file of that name, «name (2).pdf». Never lost: the
+   * scan is in its day before it leaves the inbox. */
+  async function moveToDay(rel, day) {
+    if (!/^\d{1,2}-\d{1,2}-\d{4}$/.test(String(day || ''))) throw Object.assign(new Error('يوم غير صالح.'), { status: 400 });
+    const src = await inside('inbox', rel), s = await fsp.stat(src);
+    if (!s.isFile()) throw Object.assign(new Error('ليس ملفاً.'), { status: 400 });
+    const dir = await inside('daily', [day], { create: true }), want = path.basename(src);
+    const ext = path.extname(want), stem = want.slice(0, want.length - ext.length);
+    for (let i = 1; i < 1000; i++) {
+      const n = i === 1 ? want : `${stem} (${i})${ext}`, dest = path.join(dir, n);
+      const there = await fsp.stat(dest).catch(() => null);
+      if (there) { if (there.isFile() && there.size === s.size) { await fsp.rm(src); log('نُقل من الوارد (موجود في يومه): ' + want); return { name: n, moved: true }; } continue; }
+      try { await fsp.rename(src, dest); }
+      catch (e) {
+        // Another drive: copied, checked, then taken out of the inbox.
+        if (e.code !== 'EXDEV') throw e;
+        await fsp.copyFile(src, dest, fs.constants.COPYFILE_EXCL);
+        await fsp.utimes(dest, s.atime, s.mtime).catch(() => {});
+        if ((await fsp.stat(dest)).size !== s.size) { await fsp.rm(dest, { force: true }); throw new Error('لم يكتمل نقل الملف.'); }
+        await fsp.rm(src);
+      }
+      log('نُقل من الوارد إلى ' + day + ': ' + n);
+      return { name: n, moved: true };
+    }
+    throw new Error('يوجد ملفات كثيرة بالاسم نفسه في هذا اليوم.');
   }
   /** A Word paper made by the app, written into a folder (made if needed) (owner, 24 November 2026: the papers of a
    * delivery of payment orders saved in its own folder): one of that name replaced, or left as it was, as chosen. */
@@ -205,6 +233,12 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
         if (q.root !== 'daily' || p.length < 2) throw new Error('الحفظ باسم مواثيق في المسح اليومي فقط.');
         return await send(q.id, Buffer.from(JSON.stringify(await copy({ root: 'daily', path: p.join('/') }, { root: 'daily', path: [...p.slice(0, -1), KEPT_DIR].join('/') }, String(q.to || '').trim()))), 'application/json');
       }
+      // A scan of the inbox moved into its day of the daily scans, as from this computer.
+      if (q.kind === 'move') {
+        const p = parts(q.path);
+        if (q.root !== 'inbox' || !p.length) throw new Error('النقل عن بُعد من الوارد إلى المسح اليومي فقط.');
+        return await send(q.id, Buffer.from(JSON.stringify(await moveToDay(p, String(q.to || '').trim()))), 'application/json');
+      }
       // A Word paper from afar into a folder of the payment orders; the paper comes with the question, given once.
       if (q.kind === 'write') {
         const p = parts(q.path);
@@ -296,6 +330,7 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
         fs.createReadStream(file).on('error', () => res.destroy()).pipe(res); return;
       }
       if (req.method === 'POST' && url.pathname === '/copy') { const b = await readBody(req); return json(200, await copy(b.from || {}, b.to || {}, b.name)); }
+      if (req.method === 'POST' && url.pathname === '/move') { const b = await readBody(req); return json(200, await moveToDay(parts(b.path), String(b.to || ''))); }
       if (req.method === 'POST' && url.pathname === '/rename') { const b = await readBody(req); return json(200, await rename(b.root, parts(b.path), String(b.from || ''), String(b.to || ''))); }
       if (req.method === 'POST' && url.pathname === '/write') { const b = await readBody(req); return json(200, await writePaper(b.root, parts(b.path), String(b.name || ''), Buffer.from(String(b.data || ''), 'base64'), b.replace === true)); }
       if (req.method === 'POST' && url.pathname === '/note') { const b = await readBody(req); return json(200, await writeNote(b.root, String(b.name || ''), String(b.text ?? ''))); }
