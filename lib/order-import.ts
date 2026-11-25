@@ -1,6 +1,7 @@
 // Collection files from scanned payment-order bundles («أمر أداء» PDFs): what was read, what a person should check,
 // which client the order belongs to, and the new file's details. Reading happens on the user's own computer.
 import { normalizeSearch } from './case-browse.ts';
+import { civilIdValid } from './collections.ts';
 import { amountInWords, blankDocument, oddName, type DocumentData, type Evidence } from './document-fields.ts';
 
 /** The fields a new collection file takes from the order, in the order they are checked on screen. */
@@ -110,9 +111,29 @@ function autoFromName(read: string, source: string): string {
  * misread them, and those files all agree (owner, 25 November 2026: «just fill the mistakes but teach the app to be
  * better»: six names and two nationalities were found this way).
  */
+/** Letters to change, add or drop to turn one word into another. */
+function editDistance(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
 export function fromSameDebtor<F extends { archived?: boolean; payload: Record<string, unknown> }>(read: DocumentData, files: F[]): DocumentData {
-  const civil = String(read.civilId || '').trim();
+  let civil = String(read.civilId || '').trim();
   if (!civil) return read;
+  // A civil ID failing its check digit, one or two digits away from the valid one of the same person (the same first two
+  // names) on another file: that one (owner, 25 November 2026: two files had 260080600527 for 260060600527).
+  if (!civilIdValid(civil)) {
+    // The names may be misread too («اديلم» / «اديام»): the same first name, and the whole name within three letters.
+    const plainName = (v: unknown) => normalizeSearch(String(v ?? '')).replace(/ى/g, 'ي').trim(), mine = plainName(read.defendant);
+    const same = (v: unknown) => { const o = plainName(v); return !!mine && o.split(' ')[0] === mine.split(' ')[0] && editDistance(o, mine) <= 3; };
+    const near = [...new Set(files.map(f => String(f.payload.civilId || '').trim()).filter(v => /^\d{12}$/.test(v) && civilIdValid(v)
+      && [...v].filter((c, i) => c !== civil[i]).length <= 2 && files.some(f => f.payload.civilId === v && same(f.payload.defendant))))];
+    if (near.length === 1) { civil = near[0]; read = { ...read, civilId: civil }; }
+  }
   const same = files.filter(f => String(f.payload.civilId || '').trim() === civil);
   const one = (values: unknown[], key = (v: string) => v) => { const vs = [...new Set(values.map(v => String(v ?? '').trim()).filter(Boolean))]; return new Set(vs.map(key)).size === 1 ? vs.sort((a, b) => b.length - a.length)[0] : ''; };
   const nameKey = (v: string) => normalizeSearch(v).replace(/ى/g, 'ي');

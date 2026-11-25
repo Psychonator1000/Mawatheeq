@@ -124,5 +124,9 @@ assert.equal(withAllParties({ ...blankDocument(), company: 'شركة الاتص�
  const torn = [...files, { id: 'c', payload: { civilId: '295041800574', defendant: 'خالد سالم', nationality: 'مصر' } }];
  assert.deepEqual([fromSameDebtor(read, torn).defendant, fromSameDebtor(read, torn).nationality], ['المبلغ', ''], 'Files that disagree give nothing');
  assert.equal(fillEmpty({ defendant: 'حبيبه محمد alae الهكري', evidence: [] }, { ...blankDocument(), defendant: 'حبيبه محمد صالح الهكري' }).defendant, 'حبيبه محمد صالح الهكري');
- assert.equal(fillEmpty({ defendant: 'سالم احمد', evidence: [] }, { ...blankDocument(), defendant: 'سالم احمد علي' }).defendant, 'سالم احمد', 'A sound name on the file is never replaced');}
+ assert.equal(fillEmpty({ defendant: 'سالم احمد', evidence: [] }, { ...blankDocument(), defendant: 'سالم احمد علي' }).defendant, 'سالم احمد', 'A sound name on the file is never replaced');
+ // A civil ID one digit off the same person's valid one is put right; another person's is never taken.
+ const people = [{ id: 'p', payload: { civilId: '260060600527', defendant: 'سلامه اديام حسن العنتزي', nationality: 'كويتي الجنسية' } }];
+ assert.equal(fromSameDebtor({ ...blankDocument(), civilId: '260080600527', defendant: 'سلامه اديلم حسن العنزي' }, people).civilId, '260060600527');
+ assert.equal(fromSameDebtor({ ...blankDocument(), civilId: '260080600527', defendant: 'خالد سالم' }, people).civilId, '260080600527');}
 console.log('Passed order import: fields to check, client from the creditor\'s name, new file details and bundle documents, client lists of payment orders, completing files made from a list, the claim\'s company lines in order.');
