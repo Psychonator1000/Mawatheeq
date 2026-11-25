@@ -4,6 +4,7 @@
 // asks with nothing to install: the same questions and pieces as «برنامج الملفات» (public/helper/mawatheeq-files.mjs),
 // through the server's mawatheeq_files_bridge. Seeing and downloading only; nothing is written from afar.
 import { dailyToCase, inTurns, keepScan, renameDaily, ROOT_KEYS, type Entry, type RootKey, type Store } from './file-room.ts';
+import { steadySleep } from './steady.ts';
 
 export type BridgeConn = { url: string; apikey: string; key: string };
 export type BridgeState = { state: 'starting' | 'on' | 'error' | 'revoked'; error: string; name: string };
@@ -36,7 +37,7 @@ function parts(path: string) {
  */
 export function bridgeLoop(conn: BridgeConn, store: Store, has: (k: RootKey) => boolean, onState: (s: BridgeState) => void, fetchImpl: typeof fetch = (...a) => fetch(...a)) {
   const state: BridgeState = { state: 'starting', error: '', name: '' };
-  let hello = 0, timer: ReturnType<typeof setTimeout> | null = null, stopped = false;
+  let hello = 0, started = false, stopped = false;
   const running = new Set<Promise<void>>();
   const tell = () => onState({ ...state });
   async function call<T>(action: string, data: Record<string, unknown> = {}): Promise<T> {
@@ -134,12 +135,13 @@ export function bridgeLoop(conn: BridgeConn, store: Store, has: (k: RootKey) => 
       return err.code === '28000' ? 60000 : 10000;
     }
   }
-  const loop = async () => { const wait = await tick(); if (!stopped) timer = setTimeout(loop, wait); };
+  // Its waits keep their time when this page is in a hidden tab (lib/steady.ts): other branches are answered as fast.
+  const loop = async () => { while (!stopped) { const wait = await tick(); if (stopped) break; await steadySleep(wait); } };
   return {
     tick,
     /** Until every answer started so far is sent. */
     async settled() { while (running.size) await Promise.all([...running]); },
-    start() { if (!timer && !stopped) { tell(); timer = setTimeout(loop, 0); } },
-    stop() { stopped = true; if (timer) clearTimeout(timer); timer = null; },
+    start() { if (!started && !stopped) { started = true; tell(); void loop(); } },
+    stop() { stopped = true; },
   };
 }

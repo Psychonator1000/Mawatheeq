@@ -11,6 +11,7 @@
 // allowed to answer (remoteStore below): that passes through the server for a moment and is cleared.
 
 import { splitOfficeName } from './scan-names.ts';
+import { steadySleep } from './steady.ts';
 export type RootKey = 'inbox' | 'daily' | 'cases' | 'orders';
 export const ROOTS: Record<RootKey, { label: string; hint: string }> = {
   inbox: { label: 'الوارد من الماسح', hint: 'المجلد الذي يحفظ فيه الماسح الضوئي الملفات على الشبكة.' },
@@ -237,7 +238,8 @@ export function helperStore(status: HelperStatus): Store {
 /** An office computer whose «برنامج الملفات» answers other branches (owner, 15 November 2026). */
 export type Bridge = { id: string; name: string; online: boolean; lastSeen: string | null; version: string | null; roots: Partial<Record<RootKey, { label: string; ok: boolean }>> };
 export type FilesCall = <T>(action: string, data?: Record<string, unknown>) => Promise<T>;
-const pause = (ms: number) => new Promise(r => setTimeout(r, ms));
+// Asking the office computer goes on at its pace when this page is in a hidden tab (lib/steady.ts).
+const pause = (ms: number) => steadySleep(ms);
 /** Told (on window) when another office computer answers in place of the one this page uses. */
 export const REMOTE_SWITCH = 'mawatheeq:remote-switch';
 /** Told (on window) when a newer listing of a folder arrived from the office computer than the one shown. */
@@ -271,9 +273,17 @@ export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause, opts:
       const now = (await (async () => call<{ bridges: Bridge[] }>('bridges'))().catch(() => null))?.bridges.find(x => x.id === bridge.id);
       if (!now?.online) throw offlineError(now || bridge);
     }
-    const { id } = await call<{ id: string }>('ask', { bridgeId: bridge.id, kind, root, path: path.join('/'), depth, ...(to ? { to } : {}), ...(data ? { data } : {}) });
+    // The database is everyone's: files read from afar go a few at a time for the whole office, and one asked to wait
+    // («MW429») is asked again a little later, by itself (owner, 25 November 2026: «it was stuck to everyone»).
+    const start = Date.now(); let checked = start, id = '';
+    for (let tries = 0; !id; tries++) {
+      try { ({ id } = await call<{ id: string }>('ask', { bridgeId: bridge.id, kind, root, path: path.join('/'), depth, ...(to ? { to } : {}), ...(data ? { data } : {}) })); }
+      catch (e) {
+        if ((e as { code?: string }).code !== 'MW429' || Date.now() - start > 30 * 60000) throw e;
+        await wait(Math.min(20000, 3000 + tries * 2000));
+      }
+    }
     // A big folder can take the office computer minutes over the network share: waited for while it is being answered.
-    const start = Date.now(); let checked = start;
     for (let gap = 300; ; gap = Math.min(1500, gap + 200)) {
       const r = await call<{ status: string; chunks: number | null; mime: string | null; error: string | null }>('poll', { id });
       if (r.status === 'failed') throw new Error(r.error || 'تعذر الوصول إلى جهاز المكتب.');

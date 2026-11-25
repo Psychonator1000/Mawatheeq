@@ -43,4 +43,42 @@ assert.equal((await d('set_delivery', { items: [id], delivery: 'تسليم آخ�
 assert.equal((await d('records_page', {})).find(x => x.id === id).delivery, 'تسليم آخر');
 await assert.rejects(d('set_delivery', { items: [id], delivery: '  ' }), /اسم التسليم/);
 await assert.rejects(d('set_delivery', { items: [crypto.randomUUID()], delivery: 'x' }));
-console.log('Passed printed marks: each paper marked printed with when and by whom, taken back, bad kinds refused; each file\'s delivery recorded once, changed only when asked.');
+// A delivery's orders read by several office computers at once (owner, 25 November 2026: «faster to work with … if
+// you're going to sacrifice quality then I'd rather not»): each order taken by one computer at a time, the next one to
+// the next computer; given back, or left by a computer that stopped answering, it is free again; told as read or not.
+await db.exec('reset role');await db.exec(fs.readFileSync('supabase/migrations/20270106000000_order_readings.sql','utf8'));await db.exec('set role anon'); // safe to run again
+const deliv = 'تسليم عدد 3 امر اداء 25-11-2026';
+assert.equal((await d('reading_add', { delivery: deliv, files: ['111111111.pdf', '222222222.pdf', '333333333.pdf'] })).added, 3);
+assert.equal((await d('reading_add', { delivery: deliv, files: ['111111111.pdf'] })).added, 0, 'Not added twice');
+await assert.rejects(d('reading_add', { delivery: deliv, files: ['../x.pdf'] }), /اسم أمر/);
+await assert.rejects(d('reading_add', { delivery: deliv, files: ['x.docx'] }), /اسم أمر/);
+await assert.rejects(d('reading_take', {}), /جهاز/);
+const a1 = await d('reading_take', { device: 'pc-a' }), b1 = await d('reading_take', { device: 'pc-b' }), a2 = await d('reading_take', { device: 'pc-a' });
+assert.deepEqual([a1.file, b1.file, a2.file], ['111111111.pdf', '222222222.pdf', '333333333.pdf'], 'Each order to one computer');
+assert.equal((await d('reading_take', { device: 'pc-c' })).id, null, 'Nothing left to take');
+let st = (await d('reading_state', {})).deliveries.find(x => x.delivery === deliv);
+assert.deepEqual([st.waiting, st.reading, st.computers, st.done, st.failed], [0, 3, 2, 0, 0]);
+await d('reading_done', { id: a1.id, outcome: 'made' });
+await d('reading_done', { id: b1.id, error: 'لم يُقرأ شيء من هذا الملف.' });
+await d('reading_release', { id: a2.id });
+await assert.rejects(d('reading_done', { id: a2.id, outcome: 'nope' }), /نتيجة/);
+st = (await d('reading_state', { delivery: deliv }));
+assert.deepEqual(st.files.map(f => [f.file, f.status]), [['111111111.pdf', 'done'], ['222222222.pdf', 'failed'], ['333333333.pdf', 'waiting']]);
+assert.equal(st.files[1].error, 'لم يُقرأ شيء من هذا الملف.');
+// Read by another computer meanwhile: a late report changes nothing.
+await d('reading_done', { id: a1.id, error: 'late' });
+assert.equal((await d('reading_state', { delivery: deliv })).files[0].status, 'done');
+// One not read is tried again when added again; one read is not.
+assert.equal((await d('reading_add', { delivery: deliv, files: ['111111111.pdf', '222222222.pdf'] })).added, 1);
+// Left by a computer that stopped answering: free again once its time runs out, and after three such tries, told as not read.
+await db.exec('reset role');await db.exec(`update mawatheeq_private.order_readings set status='taken',device='gone',taken_until=now()-interval '1 minute',tries=1 where file_name='333333333.pdf'`);await db.exec('set role anon');
+assert.equal((await d('reading_take', { device: 'pc-b', delivery: deliv })).file, '333333333.pdf', 'Taken over from the computer that left (the oldest first)');
+assert.equal((await d('reading_take', { device: 'pc-a', delivery: deliv })).file, '222222222.pdf', 'Then the order added again');
+await db.exec('reset role');await db.exec(`update mawatheeq_private.order_readings set taken_until=now()-interval '1 minute',tries=3 where file_name='333333333.pdf'`);await db.exec('set role anon');
+assert.equal((await d('reading_take', { device: 'pc-b', delivery: deliv })).id, null);
+assert.equal((await d('reading_state', { delivery: deliv })).files[2].status, 'failed', 'Three tries: told as not read');
+// Only who may change collection files.
+await db.exec('reset role');await db.query("insert into mawatheeq_private.accounts(username,password_hash,must_change_password) values('viewer',extensions.crypt('Synthetic-password-123',extensions.gen_salt('bf',4)),false)");await db.exec('set role anon');
+const v = await rpc('mawatheeq_local_login', ['viewer', 'Synthetic-password-123']);
+await assert.rejects(rpc('mawatheeq_department_request', [v.token, 'reading_take', JSON.stringify({ workspace: 'collections', device: 'x' })]));
+console.log('Passed printed marks: each paper marked printed with when and by whom, taken back, bad kinds refused; each file\'s delivery recorded once, changed only when asked; a delivery\'s orders shared between computers, one each, taken over when one stops, told as read or not.');

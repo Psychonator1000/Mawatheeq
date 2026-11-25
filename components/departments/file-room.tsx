@@ -31,6 +31,7 @@ import {zipFileName} from '@/lib/zip-names';
 import {SCAN_KINDS,isSessionNote,officeName,splitOfficeName} from '@/lib/scan-names';
 import {hintKey,scanReading,useScanReading} from '@/lib/scan-reading';
 import {useOrderReading} from '@/lib/order-reading';
+import {addOrders,joinReading,leaveReading,shareStore,sharedFiles,useSharedReading,type SharedFile} from '@/lib/order-share';
 
 type Tab='inbox'|'daily'|'cases'|'orders'|'explore'|'setup';
 /** How this browser reaches the folders: through «برنامج الملفات» (any browser), the browser's own folder access (Chrome or Edge), or not yet. */
@@ -38,6 +39,8 @@ type Way={kind:'helper';status:HelperStatus}|{kind:'browser';roots:Roots;ok:Reco
 const size=(n:number)=>n>=1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
 const when=(t:number)=>{const d=new Date(t),iso=d.toISOString().slice(0,10),today=todayISO();return (iso===today?'اليوم':formatDate(iso))+' '+d.toTimeString().slice(0,5)};
 // «عدد ملفات» with the right number form.
+const ordersAr=(n:number)=>n===1?'أمر واحد':n===2?'أمران':n%100>=3&&n%100<=10?`${n} أوامر`:`${n} أمراً`;
+const computersAr=(n:number)=>n===1?'جهاز واحد':n===2?'جهازان':n%100>=3&&n%100<=10?`${n} أجهزة`:`${n} جهازاً`;
 const filesAr=(n:number)=>n===0?'لا ملفات':n===1?'ملف واحد':n===2?'ملفان':n%100>=3&&n%100<=10?`${n} ملفات`:`${n} ملفاً`;
 const placedFilesAr=(n:number)=>n===1?'رُتب ملف واحد':n===2?'رُتب ملفان':n%100>=3&&n%100<=10?`رُتبت ${n} ملفات`:`رُتب ${n} ملفاً`;
 
@@ -103,6 +106,7 @@ export default function FileRoom({cases,access}:{cases:CaseSummary[];access:Perm
   {remote&&(way.offline?<div className="notice soft" role="status"><Globe size={16} aria-hidden/><span>«{way.bridge.name}» غير متصل الآن{way.bridge.lastSeen?` (آخر اتصال ${when(Date.parse(way.bridge.lastSeen))})`:''}. تُعرض قوائم مجلداته كما رآها هذا الجهاز آخر مرة؛ فتح الملفات وتنزيلها يعودان حين يتصل. اضغط «تحديث» بعد تشغيله.</span></div>
    :<div className="notice" role="status"><Globe size={16} aria-hidden/><span>تتصفح ملفات «{way.bridge.name}» من فرع آخر: عرض وتنزيل وتسمية الملفات في المسح اليومي وملفات القضايا، والنسخ إلى القضايا وأوامر الأداء من جهاز المكتب نفسه. تظهر القوائم فوراً كما رآها هذا الجهاز آخر مرة، وتُحدَّث من جهاز المكتب في الخلفية.</span></div>)}
   {missing.length>0&&!blocked.length&&tab!=='setup'&&!remote&&<div className="notice" role="status"><FolderPlus size={16}/><span>لم يُحدد بعد: {missing.map(k=>ROOTS[k].label).join('، ')}.</span><button type="button" className="btn" onClick={()=>setTab('setup')}>تحديد المجلدات</button></div>}
+  {ready('orders')&&access.canEdit&&canOpen(access,'collections')&&!(remote&&way.offline)&&<SharedReadingNotice store={store}/>}
   <div className="work-desk-body">
    {tab==='setup'&&(way.kind==='helper'?<HelperSetup status={way.status} onSaved={status=>setWay({kind:'helper',status})}/>:way.kind==='browser'?<BrowserSetup roots={way.roots} ok={way.ok} onSaved={reload}/>:null)}
    {tab==='inbox'&&(ready('inbox')?<InboxTab key={tick} store={store} ready={ready} cases={cases} canEdit={access.canEdit&&!remote} onHold={setHeld}/>:need('inbox'))}
@@ -314,6 +318,20 @@ function InboxTab({store,ready,cases,canEdit,onHold}:{store:Store;ready:(k:RootK
  </>;
 }
 
+/**
+ * The orders the office's computers read together (owner, 25 November 2026: «faster to work with … make sure any task is
+ * background driven»): told on every tab of «الملفات» while any are left, with how many computers read them; this
+ * computer helps when someone on it chooses to, and goes on helping on other pages and in a hidden tab.
+ */
+function SharedReadingNotice({store}:{store:Store}){
+ const {joined,deliveries}=useSharedReading();
+ // Kept after this page is left: the computer goes on helping with the folders it reached.
+ useEffect(()=>{shareStore(store)},[store]);
+ const open=deliveries.filter(d=>d.waiting+d.reading>0);if(!open.length)return null;
+ const left=open.reduce((n,d)=>n+d.waiting+d.reading,0),computers=open.reduce((n,d)=>n+d.computers,0);
+ return <div className="notice" role="status" aria-label="القراءة المشتركة"><FileText size={16} aria-hidden/><span>تُقرأ أوامر الأداء على أجهزة المكتب: بقي {ordersAr(left)} في {open.map(d=>`«${d.delivery}»`).join('، ')}{computers?`، يقرؤها الآن ${computersAr(computers)}`:''}.{joined?' هذا الجهاز يساعد في القراءة.':''}</span>
+  {joined?<button type="button" className="btn" onClick={()=>void leaveReading()}>إيقاف مساعدة هذا الجهاز</button>:<button type="button" className="btn primary" onClick={joinReading}>المساعدة في القراءة من هذا الجهاز</button>}</div>;
+}
 /** «المسح اليومي»: each day's scans, day by day, and the files of a chosen day. */
 /** Whether a scan still has the scanner's name (DOC001.pdf, scan-0004.pdf): no Arabic in it yet. */
 const unnamed=(name:string)=>!/[؀-ۿ]/.test(name);
@@ -594,8 +612,12 @@ function FolderPapers({folder,store,canSave,onClose}:{folder:Folder;store:Store;
  const [progress,setProgress]=useState<{done:number;total:number}|null>(null),[preview,setPreview]=useState<WordItem[]|null>(null),[failed,setFailed]=useState<{name:string;reason:string}[]>([]);
  // This folder's orders still being read in the background (owner, 25 November 2026: «left it for half an hour and now
  // it's recounting?»): told as such, never offered to be added again; read afresh when the last of them is saved.
- const {items:reading}=useOrderReading(),mine=reading.filter(i=>i.delivery===folder.name),inReading=new Set(mine.map(i=>i.file.name));
- const left=mine.filter(i=>i.status==='waiting'||i.status==='reading').length,stuck=mine.length-left,[fetched,setFetched]=useState(0),wasLeft=useRef(left);
+ const {items:reading}=useOrderReading(),mine=reading.filter(i=>i.delivery===folder.name&&!i.job),inReading=new Set(mine.map(i=>i.file.name));
+ // Read by the office's computers together (lib/order-share.ts): how many are left, read and not read.
+ const {deliveries,joined}=useSharedReading(),together=deliveries.find(d=>d.delivery===folder.name),[shared,setShared]=useState<SharedFile[]>([]);
+ const sharedLeft=together?together.waiting+together.reading:0,sharedDone=together?.done||0,sharedFailed=shared.filter(f=>f.status==='failed');
+ useEffect(()=>{let live=true;sharedFiles(folder.name).then(f=>{if(live)setShared(f)}).catch(()=>{});return()=>{live=false}},[folder.name,sharedLeft,sharedDone]);
+ const local=mine.filter(i=>i.status==='waiting'||i.status==='reading').length,stuck=mine.length-local,left=local+sharedLeft,[fetched,setFetched]=useState(0),wasLeft=useRef(left);
  useEffect(()=>{if(wasLeft.current>0&&left===0)setFetched(n=>n+1);wasLeft.current=left},[left]);
  // Read afresh each time the panel opens: files made from the folder's orders since show at once.
  useEffect(()=>{let live=true;(collectionFiles=departmentPages<CollectionRecord>('collections','records_page').then(r=>r.filter(x=>x.kind==='file'&&!x.archived)))
@@ -610,7 +632,7 @@ function FolderPapers({folder,store,canSave,onClose}:{folder:Folder;store:Store;
    if(!r)none.push(x.name);else if(!seen.has(r.id)){seen.add(r.id);found.push(r)}}
   return {found,none};
  },[records,folder]);
- const rest=(match?.none||[]).filter(n=>!inReading.has(n));
+ const onList=new Set(shared.map(f=>f.file)),rest=(match?.none||[]).filter(n=>!inReading.has(n)&&!onList.has(n));
  const ready=(match?.found||[]).filter(r=>wanted.every(k=>!missingDocumentFields(r.payload,k).length)),lacking=(match?.found||[]).filter(r=>!ready.includes(r));
  // The papers saved in the delivery's own folder too, «حافظة» and «صحيفة دعوى» inside it (owner, 24 November 2026: «I
  // need this button to also save automatically as subfolders inside the main folder … if it got printed again then ask to
@@ -637,25 +659,16 @@ function FolderPapers({folder,store,canSave,onClose}:{folder:Folder;store:Store;
   if(failed.length)toast.error('تعذر حفظ بعض الأوراق في المجلد: '+failed.slice(0,3).join(' · '));
  }
  // The orders of the folder with no collection file yet, made into collection files from here (owner, 24 November 2026:
- // «add awamr al adaa in the collection by a click of a button … they should be saved once read»): each PDF fetched in
- // turn and given to the orders' reading, which goes on in the background on this computer and saves each order as its
- // file once read, with this folder as its delivery (lib/order-auto.ts).
- const [queuing,setQueuing]=useState<{done:number;total:number}|null>(null);
- async function readOrders(names:string[]){
-  const {orderReading}=await import('@/lib/order-reading');
-  const queued=new Set(orderReading.get().items.filter(i=>i.status!=='failed').map(i=>i.file.name));
-  const todo=(folder.files||[]).filter(x=>names.includes(x.name)&&!queued.has(x.name));
-  if(!todo.length){toast.message('هذه الأوامر في القراءة بالفعل؛ تابعها وراجعها من «التحصيل».');return}
-  setQueuing({done:0,total:todo.length});let added=0;const failed:string[]=[];
-  for(const x of todo){
-   try{const blob=await readFile(store,x);orderReading.start([new File([blob],x.name,{type:'application/pdf',lastModified:x.modified})],undefined,folder.name);added++}
-   catch(e){failed.push(`${x.name}: ${(e as Error).message}`)}
-   setQueuing(q=>q&&{...q,done:q.done+1});
-  }
-  setQueuing(null);
-  if(added)toast.success(`بدأت قراءة ${added===1?'أمر واحد':added===2?'أمرين':added<=10?added+' أوامر':added+' أمراً'}: يُحفظ كل أمر ملفاً في «التحصيل» حين يُقرأ. تستمر القراءة على هذا الجهاز وإن انتقلت إلى صفحة أخرى.`);
-  if(failed.length)toast.error('تعذر جلب بعض الأوامر: '+failed.slice(0,3).join(' · '));
- }
+ // «add awamr al adaa in the collection by a click of a button … they should be saved once read»): put on the list the
+ // office's computers read together (owner, 25 November 2026: «faster to work with»), this one helping; each order is
+ // fetched by the computer that takes it, read the same way as any order and saved as its file, with this folder as its
+ // delivery.
+ const [queuing,setQueuing]=useState(false);
+ async function add(names:string[]){if(!names.length||queuing)return;setQueuing(true);
+  try{const n=await addOrders(folder.name,names);setShared(await sharedFiles(folder.name).catch(()=>shared));
+   if(n)toast.success(`أُضيف ${ordersAr(n)} إلى القراءة: يقرؤها هذا الجهاز ومعه كل جهاز في المكتب يساعد، ويُحفظ كل أمر في «التحصيل» حين يُقرأ. تستمر القراءة وإن انتقلت إلى صفحة أو تبويب آخر.`);
+   else toast.message('هذه الأوامر في القراءة بالفعل.')}
+  catch(e){toast.error((e as Error).message)}finally{setQueuing(false)}}
  async function run(){setFailed([]);try{const {made,failed}=await makePapers(ready,wanted,(done,total)=>setProgress({done,total}));setFailed(failed);if(failed.length)toast.error(`تعذر إنشاء ${failed.length} مستند.`);if(made.length){if(saves)await save(made);setPreview(made)}}finally{setProgress(null)}}
  return <div className="folder-papers" role="region" aria-label={'طباعة '+folder.name}>
   {!match?<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ مطابقة الملفات بملفات التحصيل…</p>:<>
@@ -663,10 +676,14 @@ function FolderPapers({folder,store,canSave,onClose}:{folder:Folder;store:Store;
    <p className="subtitle">{match.found.length?`${match.found.length} من ملفات المجلد لها ملف تحصيل: ${ready.length} جاهز`+(lacking.length?`، و${lacking.length} ينقصه شيء`:''):'لا ملف تحصيل لأي ملف في هذا المجلد.'}{match.none.length?` · ${match.none.length} بلا ملف تحصيل بالرقم الآلي في اسمه`:''}</p>
    {lacking.length>0&&<p className="muted folder-papers-lacking">ينقصها: {lacking.slice(0,6).map(r=>`${tidyName(r.payload.defendant||r.payload.code||'')} (${wanted.flatMap(k=>missingDocumentFields(r.payload,k)).filter((v,i,a)=>a.indexOf(v)===i).slice(0,3).join('، ')})`).join(' · ')}{lacking.length>6?` و${lacking.length-6} غيرها`:''}</p>}
    <div className="batch-bar"><button type="button" className="btn primary" disabled={!ready.length||!!progress} onClick={()=>void run()}>{progress?<><LoaderCircle className="spin" size={14}/> جارٍ الإنشاء {progress.done} من {progress.total}…</>:<><Printer size={14}/> معاينة وطباعة {wanted.map(k=>PAPER_LABELS[k]).join(' و')} ({ready.length})</>}</button><button type="button" className="btn" onClick={onClose}>إغلاق</button></div>
-   {left>0&&<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> تُقرأ {left===1?'أمر واحد':left===2?'أمران':left<=10?left+' أوامر':left+' أمراً'} من هذا المجلد في الخلفية، ويُحفظ كل أمر في «التحصيل» حين يُقرأ.</p>}
+   {sharedLeft>0&&<div className="batch-bar shared-reading"><p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> بقي {ordersAr(sharedLeft)} من هذا المجلد{together?.reading?`، يُقرأ ${together.reading===1?'واحد':together.reading} منها الآن على ${computersAr(together.computers)}`:''}{sharedDone?` · حُفظ ${ordersAr(sharedDone)}`:''}. يُحفظ كل أمر في «التحصيل» حين يُقرأ.</p>
+    {canSave&&(joined?<button type="button" className="btn" onClick={()=>void leaveReading()} title="يكمل هذا الجهاز الأمر الذي يقرؤه، ويترك الباقي لغيره">إيقاف مساعدة هذا الجهاز</button>:<button type="button" className="btn primary" onClick={joinReading}>المساعدة في القراءة من هذا الجهاز</button>)}</div>}
+   {local>0&&<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> تُقرأ {ordersAr(local)} من هذا المجلد في الخلفية على هذا الجهاز، ويُحفظ كل أمر في «التحصيل» حين يُقرأ.</p>}
+   {sharedFailed.length>0&&<div className="batch-bar"><p className="muted">لم {sharedFailed.length===1?'يُقرأ':'تُقرأ'} {ordersAr(sharedFailed.length)}: {sharedFailed.slice(0,3).map(f=>`${f.file} (${f.error||'تعذرت القراءة'})`).join(' · ')}{sharedFailed.length>3?` و${sharedFailed.length-3} غيرها`:''}</p>
+    {canSave&&<button type="button" className="btn" disabled={queuing} onClick={()=>void add(sharedFailed.map(f=>f.file))}>إعادة المحاولة ({sharedFailed.length})</button>}</div>}
    {stuck>0&&<p className="muted">{stuck===1?'أمر واحد لم يُحفظ':stuck===2?'أمران لم يُحفظا':stuck+' أوامر لم تُحفظ'} تلقائياً: راجعها من شريط القراءة في «التحصيل».</p>}
-   {canSave&&rest.length>0&&<div className="batch-bar">{queuing?<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ جلب الأوامر {queuing.done} من {queuing.total}…</p>
-    :<button type="button" className="btn" onClick={()=>void readOrders(rest)} title="تُقرأ أوامر هذا المجلد التي لا ملف تحصيل لها، ويُحفظ كل أمر ملفاً في «التحصيل» حين يُقرأ"><FileText size={14}/> إضافة {rest.length===1?'أمر واحد':rest.length===2?'أمرين':`${rest.length} ${rest.length%100>=3&&rest.length%100<=10?'أوامر':'أمراً'}`} إلى التحصيل</button>}</div>}
+   {canSave&&rest.length>0&&<div className="batch-bar">{queuing?<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ الإضافة…</p>
+    :<button type="button" className="btn" onClick={()=>void add(rest)} title="تُقرأ أوامر هذا المجلد التي لا ملف تحصيل لها، ويُحفظ كل أمر ملفاً في «التحصيل» حين يُقرأ"><FileText size={14}/> إضافة {rest.length===1?'أمر واحد':rest.length===2?'أمرين':`${rest.length} ${rest.length%100>=3&&rest.length%100<=10?'أوامر':'أمراً'}`} إلى التحصيل</button>}</div>}
    {canSave&&!saves&&<p className="muted">لحفظ الأوراق في هذا المجلد يلزم برنامج الملفات 1.5 على جهاز المكتب.</p>}
    {saves&&<p className="muted">تُحفظ الأوراق أيضاً في مجلدي «{PAPER.bundle}» و«{PAPER.claim}» داخل هذا المجلد.</p>}
    {saving&&<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ الحفظ في المجلد {saving.done} من {saving.total}…</p>}

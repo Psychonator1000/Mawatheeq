@@ -16,6 +16,8 @@ export type OrderItem = {
   only?: Only;
   /** Saved as a collection file once read, recording this delivery (a folder of «أوامر الأداء» read whole from «الملفات»). */
   delivery?: string;
+  /** Taken from the orders shared between the office's computers (lib/order-share.ts): told how it went. */
+  job?: string;
 };
 export type Only = { pages: number[]; auto: string; need: string[] };
 type State = { items: OrderItem[]; running: boolean; open: boolean };
@@ -36,12 +38,15 @@ const listeners = new Set<() => void>();
 const saved = new Map<string, { made: number; completed: number; same: number }>();
 const tally = (delivery: string, r: 'made' | 'completed' | 'same') => { const t = saved.get(delivery) || { made: 0, completed: 0, same: 0 }; t[r]++; saved.set(delivery, t); };
 const set = (next: Partial<State>) => { state = { ...state, ...next }; listeners.forEach(l => l()); };
+/** Tells the shared list how an order taken from it went: read and saved, not read, or given back unread. */
+const report = (job: string, data: Record<string, unknown>, action = 'reading_done') =>
+  void import('./local-auth').then(m => m.departmentRequest(action, { workspace: 'collections', id: job, ...data })).catch(() => {});
 
 // What is kept of each order: its file always, what was read once it was read, and the person's choices on it.
 const added = new Map<string, number>();
 const stored = (i: OrderItem): StoredOrder => ({
   id: i.id, user: cachedUser()?.id || '', at: added.get(i.id) ?? Date.now(), name: i.file.name, type: i.file.type, lastModified: i.file.lastModified, file: i.file,
-  status: i.status === 'reading' ? 'waiting' : i.status, data: i.data, client: i.client, skip: i.skip, error: i.error, only: i.only, delivery: i.delivery,
+  status: i.status === 'reading' ? 'waiting' : i.status, data: i.data, client: i.client, skip: i.skip, error: i.error, only: i.only, delivery: i.delivery, job: i.job,
 });
 const keep = (ids: string[]) => { const list = state.items.filter(i => ids.includes(i.id)).map(stored); if (list[0]?.user) void putOrders(list); };
 
@@ -133,12 +138,13 @@ async function run() {
           patchOrder(it.id, { status: 'ready', progress: 100, data });
           // A delivery read whole from «الملفات»: saved as its collection file at once; left here to check when it fails.
           if (it.delivery) {
-            try { const r = await (await import('./order-auto')).saveReadOrder(data, it.file.name, it.delivery); tally(it.delivery, r); orderReading.remove([it.id]); }
-            catch (e) { patchOrder(it.id, { error: 'لم يُحفظ تلقائياً: ' + (e as Error).message }); }
+            try { const r = await (await import('./order-auto')).saveReadOrder(data, it.file.name, it.delivery); tally(it.delivery, r); if (it.job) report(it.job, { outcome: r }); orderReading.remove([it.id]); }
+            catch (e) { patchOrder(it.id, { error: 'لم يُحفظ تلقائياً: ' + (e as Error).message }); if (it.job) report(it.job, { error: 'لم يُحفظ تلقائياً: ' + (e as Error).message }); }
           }
         } catch (e) {
           if (ctrl.signal.aborted) { patchOrder(it.id, { status: 'waiting', progress: 0, message: 'أُوقفت القراءة' }); break; }
           patchOrder(it.id, { status: 'failed', error: (e as Error).message });
+          if (it.job) report(it.job, { error: (e as Error).message });
         }
       }
     } finally { await engine.close(); }
@@ -165,7 +171,7 @@ async function restore() {
   const back: OrderItem[] = kept.filter(o => !known.has(o.id)).map(o => {
     added.set(o.id, o.at);
     return { id: o.id, file: new File([o.file], o.name, { type: o.type, lastModified: o.lastModified }), status: o.status, progress: o.status === 'waiting' ? 0 : 100,
-      message: o.status === 'waiting' ? 'بانتظار القراءة' : '', data: o.data as DocumentData | undefined, client: o.client, skip: o.skip, error: o.error, only: o.only as Only | undefined, delivery: o.delivery };
+      message: o.status === 'waiting' ? 'بانتظار القراءة' : '', data: o.data as DocumentData | undefined, client: o.client, skip: o.skip, error: o.error, only: o.only as Only | undefined, delivery: o.delivery, job: o.job };
   });
   if (!back.length) return;
   set({ items: [...back, ...state.items] });
@@ -174,9 +180,9 @@ async function restore() {
 
 export const orderReading = {
   /** Adds PDFs to the queue (and keeps them) and starts reading if it is not already. */
-  start(files: File[], only?: (file: File) => Only | undefined, delivery?: string) {
+  start(files: File[], only?: (file: File) => Only | undefined, delivery?: string, job?: string) {
     const now = Date.now();
-    const fresh = files.map((file, n) => { const id = crypto.randomUUID(); added.set(id, now + n); return { id, file, status: 'waiting' as const, progress: 0, message: 'بانتظار القراءة', skip: false, only: only?.(file), ...(delivery ? { delivery } : {}) }; });
+    const fresh = files.map((file, n) => { const id = crypto.randomUUID(); added.set(id, now + n); return { id, file, status: 'waiting' as const, progress: 0, message: 'بانتظار القراءة', skip: false, only: only?.(file), ...(delivery ? { delivery } : {}), ...(job ? { job } : {}) }; });
     set({ items: [...state.items, ...fresh] });
     keep(fresh.map(i => i.id));
     void run();
@@ -193,11 +199,15 @@ export const orderReading = {
   /** Drops the orders saved (or all of them), and stops reading when nothing is left. */
   remove(ids?: string[]) {
     const items = ids ? state.items.filter(i => !ids.includes(i.id)) : [];
+    // Shared orders set aside before they were read: given back for another computer.
+    for (const i of state.items) if (i.job && !items.includes(i) && (i.status === 'waiting' || i.status === 'reading')) report(i.job, {}, 'reading_release');
     if (!items.length) stopper?.abort();
     void dropOrders(ids ?? undefined);
     set({ items, open: items.length ? state.open : false });
   },
   get: () => state,
+  /** Told of every change (outside React). */
+  subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; },
 };
 
 export function useOrderReading() {

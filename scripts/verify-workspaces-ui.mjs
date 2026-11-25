@@ -626,9 +626,13 @@ try{
     assert.equal(await papers.getByRole('button',{name:/معاينة وطباعة/}).isDisabled(),true,'Nothing ready to print');await screen('file-room-orders-print');
     // An order with no collection file is read and saved from here (owner, 24 November 2026); once given to the reading it
     // is told as being read (or as not saved), never offered again (owner, 25 November 2026: «now it's recounting?»).
-    await papers.getByRole('button',{name:'إضافة أمرين إلى التحصيل'}).click();await page.getByText(/^بدأت قراءة أمرين/).first().waitFor({timeout:30000});
-    await papers.getByText(/من هذا المجلد في الخلفية|تلقائياً: راجعها من شريط القراءة/).first().waitFor();
+    // They go on the list the office's computers read together (owner, 25 November 2026: «faster to work with»), this
+    // computer helping: it takes each in turn, reads it and says how it went; these synthetic PDFs give nothing to read.
+    await papers.getByRole('button',{name:'إضافة أمرين إلى التحصيل'}).click();await page.getByText(/^أُضيف أمران إلى القراءة/).first().waitFor({timeout:30000});
     assert.equal(await papers.getByRole('button',{name:/إلى التحصيل$/}).count(),0,'Not offered again while it is in the reading');
+    {let rows=[];for(let k=0;k<120;k++){await db.exec('reset role');rows=(await db.query("select status,device from mawatheeq_private.order_readings where delivery='شركة اختبار' order by file_name")).rows;await db.exec('set role anon');if(rows.length===2&&rows.every(r=>r.status==='failed'))break;await page.waitForTimeout(500)}
+     assert.deepEqual(rows.map(r=>r.status),['failed','failed'],'Taken, read and told as not read');assert.ok(rows.every(r=>r.device),'By this computer');}
+    await papers.getByRole('button',{name:'إعادة المحاولة (2)'}).waitFor({timeout:30000});await papers.getByText(/^لم تُقرأ أمران: /).waitFor();await screen('file-room-orders-shared');
     await papers.getByRole('button',{name:'إغلاق'}).click();await papers.waitFor({state:'detached'});
     // A payment order renamed in its company's folder (owner, 23 November 2026).
     await line.getByRole('button',{name:'ملفات شركة اختبار'}).click();const orderFiles=page.getByRole('list',{name:'ملفات شركة اختبار'});

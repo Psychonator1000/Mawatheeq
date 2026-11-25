@@ -240,6 +240,18 @@ try {
   assert.equal(left, 0, 'No piece of a file is left on the server');
   await refused(files(owner.token, 'poll', { id: asked[0].id }), /غير موجود/);
 
+  // Files read from afar go two at a time for the whole office, and at most 15 MB in ten minutes; anything else is never
+  // held (owner, 25 November 2026: «it was stuck to everyone, even my boss and the other lawyers»).
+  {const read = n => files(egypt.token, 'ask', { bridgeId: made.id, kind: 'read', root: 'inbox', path: n });
+   await read('cap-a.pdf'); await read('cap-b.pdf');
+   await refused(read('cap-c.pdf'), /ملفات كثيرة/);
+   await files(egypt.token, 'ask', { bridgeId: made.id, kind: 'list', root: 'inbox', path: '' });
+   await db.exec("reset role; update mawatheeq_private.file_requests set status='failed',done_at=now() where kind='read' and status='waiting'; set role anon");
+   await db.exec(`reset role; insert into mawatheeq_private.file_requests(bridge_id,requester,kind,root,path,status,size,done_at) select '${made.id}',requester,'read','inbox','big.pdf','done',16000000,now() from mawatheeq_private.file_requests limit 1; set role anon`);
+   await refused(read('cap-d.pdf'), /ملفات كثيرة/);
+   await db.exec("reset role; update mawatheeq_private.file_requests set done_at=now()-interval '11 minutes' where path='big.pdf'; set role anon");
+   await read('cap-e.pdf');
+   await db.exec("reset role; update mawatheeq_private.file_requests set status='failed',done_at=now() where kind='read' and status='waiting'; set role anon");}
   // A question nobody answers is closed after two minutes, and a stopped computer's key no longer works.
   const lone = await files(egypt.token, 'ask', { bridgeId: made.id, kind: 'list', root: 'inbox', path: '' });
   await db.exec("reset role; update mawatheeq_private.file_requests set created_at=now()-interval '3 minutes' where status='waiting'; set role anon");
