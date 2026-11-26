@@ -110,7 +110,7 @@ export default function FileRoom({cases,access}:{cases:CaseSummary[];access:Perm
   {ready('orders')&&access.canEdit&&canOpen(access,'collections')&&!(remote&&way.offline)&&<SharedReadingNotice store={store}/>}
   <div className="work-desk-body">
    {tab==='setup'&&(way.kind==='helper'?<HelperSetup status={way.status} onSaved={status=>setWay({kind:'helper',status})}/>:way.kind==='browser'?<BrowserSetup roots={way.roots} ok={way.ok} onSaved={reload}/>:null)}
-   {tab==='inbox'&&(ready('inbox')?<InboxTab key={tick} store={store} ready={ready} cases={cases} canEdit={access.canEdit&&!remote} onHold={setHeld}/>:need('inbox'))}
+   {tab==='inbox'&&(ready('inbox')?<InboxTab key={tick} store={store} ready={ready} cases={cases} canEdit={access.canEdit&&!remote} canMove={access.canEdit&&!(remote&&way.offline)} onHold={setHeld}/>:need('inbox'))}
    {tab==='daily'&&(ready('daily')?<DailyTab key={tick} store={store} cases={cases} canEdit={access.canEdit&&!(way.kind==='remote'&&way.offline)} canRecord={access.canEdit&&canReadCases(access)} ready={ready} onHold={setHeld}/>:need('daily'))}
    {tab==='cases'&&(ready('cases')?<CasesTab key={tick} store={store} cases={cases} canEdit={access.canEdit&&!(way.kind==='remote'&&way.offline)}/>:need('cases'))}
    {tab==='explore'&&<ExplorerTab key={tick} store={store} ready={ready}/>}
@@ -260,7 +260,8 @@ function FileViewer(){
 }
 type Show='pending'|'case'|'orders'|'all';
 /** «الوارد»: what the scanner put on the share; each scan copied by day by itself, then into a case or a company's payment orders. */
-function InboxTab({store,ready,cases,canEdit,onHold}:{store:Store;ready:(k:RootKey)=>boolean;cases:CaseSummary[];canEdit:boolean;onHold:(on:boolean)=>void}){
+// `canMove`: the scans moved into their days from here, from another branch too (owner, 26 November 2026: «can't I do it from egypt?»).
+function InboxTab({store,ready,cases,canEdit,canMove,onHold}:{store:Store;ready:(k:RootKey)=>boolean;cases:CaseSummary[];canEdit:boolean;canMove:boolean;onHold:(on:boolean)=>void}){
  const [files,setFiles]=useState<FileItem[]|null>(null),[placed,setPlaced]=useState<Placed>({}),[open,setOpen]=useState<FileItem|null>(null),[busy,setBusy]=useState(false),[show,setShow]=useState<Show>('pending');
  useEffect(()=>{onHold(!!open);return()=>onHold(false)},[open,onHold]);
  const [title,setTitle]=useState(''),[code,setCode]=useState(''),[company,setCompany]=useState(''),[preview,setPreview]=useState(''),[previewError,setPreviewError]=useState('');
@@ -307,7 +308,7 @@ function InboxTab({store,ready,cases,canEdit,onHold}:{store:Store;ready:(k:RootK
   if(failed.length)toast.error('تعذر نقل '+failed.length+': '+failed.slice(0,3).join(' · '),{duration:9000});
  }
  return <>
-  {canEdit&&files.length>0&&<div className="batch-bar file-move-bar">
+  {canMove&&files.length>0&&<div className="batch-bar file-move-bar">
    <button type="button" className="btn" disabled={!store.moves||!!moving} title={store.moves?'ينقل كل ملف إلى مجلد يوم مسحه في المسح اليومي (يُنشأ المجلد إن لم يوجد)، ويُخرجه من الوارد':'حدّث برنامج الملفات على جهاز المكتب إلى الإصدار 1.6 لنقل الملفات'} onClick={()=>void moveAll()}>
     {moving?<LoaderCircle className="spin" size={15}/>:<FolderInput size={15}/>} {moving?`جارٍ النقل ${moving.done} من ${moving.total}`:`نقل إلى المسح اليومي (${files.length})`}</button>
    <small className="muted">{store.moves?'كل ملف إلى مجلد يوم مسحه.':'يحتاج برنامج الملفات 1.6 على جهاز المكتب.'}</small></div>}
