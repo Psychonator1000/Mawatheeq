@@ -24,7 +24,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = '1.6.0';
+export const VERSION = '1.6.1';
 /** A piece of an answer sent to the server, and the largest file sent to another branch. */
 export const CHUNK = 768 * 1024, MAX_REMOTE_FILE = 50 * 1024 * 1024;
 export const ROOT_KEYS = ['inbox', 'daily', 'cases', 'orders'];
@@ -108,6 +108,8 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
    * scan is in its day before it leaves the inbox. */
   async function moveToDay(rel, day) {
     if (!/^\d{1,2}-\d{1,2}-\d{4}$/.test(String(day || ''))) throw Object.assign(new Error('يوم غير صالح.'), { status: 400 });
+    // Scans only: the staff's Word and Excel files stay in the inbox (owner, 26 November 2026).
+    if (path.extname(String(rel[rel.length - 1] || '')).toLowerCase() !== '.pdf') throw Object.assign(new Error('تُنقل ملفات PDF فقط.'), { status: 400 });
     const src = await inside('inbox', rel), s = await fsp.stat(src);
     if (!s.isFile()) throw Object.assign(new Error('ليس ملفاً.'), { status: 400 });
     const dir = await inside('daily', [day], { create: true }), want = path.basename(src);

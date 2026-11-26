@@ -121,6 +121,9 @@ try {
   assert.equal((await call('POST', '/move', { body: { path: 'scan-0002.pdf', to: '../x' } })).status, 400, 'Day names only');
   assert.equal((await call('POST', '/move', { body: { path: '../outside/secret.pdf', to: '25-11-2026' } })).status >= 400, true, 'From the inbox only');
   assert.ok(fs.existsSync(path.join(dirs.outside, 'secret.pdf')));
+  fs.writeFileSync(path.join(dirs.inbox, 'work.xlsx'), 'mine');
+  assert.equal((await call('POST', '/move', { body: { path: 'work.xlsx', to: '25-11-2026' } })).status, 400, 'PDF scans only: the staff\'s Excel and Word files stay');
+  assert.ok(fs.existsSync(path.join(dirs.inbox, 'work.xlsx')));
   console.log('Passed file helper: Mawatheeq pages only (other sites, other host names and pathless calls refused), full existing folders only, listing and reading inside them (no «..», no links out), copies that keep the original and its date, never copy twice or over another file, and its own hidden note only.');
 } finally {
   server.close(); fs.rmSync(tmp, { recursive: true, force: true });

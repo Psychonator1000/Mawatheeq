@@ -15,13 +15,16 @@ declare d text;
   if p_data->>'kind'='move' then
    perform mawatheeq_private.require_access(coalesce((mawatheeq_private.access_for(actor)->>'canEdit')::boolean,false));
    if p_data->>'root'<>'inbox' or v_path='' then raise exception 'النقل عن بُعد من الوارد إلى المسح اليومي فقط.'; end if;
+   -- Scans only: Word and Excel files of the inbox are the staff's own work and stay there (owner, 26 November 2026).
+   if v_path !~* '\.pdf$' then raise exception 'تُنقل ملفات PDF فقط.'; end if;
    v_to:=btrim(coalesce(p_data->>'to',''));
    if v_to !~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}$' then raise exception 'يوم غير صالح.'; end if;
   end if;
   if p_data->>'kind'='rename' then$q$;
 begin
  d := pg_get_functiondef('mawatheeq_private.files_request(text,text,jsonb)'::regprocedure);
- if position($q$'write','move') or$q$ in d)=0 then
+ if position('تُنقل ملفات PDF فقط' in d)=0 then
+  if position($q$'write','move') or$q$ in d)>0 then raise exception 'files_request: move without the PDF rule'; end if;
   if position(old_kind in d)=0 or position(old_rule in d)=0 then raise exception 'files_request is not as expected'; end if;
   execute replace(replace(d,old_kind,new_kind),old_rule,new_rule);
  end if;

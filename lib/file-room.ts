@@ -135,6 +135,7 @@ export function browserStore(roots: Roots): Store {
     kind: 'browser', keeps: true, writes: true, moves: true,
     async move(item, day) {
       if (item.root !== 'inbox') throw new Error('النقل من الوارد إلى المسح اليومي فقط.');
+      if (!/\.pdf$/i.test(item.name)) throw new Error('تُنقل ملفات PDF فقط.');
       const r = await this.copy(item, 'daily', [day], item.name);
       // In its day (copied, or the same file there already): only then taken out of the inbox.
       await (await at('inbox', item.dir)).removeEntry(item.name);

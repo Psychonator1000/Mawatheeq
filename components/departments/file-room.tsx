@@ -296,9 +296,12 @@ function InboxTab({store,ready,cases,canEdit,canMove,onHold}:{store:Store;ready:
  // November 2026: «add a button that MOVES (cuts) the files with these dates of the day to their appropriate daily scan …
  // there could be two files with two different creation days … each will go to their correct folder»).
  async function moveAll(){
-  if(!store.move||!files?.length)return;
-  setMoving({done:0,total:files.length});let moved=0;const failed:string[]=[],left:FileItem[]=[],days=new Set<string>();
-  for(const f of files){
+  // Scans only (owner, 26 November 2026: «nooooo only pdfs.... they will kill me»): Word and Excel files of the inbox are
+  // the staff's own work and stay where they are.
+  const scans=(files||[]).filter(f=>/\.pdf$/i.test(f.name));
+  if(!store.move||!scans.length)return;
+  setMoving({done:0,total:scans.length});let moved=0;const failed:string[]=[],left:FileItem[]=files!.filter(f=>!scans.includes(f)),days=new Set<string>();
+  for(const f of scans){
    const day=dayParts(f.modified)[0];
    try{await store.move(f,day);moved++;days.add(day)}catch(e){failed.push(`${f.name}: ${(e as Error).message}`);left.push(f)}
    setMoving(m=>m&&{...m,done:m.done+1});
@@ -308,10 +311,10 @@ function InboxTab({store,ready,cases,canEdit,canMove,onHold}:{store:Store;ready:
   if(failed.length)toast.error('تعذر نقل '+failed.length+': '+failed.slice(0,3).join(' · '),{duration:9000});
  }
  return <>
-  {canMove&&files.length>0&&<div className="batch-bar file-move-bar">
+  {canMove&&files.some(f=>/\.pdf$/i.test(f.name))&&<div className="batch-bar file-move-bar">
    <button type="button" className="btn" disabled={!store.moves||!!moving} title={store.moves?'ينقل كل ملف إلى مجلد يوم مسحه في المسح اليومي (يُنشأ المجلد إن لم يوجد)، ويُخرجه من الوارد':'حدّث برنامج الملفات على جهاز المكتب إلى الإصدار 1.6 لنقل الملفات'} onClick={()=>void moveAll()}>
-    {moving?<LoaderCircle className="spin" size={15}/>:<FolderInput size={15}/>} {moving?`جارٍ النقل ${moving.done} من ${moving.total}`:`نقل إلى المسح اليومي (${files.length})`}</button>
-   <small className="muted">{store.moves?'كل ملف إلى مجلد يوم مسحه.':'يحتاج برنامج الملفات 1.6 على جهاز المكتب.'}</small></div>}
+    {moving?<LoaderCircle className="spin" size={15}/>:<FolderInput size={15}/>} {moving?`جارٍ النقل ${moving.done} من ${moving.total}`:`نقل ملفات PDF إلى المسح اليومي (${files.filter(f=>/\.pdf$/i.test(f.name)).length})`}</button>
+   <small className="muted">{store.moves?'ملفات PDF فقط، كل ملف إلى مجلد يوم مسحه؛ ملفات Word وExcel تبقى في الوارد.':'يحتاج برنامج الملفات 1.6 على جهاز المكتب.'}</small></div>}
   <PulseStrip label="ملخص الوارد">
    <PulseTile icon={<Inbox size={16} aria-hidden/>} title="في الوارد" value={files.length} sub="تبقى الأصول هنا" on={show==='all'} onClick={()=>setShow('all')} parts={[{label:'لم يُحفظ في مكانه بعد',value:pending.length,tone:'amber',on:show==='pending',onClick:pick('pending')},{label:'في ملف قضية',value:inCase.length,tone:'green',on:show==='case',onClick:pick('case')},{label:'في أوامر الأداء',value:inOrders.length,tone:'blue',on:show==='orders',onClick:pick('orders')}]}/>
    <DayBars title="الوارد يوماً بيوم" sub="آخر سبعة أيام" days={days}/>
