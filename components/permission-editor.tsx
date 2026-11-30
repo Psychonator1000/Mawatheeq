@@ -36,7 +36,7 @@ export default function PermissionEditor({value,onChange,records,suggestLawyer='
  const names=value.lawyerNames||[];
  // «قضاياه فقط» stays chosen while the owner picks the name, even before any name is ticked.
  const [lawyerMode,setLawyerMode]=useState(value.caseScope==='selected'&&names.length>0);
- const byLawyer=value.caseScope==='selected'&&lawyerMode;
+ const experts=value.caseFilter==='experts',byLawyer=value.caseScope==='selected'&&lawyerMode&&!experts;
  const suggested=matchLawyer(suggestLawyer,lawyers.map(([l])=>l));
  const ownCount=visibleCases({...value,caseIds:[]},records);
  const filtered=records.filter(c=>normalizeSearch([c.code,c.autoNumber,clientName(c),c.opponent].join(' ')).includes(normalizeSearch(search)));
@@ -67,7 +67,7 @@ export default function PermissionEditor({value,onChange,records,suggestLawyer='
     <div className="permission-cases">{lawyers.filter(([l])=>names.includes(l)||normalizeSearch(l).includes(normalizeSearch(lawyerSearch))).slice(0,30).map(([l,n])=><label key={l} className="permission-case"><input type="checkbox" checked={names.includes(l)} onChange={e=>patch({lawyerNames:e.target.checked?[...names,l]:names.filter(x=>x!==l)})} aria-label={'قضايا '+l}/><span><b>{l}</b><small>{n} قضية{l===suggested?' · اسم هذا الحساب':''}</small></span></label>)}</div>
     <p className="subtitle">إذا كُتب اسم المحامي بأكثر من صيغة في القضايا، حدد كل الصيغ. القضايا تُتاح حسب خانة «المحامي» في كل قضية.</p>
    </div>;}
- const scopeText=value.caseScope==='all'?`جميع القضايا (${records.length})`:byLawyer?`قضاياه فقط (${ownCount})`:value.caseIds.length?`${value.caseIds.length} قضية مختارة`:'بلا قضايا';
+ const scopeText=experts?'قضايا الخبراء فقط':value.caseScope==='all'?`جميع القضايا (${records.length})`:byLawyer?`قضاياه فقط (${ownCount})`:value.caseIds.length?`${value.caseIds.length} قضية مختارة`:'بلا قضايا';
  return <div className="permission-layout">
  <aside className="permission-preview"><ViewEditor value={value} onChange={onChange} records={records} part="preview"/></aside>
  <div className="permission-editor">
@@ -95,10 +95,14 @@ export default function PermissionEditor({value,onChange,records,suggestLawyer='
    <p className="subtitle">اختر قالباً أو حدد الصفحات بالتفصيل أدناه. يمكنك الجمع بين أكثر من صفحة.</p>
   </fieldset>
   <fieldset className="permission-group"><legend>نطاق القضايا</legend>
-   <label className="checkbox-line"><input type="radio" name="caseScope" checked={byLawyer} onChange={()=>{setLawyerMode(true);patch({caseScope:'selected',lawyerNames:names.length?names:suggested?[suggested]:[],sections:value.sections.filter(s=>s!=='documents')})}}/>قضاياه فقط (حسب اسم المحامي في القضية)</label>
-   <label className="checkbox-line"><input type="radio" name="caseScope" checked={value.caseScope==='selected'&&!byLawyer} onChange={()=>{setLawyerMode(false);patch({caseScope:'selected',lawyerNames:[],sections:value.sections.filter(s=>s!=='documents')})}}/>قضايا أختارها فقط</label>
-   <label className="checkbox-line"><input type="radio" name="caseScope" checked={value.caseScope==='all'} onChange={()=>{setLawyerMode(false);patch({caseScope:'all',lawyerNames:[]})}}/>جميع القضايا الحالية والمستقبلية</label>
-   {value.caseScope==='selected'&&!byLawyer&&<><label className="field"><span>البحث لاختيار القضايا</span><input value={search} onChange={e=>{setSearch(e.target.value);setPage(1)}} placeholder="الكود أو الرقم الآلي أو الموكل أو الخصم"/></label>
+   <label className="checkbox-line"><input type="radio" name="caseScope" checked={byLawyer} onChange={()=>{setLawyerMode(true);patch({caseFilter:undefined,caseScope:'selected',lawyerNames:names.length?names:suggested?[suggested]:[],sections:value.sections.filter(s=>s!=='documents')})}}/>قضاياه فقط (حسب اسم المحامي في القضية)</label>
+   <label className="checkbox-line"><input type="radio" name="caseScope" checked={value.caseScope==='selected'&&!byLawyer&&!experts} onChange={()=>{setLawyerMode(false);patch({caseFilter:undefined,caseScope:'selected',lawyerNames:[],sections:value.sections.filter(s=>s!=='documents')})}}/>قضايا أختارها فقط</label>
+   <label className="checkbox-line"><input type="radio" name="caseScope" checked={value.caseScope==='all'&&!experts} onChange={()=>{setLawyerMode(false);patch({caseFilter:undefined,caseScope:'all',lawyerNames:[]})}}/>جميع القضايا الحالية والمستقبلية</label>
+   {/* A filter fixed for the account (owner, 30 November 2026, for the boss: «رؤية قضايا الخبراء فقط»): the server keeps
+       its cases to those ever with the experts, and it has nothing to change it with. */}
+   <label className="checkbox-line"><input type="radio" name="caseScope" checked={experts} onChange={()=>{setLawyerMode(false);patch({caseFilter:'experts',caseScope:'selected',caseIds:[],lawyerNames:[],sections:value.sections.filter(s=>s!=='documents')})}}/>قضايا الخبراء فقط (تصفية ثابتة لا يغيّرها)</label>
+   {experts&&<p className="permission-summary" role="status">يرى كل قضية عُرضت على الخبراء (جلسة خبراء أو قرار بالإحالة أو أمانة الخبير)، الآن ولاحقاً، ولا شيء غيرها.</p>}
+   {value.caseScope==='selected'&&!byLawyer&&!experts&&<><label className="field"><span>البحث لاختيار القضايا</span><input value={search} onChange={e=>{setSearch(e.target.value);setPage(1)}} placeholder="الكود أو الرقم الآلي أو الموكل أو الخصم"/></label>
     <p className="subtitle" role="status">{value.caseIds.length} قضية محددة · {filtered.length} نتيجة بحث</p>
     <div className="permission-cases">{rows.map(c=><label key={c.id} className="permission-case"><input type="checkbox" checked={value.caseIds.includes(c.id)} onChange={e=>toggle(c.id,e.target.checked)} aria-label={`إتاحة القضية ${c.code||c.autoNumber||c.id}`}/><span><b>{c.code||'بلا كود'} · {c.autoNumber||'بلا رقم آلي'}{c.archived?' · مؤرشفة':''}</b><small>{clientName(c)} / {c.opponent||'خصم غير مسجل'}</small></span></label>)}</div>
     {!rows.length&&<p>لا توجد قضايا مطابقة.</p>}<PageNavigation page={current} pages={pages} total={filtered.length} onChange={setPage}/>

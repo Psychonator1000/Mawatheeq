@@ -366,5 +366,19 @@ assert.deepEqual((await office(admin.token,'account_history',{id:editor.user.id}
  await assert.rejects(()=>local(coder.token,'save_case',{case:{...lockCase,code:'LOCK-2'}}),e=>e.code==='42501','An editor cannot change the office code');
  lockCase=await local(coder.token,'save_case',{case:{...lockCase,opponent:'Lock Opponent 2'}});assert.equal(lockCase.code,'LOCK-1','Saving with the same code still works');
  lockCase=await local(admin.token,'save_case',{case:{...lockCase,code:'LOCK-9'}});assert.equal(lockCase.code,'LOCK-9','An admin changes the code');}
+// A filter the account cannot step out of (owner, 30 November 2026): «قضايا الخبراء فقط», the cases ever with the experts.
+{const expertCase=await local(admin.token,'save_case',{case:{...visible,id:'expert-case',code:'EXP-1',revision:0,procedures:[{id:'e1',kind:'جلسة خبراء',date:'2026-11-01',venue:'الخبراء',decision:'لسداد امانه الخبير',text:'لسداد امانه الخبير'}]}});
+ const lawyerOwn=await local(admin.token,'save_case',{case:{...visible,id:'lawyer-own',code:'OWN-1',lawyer:'محامٍ تجريبي',revision:0,procedures:[]}});
+ const expert=await create('expert_only',{...scoped,sections:['cases'],caseScope:'all',caseIds:[],lawyerNames:['محامٍ تجريبي'],caseFilter:'experts'});
+ const ids=async()=>(await local(expert.token,'cases_page')).map(c=>c.id).sort();
+ assert.deepEqual(await ids(),[expertCase.id],'Only the expert cases, whatever else was chosen (all cases, lawyer names)');
+ assert.equal((await local(expert.token,'access')).caseFilter,'experts');
+ await assert.rejects(()=>local(expert.token,'case_full',{id:lawyerOwn.id}),/غير متاحة|صلاحية/,'Another case is not opened');
+ // A case that goes to the experts later joins by itself, and stays after.
+ const later=await local(admin.token,'save_case',{case:{...lawyerOwn,procedures:[{id:'e2',kind:'جلسة',date:'2026-11-20',venue:'المحكمة',decision:'للحكم (احاله الي الخبراء)',text:'للحكم (احاله الي الخبراء)'}]}});
+ assert.deepEqual(await ids(),[expertCase.id,later.id].sort(),'Joined when sent to the experts');
+ await local(admin.token,'save_case',{case:{...later,procedures:[]}});
+ assert.deepEqual(await ids(),[expertCase.id,later.id].sort(),'«Ever»: it stays');
+}
 await db.close();
 console.log('Passed permissions: client accounts (own client files only, kept in step, read only, hidden fields never sent, no documents/chat/mail/departments), hidden and read-only fields kept on save, light case lists (older sessions on demand, light copies never saved), refreshes send only changed cases with a fingerprint of everything visible, several jobs per employee (ordered, audited, granting nothing), delegated admin powers (grant only held powers, no self/owner/stronger targets, area limits, switched sessions powerless, audited), job roles incl. counsel/call centre/courier/sessions/office/execution/archive (label only, audited), lawyer-name scope (future and reassigned cases, spelling variants, no takeover), admin-only account management, atomic deny-default creation, selected/future cases, hidden sections, read-only writes, client/contact redaction, evidence/history/work isolation, direct API/storage bypass denial, audited revisioned grants and session/password revocation, owner-only account renames, direct passwords, display names and audited switching to staff accounts.');

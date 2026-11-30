@@ -141,7 +141,8 @@ await calendar.getByRole('button',{name:/جلسة اليوم التجريبية/
 assert.equal(await page.getByRole('dialog').getByLabel('عنوان العمل',{exact:true}).inputValue(),'جلسة اليوم التجريبية');
 await page.keyboard.press('Escape');
 await page.getByRole('button',{name:'الشهر التالي'}).click();
-assert.equal(await calendar.getByRole('button',{name:/جلسة اليوم التجريبية/}).count(),0,'Next month does not repeat this month\'s work');
+// Its own days only: on the last days of a month, the next month's grid also shows those days (marked «outside»).
+assert.equal(await calendar.locator('.calendar-day:not(.outside)').getByRole('button',{name:/جلسة اليوم التجريبية/}).count(),0,'Next month does not repeat this month\'s work');
 await page.getByRole('button',{name:'هذا الشهر'}).click();
 
 // Quick search with the keyboard shortcut.

@@ -10,6 +10,8 @@ export type Permissions = {
   sections: Section[]; caseScope: 'all' | 'selected'; caseIds: string[];
   /** With selected cases: every case whose lawyer field matches one of these names, now and later. */
   lawyerNames?: string[];
+  /** A filter the account cannot step out of (owner, 30 November 2026): «experts», only the cases ever with the experts; kept by the server as its list of cases. */
+  caseFilter?: 'experts';
   /** The account's main job (the first of jobRoles). A label that preselects settings; it grants nothing by itself. */
   jobRole?: JobRole;
   /** Every job the employee does, main one first. Labels only, like jobRole. */
