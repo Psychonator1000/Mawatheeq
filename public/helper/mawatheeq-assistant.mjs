@@ -8,7 +8,7 @@ import path from 'node:path';
 import readline from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.0.1';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const configPath = process.env.MAWATHEEQ_ASSISTANT_CONFIG || path.join(here, 'mawatheeq-assistant.json');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -40,13 +40,18 @@ async function ensureConfig() {
   try { config = JSON.parse(fs.readFileSync(configPath, 'utf8')); } catch { /* first run */ }
   if (!config.url || !config.apikey || !config.key) {
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-    console.log('الصق «رمز الربط» من صفحة «المساعد» في مواثيق (يظهر مرة واحدة عند إنشاء المحطة):');
+    // In English: the Windows console shows Arabic backwards (owner, 30 November 2026: «could have prompted it in english»).
+    console.log('Mawatheeq assistant station - first-time setup');
+    console.log('Paste the connection code from Mawatheeq (right-click to paste), then press Enter:');
     const code = (await rl.question('> ')).trim();
-    try { Object.assign(config, JSON.parse(Buffer.from(code, 'base64').toString('utf8'))); } catch { rl.close(); throw new Error('رمز الربط غير صالح.'); }
-    const base = (await rl.question('عنوان الخادم المحلي للنموذج [http://127.0.0.1:47831/v1]: ')).trim();
-    config.model = { base: base || 'http://127.0.0.1:47831/v1', key: (await rl.question('مفتاح الخادم المحلي إن وُضع (اتركه فارغاً إن لم يوجد): ')).trim() };
+    // The code is a key: not left on the screen.
+    console.clear();
+    try { Object.assign(config, JSON.parse(Buffer.from(code, 'base64').toString('utf8'))); } catch { rl.close(); throw new Error('That connection code is not valid. Make a new one in Mawatheeq and run this again.'); }
+    const base = (await rl.question('Local model address - press Enter for http://127.0.0.1:47831/v1 : ')).trim();
+    config.model = { base: base || 'http://127.0.0.1:47831/v1', key: (await rl.question('Local model key - press Enter if there is none: ')).trim() };
     rl.close();
     fs.writeFileSync(configPath, JSON.stringify(config, null, 2));
+    console.log('Saved. Next time just run the start file.');
   }
   return config;
 }
@@ -57,21 +62,22 @@ export function createStation(config, fetchImpl = globalThis.fetch) {
       method: 'POST', headers: { apikey: config.apikey, Authorization: 'Bearer ' + config.apikey, 'Content-Type': 'application/json' },
       body: JSON.stringify({ p_key: config.key, p_action: action, p_data: { version: VERSION, ...data } }) });
     const body = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(body?.message || 'تعذر الاتصال بمواثيق.');
+    if (body?.code === '28000') throw new Error('This station was stopped in Mawatheeq or its code is wrong. Delete mawatheeq-assistant.json in this folder, make a new connection code in Mawatheeq, and run the start file again.');
+    if (!res.ok) throw new Error(res.status === 429 ? 'Mawatheeq is busy; trying again shortly.' : 'Mawatheeq refused the request (' + res.status + ').');
     return body;
   };
   const model = async () => {
     const headers = config.model?.key ? { Authorization: 'Bearer ' + config.model.key } : {};
     const list = await (await fetchImpl(config.model.base.replace(/\/$/, '') + '/models', { headers })).json();
     const id = list?.data?.[0]?.id;
-    if (!id) throw new Error('لا يوجد نموذج محمّل على هذا الجهاز.');
+    if (!id) throw new Error('No model is loaded or being served on this computer.');
     return id;
   };
   const complete = async (messages, json = true) => {
     const headers = { 'Content-Type': 'application/json', ...(config.model?.key ? { Authorization: 'Bearer ' + config.model.key } : {}) };
     const res = await fetchImpl(config.model.base.replace(/\/$/, '') + '/chat/completions', { method: 'POST', headers,
       body: JSON.stringify({ model: await model(), messages, temperature: 0.2, max_tokens: 1500, ...(json ? { response_format: { type: 'json_object' } } : {}) }) });
-    if (!res.ok) { if (json) return complete(messages, false); throw new Error('لم يُجب النموذج.'); }
+    if (!res.ok) { if (json) return complete(messages, false); throw new Error('The local model did not answer.'); }
     return (await res.json())?.choices?.[0]?.message?.content || '';
   };
   /** One question: the rules, the conversation so far, the facts, then the question. */
@@ -88,15 +94,15 @@ export function createStation(config, fetchImpl = globalThis.fetch) {
     return { text: String(out.text || '').slice(0, 8000), open: out.open && typeof out.open === 'object' ? out.open : null };
   }
   async function loop() {
-    log('محطة المساعد ' + VERSION + ': ' + (await call('hello')).name);
+    log('Connected as "' + (await call('hello')).name + '" (station ' + VERSION + '). Keep this window open.');
     let idle = 0;
     for (;;) {
       try {
         const { request } = await call('next');
         if (!request) { idle++; await sleep(idle > 20 ? 5000 : 2500); continue; }
-        idle = 0; log('سؤال', request.id);
+        idle = 0; log('Question received', request.id);
         try { await call('answer', { id: request.id, answer: await answer(request) }); }
-        catch (e) { await call('fail', { id: request.id, error: 'تعذر على المساعد الإجابة الآن.' }).catch(() => {}); log('تعذر:', e.message); }
+        catch (e) { await call('fail', { id: request.id, error: 'تعذر على المساعد الإجابة الآن.' }).catch(() => {}); log('Could not answer:', e.message); }
       } catch (e) { log(e.message); await sleep(10000); }
     }
   }
