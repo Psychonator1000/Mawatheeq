@@ -46,6 +46,11 @@ const go=async(name)=>{await page.getByRole('button',{name:name==='سجل الأ
 const openSpace=async(id,hash)=>{await page.evaluate(([k,v,h])=>{sessionStorage.setItem(k,v);if(h)location.hash=h},['mawatheeq.workspace.v1',id,hash]);await page.reload()};
 // The team page opens as the tree; most steps below work in «القائمة» (the table), and the tree has its own step.
 const openTeam=async()=>{await openSpace('team');await page.getByRole('heading',{name:'فريق المكتب والصلاحيات'}).waitFor();await page.getByRole('tab',{name:'القائمة',exact:true}).click();await page.locator('.office-staff table').waitFor()};
+// Employee setup in sections (owner, 30 November 2026): a section is opened from the editor's own side list, and a page,
+// tab or field is set by clicking it until it says the setting wanted.
+const nav=async name=>{await page.getByRole('dialog').locator('.pstudio-nav',{hasText:name}).click()};
+const setView=async(label,mode)=>{const b=page.getByRole('dialog').getByRole('button',{name:new RegExp('^'+label+': ')});
+ for(let i=0;i<4;i++){const now=await b.getAttribute('aria-label');if(now.endsWith(': '+mode)||(mode==='مخفي'&&now.endsWith(': غير ممنوح')))return;await b.click()}throw new Error(label+' never became '+mode)};
 const openLegal=async(hash='overview')=>{await openSpace('legal',hash);await page.getByRole('button',{name:'الإعدادات والبيانات',exact:true}).waitFor()};
 try{
  await page.goto(base);await page.getByLabel('اسم المستخدم',{exact:true}).fill('ui_owner');await page.getByLabel('كلمة المرور',{exact:true}).fill('Synthetic-password-123');await go('فتح مساحة العمل');await go('فتح القضايا');
@@ -97,20 +102,23 @@ try{
  assert.equal(await page.getByRole('heading',{name:'فريق المكتب والصلاحيات'}).count(),0,'Staff accounts are not part of the cases settings');
  await openTeam();await go('إضافة موظف');await page.getByLabel('اسم المستخدم الجديد',{exact:true}).fill('ui_staff');await page.getByLabel('كلمة المرور',{exact:true}).fill('Temporary-synthetic-123');await page.getByRole('checkbox',{name:'اطلب من الموظف تغييرها عند الدخول التالي',exact:true}).check();
  // A role fills in the settings; «مخصص» opens them for a hand-picked account.
- assert.equal(await page.getByRole('checkbox',{name:'سجل الأحكام',exact:true}).count(),0,'Details stay folded until a role is chosen');
+ await nav('الدور الوظيفي');
  await page.getByRole('checkbox',{name:/^محاسب/}).click();await page.locator('.role-summary').getByText('المحاسبة',{exact:true}).waitFor();await page.locator('.role-summary').getByText('قراءة وتعديل · تصدير وطباعة',{exact:true}).waitFor();
  // Several jobs combine their pages; removing one leaves the other's.
  await page.getByRole('checkbox',{name:'محامٍ',exact:true}).click();await page.locator('.role-summary').getByText('القضايا (الصفحة الرئيسية)، المحاسبة',{exact:true}).waitFor();await page.getByText('الأساسي',{exact:true}).waitFor();
  await page.getByRole('checkbox',{name:/^محاسب/}).click();await page.locator('.role-summary').getByText('قضاياه فقط (0)',{exact:true}).waitFor();await page.screenshot({path:artifacts+'/role-picker.png'});
- await page.getByRole('checkbox',{name:/^مخصص/}).click();await page.getByRole('checkbox',{name:'المحاسبة',exact:true}).uncheck();for(const s of ['نظرة عامة','الموكلون','المواعيد والمتابعة','فحص الأطراف'])await page.getByRole('checkbox',{name:s,exact:true}).uncheck();
- await page.getByRole('radio',{name:'قضايا أختارها فقط'}).check();await page.getByRole('checkbox',{name:'السماح بالتعديل في الأقسام المتاحة',exact:true}).uncheck();
- await page.getByRole('checkbox',{name:'سجل الأحكام',exact:true}).check();await page.getByRole('checkbox',{name:'التحليل والإحصائيات',exact:true}).check();await page.getByRole('checkbox',{name:'التحقق من القضايا',exact:true}).check();await page.getByRole('checkbox',{name:'المهام والجلسات',exact:true}).check();
+ await page.getByRole('checkbox',{name:/^مخصص/}).click();
+ // The cases workspace's side list as he will see it: pages hidden and shown where they sit.
+ await nav('صفحات القضايا');for(const s of ['نظرة عامة','الموكلون','ملخص الموكلين','المواعيد والمتابعة','فحص الأطراف'])await setView(s,'مخفي');
+ await nav('العمليات والإدارة');await page.getByRole('checkbox',{name:'السماح بالتعديل في الأقسام المتاحة',exact:true}).uncheck();
+ await nav('صفحات القضايا');for(const s of ['سجل الأحكام','التحليل والإحصائيات','التحقق من القضايا','المهام والجلسات'])await setView(s,'ظاهر');
+ await nav('القضايا التي يراها');await page.getByRole('radio',{name:/قضايا تختارها/}).click();
  await page.getByLabel('البحث لاختيار القضايا',{exact:true}).fill('TEST-2');await page.getByRole('checkbox',{name:'إتاحة القضية TEST-2',exact:true}).check();
- assert.equal(await page.getByRole('checkbox',{name:'السماح بالتعديل في الأقسام المتاحة',exact:true}).isChecked(),false);
- await page.locator('.permission-summary').getByText('ويفتحها مباشرة',{exact:false}).waitFor();
+ await nav('العمليات والإدارة');assert.equal(await page.getByRole('checkbox',{name:'السماح بالتعديل في الأقسام المتاحة',exact:true}).isChecked(),false);
+ await nav('مساحات العمل');await page.getByRole('dialog').getByText('مساحة واحدة: تُفتح له مباشرة',{exact:false}).waitFor();
  await page.screenshot({path:artifacts+'/permission-editor-desktop.png',fullPage:true});
  // The live preview of what the account sees: one click turns the finance tab read-only, and the label says so.
- {const ve=page.locator('.view-editor');await ve.scrollIntoViewIfNeeded();await ve.getByRole('button',{name:'المالية: ظاهر',exact:true}).click();
+ {await nav('نافذة القضية');const ve=page.locator('.ve-window');await ve.getByRole('button',{name:'المالية: ظاهر',exact:true}).click();
   await ve.getByRole('button',{name:'المالية: اطلاع فقط',exact:true}).waitFor();await page.screenshot({path:artifacts+'/view-editor.png'});}
  await go('حفظ الحساب');await page.getByText('Temporary-synthetic-123',{exact:true}).waitFor();await go('تم');await page.getByRole('cell',{name:'ui_staff',exact:true}).waitFor();
  // Changing only the job role keeps the pages; the new title shows in the staff list.
@@ -138,19 +146,19 @@ try{
  await staff.setViewportSize({width:390,height:844});await staff.screenshot({path:artifacts+'/restricted-analytics-mobile.png',fullPage:true});assert.equal(await staff.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),true);await staff.setViewportSize({width:1360,height:900});
  await page.setViewportSize({width:1440,height:1000});await openTeam();await page.getByRole('row').filter({has:page.getByRole('cell',{name:'ui_staff',exact:true})}).getByRole('button',{name:'تعديل الصلاحيات',exact:true}).click();
  // The live preview grants a page by a click, shows it alone in its section, and takes the section away again once all its pages are hidden.
- const pv=name=>page.getByRole('dialog').getByRole('button',{name,exact:true});
+ const pv=name=>page.getByRole('dialog').getByRole('button',{name,exact:true});await nav('صفحات القضايا');
  await pv('الموكلون: غير ممنوح').click();await pv('الموكلون: ظاهر').waitFor();await pv('ملخص الموكلين: مخفي').waitFor();
  await pv('الموكلون: ظاهر').click();await pv('الموكلون: اطلاع فقط').click();await pv('الموكلون: غير ممنوح').waitFor();await pv('ملخص الموكلين: غير ممنوح').waitFor();
  // The cards the employee will see on signing in, as a preview (owner, 23 November 2026).
  // Every workspace is shown, his own highlighted; a click gives or takes one («let me see the rest so I can choose»).
- {const cards=page.getByRole('dialog').getByRole('region',{name:'ما يراه الموظف عند الدخول'}),card=n=>cards.getByRole('button',{name:n,exact:true});
+ {await nav('مساحات العمل');const cards=page.getByRole('dialog').getByRole('region',{name:'ما يراه الموظف عند الدخول'}),card=n=>cards.getByRole('button',{name:n,exact:true});
   assert.equal(await card('إزالة القضايا').getAttribute('aria-pressed'),'true','His workspace is highlighted');
   assert.equal(await cards.locator('.workspace-option').count(),7,'Every workspace is shown, not only his');
   await card('إضافة التحصيل').click();assert.equal(await card('إزالة التحصيل').getAttribute('aria-pressed'),'true','A click gives the workspace');
   await cards.scrollIntoViewIfNeeded();await cards.screenshot({path:artifacts+'/employee-workspaces.png'});
   await card('إزالة التحصيل').click();await card('إضافة التحصيل').waitFor();}
- await page.getByRole('button',{name:/تعديل التفاصيل/}).click();await page.getByLabel('البحث لاختيار القضايا',{exact:true}).fill('TEST-2');assert.equal(await page.getByRole('checkbox',{name:'إتاحة القضية TEST-2',exact:true}).isChecked(),true);await page.getByRole('checkbox',{name:'إتاحة القضية TEST-2',exact:true}).uncheck();
- await page.getByLabel('البحث لاختيار القضايا',{exact:true}).fill('TEST-3');await page.getByRole('checkbox',{name:'إتاحة القضية TEST-3',exact:true}).check();await page.getByRole('checkbox',{name:'السماح بالتعديل في الأقسام المتاحة',exact:true}).check();await go('حفظ الصلاحيات وإنهاء الجلسات');
+ await nav('القضايا التي يراها');await page.getByLabel('البحث لاختيار القضايا',{exact:true}).fill('TEST-2');assert.equal(await page.getByRole('checkbox',{name:'إتاحة القضية TEST-2',exact:true}).isChecked(),true);await page.getByRole('checkbox',{name:'إتاحة القضية TEST-2',exact:true}).uncheck();
+ await page.getByLabel('البحث لاختيار القضايا',{exact:true}).fill('TEST-3');await page.getByRole('checkbox',{name:'إتاحة القضية TEST-3',exact:true}).check();await nav('العمليات والإدارة');await page.getByRole('checkbox',{name:'السماح بالتعديل في الأقسام المتاحة',exact:true}).check();await go('حفظ الصلاحيات وإنهاء الجلسات');
  await page.getByRole('dialog').waitFor({state:'hidden'});await staff.evaluate(()=>window.dispatchEvent(new Event('focus')));await staff.getByRole('heading',{name:'تسجيل الدخول',exact:true}).waitFor();
  await staff.getByLabel('اسم المستخدم',{exact:true}).fill('ui_staff');await staff.getByLabel('كلمة المرور',{exact:true}).fill('Staff-synthetic-123');await staffGo('فتح مساحة العمل');await staff.getByRole('heading',{name:'التحليل والإحصائيات',exact:true}).waitFor();await staffGo('سجل الأحكام');
  await staff.getByRole('button',{name:'فتح القضية TEST-3',exact:true}).waitFor();assert.equal(await staff.getByRole('button',{name:'فتح القضية TEST-2',exact:true}).count(),0);await staffGo('فتح القضية TEST-3');
@@ -187,7 +195,7 @@ try{
  await openTeam();
  // The live preview: press on one page and drag over another, and both take the first one's new setting.
  {await page.getByRole('row').filter({has:page.getByText('salem.ui',{exact:true})}).getByRole('button',{name:'تعديل الصلاحيات',exact:true}).click();
-  const dlg=page.getByRole('dialog'),a=dlg.locator('[data-ve="page:overview"]'),b=dlg.locator('[data-ve="page:clients"]');await a.waitFor();await a.evaluate(e=>e.scrollIntoView({block:'start'}));
+  await nav('صفحات القضايا');const dlg=page.getByRole('dialog'),a=dlg.locator('[data-ve="page:overview"]'),b=dlg.locator('[data-ve="page:clients"]');await a.waitFor();await a.evaluate(e=>e.scrollIntoView({block:'start'}));
   const ba=await a.boundingBox(),bb=await b.boundingBox();await page.mouse.move(ba.x+ba.width/2,ba.y+ba.height/2);await page.mouse.down();
   await page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2,{steps:8});await page.mouse.up();
   const state=async l=>(await l.getAttribute('aria-label')).split(': ')[1];assert.equal(await state(a),await state(b),'Dragging gives every page passed over the same setting');
@@ -357,13 +365,21 @@ try{
  await page.getByRole('row').filter({has:page.getByText('salem.ui',{exact:true})}).getByText(/قضاياه فقط: 5 قضية/).waitFor();
  await page.getByLabel('بحث في فريق المكتب').fill('سالم');assert.equal(await page.locator('.office-staff tbody tr').count(),1,'Staff search finds the lawyer by name');await page.getByLabel('بحث في فريق المكتب').fill('');
  await page.getByRole('row').filter({has:page.getByText('salem.ui',{exact:true})}).getByRole('button',{name:'تعديل الصلاحيات',exact:true}).click();
- await page.getByRole('checkbox',{name:'محامٍ',exact:true,checked:true}).waitFor();await page.getByRole('button',{name:/تعديل التفاصيل/}).click();
+ await page.getByRole('checkbox',{name:'محامٍ',exact:true,checked:true}).waitFor();await nav('القضايا التي يراها');
  assert.equal(await page.getByRole('radio',{name:/قضاياه فقط/}).isChecked(),true,'Bulk lawyer accounts see their own cases by name');
  assert.equal(await page.getByRole('checkbox',{name:'قضايا سالم تجريبي'}).isChecked(),true);
- await page.getByText(/يرى 5 قضية الآن/).waitFor();await page.screenshot({path:artifacts+'/lawyer-scope.png'});await page.keyboard.press('Escape');
+ await page.getByText(/يرى 5 قضية الآن/).waitFor();await page.screenshot({path:artifacts+'/lawyer-scope.png'});
+ // A fixed filter made with the register's own filters (owner, 30 November 2026): the count follows the choice, and the
+ // server keeps it with the matching cases.
+ {const dlg=page.getByRole('dialog');await dlg.getByRole('radio',{name:/تصفية ثابتة/}).click();await dlg.getByText('اختر عاملاً واحداً على الأقل',{exact:false}).waitFor();
+  await dlg.getByLabel('نوع الحكم',{exact:true}).selectOption('حكم أول درجة');const shown=dlg.locator('.fixed-filter-bar').getByText(/يرى \d+ قضية من \d+ الآن/);await shown.waitFor();const count=Number((await shown.innerText()).match(/يرى (\d+)/)[1]);assert.ok(count>0);
+  assert.equal(await dlg.getByLabel('الجلسات',{exact:true}).count(),0,'The next session changes by the day: not a fixed filter');
+  await page.screenshot({path:artifacts+'/fixed-filter.png'});await go('حفظ الصلاحيات وإنهاء الجلسات');await dlg.waitFor({state:'hidden'});
+  await db.exec('reset role');const fixed=(await db.query("select ma.permissions p from mawatheeq_private.member_access ma join mawatheeq_private.accounts a on a.id=ma.user_id where a.username='salem.ui'")).rows[0].p;await db.exec('set role anon');
+  assert.deepEqual(fixed.caseFilters,{judgmentType:'حكم أول درجة'});assert.equal(fixed.caseIds.length,count,'The server gives it the cases the editor counted');assert.equal(fixed.lawyerNames,undefined);}
  // Delegated admin: «مدير» ticks every power that can be given; the full backup is not among them (the owner's alone).
  await go('إضافة موظف');await page.getByLabel('اسم المستخدم الجديد',{exact:true}).fill('ui_deputy');await page.getByLabel('كلمة المرور',{exact:true}).fill('Deputy-synthetic-123');
- await page.getByRole('checkbox',{name:/^مدير/}).click();
+ await nav('الدور الوظيفي');await page.getByRole('checkbox',{name:/^مدير/}).click();await nav('العمليات والإدارة');
  for(const p of ['إدارة الموظفين والصلاحيات','الاعتماد وتصحيح الدرجات','إعدادات المكتب والاستيراد','مراجعة المحادثات والتعليقات'])assert.equal(await page.getByRole('checkbox',{name:new RegExp('^'+p)}).isChecked(),true,'Manager gets '+p);
  assert.equal(await page.getByRole('checkbox',{name:/^النسخة الكاملة للبيانات/}).count(),0,'The full backup cannot be given to a staff account');await page.screenshot({path:artifacts+'/admin-powers.png'});
  await go('حفظ الحساب');await go('تم');await page.getByRole('row').filter({has:page.getByText('ui_deputy',{exact:true})}).getByText(/مسؤول: .*إدارة الموظفين والصلاحيات/).waitFor();

@@ -6,12 +6,27 @@ export const SECTIONS = {
   secretary: 'السكرتارية', collections: 'التحصيل', accounting: 'المحاسبة', hr: 'الموارد البشرية', archive: 'الأرشيف', files: 'الملفات',
 } as const;
 export type Section = keyof typeof SECTIONS;
+/** The register's filters an account's fixed filter may hold: not the deadlines or the next session, which change by the day. */
+export const FIXED_FILTER_KEYS = ['search', 'code', 'opponent', 'clientEntityId', 'year', 'month', 'lawyerSet', 'fileStatus', 'appeal', 'experts', 'judgmentType', 'result',
+  'court', 'lawyerName', 'role', 'execution', 'caseNumberSet', 'from', 'to', 'subject'] as const;
+export type FixedFilterKey = typeof FIXED_FILTER_KEYS[number];
+/** The account's fixed filter, the experts-only choice of before included; empty when it has none. */
+export function fixedFilters(access: Pick<Permissions, 'caseFilters' | 'caseFilter'> | null | undefined): Partial<Record<FixedFilterKey, string>> {
+  const f = access?.caseFilters && typeof access.caseFilters === 'object' ? access.caseFilters : access?.caseFilter === 'experts' ? { experts: 'yes' } : {};
+  return Object.fromEntries(Object.entries(f).filter(([k, v]) => (FIXED_FILTER_KEYS as readonly string[]).includes(k) && typeof v === 'string' && v.trim()));
+}
 export type Permissions = {
   sections: Section[]; caseScope: 'all' | 'selected'; caseIds: string[];
   /** With selected cases: every case whose lawyer field matches one of these names, now and later. */
   lawyerNames?: string[];
-  /** A filter the account cannot step out of (owner, 30 November 2026): «experts», only the cases ever with the experts; kept by the server as its list of cases. */
+  /** Before 30 November 2026's fixed filters: «experts», now the fixed filter {experts: 'yes'}. Read only. */
   caseFilter?: 'experts';
+  /**
+   * A fixed filter (owner, 30 November 2026: «see how I filter inside the app? why don't I have the same flexibility»):
+   * any of the register's filters (`FIXED_FILTER_KEYS`); the account sees the cases that match, kept by the server as its
+   * list of cases as cases change, and cannot step out of it.
+   */
+  caseFilters?: Partial<Record<FixedFilterKey, string>>;
   /** The account's main job (the first of jobRoles). A label that preselects settings; it grants nothing by itself. */
   jobRole?: JobRole;
   /** Every job the employee does, main one first. Labels only, like jobRole. */

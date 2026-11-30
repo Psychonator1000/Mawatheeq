@@ -8,7 +8,7 @@ import { caseMonth, fileStatusOf, MONTH_NAMES, type CaseFilters } from '@/lib/ca
 import {SelectList} from './filter-select';
 import {arCompare,arNumericCompare,DEFAULT_RULES,type Rules} from '@/lib/domain';
 import ExtraFilterFields from './case-extra-filters';
-import {NO_EXTRA_FILTERS} from '@/lib/case-browse';
+import {NO_EXTRA_FILTERS,describeExtraFilters} from '@/lib/case-browse';
 
 const unique = (values: string[]) => [...new Set(values.filter(Boolean))].sort((a, b) => arNumericCompare(a, b));
 // The lists behind the filter fields, worked out once per list of cases: the bar is rebuilt on every page switch,
@@ -19,7 +19,7 @@ export function baseOptions(records: CaseRecord[]) {
   if (!o) { o = { years: unique(records.map(c => caseMonth(c.date).slice(0, 4))).reverse(), codes: unique(records.map(c => c.code)), opponents: unique(records.map(c => c.opponent)) }; optionCache.set(records, o); }
   return o;
 }
-export default function CaseFilterFields({ records, inView, extraBase, rules = DEFAULT_RULES, clients, filters, onChange, onClear, hasFilters, total }: {
+export default function CaseFilterFields({ records, inView, extraBase, rules = DEFAULT_RULES, clients, filters, onChange, onClear, hasFilters, total, alwaysOpen = false, hide = [], extraHide = ['judgmentType', 'result', 'lawyerName'], locked = {} }: {
   records: CaseRecord[]; clients: ClientEntity[]; filters: CaseFilters; onChange: (key: keyof CaseFilters, value: string) => void;
   onClear: () => void; hasFilters: boolean; total: number;
   /** The cases the other choices leave (the section picked on a tile included), which the lawyer and status counts
@@ -27,10 +27,16 @@ export default function CaseFilterFields({ records, inView, extraBase, rules = D
   inView?: CaseRecord[];
   /** The cases the choices other than the finer filters leave, which those count; `inView` when not given. */
   extraBase?: CaseRecord[]; rules?: Rules;
+  /** Employee setup's fixed filter (owner, 30 November 2026): the fields always shown, some left out (the deadlines and
+   *  the next session, which change by the day), and the finer filters' own list of what to leave out. */
+  alwaysOpen?: boolean; hide?: (keyof CaseFilters)[]; extraHide?: (keyof CaseFilters)[];
+  /** An account's fixed filter: its fields are not shown at all; a line says what it sees. */
+  locked?: Partial<CaseFilters>;
 }) {
+  const off = (k: keyof CaseFilters) => hide.includes(k) || !!locked[k];
   const opponentList = useId(), codeList = useId();
   // The detailed fields fold away until asked for, and stay open while one of them is set.
-  const [open, setOpen] = useState(false), set = [filters.year, filters.month, filters.code, filters.clientEntityId, filters.opponent, filters.lawyerSet, filters.fileStatus, filters.sessions, ...Object.keys(NO_EXTRA_FILTERS).map(k => filters[k as keyof CaseFilters])].filter(Boolean).length;
+  const [opened, setOpen] = useState(false), open = opened || alwaysOpen, set = [filters.year, filters.month, filters.code, filters.clientEntityId, filters.opponent, filters.lawyerSet, filters.fileStatus, filters.sessions, ...Object.keys(NO_EXTRA_FILTERS).map(k => filters[k as keyof CaseFilters])].filter(Boolean).length;
   const options = useMemo(() => { const base = baseOptions(records);
     return filters.year && !base.years.includes(filters.year) ? { ...base, years: unique([...base.years, filters.year]).reverse() } : base; }, [records, filters.year]);
   // Typing suggestions: only the entries matching what is typed (at most 30). Listing every code and opponent put
@@ -51,24 +57,24 @@ export default function CaseFilterFields({ records, inView, extraBase, rules = D
     return [...clients].sort((a, b) => arCompare(a.name, b.name)).map(c => ({ id: c.id, label: c.name + ((named.get(c.name) || 0) > 1 ? ' · ' + c.id.slice(0, 8) : '') })); }, [clients]);
   return <div className="case-filters">
     {(open || set > 0) && <div className="case-filter-grid">
-      <label className="field"><span>سنة الحكم</span><SelectList aria-label="سنة الحكم" value={filters.year} onChange={e => onChange('year', e.target.value)}>
+      {!off('year') && <label className="field"><span>سنة الحكم</span><SelectList aria-label="سنة الحكم" value={filters.year} onChange={e => onChange('year', e.target.value)}>
         <option value="">كل السنوات</option>{options.years.map(year => <option key={year} value={year}>{year}</option>)}
-      </SelectList></label>
-      <label className="field"><span>شهر الحكم</span><SelectList aria-label="شهر الحكم" value={filters.month} onChange={e => onChange('month', e.target.value)}>
+      </SelectList></label>}
+      {!off('month') && <label className="field"><span>شهر الحكم</span><SelectList aria-label="شهر الحكم" value={filters.month} onChange={e => onChange('month', e.target.value)}>
         <option value="">كل الأشهر</option>{MONTH_NAMES.map((month, index) => <option key={month} value={String(index + 1).padStart(2, '0')}>{month}</option>)}
-      </SelectList></label>
-      <label className="field"><span>الكود</span><input value={filters.code} list={codeList} placeholder="الكود أو جزء منه" onChange={e => onChange('code', e.target.value)}/></label>
-      <label className="field"><span>الموكل / الجهة</span><SelectList aria-label="الموكل / الجهة" value={filters.clientEntityId} onChange={e => onChange('clientEntityId',e.target.value)}><option value="">كل الموكلين</option>{clientOptions.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</SelectList></label>
-      <label className="field"><span>الخصم</span><input value={filters.opponent} list={opponentList} placeholder="اسم الخصم أو جزء منه" onChange={e => onChange('opponent', e.target.value)}/></label>
-      <label className="field"><span>المحامي</span><SelectList aria-label="المحامي المسجل" value={filters.lawyerSet || ''} onChange={e => onChange('lawyerSet', e.target.value)}>
-        <option value="">الكل</option><option value="none">بلا محامٍ ({counts.none})</option><option value="set">مسجل لها محامٍ ({counts.set})</option></SelectList></label>
-      <label className="field"><span>حالة الملف</span><SelectList aria-label="حالة الملف" value={filters.fileStatus || ''} onChange={e => onChange('fileStatus', e.target.value)}>
-        <option value="">كل الحالات</option>{counts.statuses.map(([k, n]) => <option key={k} value={k}>{k === '-' ? 'بلا حالة' : k} ({n})</option>)}</SelectList></label>
+      </SelectList></label>}
+      {!off('code') && <label className="field"><span>الكود</span><input value={filters.code} list={codeList} placeholder="الكود أو جزء منه" onChange={e => onChange('code', e.target.value)}/></label>}
+      {!off('clientEntityId') && <label className="field"><span>الموكل / الجهة</span><SelectList aria-label="الموكل / الجهة" value={filters.clientEntityId} onChange={e => onChange('clientEntityId',e.target.value)}><option value="">كل الموكلين</option>{clientOptions.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</SelectList></label>}
+      {!off('opponent') && <label className="field"><span>الخصم</span><input value={filters.opponent} list={opponentList} placeholder="اسم الخصم أو جزء منه" onChange={e => onChange('opponent', e.target.value)}/></label>}
+      {!off('lawyerSet') && <label className="field"><span>المحامي</span><SelectList aria-label="المحامي المسجل" value={filters.lawyerSet || ''} onChange={e => onChange('lawyerSet', e.target.value)}>
+        <option value="">الكل</option><option value="none">بلا محامٍ ({counts.none})</option><option value="set">مسجل لها محامٍ ({counts.set})</option></SelectList></label>}
+      {!off('fileStatus') && <label className="field"><span>حالة الملف</span><SelectList aria-label="حالة الملف" value={filters.fileStatus || ''} onChange={e => onChange('fileStatus', e.target.value)}>
+        <option value="">كل الحالات</option>{counts.statuses.map(([k, n]) => <option key={k} value={k}>{k === '-' ? 'بلا حالة' : k} ({n})</option>)}</SelectList></label>}
       {/* The next session (owner, 24 November 2026: «how many galasat are yet to come»). */}
-      <label className="field"><span>الجلسات</span><SelectList aria-label="الجلسات" value={filters.sessions || ''} onChange={e => onChange('sessions', e.target.value)}>
-        <option value="">الكل</option><option value="week">جلسة خلال أسبوع</option><option value="month">جلسة خلال شهر</option><option value="upcoming">لها جلسة قادمة</option><option value="none">بلا جلسة قادمة</option></SelectList></label>
+      {!off('sessions') && <label className="field"><span>الجلسات</span><SelectList aria-label="الجلسات" value={filters.sessions || ''} onChange={e => onChange('sessions', e.target.value)}>
+        <option value="">الكل</option><option value="week">جلسة خلال أسبوع</option><option value="month">جلسة خلال شهر</option><option value="upcoming">لها جلسة قادمة</option><option value="none">بلا جلسة قادمة</option></SelectList></label>}
       {/* The judgment's type and result and the lawyer have their own lists above the register; not twice. */}
-      <ExtraFilterFields records={extraBase || inView || records} filters={filters} rules={rules} onChange={onChange} hide={['judgmentType', 'result', 'lawyerName']}/>
+      <ExtraFilterFields records={extraBase || inView || records} filters={filters} rules={rules} onChange={onChange} hide={[...extraHide, ...hide, ...(Object.keys(locked) as (keyof CaseFilters)[]).filter(k => locked[k])]}/>
     </div>}
     <datalist id={codeList}>{codeHints.map(value => <option key={value} value={value}/>)}</datalist>
     <datalist id={opponentList}>{opponentHints.map(value => <option key={value} value={value}/>)}</datalist>
@@ -76,7 +82,8 @@ export default function CaseFilterFields({ records, inView, extraBase, rules = D
       <button type="button" className={'btn more-filters' + (set ? ' on' : '')} aria-expanded={open || set > 0} onClick={() => setOpen(o => !o)}>تصفية متقدمة{set ? ` (${set})` : ''}</button>
       {filters.numberStatus === 'missing' && <button type="button" className="tag amber" onClick={() => onChange('numberStatus', '')}
         aria-label="إلغاء تصفية الأرقام الآلية الناقصة">أرقام آلية تحتاج استكمال <X size={14}/></button>}
-      <span aria-live="polite">{hasFilters ? `${total} سجل مطابق للتصفية` : 'يمكن الجمع بين عوامل التصفية'}</span></div>
+      <span aria-live="polite">{hasFilters ? `${total} سجل مطابق للتصفية` : 'يمكن الجمع بين عوامل التصفية'}</span>
+      {Object.keys(locked).some(k => locked[k as keyof CaseFilters]) && <span className="tag" title="حددها مسؤول المكتب لحسابك، ولا تتغير">تصفية ثابتة لحسابك{describeExtraFilters(locked) ? ': ' + describeExtraFilters(locked) : ''}</span>}</div>
       {hasFilters && <button type="button" className="text-link" onClick={onClear}>مسح عوامل التصفية</button>}
     </div>
   </div>;

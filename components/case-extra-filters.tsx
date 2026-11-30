@@ -21,8 +21,8 @@ export default function ExtraFilterFields({ records, filters, rules, onChange, h
         <option value="">الكل</option>
         {counts[f.key].map(([v, n]) => <option key={v} value={v}>{v === '-' ? f.none : f.names?.[v] || v} ({n})</option>)}
       </SelectList></label>)}
-    <DateField label="تاريخ الحكم من" value={filters.from || ''} onChange={v => onChange('from', v)}/>
-    <DateField label="تاريخ الحكم إلى" value={filters.to || ''} onChange={v => onChange('to', v)}/>
-    <label className="field"><span>الموضوع أو المنطوق</span><input value={filters.subject || ''} placeholder="كلمة من الموضوع أو المنطوق" onChange={e => onChange('subject', e.target.value)}/></label>
+    {!hide.includes('from') && <DateField label="تاريخ الحكم من" value={filters.from || ''} onChange={v => onChange('from', v)}/>}
+    {!hide.includes('to') && <DateField label="تاريخ الحكم إلى" value={filters.to || ''} onChange={v => onChange('to', v)}/>}
+    {!hide.includes('subject') && <label className="field"><span>الموضوع أو المنطوق</span><input value={filters.subject || ''} placeholder="كلمة من الموضوع أو المنطوق" onChange={e => onChange('subject', e.target.value)}/></label>}
   </>;
 }

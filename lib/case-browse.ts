@@ -256,9 +256,10 @@ type ExtraField = { key: ExtraKey; label: string; none: string; valueOf: (c: Cas
 const text = (v: unknown) => String(v ?? '').trim();
 /**
  * Whether a case has ever been with the experts: an expert session, the experts as the venue, or a decision naming the
- * experts or the expert. The same rule as the server's `expert_case` (the forced «قضايا الخبراء فقط» of an account).
+ * experts or the expert. The same rule as the server's `expert_case` (the forced «قضايا الخبراء فقط» of an account). A
+ * case read without its older sessions carries the answer as `withExperts` (1,075 of the office's cases).
  */
-export const expertCase = (c: CaseRecord) => (c.procedures || []).some(p => /خبر/.test(text(p.kind)) || /خبراء/.test(text(p.venue)) || /خبراء|الخبير/.test(text(p.decision)) || /خبراء|الخبير/.test(text(p.text)));
+export const expertCase = (c: CaseRecord) => c.withExperts === true || (c.procedures || []).some(p => /خبر/.test(text(p.kind)) || /خبراء/.test(text(p.venue)) || /خبراء|الخبير/.test(text(p.decision)) || /خبراء|الخبير/.test(text(p.text)));
 export const EXTRA_FIELDS: ExtraField[] = [
   { key: 'appeal', label: 'الطعن', none: '—', valueOf: (_c, s) => s.appeal === 'تم' ? 'yes' : s.appeal === 'لا يوجد' ? 'no' : 'unsure', names: { yes: 'مطعون فيه', no: 'لا طعن', unsure: 'الطعن غير مؤكد' } },
   // Owner, 30 November 2026: «where is "experts"?».
