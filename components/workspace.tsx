@@ -82,7 +82,7 @@ function Nav({view,go,total,errors,access,owner,mail}:{view:string;go:(s:string)
  // Pages grouped by what they are about, so related pages sit together: the cases, the hearings and dates, the clients and
  // reports, then your own mail and paper files. Pages you cannot open drop out, and empty groups with them.
  const page=new Map<string,Item>([...NAV.filter(n=>canOpen(access,n.id,owner)).map(n=>[n.id,{...n,count:n.id==='cases'?total:undefined}] as [string,Item]),
-  ...(canOpen(access,'cases',owner)?DESK_PAGES.filter(([id])=>!FROM_REGISTER.includes(id)).map(([id,label])=>[id,{id,label,icon:DESK_ICONS[id],count:id==='postingErrors'&&errors>0?errors:undefined,alert:true}] as [string,Item]):[]),
+  ...(canOpen(access,'cases',owner)?DESK_PAGES.filter(([id])=>!FROM_REGISTER.includes(id)&&(id!=='summary'||canOpen(access,'clients',owner))).map(([id,label])=>[id,{id,label,icon:DESK_ICONS[id],count:id==='postingErrors'&&errors>0?errors:undefined,alert:true}] as [string,Item]):[]),
   ...(mail!==null?[['mail',{id:'mail',label:'البريد',icon:MailIcon,count:mail||undefined,alert:true}] as [string,Item]]:[]),
   ...(sharedBackend?[['paper',{id:'paper',label:'ملفاتي الورقية',icon:PaperIcon}] as [string,Item]]:[]),
   ...(canOpen(access,'settings',owner)?[['settings',{id:'settings',label:'الإعدادات والبيانات',icon:Settings}] as [string,Item]]:[])]);
@@ -136,7 +136,9 @@ export default function Workspace({access=sharedBackend?NO_ACCESS:FULL_ACCESS,ow
  // «البريد» shows once its migration is applied, for anyone who can open this workspace.
  const mailOk=useMailAvailable(),mailCounts=useMailCounts(mailOk);
  // A page opens when its section is granted and the account's view map does not hide it.
- const allowed=(section:string)=>canSee(effectiveView(access),'page:'+section)&&(section==='paper'?sharedBackend:section==='mail'?mailOk:canOpen(access,isDesk(section)?'cases':section,admin));
+ // «ملخص الموكلين» is a page of the clients' section, as employee setup shows it (owner, 30 November 2026: «I did not
+ // permit "client summary"»: it opened for an account with the cases alone).
+ const allowed=(section:string)=>canSee(effectiveView(access),'page:'+section)&&(section==='paper'?sharedBackend:section==='mail'?mailOk:canOpen(access,section==='summary'?'clients':isDesk(section)?'cases':section,admin));
  const canAdd=canCreateCases(access),canChangeClient=canEditClients(access),canChangeCase=access.canEdit&&allowed('cases');
  const [office,setOffice]=useState<OfficeData|null>(null),[officeError,setOfficeError]=useState(''),[reviewSelection,setReviewSelection]=useState<ReviewSelection>({scope:'judgment',status:''}),pendingTab=useRef('');const officeGeneration=useRef(0),lastOffice=useRef('');
  const pendingEnter=useRef<'origin'|'prev'|'next'>('origin'),pendingBrowse=useRef<string[]|null>(null);
