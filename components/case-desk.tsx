@@ -84,12 +84,19 @@ function Posting(p:Props){
   {rows.length?<PostTable rows={rows} p={p}/>:<Empty title="لا جلسات بانتظار الترحيل في هذا اليوم" text="الجلسات التي رُحّلت تختفي من القائمة. راجع «أخطاء الترحيل» للجلسات الفائتة."/>}
  </Panel>;
 }
+const ERRORS_PER_PAGE=15;
 function PostingErrors(p:Props){
  const today=todayISO();
  const rows=useMemo(()=>p.records.flatMap(c=>postingErrors(c,today).map(e=>({c,e}))).sort((a,b)=>a.e.date.localeCompare(b.e.date)),[p.records,today]);
- const [kind,setKind]=useState(''),[lawyer,setLawyer]=useState(''),[age,setAge]=useState('');
+ const [kind,setKindRaw]=useState(''),[lawyer,setLawyerRaw]=useState(''),[age,setAgeRaw]=useState(''),[missedPage,setMissedPage]=useState(1),[fixPage,setFixPage]=useState(1);
+ // A choice starts both lists from their first page.
+ const setKind=(v:string)=>{setKindRaw(v);setMissedPage(1);setFixPage(1)},setLawyer=(v:string)=>{setLawyerRaw(v);setMissedPage(1);setFixPage(1)},setAge=(v:string)=>{setAgeRaw(v);setMissedPage(1);setFixPage(1)};
  const ageOfErr=(d:string)=>{const n=daysBetween(d,today)??0;return n<=7?'week':n<=30?'month':'older'};
- const shown=rows.filter(r=>(!kind||r.e.kind===kind)&&byLawyer(lawyer)(r.c)&&(!age||ageOfErr(r.e.date)===age)),missed=shown.filter(r=>r.e.kind==='notPosted'||r.e.kind==='judgmentPending');
+ const shown=rows.filter(r=>(!kind||r.e.kind===kind)&&byLawyer(lawyer)(r.c)&&(!age||ageOfErr(r.e.date)===age));
+ // The missed sittings each carry a posting form: a page at a time (owner, 30 November 2026: «"اخطاء الترحيل" page ui
+ // lag»: every error of the office was drawn at once, hundreds of forms).
+ const isMissed=(r:{e:{kind:string}})=>r.e.kind==='notPosted'||r.e.kind==='judgmentPending',missed=shown.filter(isMissed),fixes=shown.filter(r=>!isMissed(r));
+ const missedPages=Math.max(1,Math.ceil(missed.length/ERRORS_PER_PAGE)),missedAt=Math.min(missedPage,missedPages),fixPages=Math.max(1,Math.ceil(fixes.length/ERRORS_PER_PAGE)),fixAt=Math.min(fixPage,fixPages);
  const kinds=Object.entries(POSTING_ERRORS).filter(([k])=>rows.some(r=>r.e.kind===k));
  return <Panel title="أخطاء الترحيل" note="تُكتشف تلقائياً من سجل الجلسات. الجلسات الفائتة تُرحّل هنا مباشرة؛ الأخطاء الأخرى تُصحح من ملف القضية.">
   {!!rows.length&&<PulseStrip label="ملخص أخطاء الترحيل">
@@ -98,13 +105,13 @@ function PostingErrors(p:Props){
    <PulseTile title="المحامي" parts={lawyerParts(rows.map(r=>r.c),lawyer,setLawyer)}/>
   </PulseStrip>}
   {!shown.length?<Empty title={rows.length?'لا أخطاء بهذا التصنيف':'لا أخطاء في الترحيل'} text={rows.length?'اضغط التصنيف المختار مرة أخرى لإلغائه.':'كل الجلسات مرحّلة بمواعيد صحيحة.'}/>:<>
-   {!!missed.length&&<><h3 className="desk-sub">جلسات فائتة لم تُرحَّل ({missed.length})</h3><PostTable rows={missed.map(r=>({c:r.c,date:r.e.date}))} p={p}/></>}
-   {shown.length>missed.length&&<><h3 className="desk-sub">أخطاء تحتاج تصحيحاً في ملف القضية</h3><ul className="story-list fix-lines" aria-label="أخطاء تحتاج تصحيحاً">
+   {!!missed.length&&<><h3 className="desk-sub">جلسات فائتة لم تُرحَّل ({missed.length})</h3><PostTable rows={missed.slice((missedAt-1)*ERRORS_PER_PAGE,missedAt*ERRORS_PER_PAGE).map(r=>({c:r.c,date:r.e.date}))} p={p}/>{missedPages>1&&<PageNavigation page={missedAt} pages={missedPages} total={missed.length} onChange={setMissedPage}/>}</>}
+   {!!fixes.length&&<><h3 className="desk-sub">أخطاء تحتاج تصحيحاً في ملف القضية ({fixes.length})</h3><ul className="story-list fix-lines" aria-label="أخطاء تحتاج تصحيحاً">
     <li className="story-head" aria-hidden><span>القضية</span><span>الخطأ</span><span>التاريخ</span><span>باختصار</span><span/></li>
-    {shown.filter(r=>!missed.includes(r)).map(r=>{const n=daysBetween(r.e.date,today)??0;return <li key={r.c.id+r.e.kind}><div className={'story-row e-'+(n>30?'red':'amber')}><CaseLineCell c={r.c}/>
+    {fixes.slice((fixAt-1)*ERRORS_PER_PAGE,fixAt*ERRORS_PER_PAGE).map(r=>{const n=daysBetween(r.e.date,today)??0;return <li key={r.c.id+r.e.kind}><div className={'story-row e-'+(n>30?'red':'amber')}><CaseLineCell c={r.c}/>
      <span><span className="tag amber"><AlertTriangle size={13}/> {r.e.label}</span></span><span className="story-num">{formatDate(r.e.date)}</span>
      <span className="line-story">{[n>0?'منذ '+daysAr(n,true):'اليوم',String(r.c.lawyer||'').trim()||'بلا محامٍ',String(r.c.court||'')].filter(Boolean).join(' · ')}</span>
-     <button className="btn" onClick={()=>p.onOpen(r.c)}><ArrowUpLeft size={15}/> فتح القضية</button></div></li>})}</ul></>}
+     <button className="btn" onClick={()=>p.onOpen(r.c)}><ArrowUpLeft size={15}/> فتح القضية</button></div></li>})}</ul>{fixPages>1&&<PageNavigation page={fixAt} pages={fixPages} total={fixes.length} onChange={setFixPage}/>}</>}
   </>}
  </Panel>;
 }

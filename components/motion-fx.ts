@@ -2,6 +2,8 @@
 // Decorative only: canvases ignore the pointer, cap their pixel ratio, sleep when idle or hidden,
 // and draw a single still frame when motion is reduced or switched off.
 
+import { createAntigravity } from './antigravity-fx';
+
 type RGB = [number, number, number];
 type Node = { x: number; y: number; vx: number; vy: number; r: number; phase: number; hue: number };
 type Spark = { x: number; y: number; ox: number; oy: number; dx: number; dy: number; r: number; delay: number; color: RGB };
@@ -19,7 +21,7 @@ const rgba = (c: RGB, a: number) => `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0, 
 const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t].map(Math.round) as RGB;
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
 /** Backdrop kinds drawn on the canvas (the others are pure CSS). */
-export const CANVAS_KINDS = ['constellation', 'web', 'fireflies', 'starfield', 'snow', 'ripples', 'bubbles', 'sakura'];
+export const CANVAS_KINDS = ['constellation', 'web', 'fireflies', 'starfield', 'snow', 'ripples', 'bubbles', 'sakura', 'spotlight'];
 /** One cherry-blossom petal pointing up from the origin: rounded, with the notch at its tip. */
 function petal(ctx: CanvasRenderingContext2D, len: number, light: string, deep: string) {
   const g = ctx.createLinearGradient(0, 0, 0, -len);
@@ -48,6 +50,8 @@ export function createBackdrop(canvas: HTMLCanvasElement, state: () => FxState) 
   let nodes: Node[] = [], frame = 0, last = 0, palette = readPalette(), kind = '';
   let meteor: { x: number; y: number; vx: number; vy: number; life: number } | null = null, nextMeteor = 0;
   const waves: { x: number; y: number; born: number }[] = [];
+  // «شبكة وضوء»: the dotted grid that gives way around the pointer (components/antigravity-fx.ts).
+  const antigravity = createAntigravity();
   const seed = (w: number, h: number) => {
     if (kind === 'bubbles') { nodes = Array.from({ length: Math.min(34, Math.round(w * h / 45000)) }, () => ({ x: Math.random() * w, y: Math.random() * h, vx: (Math.random() - .5) * .15, vy: -(.15 + Math.random() * .35), r: 8 + Math.random() * 34, phase: Math.random() * Math.PI * 2, hue: Math.random() })); return; }
     if (kind === 'sakura') { nodes = Array.from({ length: Math.min(42, Math.round(w * h / 32000)) }, () => ({ x: Math.random() * w, y: Math.random() * h, vx: .1 + Math.random() * .35, vy: .35 + Math.random() * .55, r: 6.5 + Math.random() * 7.5, phase: Math.random() * Math.PI * 2, hue: Math.random() })); return; }
@@ -61,8 +65,14 @@ export function createBackdrop(canvas: HTMLCanvasElement, state: () => FxState) 
   const draw = (now: number, animate: boolean) => {
     const s = state(), { ctx, w, h } = sizeCanvas(canvas);
     if (!ctx) return;
-    if (kind !== s.mode || !nodes.length) { kind = s.mode; seed(w, h); }
+    if (kind !== s.mode || !nodes.length) { kind = s.mode; seed(w, h); antigravity.reset(); }
     const dt = Math.min(48, last ? now - last : 16) / 16; last = now;
+    if (kind === 'spotlight') {
+      for (let i = waves.length - 1; i >= 0; i--) if (now - waves[i].born > 1100) waves.splice(i, 1);
+      const live = animate && s.motion !== 'off' && !s.reduced;
+      antigravity.draw(ctx, w, h, now, s.motion === 'calm' ? dt * .5 : dt, live, s.pointerOn && s.motion === 'full' && live, s.pointerX, s.pointerY, waves, palette.brand, palette.glow1, palette.glow2);
+      return;
+    }
     ctx.clearRect(0, 0, w, h);
     const live = animate && s.motion !== 'off' && !s.reduced, calm = s.motion === 'calm', speed = calm ? .35 : 1;
     const px = s.pointerX, py = s.pointerY, near = s.pointerOn && s.motion === 'full' && live;
@@ -181,12 +191,12 @@ export function createBackdrop(canvas: HTMLCanvasElement, state: () => FxState) 
     frame = requestAnimationFrame(loop);
   };
   const sync = () => {
-    palette = readPalette(); const s = state();
+    palette = readPalette(); antigravity.reset(); const s = state();
     if (!CANVAS_KINDS.includes(s.mode)) { cancelAnimationFrame(frame); frame = 0; canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height); return; }
     if (s.motion === 'off' || s.reduced) { cancelAnimationFrame(frame); frame = 0; draw(performance.now(), false); return; }
     if (!frame && !document.hidden) { last = 0; frame = requestAnimationFrame(loop); }
   };
-  const onResize = () => { nodes = []; sync(); };
+  const onResize = () => { nodes = []; antigravity.reset(); sync(); };
   addEventListener('resize', onResize, { passive: true }); document.addEventListener('visibilitychange', sync);
   sync();
   return {

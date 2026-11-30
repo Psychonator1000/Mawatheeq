@@ -1,7 +1,7 @@
 // The workspace cards an account is offered when it signs in, and the rule that picks them: the chooser shows them, and
 // the employee's setup in «فريق المكتب» shows the same cards as a preview (owner, 23 November 2026: «make me see a
 // visualization of workspace cards in employee setup»).
-import {ArrowUpLeft,Scale,CalendarDays,Files,Wallet,UsersRound,Archive,UserCog,FolderTree} from 'lucide-react';
+import {ArrowUpLeft,Scale,CalendarDays,Files,Wallet,UsersRound,Archive,UserCog,FolderTree,ConciergeBell} from 'lucide-react';
 import {canSee,effectiveView} from '@/lib/view-map';
 import {LEGAL_SECTIONS,SECTIONS,type Permissions,type Section,isAdmin,canManageStaff,powersOf} from '@/lib/permissions';
 import {WORKSPACES,type WorkspaceId} from '@/lib/departments';
@@ -9,7 +9,7 @@ import {WORKSPACES,type WorkspaceId} from '@/lib/departments';
 export type HubId=WorkspaceId|'team';
 // The case workspace's pages: with every one hidden in the account's page settings, it is not offered (owner, 18 November 2026).
 const LEGAL_PAGES=['overview','cases','study','consultations','stayed','noContract','verification','conflicts','daily','postingErrors','clients','summary','analytics','deadlines','work','mail','paper'];
-const icons={legal:Scale,secretary:CalendarDays,collections:Files,accounting:Wallet,hr:UsersRound,archive:Archive,files:FolderTree,team:UserCog};
+const icons={legal:Scale,secretary:CalendarDays,collections:Files,accounting:Wallet,hr:UsersRound,archive:Archive,files:FolderTree,reception:ConciergeBell,team:UserCog};
 // Staff accounts and permissions are an admin page of their own, not part of any workspace.
 export const TEAM={name:'فريق المكتب',description:'الموظفون وأعمالهم وصفحاتهم وقضاياهم وصلاحيات الإدارة'};
 

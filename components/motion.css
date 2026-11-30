@@ -33,7 +33,9 @@ body{transition:background-color .6s}
 :root[data-motion=full] .ambient-spot{opacity:.75}
 /* Spotlight: dotted grid with a cursor light. */
 :root[data-backdrop=spotlight] .ambient-blob{opacity:.22}
-:root[data-backdrop=spotlight] .ambient-grain{opacity:1;-webkit-mask-image:radial-gradient(420px circle at calc(var(--ax,.5)*100%) calc(var(--ay,.5)*100%),#000 0,#0006 45%,#0002 100%);mask-image:radial-gradient(420px circle at calc(var(--ax,.5)*100%) calc(var(--ay,.5)*100%),#000 0,#0006 45%,#0002 100%)}
+/* The dots themselves are drawn on the canvas, giving way around the pointer (owner, 30 November 2026: «it should act like
+   google's antigravity webpage»); the old still grid stays off. */
+:root[data-backdrop=spotlight] .ambient-grain{opacity:0}
 /* Waves: broad flowing bands. */
 :root[data-backdrop=waves] .ambient-blob{border-radius:42% 58% 63% 37%/45% 40% 60% 55%;width:120vw;height:46vh;filter:blur(44px);opacity:.5}
 :root[data-backdrop=waves] .ambient-blob.one{left:-10vw;top:-8vh;animation:wave-one 26s ease-in-out infinite alternate}
@@ -172,7 +174,7 @@ input[type=checkbox]:checked,input[type=radio]:checked{animation:check-pop .3s c
 
 /* ── Living layer: canvases, cursor halo, section rail and scroll-reactive content ── */
 .ambient-canvas{position:absolute;inset:0;width:100%;height:100%;display:none}
-:root:is([data-backdrop=constellation],[data-backdrop=fireflies],[data-backdrop=web],[data-backdrop=starfield],[data-backdrop=snow],[data-backdrop=ripples],[data-backdrop=petals],[data-backdrop=bubbles]) .ambient-canvas{display:block}
+:root:is([data-backdrop=constellation],[data-backdrop=fireflies],[data-backdrop=web],[data-backdrop=starfield],[data-backdrop=snow],[data-backdrop=ripples],[data-backdrop=petals],[data-backdrop=bubbles],[data-backdrop=spotlight]) .ambient-canvas{display:block}
 :root:is([data-backdrop=web],[data-backdrop=starfield],[data-backdrop=snow],[data-backdrop=ripples],[data-backdrop=petals],[data-backdrop=bubbles]) .ambient-blob{opacity:.28}
 :root[data-backdrop=constellation] .ambient-blob{opacity:.34}
 :root[data-backdrop=fireflies] .ambient-blob{opacity:.28;filter:blur(70px)}

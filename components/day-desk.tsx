@@ -113,7 +113,7 @@ export default function DayDesk(p:Props){
  const missionsCol=p.missionsOn&&<section className="day-sec day-missions" aria-label="المهام">
   <div className="day-sec-head"><h2><span className="day-sec-n" aria-hidden>{team?'٢':'١'}</span>{missionsTitle}</h2>{missions.length>0&&<div className="work-chips day-chips" role="group" aria-label="تصفية المهام">{MISSION_FILTERS.map(([k,l])=>{const n=missions.filter(m=>passesFilter(m,k)).length;return <button key={k} className={'work-chip'+(filter===k?' on':'')+(k==='late'?' late':'')} aria-pressed={filter===k} onClick={()=>setFilter(k)}>{l}<b>{n}</b></button>})}</div>}
    {p.canWork&&<AddTask date={date} members={p.members} assignee={team||self?p.user.id:who} reviewer={p.reviewer} onSaved={p.onWorkChanged}/>}</div>
-  <div className="day-list">{shown.length?<>{(()=>{
+  <div className="day-list">{self&&<MyBookings date={date}/>}{shown.length?<>{(()=>{
    // A backlog of overdue items folds into one line so the day's own work stays in view; «متأخرة» lists them all.
    const lateRows=shown.filter(m=>m.state==='late'),fold=filter!=='late'&&lateRows.length>3,row=(m:Mission)=><MissionRow key={m.key} m={m} p={p} showWho={team} onDone={added}/>;
    if(!fold)return shown.map(row);
@@ -468,4 +468,18 @@ function TeamBoard({rows,date,today,reading,onRead,onDay,printedBy,canManage}:{r
      <span className="team-story-line">{say}</span></button>
     <button type="button" className="icon-btn team-story-day" aria-label={'يوم '+r.name} title="يومه: قائمته وتقريره" onClick={()=>onDay(r.userId)}><ArrowUpLeft size={14}/></button></li>})}</ul>}
  </section>;
+}
+
+/**
+ * The bookings reception made with this person for the day (owner, 30 November 2026: «reservations with the advisors»),
+ * above their missions; nothing when there are none.
+ */
+function MyBookings({date}:{date:string}){
+ const [list,setList]=useState<{id:string;start_time:string;minutes:number;client_name:string;phone:string;purpose:string;status:string}[]>([]);
+ useEffect(()=>{let live=true;void import('@/lib/local-auth').then(m=>m.receptionRequest<typeof list>('mine',{from:date,to:date})).then(r=>{if(live)setList(Array.isArray(r)?r:[])}).catch(()=>{if(live)setList([])});return()=>{live=false}},[date]);
+ if(!list.length)return null;
+ const end=(t:string,m:number)=>{const [h,mi]=t.split(':').map(Number),e=h*60+mi+m;return `${String(Math.floor(e/60)%24).padStart(2,'0')}:${String(e%60).padStart(2,'0')}`};
+ return <div className="my-bookings" aria-label="مواعيدي من الاستقبال"><small>مواعيدي من الاستقبال</small>
+  {list.map(b=><div key={b.id} className={'my-booking s-'+b.status}><b className="story-num">{b.start_time} – {end(b.start_time,b.minutes)}</b><span>{b.client_name}{b.phone&&<small dir="ltr"> {b.phone}</small>}</span><span className="muted">{b.purpose}</span>
+   <span className="tag">{({booked:'محجوز',arrived:'وصل',done:'انتهى',noshow:'لم يحضر'} as Record<string,string>)[b.status]||b.status}</span></div>)}</div>;
 }

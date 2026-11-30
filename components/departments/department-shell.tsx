@@ -20,11 +20,12 @@ const Accounting=lazy(()=>import('./accounting'));
 const HR=lazy(()=>import('./hr'));
 const ArchiveRoom=lazy(()=>import('./archive'));
 const FileRoom=lazy(()=>import('./file-room'));
+const Reception=lazy(()=>import('./reception'));
 const BatchPrint=lazy(()=>import('./batch-print'));
 const MailPage=lazy(()=>import('../mail/mail-page'));
 import BrandLogo from '../brand-logo';
 // Sections laid out to fit one screen, their lists scrolling inside their panels.
-const DESKS:Department[]=['secretary','collections','hr','archive','accounting','files'];
+const DESKS:Department[]=['secretary','collections','hr','archive','accounting','files','reception'];
 export default function DepartmentWorkspace({workspace,access}:{workspace:Department;access:Permissions}) {
  // What this workspace showed earlier in the visit draws at once; the secretary desk also needs its office and work lists.
  const kept=()=>{const c=peekSnapshot<CaseSummary[]>('dept-cases:'+workspace);if(!c)return null;if(workspace!=='secretary')return {c,ctx:null,w:[] as WorkItem[]};
@@ -35,9 +36,11 @@ export default function DepartmentWorkspace({workspace,access}:{workspace:Depart
  useEffect(()=>{let active=true;setLoading(!kept()&&workspace!=='hr');setError('');
   // The last copy shows at once while the server's copy loads (for the secretary desk with its office and work lists).
   let fresh=false;
-  if(workspace!=='hr')void Promise.all([readSnapshot<CaseSummary[]>('dept-cases:'+workspace),workspace==='secretary'?readSnapshot<OfficeContext>('dept-context:secretary'):null,workspace==='secretary'?readSnapshot<WorkItem[]>('dept-work:secretary'):[]])
+  // The HR and reception desks list no cases.
+  const noCases=workspace==='hr'||workspace==='reception';
+  if(!noCases)void Promise.all([readSnapshot<CaseSummary[]>('dept-cases:'+workspace),workspace==='secretary'?readSnapshot<OfficeContext>('dept-context:secretary'):null,workspace==='secretary'?readSnapshot<WorkItem[]>('dept-work:secretary'):[]])
    .then(([c,ctx,w])=>{if(active&&c&&!fresh&&(workspace!=='secretary'||(ctx&&w))){setCases(c);if(workspace==='secretary'){setContext(ctx);setWork(w||[])}setLoading(false)}});
-  Promise.all([workspace==='hr'?[]:departmentCases(workspace),workspace==='secretary'?officeRequest<OfficeContext>('context'):null,workspace==='secretary'?officePages<WorkItem>('work_page'):[]]).then(([c,ctx,w])=>{fresh=true;if(active){setCases(c);setContext(ctx);setWork(w);if(workspace!=='hr')void writeSnapshot('dept-cases:'+workspace,c);if(workspace==='secretary'){void writeSnapshot('dept-context:secretary',ctx);void writeSnapshot('dept-work:secretary',w)}}}).catch(e=>{if(active&&!kept()){setCases([]);setWork([]);setError(e.message)}else if(active)setError(e.message)}).finally(()=>{if(active)setLoading(false)});
+  Promise.all([noCases?[]:departmentCases(workspace),workspace==='secretary'?officeRequest<OfficeContext>('context'):null,workspace==='secretary'?officePages<WorkItem>('work_page'):[]]).then(([c,ctx,w])=>{fresh=true;if(active){setCases(c);setContext(ctx);setWork(w);if(!noCases)void writeSnapshot('dept-cases:'+workspace,c);if(workspace==='secretary'){void writeSnapshot('dept-context:secretary',ctx);void writeSnapshot('dept-work:secretary',w)}}}).catch(e=>{if(active&&!kept()){setCases([]);setWork([]);setError(e.message)}else if(active)setError(e.message)}).finally(()=>{if(active)setLoading(false)});
   return()=>{active=false};
  // eslint-disable-next-line react-hooks/exhaustive-deps -- `kept` reads the copies of this workspace, which is listed
  },[workspace,version]);
@@ -46,10 +49,10 @@ export default function DepartmentWorkspace({workspace,access}:{workspace:Depart
  const refresh=()=>setVersion(v=>v+1),meta=WORKSPACES[workspace];
  // «البريد» is a page of every workspace, opened from its tab or from the mail icon.
  // «الملفات» has no mailbox of its own.
- const mailOk=useMailAvailable()&&workspace!=='files',counts=useMailCounts(mailOk),[mail,setMail]=useState<{id:string}|null>(()=>takePendingMail(workspace));
+ const mailOk=useMailAvailable()&&workspace!=='files'&&workspace!=='reception',counts=useMailCounts(mailOk),[mail,setMail]=useState<{id:string}|null>(()=>takePendingMail(workspace));
  useEffect(()=>{const on=()=>{const p=takePendingMail(workspace);if(p)setMail(p)};addEventListener(OPEN_MAIL_EVENT,on);return()=>removeEventListener(OPEN_MAIL_EVENT,on)},[workspace]);
  const unread=counts?.byWorkspace[workspace]||0,[print,setPrint]=useState(false);
- return <main className={'department-shell theme-'+workspace} dir="rtl"><header className="department-topbar"><div className="department-brand"><BrandLogo/><span>مواثيق <small>{meta.name}</small></span></div><div className="actions">{workspace!=='files'&&<MailBell workspace={workspace}/>}<PaperSlot/><AssistantSlot/><TicketSlot/><ChatSlot/><AccountMenu/></div></header>
+ return <main className={'department-shell theme-'+workspace} dir="rtl"><header className="department-topbar"><div className="department-brand"><BrandLogo/><span>مواثيق <small>{meta.name}</small></span></div><div className="actions">{workspace!=='files'&&workspace!=='reception'&&<MailBell workspace={workspace}/>}<PaperSlot/><AssistantSlot/><TicketSlot/><ChatSlot/><AccountMenu/></div></header>
  <div className={'department-content'+(DESKS.includes(workspace)&&!mail?' desk-page':'')}>{(mailOk||workspace==='secretary')&&<div className="department-tabs view-switch mail-switch" role="group" aria-label="صفحات المساحة"><button className={'btn '+(!mail&&!print?'primary':'')} aria-pressed={!mail&&!print} onClick={()=>{setMail(null);setPrint(false)}}>{meta.name}</button>
  {workspace==='secretary'&&<button className={'btn '+(print&&!mail?'primary':'')} aria-pressed={print&&!mail} onClick={()=>{setMail(null);setPrint(true)}}>طباعة الحافظة والدعوى</button>}{mailOk&&<button className={'btn '+(mail?'primary':'')} aria-pressed={!!mail} onClick={()=>{setPrint(false);setMail({id:''})}}><Mail size={15}/> البريد{unread>0&&<span className="nav-count">{unread}</span>}</button>}</div>}
  {mail?<Suspense fallback={<StatusMessage loading error=""/>}><MailPage key={mail.id} workspace={workspace} focusId={mail.id}/></Suspense>:<><StatusMessage loading={loading} error={error}/>{!loading&&!error&&<Suspense fallback={<StatusMessage loading error=""/>}>
@@ -61,7 +64,8 @@ export default function DepartmentWorkspace({workspace,access}:{workspace:Depart
  {workspace==='hr'&&<HR key={version} access={access}/>}
  {workspace==='archive'&&<ArchiveRoom key={version} cases={cases} access={access}/>}
  {workspace==='files'&&<FileRoom key={version} cases={cases} access={access}/>}
- </Suspense>}</>}</div><footer className="department-footer">مواثيق · {meta.name}{workspace!=='hr'&&' · '+(access.caseScope==='all'?'جميع القضايا':'القضايا المحددة لحسابك')}</footer>
+ {workspace==='reception'&&<Reception key={version} access={access}/>}
+ </Suspense>}</>}</div><footer className="department-footer">مواثيق · {meta.name}{workspace!=='hr'&&workspace!=='reception'&&' · '+(access.caseScope==='all'?'جميع القضايا':'القضايا المحددة لحسابك')}</footer>
  {selected&&<EditorDialog title="ملخص القضية" description="بيانات تعريف القضية المرتبطة بهذا العمل." busy={false} onClose={()=>setSelected(null)}><dl className="summary-grid"><dt>الكود</dt><dd>{selected.code||'—'}</dd><dt>الرقم الآلي</dt><dd>{selected.autoNumber||'—'}</dd><dt>الموكل</dt><dd>{clientName(selected)}</dd><dt>الخصم</dt><dd>{selected.opponent}</dd><dt>الحالة</dt><dd>{selected.archived?'مؤرشفة':'نشطة'}</dd></dl><button className="btn" onClick={()=>setSelected(null)}>إغلاق</button></EditorDialog>}
  <Toaster position="bottom-left" dir="rtl" theme="light"/></main>;
 }

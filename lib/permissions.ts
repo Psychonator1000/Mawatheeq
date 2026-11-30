@@ -3,7 +3,7 @@ export const SECTIONS = {
   deadlines: 'المواعيد والمتابعة', analytics: 'التحليل والإحصائيات',
   verification: 'التحقق من القضايا', work: 'المهام والجلسات',
   conflicts: 'فحص الأطراف', documents: 'المستندات والأدلة', daily: 'التقرير اليومي',
-  secretary: 'السكرتارية', collections: 'التحصيل', accounting: 'المحاسبة', hr: 'الموارد البشرية', archive: 'الأرشيف', files: 'الملفات',
+  secretary: 'السكرتارية', collections: 'التحصيل', accounting: 'المحاسبة', hr: 'الموارد البشرية', archive: 'الأرشيف', files: 'الملفات', reception: 'الاستقبال',
 } as const;
 export type Section = keyof typeof SECTIONS;
 /** The register's filters an account's fixed filter may hold: not the deadlines or the next session, which change by the day. */
@@ -74,7 +74,7 @@ export function readsAllReports(powers: AdminPower[]) { return powers.includes('
 export function canEditClients(access: Permissions) { return access.canEdit && access.caseScope === 'all' && access.sections.includes('clients'); }
 export function canCreateCases(access: Permissions) { return access.canEdit && access.caseScope === 'all' && access.sections.includes('cases'); }
 /** The workspaces (top-level pages) an account opens, in the order of the workspace chooser. */
-export const WORKSPACE_LABELS = { legal: 'القضايا (الصفحة الرئيسية)', secretary: 'السكرتارية', collections: 'التحصيل', accounting: 'المحاسبة', hr: 'الموارد البشرية', archive: 'الأرشيف', files: 'الملفات' } as const;
+export const WORKSPACE_LABELS = { legal: 'القضايا (الصفحة الرئيسية)', secretary: 'السكرتارية', collections: 'التحصيل', accounting: 'المحاسبة', hr: 'الموارد البشرية', archive: 'الأرشيف', files: 'الملفات' , reception: 'الاستقبال' } as const;
 export function workspacesOf(access: Pick<Permissions, 'sections'> & { view?: Permissions['view'] }) {
   return (Object.keys(WORKSPACE_LABELS) as (keyof typeof WORKSPACE_LABELS)[]).filter(id => id === 'legal' ? access.sections.some(s => LEGAL_SECTIONS.includes(s)) : access.sections.includes(id as Section) && access.view?.['ws:' + id] !== 'hide');
 }
@@ -121,8 +121,9 @@ export const JOB_ROLES: { id: JobRole; label: string; hint: string; preset?: Omi
     preset: { sections: ['overview', 'cases', 'clients', 'analytics', 'conflicts', 'documents'], caseScope: 'all', caseIds: [], canEdit: false, canExport: true } },
   { id: 'translator', label: 'مترجم', hint: 'ترجمة مستندات القضايا: يطّلع على القضايا والمستندات ويطبعها.',
     preset: { sections: ['cases', 'documents'], caseScope: 'all', caseIds: [], canEdit: false, canExport: true } },
-  { id: 'receptionist', label: 'استقبال', hint: 'استقبال المراجعين والاتصالات وتسجيل المواعيد والمهام.',
-    preset: { sections: ['secretary', 'work'], caseScope: 'all', caseIds: [], canEdit: true, canExport: false } },
+  // Owner, 30 November 2026: «all they do is report "daily movements" and reservations with the advisors».
+  { id: 'receptionist', label: 'استقبال', hint: 'الحركة اليومية للمراجعين، وحجز المواعيد مع المستشارين والمحامين، وطباعتها.',
+    preset: { sections: ['reception'], caseScope: 'selected', caseIds: [], canEdit: true, canExport: true } },
   { id: 'dataEntry', label: 'إدخال بيانات', hint: 'إدخال القضايا والموكلين وتحديث بياناتها، دون تصدير.',
     preset: { sections: ['overview', 'cases', 'clients'], caseScope: 'all', caseIds: [], canEdit: true, canExport: false } },
   { id: 'representative', label: 'مندوب', hint: 'مراجعة المحاكم والوزارات والجهات وتسليم الأوراق واستلامها: الأجندة والمهام لكل القضايا، دون تصدير.',

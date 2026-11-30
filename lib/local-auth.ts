@@ -59,6 +59,7 @@ export async function booksRequest<T = unknown>(action: string, data: Record<str
 export const sessionToken = () => token || localStorage.getItem(storageKey) || '';
 /** «الملفات» from another branch: the office computers that answer, and questions to them (lib/file-room.ts remoteStore). */
 /** «المساعد»: the person's conversation, a question with what they may see, its answer (components/assistant.tsx). */
+export const receptionRequest = <T = unknown>(action: string, data: Record<string, unknown> = {}) => sessionRequest<T>('mawatheeq_reception_request', action, data);
 export const assistantRequest = <T = unknown>(action: string, data: Record<string, unknown> = {}) => sessionRequest<T>('mawatheeq_assistant_request', action, data);
 export const filesRequest = <T = unknown>(action: string, data: Record<string, unknown> = {}) => sessionRequest<T>('mawatheeq_files_request', action, data);
 /** Each person's look of the app, kept with their account (owner, 17 November 2026). */

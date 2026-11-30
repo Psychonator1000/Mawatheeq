@@ -2351,3 +2351,14 @@ button.explore-row{all:unset;box-sizing:border-box;width:100%;cursor:pointer;dis
 :root .fixed-hit{padding:5px 9px}
 .fixed-filter .case-filter-summary span[aria-live]{display:none}
 @media(max-width:900px){:root .fixed-hits{grid-template-columns:1fr}}
+/* «الاستقبال» (owner, 30 November 2026): the day's movements and the bookings, one line each. */
+.reception-lines{--cols:[time] max-content [who] minmax(160px,1.2fr) [host] minmax(120px,1fr) [story] minmax(0,1.6fr) [open] max-content}
+.reception-desk .work-desk-head .actions{flex-wrap:wrap;align-items:center}
+.reception-desk .work-desk-head .actions .field{margin:0;min-width:150px}
+.reception-desk .story-num{white-space:nowrap;font-variant-numeric:tabular-nums}
+.reception-desk .story-row .actions{display:flex;gap:6px;justify-content:flex-end;flex-wrap:nowrap}
+.reception-lines .story-row>span>small{display:block;color:var(--muted-foreground);font-size:11.5px}
+.my-bookings{display:grid;gap:4px;margin-bottom:8px;padding:8px 10px;border-radius:12px;border:1px dashed color-mix(in srgb,var(--brand,#7a2335) 30%,transparent);background:color-mix(in srgb,var(--brand,#7a2335) 4%,var(--card))}
+.my-bookings>small{color:var(--muted-foreground);font-size:11.5px}
+.my-booking{display:grid;grid-template-columns:max-content minmax(0,1fr) minmax(0,1fr) max-content;gap:10px;align-items:center;font-size:13px}
+.my-booking.s-arrived .tag{background:color-mix(in srgb,#c58a1b 18%,transparent)}

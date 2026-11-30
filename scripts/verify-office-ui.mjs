@@ -34,7 +34,7 @@ await page.route('https://office-fixture.supabase.co/**',async route=>{
  const req=route.request();const url=new URL(req.url());
  if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'}});
  const name=url.pathname.split('/').pop();const body=req.postDataJSON();calls.push({name,action:body?.p_action});
- if(!['mawatheeq_local_login','mawatheeq_appearance_request','mawatheeq_ticket_request','mawatheeq_passkey_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_daily_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
+ if(!['mawatheeq_local_login','mawatheeq_appearance_request','mawatheeq_ticket_request','mawatheeq_passkey_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_daily_request','mawatheeq_reception_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
  const args=name==='mawatheeq_local_login'?[body.p_username,body.p_password]:[body.p_token,body.p_action,JSON.stringify(body.p_data||{})];
  try{await route.fulfill({json:await rpc(name,args)})}catch(e){await route.fulfill({status:400,json:{message:e.message,code:e.code||'P0001'}})}
 });
@@ -153,7 +153,7 @@ try{
  // Every workspace is shown, his own highlighted; a click gives or takes one («let me see the rest so I can choose»).
  {await nav('مساحات العمل');const cards=page.getByRole('dialog').getByRole('region',{name:'ما يراه الموظف عند الدخول'}),card=n=>cards.getByRole('button',{name:n,exact:true});
   assert.equal(await card('إزالة القضايا').getAttribute('aria-pressed'),'true','His workspace is highlighted');
-  assert.equal(await cards.locator('.workspace-option').count(),7,'Every workspace is shown, not only his');
+  assert.equal(await cards.locator('.workspace-option').count(),8,'Every workspace is shown, not only his');
   await card('إضافة التحصيل').click();assert.equal(await card('إزالة التحصيل').getAttribute('aria-pressed'),'true','A click gives the workspace');
   await cards.scrollIntoViewIfNeeded();await cards.screenshot({path:artifacts+'/employee-workspaces.png'});
   await card('إزالة التحصيل').click();await card('إضافة التحصيل').waitFor();}
