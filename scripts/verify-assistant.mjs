@@ -63,6 +63,18 @@ const t2=(await station(key,'next')).request;
 assert.equal(t2.id,second);assert.deepEqual(t2.history.map(m=>m.text),['لا جلسات لك اليوم.','ما جلساتي اليوم؟']);
 await station(key,'fail',{id:second,error:'تعذر'});
 assert.equal((await ask(admin.token,'poll',{id:second})).status,'failed');
+// A payment order the computer could not read, read from pictures of its pages; the pictures not kept once read.
+const before=(await ask(admin.token,'state')).messages.length;
+await assert.rejects(()=>ask(admin.token,'read',{images:[]}),/صفحات غير صالحة/,'A reading needs pages');
+const readId=(await ask(admin.token,'read',{images:['data:image/jpeg;base64,AAAA'],context:{fields:{orderAuto:'الرقم الآلي'}}})).id;
+const t3=(await station(key,'next')).request;
+assert.equal(t3.kind,'read');assert.deepEqual(t3.images,['data:image/jpeg;base64,AAAA']);assert.deepEqual(t3.history,[]);
+await station(key,'answer',{id:readId,answer:{text:'',fields:{orderAuto:'123456789'}}});
+assert.deepEqual((await ask(admin.token,'poll',{id:readId})).answer.fields,{orderAuto:'123456789'});
+assert.equal((await ask(admin.token,'state')).messages.length,before,'A reading is not part of the conversation');
+await db.exec('reset role');
+assert.equal((await db.query('select images from mawatheeq_private.assistant_requests where id=$1',[readId])).rows[0].images,null);
+await db.exec('set role anon');
 // A client's own account never reaches it; nobody reads another person's question.
 const m=await office(admin.token,'create_member',{username:'staff_one',password:'Temporary-password-123',permissions:{...noAccess,sections:['cases']}});
 let staff=await login('staff_one','Temporary-password-123');await local(staff.token,'password',{currentPassword:'Temporary-password-123',newPassword:'Fixture-password-456'});staff=await login('staff_one','Fixture-password-456');
@@ -80,6 +92,10 @@ const fake=async(url,init)=>{if(String(url).endsWith('/models'))return new Respo
  const body=JSON.parse(init.body);assert.equal(body.messages[0].role,'system');
  return new Response(JSON.stringify({choices:[{message:{content:'<think>…</think>{"text":"تم","open":{"page":"cases","filters":{"court":"الكلية"}}}'}}]}))};
 const st=createStation({url:'http://x',apikey:'k',key:'0'.repeat(64),model:{base:'http://127.0.0.1:1/v1'}},fake);
+const reader=createStation({url:'http://x',apikey:'k',key:'0'.repeat(64),model:{base:'http://127.0.0.1:1/v1'}},async(url,init)=>{if(String(url).endsWith('/models'))return new Response(JSON.stringify({data:[{id:'local'}]}));
+ const body=JSON.parse(init.body);assert.equal(body.messages[1].content[1].type,'image_url');
+ return new Response(JSON.stringify({choices:[{message:{content:'{"orderAuto":"123456789"}'}}]}))});
+assert.deepEqual(await reader.answer({kind:'read',images:['data:image/jpeg;base64,AAAA'],context:{fields:{orderAuto:'الرقم الآلي'}}}),{text:'',fields:{orderAuto:'123456789'}});
 assert.deepEqual(await st.answer({kind:'ask',question:'س',context:{},history:[]}),{text:'تم',open:{page:'cases',filters:{court:'الكلية'}}});
 await db.close();
-console.log('Passed «المساعد»: station key, one question at a time, answer and conversation kept, context not kept, history sent, client and other accounts kept out, station stopped, the program\'s rules and answers.');
+console.log('Passed «المساعد»: station key, one question at a time, answer and conversation kept, context not kept, history sent, client and other accounts kept out, pages read, station stopped, the program\'s rules and answers.');

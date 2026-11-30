@@ -199,6 +199,42 @@ export const orderReading = {
     void run();
   },
   stop() { stopper?.abort(); },
+  /**
+   * A failed order read by «المساعد» from pictures of its pages (owner, 30 November 2026: «fallback reader for failed
+   * pdfs»): the order, the receipt, the statement and the debtor's card. What it gives is shown for review like any
+   * reading, never saved by itself.
+   */
+  async assist(id: string) {
+    const it = state.items.find(i => i.id === id); if (!it || it.status !== 'failed') return;
+    patchOrder(id, { status: 'reading', progress: 10, message: 'يقرؤه المساعد…', error: undefined });
+    try {
+      const { pageImages } = await import('./pdf-reader'), { assistantRequest } = await import('./local-auth');
+      const { blankDocument, sureSex, normalizeDigits } = await import('./document-fields'), { ORDER_FIELDS } = await import('./order-import');
+      // Four pages at most, kept under the size the server takes.
+      let images = await pageImages(it.file, [1, 2, 4, -3]);
+      if (images.join('').length > 2_200_000) images = await pageImages(it.file, [1, 2, 4, -3], 1000, 0.6);
+      const fields: Record<string, string> = { ...Object.fromEntries(ORDER_FIELDS.map(([k, label]) => [k, label])), nationality: 'الجنسية',
+        defendantGender: 'جنس المدين من بطاقته المدنية: m أو f', orderAuto: 'الرقم الآلي (9 أرقام)', orderNumber: 'رقم أمر الأداء بالشكل رقم/سنة',
+        civilId: 'الرقم المدني (12 رقماً)', receiptNumber: 'رقم الإيصال (يبدأ بـ F)', amount: 'مبلغ المطالبة بالأرقام فقط', receiptFee: 'الرسوم القضائية بالأرقام فقط' };
+      for (const k of Object.keys(fields)) if (/Date$/.test(k)) fields[k] += ' (YYYY-MM-DD)';
+      patchOrder(id, { progress: 30 });
+      const { id: ask } = await assistantRequest<{ id: string }>('read', { images, context: { fields } });
+      for (let n = 0; n < 100; n++) {
+        await new Promise(r => setTimeout(r, n < 10 ? 1500 : 2500));
+        const r = await assistantRequest<{ status: string; answer?: { fields?: Record<string, unknown> }; error?: string }>('poll', { id: ask });
+        if (r.status === 'failed') throw new Error(r.error || 'تعذر على المساعد قراءته.');
+        if (r.status !== 'done') { patchOrder(id, { progress: Math.min(95, 30 + n) }); continue; }
+        const got = r.answer?.fields || {}, data = blankDocument();
+        for (const k of Object.keys(fields)) if (k !== 'defendantGender' && typeof got[k] === 'string') (data as Record<string, unknown>)[k] = normalizeDigits(String(got[k])).trim().slice(0, 300);
+        const sex = got.defendantGender === 'm' || got.defendantGender === 'f' ? sureSex(got.defendantGender, data.defendant) : '';
+        if (sex) data.defendantGender = sex;
+        if (!data.company && !data.defendant && !data.amount) throw new Error('لم يجد المساعد شيئاً في هذا الملف. راجع جودة المسح.');
+        patchOrder(id, { status: 'ready', progress: 100, data, message: 'قرأه المساعد' });
+        return;
+      }
+      throw new Error('لم يُجب المساعد في الوقت.');
+    } catch (e) { patchOrder(id, { status: 'failed', progress: 0, error: (e as Error).message }); }
+  },
   open(v: boolean) { set({ open: v }); },
   /** Drops the orders saved (or all of them), and stops reading when nothing is left. */
   remove(ids?: string[]) {

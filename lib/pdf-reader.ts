@@ -221,3 +221,26 @@ export function createOcrEngine(light=false):OcrEngine{
   };
   return engine;
 }
+
+/**
+ * Pictures of a few pages of a PDF (JPEG, as data URLs) for «المساعد» to read when the reading on this computer gives
+ * nothing (owner, 30 November 2026: «fallback reader for failed pdfs»). A page below 1 counts from the end (-3: the third
+ * page from the last); pages the file does not have are left out.
+ */
+export async function pageImages(file:File|Blob,pages:number[],width=1300,quality=0.72):Promise<string[]>{
+  const pdfjs=await import('pdfjs-dist');
+  pdfjs.GlobalWorkerOptions.workerSrc=assetUrl('/ocr/pdf.worker.compat.mjs');
+  const task=pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),useSystemFonts:true,
+    wasmUrl:assetUrl('/ocr/pdfjs/wasm/'),cMapUrl:assetUrl('/ocr/pdfjs/cmaps/'),standardFontDataUrl:assetUrl('/ocr/pdfjs/standard_fonts/')});
+  try{
+    const pdf=await task.promise,out:string[]=[];
+    const wanted=[...new Set(pages.map(p=>p<1?pdf.numPages+p+1:p))].filter(p=>p>=1&&p<=pdf.numPages);
+    for(const n of wanted){
+      const page=await pdf.getPage(n),base=page.getViewport({scale:1}),viewport=page.getViewport({scale:width/base.width});
+      const canvas=document.createElement('canvas');canvas.width=Math.round(viewport.width);canvas.height=Math.round(viewport.height);
+      await page.render({canvasContext:canvas.getContext('2d')!,viewport,canvas,background:'#ffffff'}).promise;
+      out.push(canvas.toDataURL('image/jpeg',quality));page.cleanup();canvas.width=canvas.height=0;
+    }
+    return out;
+  }finally{await task.destroy().catch(()=>{});}
+}

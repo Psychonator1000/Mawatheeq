@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {Check,FileText,LoaderCircle,X,Eye} from 'lucide-react';
+import {Check,FileText,LoaderCircle,X,Eye,Lightbulb} from 'lucide-react';
 import {toast} from 'sonner';
 import {departmentRequest} from '@/lib/local-auth';
 import {type CollectionRecord,newDepartmentRecord} from '@/lib/departments';
@@ -121,7 +121,7 @@ export function OrderReadingPanel({files,clients,onDone}:{files:CollectionRecord
       <header className="order-card-head"><b>{i.file.name}</b>
        {i.status==='reading'&&<span className="tag" role="status"><LoaderCircle className="spin" size={13}/> {i.message} ({Math.round(i.progress)}%)</span>}
        {i.status==='waiting'&&<span className="tag">بانتظار القراءة</span>}
-       {i.status==='failed'&&<><span className="tag red" role="alert">تعذرت القراءة: {i.error}</span><button type="button" className="btn" onClick={()=>orderReading.retry(i.id)}>إعادة القراءة</button></>}
+       {i.status==='failed'&&<><span className="tag red" role="alert">تعذرت القراءة: {i.error}</span><button type="button" className="btn" onClick={()=>orderReading.retry(i.id)}>إعادة القراءة</button><button type="button" className="btn" title="يقرأ صفحات الأمر من صورها على جهاز المساعد، ثم تراجعها هنا قبل الحفظ" onClick={()=>void orderReading.assist(i.id)}><Lightbulb size={14}/> اقرأه بالمساعد</button></>}
        {i.status==='ready'&&(dup?(()=>{const have=existingFile(d)!,o=orderSave(shown(i)!,'',clientOf(i),files,clients),n=o?adds(have,o.payload as CollectionRecord['payload']):0;return n?<span className="tag">يكمّل الملف الموجود بهذا الرقم الآلي: يضيف {fieldsAr(n)}</span>:(()=>{
         // «مكتمل» only for a file that can be printed; otherwise the reading added nothing and the file still lacks something (owner, 14 November 2026).
         const lacks=[...missingFieldKeys(have.payload).entries()].filter(([,kinds])=>kinds.includes('claim')).map(([k])=>k==='amountWords'?'المبلغ كتابة':COLLECTION_LABELS[k]||k);
