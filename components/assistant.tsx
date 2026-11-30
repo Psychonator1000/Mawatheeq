@@ -46,7 +46,7 @@ const GUIDE=[
  'مساحة «الملفات»: المسح اليومي ومجلدات القضايا وأوامر الأداء، و«الوارد» ينقل ملفات PDF إلى مجلد يوم مسحها.',
  'زر «الطلبات» أعلى الصفحة لإرسال طلب إلى زميل، وزر المحادثات للمراسلة داخل المكتب.',
 ];
-const FILTERS={cases:{search:'بحث نصي',code:'الكود',opponent:'الخصم',year:'سنة الحكم YYYY',month:'شهر الحكم MM',category:'execution|insurance|telecom',
+const FILTERS={cases:{search:'بحث نصي',code:'الكود',opponent:'الخصم',sessions:'الجلسة القادمة (upcoming=من اليوم | week=خلال سبعة أيام | month=خلال ثلاثين يوماً | none=لا جلسة قادمة)',year:'سنة الحكم YYYY',month:'شهر الحكم MM',category:'execution|insurance|telecom',
  ...Object.fromEntries(EXTRA_FIELDS.map(f=>[f.key,f.label+(f.names?' ('+Object.entries(f.names).map(([k,v])=>k+'='+v).join(' | ')+')':f.key==='deadline'?' (انتهت المهلة | خلال خمسة أيام)':'')])),from:'تاريخ الحكم من YYYY-MM-DD',to:'إلى YYYY-MM-DD',subject:'الموضوع'}};
 
 /** The page an answer asks to open, by the person's own screen and rights. */

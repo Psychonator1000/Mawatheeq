@@ -296,7 +296,7 @@ console.log('Passed one code sequence, duplicate detection and code-first search
   const list = [
     fixture('appealed', { code: '1', date: '2026-01-10', type: 'حكم أول درجة', outcome: 'لصالحنا', appealRecorded: 'تم الاستئناف', court: 'الكلية', lawyer: 'أ. سالم', role: 'مدعي', caseNumber: '123/2026', subject: 'مطالبة مالية' }),
     fixture('none', { code: '2', date: '2026-02-10', type: 'حكم استئناف', outcome: 'غير صالحنا', appealRecorded: 'لا يوجد', court: 'الاستئناف', lawyer: '', role: 'مدعى عليه', caseNumber: '', subject: 'إيجارات' }),
-    fixture('unsure', { code: '3', date: '', type: 'حكم أول درجة', outcome: 'غير محدد', court: 'الكلية', lawyer: 'أ. سالم', role: 'مدعي' }),
+    fixture('unsure', { code: '3', date: '', type: 'حكم أول درجة', outcome: 'غير محدد', court: 'الكلية', lawyer: 'أ. سالم', role: 'مدعي', procedures: [{ id: 'x', date: '2026-03-01', text: 'أحيلت إلى إدارة الخبراء' }] }),
   ];
   const pick = f => list.filter(c => matchesCaseFilters(c, { ...EMPTY_CASE_FILTERS, ...f })).map(c => c.id);
   assert.deepEqual(pick({ appeal: 'yes' }), ['appealed'], 'with an appeal');
@@ -304,6 +304,11 @@ console.log('Passed one code sequence, duplicate detection and code-first search
   assert.deepEqual(pick({ appeal: 'unsure' }), ['unsure']);
   assert.deepEqual(pick({ judgmentType: 'حكم أول درجة', court: 'الكلية' }), ['appealed', 'unsure']);
   assert.deepEqual(pick({ result: 'غير صالحنا' }), ['none']);
+  // Owner, 30 November 2026: «where is "experts"?».
+  assert.deepEqual(pick({ experts: 'yes' }), ['unsure'], 'cases that have been with the experts');
+  assert.deepEqual(pick({ experts: 'no' }), ['appealed', 'none']);
+  assert.equal(caseLinkFilters(caseFiltersHash({ experts: 'yes', sessions: 'week' })).experts, 'yes', 'a link keeps the experts and sessions filters');
+  assert.equal(caseLinkFilters(caseFiltersHash({ experts: 'yes', sessions: 'week' })).sessions, 'week');
   assert.deepEqual(pick({ lawyerName: '-' }), ['none'], 'no lawyer');
   assert.deepEqual(pick({ role: 'مدعى عليه' }), ['none']);
   assert.deepEqual(pick({ caseNumberSet: 'none' }), ['none', 'unsure']);

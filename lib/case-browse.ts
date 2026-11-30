@@ -5,12 +5,12 @@ import type { ClientEntity } from './clients';
 export type CaseFilters = { search: string; year: string; month: string; code: string; client: string; opponent: string; numberStatus: string; category: string; clientEntityId: string; analysisField:string;analysisValue:string;
   /** «none»: cases with no lawyer named; «set»: cases with one. */ lawyerSet?: string; /** The file's recorded status (منتهي، تنفيذ، متداول…), «-» for none. */ fileStatus?: string;
   /** Its next session (owner, 24 November 2026): «upcoming» today or later, «week» within seven days, «month» within thirty, «none» none ahead. */ sessions?: string;
-  /** The finer filters (`EXTRA_FIELDS`): a value each, «-» for none. */ appeal?: string; judgmentType?: string; result?: string; deadline?: string; court?: string; lawyerName?: string; role?: string; execution?: string; caseNumberSet?: string;
+  /** The finer filters (`EXTRA_FIELDS`): a value each, «-» for none. */ appeal?: string; experts?: string; judgmentType?: string; result?: string; deadline?: string; court?: string; lawyerName?: string; role?: string; execution?: string; caseNumberSet?: string;
   /** The judgment's dates from and to (ISO), and words of its subject or ruling. */ from?: string; to?: string; subject?: string };
 export const EMPTY_CASE_FILTERS: CaseFilters = { search: '', year: '', month: '', code: '', client: '', opponent: '', numberStatus: '', category: '', clientEntityId: '', analysisField:'',analysisValue:'', lawyerSet: '', fileStatus: '', sessions: '',
-  appeal: '', judgmentType: '', result: '', deadline: '', court: '', lawyerName: '', role: '', execution: '', caseNumberSet: '', from: '', to: '', subject: '' };
+  appeal: '', experts: '', judgmentType: '', result: '', deadline: '', court: '', lawyerName: '', role: '', execution: '', caseNumberSet: '', from: '', to: '', subject: '' };
 /** The finer filters' keys, blank: what the counts of those choices start from. */
-export const NO_EXTRA_FILTERS: Partial<CaseFilters> = { appeal: '', judgmentType: '', result: '', deadline: '', court: '', lawyerName: '', role: '', execution: '', caseNumberSet: '', from: '', to: '', subject: '' };
+export const NO_EXTRA_FILTERS: Partial<CaseFilters> = { appeal: '', experts: '', judgmentType: '', result: '', deadline: '', court: '', lawyerName: '', role: '', execution: '', caseNumberSet: '', from: '', to: '', subject: '' };
 /** A case's recorded file status as shown and filtered: the text as stored, trimmed. */
 export const fileStatusOf = (record: CaseRecord) => String(record.legacyStatus ?? '').trim();
 const analysisFields=['type','outcome','status','appeal','appealRecorded'];
@@ -57,7 +57,7 @@ export function caseMonthFilters(month: string): Pick<CaseFilters, 'year' | 'mon
   return validMonth(month) ? { year: month.slice(0, 4), month: month.slice(5) } : { year: '', month: '' };
 }
 /** Filters a link to the register may carry besides the year, month and section. */
-const LINK_KEYS = ['search', 'code', 'opponent', 'appeal', 'judgmentType', 'result', 'deadline', 'court', 'lawyerName', 'role', 'execution', 'caseNumberSet', 'from', 'to', 'subject'] as const;
+const LINK_KEYS = ['search', 'code', 'opponent', 'sessions', 'appeal', 'experts', 'judgmentType', 'result', 'deadline', 'court', 'lawyerName', 'role', 'execution', 'caseNumberSet', 'from', 'to', 'subject'] as const;
 export function caseFiltersHash(filters: Partial<CaseFilters>) {
   const query = new URLSearchParams();
   if (filters.year && validYear(filters.year)) query.set('year', filters.year);
@@ -251,11 +251,18 @@ export function codeFirst<T extends Pick<CaseRecord, 'code'>>(records: T[], sear
 
 // The finer filters (owner, 25 November 2026: «add extreme filters here including cases with and without "طعن"»): a
 // value per case for each, «-» when it has none. Shared by the cases register and «كشوف القضايا».
-type ExtraKey = 'appeal' | 'judgmentType' | 'result' | 'deadline' | 'court' | 'lawyerName' | 'role' | 'execution' | 'caseNumberSet';
+type ExtraKey = 'appeal' | 'experts' | 'judgmentType' | 'result' | 'deadline' | 'court' | 'lawyerName' | 'role' | 'execution' | 'caseNumberSet';
 type ExtraField = { key: ExtraKey; label: string; none: string; valueOf: (c: CaseRecord, s: ReturnType<typeof caseState>) => string; names?: Record<string, string> };
 const text = (v: unknown) => String(v ?? '').trim();
+/**
+ * Whether a case has ever been with the experts: an expert session, the experts as the venue, or a decision naming the
+ * experts or the expert. The same rule as the server's `expert_case` (the forced «قضايا الخبراء فقط» of an account).
+ */
+export const expertCase = (c: CaseRecord) => (c.procedures || []).some(p => /خبر/.test(text(p.kind)) || /خبراء/.test(text(p.venue)) || /خبراء|الخبير/.test(text(p.decision)) || /خبراء|الخبير/.test(text(p.text)));
 export const EXTRA_FIELDS: ExtraField[] = [
   { key: 'appeal', label: 'الطعن', none: '—', valueOf: (_c, s) => s.appeal === 'تم' ? 'yes' : s.appeal === 'لا يوجد' ? 'no' : 'unsure', names: { yes: 'مطعون فيه', no: 'لا طعن', unsure: 'الطعن غير مؤكد' } },
+  // Owner, 30 November 2026: «where is "experts"?».
+  { key: 'experts', label: 'الخبراء', none: '—', valueOf: c => expertCase(c) ? 'yes' : 'no', names: { yes: 'لدى الخبراء', no: 'لم تكن لدى الخبراء' } },
   { key: 'judgmentType', label: 'نوع الحكم', none: 'بلا نوع', valueOf: c => text(c.type) === 'حكم ابتدائي' ? 'حكم أول درجة' : text(c.type) },
   { key: 'result', label: 'نتيجة الحكم', none: 'غير محدد', valueOf: (_c, s) => s.outcome },
   { key: 'deadline', label: 'مهلة الطعن', none: '—', valueOf: (_c, s) => s.alert },
