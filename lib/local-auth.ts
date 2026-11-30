@@ -58,6 +58,8 @@ export async function booksRequest<T = unknown>(action: string, data: Record<str
 /** The current session token, for edge functions that check it in the database themselves. */
 export const sessionToken = () => token || localStorage.getItem(storageKey) || '';
 /** «الملفات» from another branch: the office computers that answer, and questions to them (lib/file-room.ts remoteStore). */
+/** «المساعد»: the person's conversation, a question with what they may see, its answer (components/assistant.tsx). */
+export const assistantRequest = <T = unknown>(action: string, data: Record<string, unknown> = {}) => sessionRequest<T>('mawatheeq_assistant_request', action, data);
 export const filesRequest = <T = unknown>(action: string, data: Record<string, unknown> = {}) => sessionRequest<T>('mawatheeq_files_request', action, data);
 /** Each person's look of the app, kept with their account (owner, 17 November 2026). */
 export const appearanceRequest = <T = unknown>(action: string, data: Record<string, unknown> = {}) => sessionRequest<T>('mawatheeq_appearance_request', action, data);

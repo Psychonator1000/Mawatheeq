@@ -56,6 +56,8 @@ export function monthFromHash(hash: string) {
 export function caseMonthFilters(month: string): Pick<CaseFilters, 'year' | 'month'> {
   return validMonth(month) ? { year: month.slice(0, 4), month: month.slice(5) } : { year: '', month: '' };
 }
+/** Filters a link to the register may carry besides the year, month and section. */
+const LINK_KEYS = ['search', 'code', 'opponent', 'appeal', 'judgmentType', 'result', 'deadline', 'court', 'lawyerName', 'role', 'execution', 'caseNumberSet', 'from', 'to', 'subject'] as const;
 export function caseFiltersHash(filters: Partial<CaseFilters>) {
   const query = new URLSearchParams();
   if (filters.year && validYear(filters.year)) query.set('year', filters.year);
@@ -64,9 +66,11 @@ export function caseFiltersHash(filters: Partial<CaseFilters>) {
   if (filters.clientEntityId) query.set('clientId', filters.clientEntityId);
   if (filters.numberStatus === 'missing') query.set('autoNumber', 'missing');
   if(analysisFields.includes(filters.analysisField||'')&&filters.analysisValue){query.set('analysisField',filters.analysisField!);query.set('analysisValue',filters.analysisValue);}
+  // The words typed, a code, an opponent and the finer filters too (owner, 30 November 2026: a page opened by «المساعد» with its filters).
+  for (const k of LINK_KEYS) { const v = String(filters[k] ?? '').trim(); if (v) query.set(k, v.slice(0, 120)); }
   return query.size ? `#cases?${query}` : '#cases';
 }
-export function caseLinkFilters(hash: string): Pick<CaseFilters, 'year' | 'month' | 'numberStatus' | 'category' | 'clientEntityId'> & Partial<Pick<CaseFilters,'analysisField'|'analysisValue'>> {
+export function caseLinkFilters(hash: string): Pick<CaseFilters, 'year' | 'month' | 'numberStatus' | 'category' | 'clientEntityId'> & Partial<CaseFilters> {
   const [view, query = ''] = hash.replace(/^#/, '').split('?');
   const params = new URLSearchParams(query);
   const year = params.get('year') || '';
@@ -81,6 +85,7 @@ export function caseLinkFilters(hash: string): Pick<CaseFilters, 'year' | 'month
     year: view === 'cases' ? (validYear(year) ? year : legacy.year) : '',
     month: view === 'cases' ? (validMonthNumber(month) ? month : legacy.month) : '',
     numberStatus: view === 'cases' && params.get('autoNumber') === 'missing' ? 'missing' : '',
+    ...(view === 'cases' ? Object.fromEntries(LINK_KEYS.map(k => [k, (params.get(k) || '').slice(0, 120)]).filter(([, v]) => v)) : {}),
   };
 }
 export function needsAutoNumber(record: CaseRecord) {
