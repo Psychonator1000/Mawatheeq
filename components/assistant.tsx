@@ -8,7 +8,13 @@ import {copyText} from '@/lib/polyfills';
 import {useAssistantSlot} from './chat-slot';
 import {VIEW_ITEMS} from '@/lib/view-map';
 import {caseFiltersHash,EXTRA_FIELDS} from '@/lib/case-browse';
-import {todayISO} from '@/lib/domain';
+import {todayISO,DEFAULT_RULES} from '@/lib/domain';
+import {pageHelp} from './page-help';
+import {cachedAccess} from '@/lib/boot-cache';
+import {canSee,effectiveView,itemGranted} from '@/lib/view-map';
+import {departmentPages,type CollectionRecord} from '@/lib/departments';
+import {missingFieldKeys,COLLECTION_LABELS} from '@/lib/collection-documents';
+import {openWorkspace} from '@/lib/open-record';
 
 type Message={role:'user'|'assistant';text:string;open?:Open|null;at?:string};
 type Open={page:string;filters?:Record<string,string>};
@@ -16,19 +22,77 @@ type Station={id:string;name:string;version?:string;lastSeen?:string;online:bool
 type State={online:boolean;canManage:boolean;messages:Message[];stations:Station[]};
 
 /** Ready-made requests (owner, 30 November 2026: «preset questions / requests for ease of use though leave free typing as is»). */
-const PRESETS=['ما جلساتي اليوم وغداً؟','لخّص القضية رقم …','ما القضايا التي انتهت مهلة الطعن فيها؟','افتح قضايا الخبراء التي لها جلسة هذا الأسبوع','كيف أسجّل جلسة في تقريري اليومي؟','ما الذي ينقص ملفات التحصيل؟'];
+const PRESETS=['ما جلساتي اليوم وغداً؟','لخّص القضية رقم …','ما القضايا التي انتهت مهلة الطعن فيها؟','ما القضايا التي تنتهي مهلة الطعن فيها خلال خمسة أيام؟','افتح الأحكام التي انتهت مهلة الطعن فيها','ما الذي ينقص ملفات التحصيل؟'];
 
 // What the assistant may open: the pages of the cases workspace, and the register's filters (lib/case-browse.ts).
-const PAGES=VIEW_ITEMS.filter(v=>v.kind==='page').map(v=>({page:v.id.replace(/^page:/,''),label:v.label}));
+const PAGES=VIEW_ITEMS.filter(v=>v.kind==='page').map(v=>({page:v.id.replace(/^page:/,''),label:v.label,group:v.group||''}));
+/** The pages this person has: the assistant offers no other. */
+function myPages(){
+ const a=cachedAccess();if(!a)return PAGES;
+ const view=effectiveView(a);
+ return PAGES.filter(p=>{const item=VIEW_ITEMS.find(v=>v.id==='page:'+p.page)!;return itemGranted(a,item)&&canSee(view,item.id)});
+}
+/** Where things are done in the app, for «how do I …» questions: only what is surely so. */
+const GUIDE=[
+ 'مساحة «القضايا» فيها الصفحات في القائمة الجانبية، وكل قضية تُفتح في نافذة بتبويبات: بيانات الحكم، الجلسات، درجات التقاضي، الطعن والتنفيذ، السير الزمني، المستندات.',
+ 'تسجيل جلسة في التقرير اليومي: افتح صفحة «مهام اليوم والتقرير» (مساحة «القضايا»، قسم «الجلسات والمواعيد»). جلسات يومك تظهر في قائمة اليوم: اضغط «ترحيل» بجانب الجلسة، واختر «قرار الجلسة»، وحدد تاريخ الجلسة التالية وساعتها إن طُلب، واكتب التفاصيل إن أردت، ثم «حفظ في القضية»؛ فتُسجَّل في القضية وتُضاف إلى تقريرك بنفسها.',
+ 'جلسة حضرتها وليست في قائمتك: في قسم «ما عملته اليوم» اضغط «+ جلسة حضرتها»، واكتب كود القضية، والمحكمة / الدائرة، وما تم في الجلسة / القرار، والإجراء المطلوب بعد الجلسة.',
+ 'أزرار التقرير الأخرى: «+ مهمة أنجزتها»، «+ عمل إداري في المحكمة»، «+ مراجعة خارجية»، «+ ملاحظة أو معوق». «حفظ مسودة» يحفظ لتكمله لاحقاً ولا يُعد مُرسلاً، و«إرسال التقرير» يسلّمه. المهمة في القائمة تُغلق بزر «إتمام» بعد كتابة نتيجتها وتُضاف إلى التقرير.',
+ 'تُكتب أكواد الملفات في خانات التقرير نفسه، لا في خانة «بحث سريع» أعلى الصفحة (تلك للبحث فقط).',
+ 'إن لم تظهر «مهام اليوم والتقرير» أو لم يظهر زر «ترحيل»، فالتقرير أو التعديل غير مفعّل لحسابك: يفعّله مسؤول المكتب من «فريق المكتب» ← «تعديل الصلاحيات».',
+ 'في «سجل الأحكام» شريط تصفية: السنة والشهر والكود والخصم، و«تصفية أدق» فيها الطعن (مطعون فيه / لا طعن) ومهلة الطعن والمحكمة والمحامي وصفة الموكل والتنفيذ.',
+ '«المواعيد والمتابعة» تعرض المهل المنتهية والقريبة وجلسات يوم مختار.',
+ 'مساحة «التحصيل»: ملفات التحصيل، و«من أوامر أداء (PDF)» لقراءة أوامر الأداء، و«طباعة الحافظة والدعوى» لطباعة الأوراق وحفظها في مجلد التسليم. الأمر الذي تعذرت قراءته يُقرأ بزر «اقرأه بالمساعد» في مراجعة القراءة.',
+ 'مساحة «الملفات»: المسح اليومي ومجلدات القضايا وأوامر الأداء، و«الوارد» ينقل ملفات PDF إلى مجلد يوم مسحها.',
+ 'زر «الطلبات» أعلى الصفحة لإرسال طلب إلى زميل، وزر المحادثات للمراسلة داخل المكتب.',
+];
 const FILTERS={cases:{search:'بحث نصي',code:'الكود',opponent:'الخصم',year:'سنة الحكم YYYY',month:'شهر الحكم MM',category:'execution|insurance|telecom',
- ...Object.fromEntries(EXTRA_FIELDS.map(f=>[f.key,f.label+(f.names?' ('+Object.keys(f.names).join('|')+')':'')])),from:'تاريخ الحكم من YYYY-MM-DD',to:'إلى YYYY-MM-DD',subject:'الموضوع'}};
+ ...Object.fromEntries(EXTRA_FIELDS.map(f=>[f.key,f.label+(f.names?' ('+Object.entries(f.names).map(([k,v])=>k+'='+v).join(' | ')+')':f.key==='deadline'?' (انتهت المهلة | خلال خمسة أيام)':'')])),from:'تاريخ الحكم من YYYY-MM-DD',to:'إلى YYYY-MM-DD',subject:'الموضوع'}};
 
 /** The page an answer asks to open, by the person's own screen and rights. */
 export function openTarget(o:Open){
  const page=String(o.page||'').replace(/^page:/,'');
- if(!PAGES.some(p=>p.page===page))return false;
+ if(!myPages().some(p=>p.page===page))return false;
+ // From any workspace: the cases workspace opens on that page (it reads the address when it opens), and one already
+ // open is told even when the address was already the same (the «فتح» button did nothing, owner, 30 November 2026).
  location.hash=page==='cases'?caseFiltersHash({...(o.filters||{})}):'#'+page;
+ openWorkspace('legal');
+ window.dispatchEvent(new HashChangeEvent('hashchange'));
  return true;
+}
+
+const plusDays=(iso:string,n:number)=>{const d=new Date(iso+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+type Facts={total:number;cases:unknown[]};
+const list=(l:Record<string,string|number>)=>assistantRequest<Facts>('facts',{list:l}).catch(()=>null);
+/**
+ * What a question is sent with, by what it asks about (owner, 30 November 2026: «what an awful start»: a question about
+ * deadlines went with no cases at all): the sessions of the days it names, the deadlines passed or near, the collection
+ * files and what they lack, the cases matching a number or a name, and where things are done in the app. All of it
+ * through the person's own access.
+ */
+async function gatherFacts(question:string,today:string){
+ const out:Record<string,unknown>={};
+ const tasks:Promise<void>[]=[];
+ const terms=[...new Set([...(question.match(/\d{3,12}/g)||[]),...(question.match(/(?:ضد|الخصم|الموكل|المدين)\s+([ء-ي]+(?:\s+[ء-ي]+)?)/g)||[]).map(t=>t.replace(/^(?:ضد|الخصم|الموكل|المدين)\s+/,''))])].slice(0,3);
+ for(const t of terms)tasks.push(assistantRequest<Facts>('facts',{q:t}).then(r=>{out[`قضايا تطابق «${t}»`]=r}).catch(()=>{}));
+ if(/جلس|موعد|مواعيد|متابع|رول|اليوم|غد|أسبوع|اسبوع/.test(question)){
+  const week=/أسبوع|اسبوع/.test(question),days=week?[0,1,2,3,4,5,6]:/بعد غد/.test(question)?[2]:/غد/.test(question)&&!/اليوم/.test(question)?[1]:[0,1];
+  for(const n of days){const day=plusDays(today,n);tasks.push(list({view:'deadlines',deadlineFilter:'followup',reportDate:day,limit:week?6:20}).then(r=>{if(r)out[`جلسات ومتابعات يوم ${day}`]=r}))}
+ }
+ if(/طعن|مهل|استئناف|تمييز|انتهت|تنتهي/.test(question)){
+  tasks.push(list({view:'deadlines',deadlineFilter:'overdue',reportDate:today,limit:15}).then(r=>{if(r)out['قضايا انتهت مهلة الطعن فيها']=r}));
+  tasks.push(list({view:'deadlines',deadlineFilter:'soon',reportDate:today,limit:15}).then(r=>{if(r)out['قضايا تنتهي مهلة الطعن فيها خلال خمسة أيام']=r}));
+ }
+ if(/تحصيل|ينقص|ناقص|أوامر الأداء|امر اداء|أمر أداء/.test(question))tasks.push(departmentPages<CollectionRecord>('collections','records_page').then(rows=>{
+  const files=rows.filter(r=>r.kind==='file'&&!r.archived),lacking=files.map(f=>({f,need:[...missingFieldKeys(f.payload).entries()].filter(([,k])=>k.includes('claim')).map(([k])=>COLLECTION_LABELS[k]||k)})).filter(x=>x.need.length);
+  const byField:Record<string,number>={};for(const x of lacking)for(const n of x.need)byField[n]=(byField[n]||0)+1;
+  out['ملفات التحصيل']={total:files.length,lacking:lacking.length,lackingByField:byField,
+   examples:lacking.slice(0,25).map(x=>({auto:x.f.payload.orderAuto||x.f.payload.fileAutoNumber||'',debtor:x.f.payload.defendant||'',lacks:x.need}))};
+ }).catch(()=>{}));
+ // Where things are done goes with every question: «how do I …» is asked in many ways (owner, 30 November 2026).
+ out['دليل التطبيق']=[...GUIDE,...['cases','deadlines','work','clients','verification','conflicts'].flatMap(v=>pageHelp(v,DEFAULT_RULES).map(([t,x])=>`${t}: ${x}`))];
+ await Promise.all(tasks);
+ return out;
 }
 
 /**
@@ -49,9 +113,9 @@ export default function Assistant(){
   setState(s=>s&&{...s,messages:[...s.messages,{role:'user',text:question}]});
   try{
    // The facts: the cases this person may see that match the numbers or words asked about (at most three searches).
-   const terms=[...new Set([...(question.match(/\d{3,12}/g)||[]),...(question.match(/(?:ضد|الخصم|الموكل)\s+([ء-ي]+(?:\s+[ء-ي]+)?)/g)||[]).map(t=>t.replace(/^(?:ضد|الخصم|الموكل)\s+/,''))])].slice(0,3);
-   const cases=(await Promise.all(terms.map(t=>assistantRequest<unknown[]>('facts',{q:t}).catch(()=>[])))).flat().slice(0,12);
-   const context={today:todayISO(),page:location.hash||'',pages:PAGES,filters:FILTERS,cases};
+   const today=todayISO(),facts=await gatherFacts(question,today);
+   const context={today,note:'total هو عدد كل القضايا المطابقة، وcases ما أُرسل منها فقط. إن كان total أكبر فاذكر العدد واقترح فتح الصفحة. withExperts=true تعني أن القضية كانت لدى الخبراء. اذكر القضايا بأكوادها وتواريخها مما في facts.',
+    page:location.hash||'',pages:myPages(),filters:FILTERS,facts};
    const {id}=await assistantRequest<{id:string}>('ask',{question,context});
    for(let i=0;i<150;i++){
     await new Promise(r=>setTimeout(r,i<10?1200:2000));

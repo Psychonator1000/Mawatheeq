@@ -1,4 +1,3 @@
-import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
@@ -23,11 +22,8 @@ await db.exec("insert into public.mawatheeq_members(user_id,role) select id,'own
 const rpc=async(name,args)=>(await db.query(`select public.${name}(${args.map((_,i)=>'$'+(i+1)).join(',')}) result`,args)).rows[0].result;
 const local=(token,action,data={})=>rpc('mawatheeq_local_request',[token,action,JSON.stringify(data)]);
 const office=(token,action,data={})=>rpc('mawatheeq_office_request',[token,action,JSON.stringify(data)]);
-const client=(token,action,data={})=>rpc('mawatheeq_client_request',[token,action,JSON.stringify(data)]);
 const login=(username,password='Fixture-password-123')=>rpc('mawatheeq_local_login',[username,password]);
-const denied=fn=>assert.rejects(fn,e=>e.code==='42501');
 const admin=await login('admin');
-const full=(await office(admin.token,'context')).permissions;
 const noAccess={sections:[],caseScope:'selected',caseIds:[],canEdit:false,canExport:false};
 const ask=(token,action,data={})=>rpc('mawatheeq_assistant_request',[token,action,JSON.stringify(data)]);
 const station=(key,action,data={})=>rpc('mawatheeq_assistant_station',[key,action,JSON.stringify(data)]);
@@ -63,6 +59,20 @@ const t2=(await station(key,'next')).request;
 assert.equal(t2.id,second);assert.deepEqual(t2.history.map(m=>m.text),['لا جلسات لك اليوم.','ما جلساتي اليوم؟']);
 await station(key,'fail',{id:second,error:'تعذر'});
 assert.equal((await ask(admin.token,'poll',{id:second})).status,'failed');
+// What a question is sent with (owner, 30 November 2026: «what an awful start»): a case found by its code in full, a day's
+// sessions and the deadlines passed, as a few lines each, through the register's own list.
+await db.exec('reset role');
+await db.query('insert into public.mawatheeq_cases(id,payload,revision,archived) values($1,$2,1,false)',['f1',{code:'7001',client:'موكل تجريبي',opponent:'خصم تجريبي',
+ type:'حكم أول درجة',date:'2026-10-01',outcome:'لصالحنا',ruling:'حكمت المحكمة',notes:'ملاحظة داخلية',procedures:[{id:'p1',date:'2026-11-20',kind:'جلسة',text:'أُجّلت',followup:'2026-11-30'}]}]);
+await db.exec('set role anon');
+const byCode=await ask(admin.token,'facts',{q:'7001'});
+assert.equal(byCode.total,1);assert.equal(byCode.cases[0].code,'7001');assert.equal(byCode.cases[0].opponent,'خصم تجريبي');
+assert.equal(byCode.cases[0].sessions[0].next,'2026-11-30');assert.equal(byCode.cases[0].notes,undefined,'Internal notes are not sent');
+const day=await ask(admin.token,'facts',{list:{view:'deadlines',deadlineFilter:'followup',reportDate:'2026-11-30',limit:'5'}});
+assert.equal(day.total,1,'The case with a session that day');
+assert.equal((await ask(admin.token,'facts',{list:{view:'deadlines',deadlineFilter:'followup',reportDate:'2026-12-01'}})).total,0);
+assert.ok(typeof (await ask(admin.token,'facts',{list:{view:'deadlines',deadlineFilter:'overdue',reportDate:'2026-11-30'}})).total==='number');
+assert.deepEqual(await ask(admin.token,'facts',{}),{total:0,cases:[]});
 // A payment order the computer could not read, read from pictures of its pages; the pictures not kept once read.
 const before=(await ask(admin.token,'state')).messages.length;
 await assert.rejects(()=>ask(admin.token,'read',{images:[]}),/صفحات غير صالحة/,'A reading needs pages');
@@ -76,11 +86,12 @@ await db.exec('reset role');
 assert.equal((await db.query('select images from mawatheeq_private.assistant_requests where id=$1',[readId])).rows[0].images,null);
 await db.exec('set role anon');
 // A client's own account never reaches it; nobody reads another person's question.
-const m=await office(admin.token,'create_member',{username:'staff_one',password:'Temporary-password-123',permissions:{...noAccess,sections:['cases']}});
+await office(admin.token,'create_member',{username:'staff_one',password:'Temporary-password-123',permissions:{...noAccess,sections:['cases']}});
 let staff=await login('staff_one','Temporary-password-123');await local(staff.token,'password',{currentPassword:'Temporary-password-123',newPassword:'Fixture-password-456'});staff=await login('staff_one','Fixture-password-456');
 await assert.rejects(()=>ask(staff.token,'poll',{id}),/غير موجود/,'Another person\'s question');
 await assert.rejects(()=>ask(staff.token,'create_station',{name:'x'}),e=>e.code==='42501','Only the office manager links a station');
 assert.deepEqual((await ask(staff.token,'state')).messages,[],'Each person their own conversation');
+assert.equal((await ask(staff.token,'facts',{q:'7001'})).total,0,'Only the cases the person may see');
 await ask(admin.token,'clear');assert.deepEqual((await ask(admin.token,'state')).messages,[]);
 const s=(await ask(admin.token,'state')).stations[0];await ask(admin.token,'revoke_station',{id:s.id});
 await assert.rejects(()=>station(key,'hello'),/أُوقف|غير صالح/,'A stopped station is refused');
@@ -98,4 +109,4 @@ const reader=createStation({url:'http://x',apikey:'k',key:'0'.repeat(64),model:{
 assert.deepEqual(await reader.answer({kind:'read',images:['data:image/jpeg;base64,AAAA'],context:{fields:{orderAuto:'الرقم الآلي'}}}),{text:'',fields:{orderAuto:'123456789'}});
 assert.deepEqual(await st.answer({kind:'ask',question:'س',context:{},history:[]}),{text:'تم',open:{page:'cases',filters:{court:'الكلية'}}});
 await db.close();
-console.log('Passed «المساعد»: station key, one question at a time, answer and conversation kept, context not kept, history sent, client and other accounts kept out, pages read, station stopped, the program\'s rules and answers.');
+console.log('Passed «المساعد»: station key, one question at a time, answer and conversation kept, context not kept, history sent, the facts sent, client and other accounts kept out, pages read, station stopped, the program\'s rules and answers.');

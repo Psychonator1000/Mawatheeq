@@ -73,10 +73,13 @@ export function createStation(config, fetchImpl = globalThis.fetch) {
     if (!id) throw new Error('No model is loaded or being served on this computer.');
     return id;
   };
+  // The model answers straight away, without writing out its thinking first: a two-line answer took over a minute and a
+  // thousand words of thinking (owner, 30 November 2026). A server that refuses these options is asked again without them.
   const complete = async (messages, json = true) => {
     const headers = { 'Content-Type': 'application/json', ...(config.model?.key ? { Authorization: 'Bearer ' + config.model.key } : {}) };
     const res = await fetchImpl(config.model.base.replace(/\/$/, '') + '/chat/completions', { method: 'POST', headers,
-      body: JSON.stringify({ model: await model(), messages, temperature: 0.2, max_tokens: 1500, ...(json ? { response_format: { type: 'json_object' } } : {}) }) });
+      body: JSON.stringify({ model: await model(), messages, temperature: 0.2, max_tokens: 1500,
+        ...(json ? { response_format: { type: 'json_object' }, chat_template_kwargs: { enable_thinking: false } } : {}) }) });
     if (!res.ok) { if (json) return complete(messages, false); throw new Error('The local model did not answer.'); }
     return (await res.json())?.choices?.[0]?.message?.content || '';
   };
