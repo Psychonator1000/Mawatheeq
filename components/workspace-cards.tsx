@@ -2,7 +2,7 @@
 // the employee's setup in «فريق المكتب» shows the same cards as a preview (owner, 23 November 2026: «make me see a
 // visualization of workspace cards in employee setup»).
 import {ArrowUpLeft,Scale,CalendarDays,Files,Wallet,UsersRound,Archive,UserCog,FolderTree,ConciergeBell} from 'lucide-react';
-import {canSee,effectiveView} from '@/lib/view-map';
+import {canSee,effectiveView,isNewPage,VIEW_ITEMS} from '@/lib/view-map';
 import {LEGAL_SECTIONS,SECTIONS,type Permissions,type Section,isAdmin,canManageStaff,powersOf} from '@/lib/permissions';
 import {WORKSPACES,type WorkspaceId} from '@/lib/departments';
 
@@ -26,7 +26,8 @@ export function hubWorkspaces(access:Permissions,owner:boolean,empty:HubId[]=[])
  */
 const LEGAL_START:Section[]=['overview','cases','clients','deadlines','work'];
 export function toggleWorkspace(access:Permissions,id:WorkspaceId,on:boolean):Permissions{
- const view={...(access.view||{})};delete view['ws:'+id];
+ // A workspace added after 13 November 2026 («الاستقبال») starts hidden for an account with a narrowed menu: given here, it is shown.
+ const view={...(access.view||{})};delete view['ws:'+id];if(on&&isNewPage(VIEW_ITEMS.find(i=>i.id==='ws:'+id)))view['ws:'+id]='show';
  let sections=new Set(access.sections);
  if(id==='legal'){
   if(on){for(const s of LEGAL_START)sections.add(s);for(const p of LEGAL_START)delete view['page:'+p];}

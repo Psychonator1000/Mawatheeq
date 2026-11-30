@@ -10,7 +10,7 @@ import type {ClientEntity} from '@/lib/clients';
 import {lawyerLabels,matchLawyer,visibleCases} from '@/lib/lawyer-match';
 import PageNavigation from './page-navigation';
 import ViewEditor from './view-editor';
-import {VIEW_ITEMS,itemMode} from '@/lib/view-map';
+import {VIEW_ITEMS,itemMode,isNewPage} from '@/lib/view-map';
 import {KeyRound,PanelsTopLeft,PanelRight,AppWindow,FolderSearch,Settings2,History,Search,Filter,UserCheck,ListChecks as Picked,Globe,type LucideIcon as Ic} from 'lucide-react';
 
 
@@ -63,7 +63,9 @@ export default function PermissionEditor({value,onChange,records,suggestLawyer='
   if(next[0]==='custom'){onChange({...value,jobRole:'custom',jobRoles:['custom']});return}
   const preset=combinedPreset(next)!;
   const lawyer=next.includes('lawyer')&&preset.caseScope==='selected';setMode(lawyer?'lawyer':preset.caseScope==='all'?'all':'picked');
-  onChange({...value,...preset,caseFilters:undefined,caseFilter:undefined,caseIds:[],jobRole:next[0],jobRoles:next,lawyerNames:lawyer?(names.length?names:suggested?[suggested]:[]):[],...(id==='manager'&&next.includes('manager')?{adminPowers:[...grantable]}:{})});
+  // A workspace the job opens that came after 13 November 2026 is shown to it even with a narrowed menu.
+  const shown={...(value.view||{}),...Object.fromEntries(preset.sections.map(s=>VIEW_ITEMS.find(i=>i.id==='ws:'+s)).filter(i=>isNewPage(i)).map(i=>[i!.id,'show' as const]))};
+  onChange({...value,...preset,view:shown,caseFilters:undefined,caseFilter:undefined,caseIds:[],jobRole:next[0],jobRoles:next,lawyerNames:lawyer?(names.length?names:suggested?[suggested]:[]):[],...(id==='manager'&&next.includes('manager')?{adminPowers:[...grantable]}:{})});
  }
  function setScope(next:Scope){
   setMode(next);const noDocs=value.sections.filter(s=>s!=='documents');
