@@ -7,9 +7,9 @@ const cors = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Cache-Control': 'no-store',
 };
-// The app's address, and its former one until it is taken down (owner, 17 November 2026: the move to Cloudflare Pages);
-// each answer names the address that asked, when it is one of these.
-const ORIGINS = ['https://mawatheeq.pages.dev', 'https://psychonator1000.github.io'];
+// The app's addresses: the first and the office's own (1 December 2026); each answer names the address that asked,
+// when it is one of these.
+const ORIGINS = ['https://mawatheeq.pages.dev', 'https://mawatheeq-office.pages.dev'];
 const reply = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
 // JWT verification is disabled because this endpoint verifies the application's

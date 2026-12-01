@@ -1,23 +1,25 @@
 import { createClient } from '@supabase/supabase-js';
 import { ACTIONS, handle } from './core.ts';
 
-// Passkeys for Mawatheeq's own address only: a passkey belongs to the site it was made on (mawatheeq.pages.dev).
-const ORIGIN = 'https://mawatheeq.pages.dev';
-const cors = {
-  'Access-Control-Allow-Origin': ORIGIN,
+// Passkeys for Mawatheeq's own addresses only. A passkey belongs to the site it was made on: one made on
+// mawatheeq.pages.dev opens that address, one made on the office's own (1 December 2026) opens that one.
+const ORIGINS = ['https://mawatheeq.pages.dev', 'https://mawatheeq-office.pages.dev'];
+const cors: Record<string, string> = {
   'Vary': 'Origin',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Cache-Control': 'no-store',
 };
-const reply = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
 // JWT verification is disabled: like «mail» and «local-files», the session token is checked in Postgres.
 Deno.serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
-  if (req.method !== 'POST') return reply({ error: 'Method not allowed' }, 405);
+  // Worked out for each request: two people may sign in at once from different addresses.
   const origin = req.headers.get('origin');
-  if (origin && origin !== ORIGIN) return reply({ error: 'Origin not allowed' }, 403);
+  const allowed = origin && ORIGINS.includes(origin) ? origin : ORIGINS[0];
+  const reply = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...cors, 'Access-Control-Allow-Origin': allowed, 'Content-Type': 'application/json' } });
+  if (req.method === 'OPTIONS') return new Response(null, { headers: { ...cors, 'Access-Control-Allow-Origin': allowed } });
+  if (req.method !== 'POST') return reply({ error: 'Method not allowed' }, 405);
+  if (origin && !ORIGINS.includes(origin)) return reply({ error: 'Origin not allowed' }, 403);
   try {
     const text = await req.text();
     if (text.length > 100000) return reply({ error: 'الطلب كبير جداً.' }, 413);
@@ -28,7 +30,7 @@ Deno.serve(async (req: Request) => {
     if (!key) return reply({ error: 'Passkeys are not configured' }, 503);
     const admin = createClient(Deno.env.get('SUPABASE_URL')!, key, { auth: { persistSession: false, autoRefreshToken: false } });
     const out = await handle({
-      rpId: 'mawatheeq.pages.dev', origins: [ORIGIN],
+      rpId: new URL(allowed).hostname, origins: [allowed],
       rpc: async (action, data) => {
         const { data: res, error } = await admin.rpc('mawatheeq_passkey_service', { p_action: action, p_data: data });
         if (error) throw Object.assign(new Error(error.message), { code: error.code, db: true });
