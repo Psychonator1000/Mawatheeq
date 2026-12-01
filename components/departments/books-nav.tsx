@@ -1,26 +1,27 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {Search,ChevronLeft,ChevronDown,Plus,FileText,CheckCircle2,type LucideIcon} from 'lucide-react';
-import {booksRequest} from '@/lib/local-auth';
-import {normalize,formatDate} from '@/lib/domain';
+import {financeRequest} from '@/lib/local-auth';
+import {normalize} from '@/lib/domain';
+import {fold,type SearchHit} from '@/lib/finance';
 import {money,toFils} from '@/lib/books';
 
 export type NavItem={id:string;label:string;hint:string;badge?:number;alert?:boolean;words?:string};
 export type NavGroup={id:string;title:string;icon:LucideIcon;items:NavItem[]};
 export type NavAction={id:string;label:string;words?:string;run:()=>void};
 export type Attention={id:string;label:string;count:number;amount?:string;page:string;alert?:boolean};
-type DocHit={id:string;name:string;partnerId:string;amount:string;date:string;state:string;ref:string};
+const KIND_LABELS:Record<SearchHit['kind'],string>={contract:'عقد',instalment:'دفعة',expense:'مصروف',paper:'مستند',cheque:'شيك',move:'مستند محاسبي',partner:'شريك'};
 type Hit={key:string;kind:'page'|'action'|'doc';label:string;sub:string;run:()=>void};
 
 const closedKey='mawatheeq.books-nav-closed';
 const readClosed=():string[]=>{try{const v=JSON.parse(localStorage.getItem(closedKey)||'[]');return Array.isArray(v)?v:[]}catch{return []}};
-const matches=(q:string,text:string)=>{const words=normalize(q).toLowerCase().split(' ').filter(Boolean),t=normalize(text).toLowerCase();return words.length>0&&words.every(w=>t.includes(w))};
+const matches=(q:string,text:string)=>{const words=fold(normalize(q)).split(' ').filter(Boolean),t=fold(normalize(text));return words.length>0&&words.every(w=>t.includes(w))};
 
 /**
  * The accounting menu: every page in groups an accountant thinks in, with counts where something waits, and one box
  * («/» from anywhere) to jump to a page, start a document or open one by its number, reference or partner.
  */
-export function BooksNav({groups,page,onPage,actions,partnerName,onOpenDoc}:{groups:NavGroup[];page:string;onPage:(id:string)=>void;actions:NavAction[];partnerName:(id:string)=>string;onOpenDoc:(id:string)=>void}){
- const [q,setQ]=useState(''),[active,setActive]=useState(0),[docs,setDocs]=useState<{q:string;rows:DocHit[]}>({q:'',rows:[]}),[closed,setClosed]=useState<string[]>(readClosed),input=useRef<HTMLInputElement>(null),scroller=useRef<HTMLDivElement>(null),rail=useRef<HTMLSpanElement>(null);
+export function BooksNav({groups,page,onPage,actions,onOpenHit}:{groups:NavGroup[];page:string;onPage:(id:string)=>void;actions:NavAction[];onOpenHit:(h:SearchHit)=>void}){
+ const [q,setQ]=useState(''),[active,setActive]=useState(0),[docs,setDocs]=useState<{q:string;rows:SearchHit[]}>({q:'',rows:[]}),[closed,setClosed]=useState<string[]>(readClosed),input=useRef<HTMLInputElement>(null),scroller=useRef<HTMLDivElement>(null),rail=useRef<HTMLSpanElement>(null);
  // «/» puts the cursor in the box from anywhere on the page, except while typing or with a window open.
  useEffect(()=>{const key=(e:KeyboardEvent)=>{const t=e.target as HTMLElement|null;
   if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!t?.closest('input,textarea,select,[contenteditable=true]')&&!document.querySelector('[role=dialog]')){e.preventDefault();input.current?.focus();input.current?.select()}};
@@ -35,12 +36,12 @@ export function BooksNav({groups,page,onPage,actions,partnerName,onOpenDoc}:{gro
   const size=new ResizeObserver(paint);size.observe(el);if(el.firstElementChild)size.observe(el.firstElementChild);
   el.addEventListener('scroll',onScroll,{passive:true});paint();
   return()=>{el.removeEventListener('scroll',onScroll);size.disconnect();clearTimeout(idle)}},[term]);
- useEffect(()=>{if(term.length<2)return;let live=true;const t=setTimeout(()=>{booksRequest<{moves:DocHit[]}>('list_moves',{q:term}).then(r=>{if(live)setDocs({q:term,rows:r.moves.slice(0,6)})}).catch(()=>{if(live)setDocs({q:term,rows:[]})})},220);return()=>{live=false;clearTimeout(t)}},[term]);
+ useEffect(()=>{if(term.length<2)return;let live=true;const t=setTimeout(()=>{financeRequest<SearchHit[]>('search',{q:term}).then(r=>{if(live)setDocs({q:term,rows:r.slice(0,10)})}).catch(()=>{if(live)setDocs({q:term,rows:[]})})},220);return()=>{live=false;clearTimeout(t)}},[term]);
  const hits=useMemo<Hit[]>(()=>{if(!term)return [];
   const pages=groups.flatMap(g=>g.items.filter(i=>matches(term,i.label+' '+g.title+' '+i.hint+' '+(i.words||''))).map(i=>({key:'p:'+i.id,kind:'page' as const,label:i.label,sub:g.title,run:()=>onPage(i.id)}))).slice(0,7);
   const acts=actions.filter(a=>matches(term,a.label+' '+(a.words||''))).map(a=>({key:'a:'+a.id,kind:'action' as const,label:a.label,sub:'إنشاء',run:a.run})).slice(0,4);
-  const found=docs.q===term?docs.rows.map(d=>({key:'d:'+d.id,kind:'doc' as const,label:d.name==='/'?'مسودة':d.name,sub:[partnerName(d.partnerId),d.ref,formatDate(d.date),money(toFils(d.amount))].filter(Boolean).join(' · '),run:()=>onOpenDoc(d.id)})):[];
-  return [...pages,...acts,...found]},[term,groups,actions,docs,partnerName,onPage,onOpenDoc]);
+  const found=docs.q===term?docs.rows.map(d=>({key:'d:'+d.kind+d.id,kind:'doc' as const,label:d.label,sub:[KIND_LABELS[d.kind],d.sub].filter(Boolean).join(' · '),run:()=>onOpenHit(d)})):[];
+  return [...pages,...acts,...found]},[term,groups,actions,docs,onPage,onOpenHit]);
  const pick=(h:Hit)=>{h.run();setQ('');(document.activeElement as HTMLElement|null)?.blur()};
  function onKey(e:React.KeyboardEvent<HTMLInputElement>){
   if(e.key==='ArrowDown'){e.preventDefault();setActive(a=>Math.min(a+1,hits.length-1))}
@@ -52,7 +53,7 @@ export function BooksNav({groups,page,onPage,actions,partnerName,onOpenDoc}:{gro
  const icon={page:ChevronLeft,action:Plus,doc:FileText};
  return <nav className="books-nav" aria-label="أقسام المحاسبة">
   <label className="books-go"><Search size={15} aria-hidden/><input ref={input} value={q} onChange={e=>{setQ(e.target.value);setActive(0)}} onKeyDown={onKey} aria-label="اذهب إلى صفحة أو ابحث عن مستند"
-   placeholder="اذهب إلى… أو رقم مستند" role="combobox" aria-expanded={!!term} aria-controls="books-go-results" autoComplete="off"/><kbd>/</kbd></label>
+   placeholder="ابحث عن أي شيء: اسم، رقم، مبلغ…" role="combobox" aria-expanded={!!term} aria-controls="books-go-results" autoComplete="off"/><kbd>/</kbd></label>
   {/* Phones: the same pages as one list. */}
   <label className="books-nav-select"><span className="sr-only">الصفحة</span><select value={page} onChange={e=>onPage(e.target.value)} aria-label="صفحة المحاسبة">
    {groups.map(g=><optgroup key={g.id} label={g.title}>{g.items.map(i=><option key={i.id} value={i.id}>{i.label}{i.badge?` (${i.badge})`:''}</option>)}</optgroup>)}</select></label>
@@ -67,7 +68,7 @@ export function BooksNav({groups,page,onPage,actions,partnerName,onOpenDoc}:{gro
     <div className="books-nav-drawer" id={'books-nav-'+g.id} inert={!open}><ul>{g.items.map(i=><li key={i.id}><button type="button" className="books-nav-item" aria-current={i.id===page?'page':undefined} title={i.badge?`${i.hint} (${i.badge})`:i.hint} onClick={()=>onPage(i.id)}>
      <span>{i.label}</span>{!!i.badge&&<i aria-hidden className={'books-badge'+(i.alert?' alert':'')}>{i.badge>99?'99+':i.badge}</i>}</button></li>)}</ul></div></section>})}</div>}
   </div><span className="books-nav-rail" ref={rail} aria-hidden><i/></span></div>
-  <p className="books-keys"><kbd>/</kbd> بحث · <kbd>Ctrl</kbd>+<kbd>S</kbd> حفظ · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> ترحيل</p>
+  <p className="books-keys"><kbd>/</kbd> أو <kbd>F3</kbd> بحث · <kbd>F2</kbd> جديد · <kbd>F5</kbd> حفظ · <kbd>F9</kbd> ترحيل · <kbd>Esc</kbd> إغلاق</p>
  </nav>;
 }
 

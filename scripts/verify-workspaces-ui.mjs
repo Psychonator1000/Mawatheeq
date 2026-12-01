@@ -38,7 +38,7 @@ await page.route('https://office-fixture.supabase.co/**',async route=>{
  const req=route.request();const url=new URL(req.url());
  if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'}});
  const name=url.pathname.split('/').pop();const body=req.postDataJSON();calls.push({name,action:body?.p_action});
- if(!['mawatheeq_local_login','mawatheeq_appearance_request','mawatheeq_ticket_request','mawatheeq_passkey_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_department_request','mawatheeq_books_request','mawatheeq_files_request','mawatheeq_files_bridge'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
+ if(!['mawatheeq_local_login','mawatheeq_appearance_request','mawatheeq_ticket_request','mawatheeq_passkey_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_department_request','mawatheeq_books_request','mawatheeq_finance_request','mawatheeq_files_request','mawatheeq_files_bridge'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
  const args=name==='mawatheeq_local_login'?[body.p_username,body.p_password]:name==='mawatheeq_files_bridge'?[body.p_key,body.p_action,JSON.stringify(body.p_data||{})]:[body.p_token,body.p_action,JSON.stringify(body.p_data||{})];
  try{await route.fulfill({json:await rpc(name,args)})}catch(e){await route.fulfill({status:400,json:{message:e.message,code:e.code||'P0001'}})}
 });
@@ -172,7 +172,24 @@ try{
  await page.setViewportSize({width:390,height:844});await screen('word-preview-mobile');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true,'The preview fits a phone');await page.setViewportSize({width:1440,height:1000});
  await dlg.getByRole('button',{name:'إغلاق'}).last().click();await dlg.waitFor({state:'detached'});}
  await screen('collections-batch-desktop');await click('ملفات التحصيل');
- await switchTo('المحاسبة');await page.getByRole('heading',{name:'الدفاتر اليومية',exact:true}).waitFor();await click('دفتر الحركات');await click('قيد جديد');await page.getByLabel('القضية المرتبطة',{exact:true}).selectOption('ui-case-0');await field('المبلغ','125.125');await field('مرجع القيد / رقم الإيصال','SYN-FEE-UI');await field('الدافع / المستفيد','طرف تجريبي');await click('ترحيل القيد');await page.locator('.ledger-lines .story-row',{hasText:'SYN-FEE-UI'}).waitFor();
+ await switchTo('المحاسبة');
+ // The accountant's first page (owner, 1 December 2026): the year's contracts and payments; a client contract paid monthly, one payment
+ // marked paid on the board, a residency with its expiry, the account tree, the cheques and a report.
+ const nav=name=>page.locator('.books-nav').getByRole('button',{name,exact:true}).click();
+ await page.getByRole('heading',{name:'الدفعات والعقود السنوية',exact:true}).waitFor();await screen('finance-overview-empty');
+ await click('عقد موكل');{const cw=page.getByRole('dialog');await cw.getByLabel('الموكل',{exact:true}).fill('شركة عقد تجريبية');await cw.getByLabel('قيمة العقد (د.ك)',{exact:true}).fill('1200');
+  await cw.getByRole('button',{name:'توزيع الدفعات من القيمة والدورية'}).click();await cw.getByText('12 دفعة').first().waitFor();await cw.getByRole('button',{name:'حفظ العقد',exact:true}).click();
+  await page.getByText('حُفظ العقد وجدول دفعاته').first().waitFor();await screen('finance-contract');await page.getByRole('dialog').getByRole('button',{name:'إغلاق',exact:true}).last().click();await page.getByRole('dialog').waitFor({state:'detached'});}
+ await page.locator('.fin-years').getByText('شركة عقد تجريبية').waitFor();await screen('finance-overview');
+ await nav('مجمع الدفعات');const payRow=page.locator('.fin-line',{hasText:'شركة عقد تجريبية'}).first();await payRow.getByRole('button',{name:/سداد/}).click();
+ await page.locator('.fin-line',{hasText:'تم السداد'}).first().waitFor();await screen('finance-board');
+ await nav('الإقامات وأوراق الشئون');await click('إقامة');{const pw=page.getByRole('dialog');await pw.getByLabel('صاحب المستند',{exact:true}).fill('موظف واجهة تجريبي');await pw.getByLabel('تكلفة التجديد (د.ك)',{exact:true}).fill('110');
+  await pw.getByRole('button',{name:'حفظ المستند',exact:true}).click();await page.getByText('حُفظ المستند').first().waitFor();await pw.getByRole('button',{name:'إغلاق',exact:true}).last().click();await pw.waitFor({state:'detached'});}
+ await page.locator('.fin-lines',{hasText:'موظف واجهة تجريبي'}).waitFor();await screen('finance-papers');
+ await nav('شجرة الحسابات');await page.locator('.fin-tree').getByText('البنوك',{exact:true}).waitFor();await page.locator('.fin-tree').getByText('بنك بوبيان',{exact:true}).waitFor();await screen('finance-tree');
+ await nav('دفاتر الشيكات وطباعتها');await page.getByText('الشيكات الصادرة').first().waitFor();
+ await nav('الموكلون (بعقود وبدون)');await page.locator('.fin-lines').getByText('شركة عقد تجريبية').first().waitFor();await screen('finance-report-clients');
+ await nav('لوحة المحاسبة');await page.getByRole('heading',{name:'الدفاتر اليومية',exact:true}).waitFor();await click('دفتر الحركات');await click('قيد جديد');await page.getByLabel('القضية المرتبطة',{exact:true}).selectOption('ui-case-0');await field('المبلغ','125.125');await field('مرجع القيد / رقم الإيصال','SYN-FEE-UI');await field('الدافع / المستفيد','طرف تجريبي');await click('ترحيل القيد');await page.locator('.ledger-lines .story-row',{hasText:'SYN-FEE-UI'}).waitFor();
  await click('قيد جديد');await page.getByLabel('القضية المرتبطة',{exact:true}).selectOption('ui-case-0');await page.getByLabel('نوع القيد',{exact:true}).selectOption('receipt');await field('المبلغ','25.025');await field('مرجع القيد / رقم الإيصال','SYN-RECEIPT-UI');await field('الدافع / المستفيد','طرف تجريبي');await click('ترحيل القيد');
  await page.getByText('100.100 KWD',{exact:true}).waitFor();await screen('accounting-desktop');
  await page.locator('.ledger-lines .story-row',{hasText:'SYN-RECEIPT-UI'}).getByRole('button',{name:'فتح القيد',exact:true}).click();assert.equal(await page.getByLabel('المبلغ',{exact:true}).isDisabled(),true);await field('سبب إلغاء القيد','تصحيح تجريبي');await click('تأكيد إلغاء القيد');await page.locator('.ledger-pulse .pulse-value').getByText('125.125 KWD',{exact:true}).first().waitFor();

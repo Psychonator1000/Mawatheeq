@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useState} from 'react';
-import {Plus,Printer,Download,RotateCcw,Ban,Trash2,Check,HandCoins,FileMinus2,Link2,Unlink,ArrowRightLeft,UserPlus} from 'lucide-react';
+import {Plus,Printer,Download,RotateCcw,Ban,Trash2,Check,HandCoins,FileMinus2,Link2,Unlink,ArrowRightLeft,UserPlus,Copy} from 'lucide-react';
 import {toast} from 'sonner';
 import {booksRequest} from '@/lib/local-auth';
 import {CHEQUE_STATES,DOC_KINDS,MOVE_STATES,PAYMENT_METHODS,PAYMENT_MATCH,PAYMENT_STATES,PARTNER_KINDS,daysLate,filsText,lineSubtotal,lineTaxes,money,termSchedule,toFils,
@@ -16,6 +16,8 @@ import PageNavigation from '../page-navigation';
 import Needs from '../needs';
 import {EditorDialog,exportCsv} from './shared';
 import {BatchPay} from './books-bank';
+import {RepeatWarning} from './finance';
+import {workDate} from '@/lib/finance';
 
 export type FullSetup=BooksSetup&InvoicingSetup;
 const amount=(v:string)=>money(toFils(v));
@@ -32,10 +34,13 @@ const stateTag=(d:Pick<DocSummary,'state'|'paymentState'|'paymentType'>)=>d.stat
 /** A new invoice, bill or credit note, or a payment, ready to fill in. */
 export function blankDoc(setup:FullSetup,kind:DocKind,partnerId=''):Doc{
  const pay=!isInvoice(kind),journal=setup.journals.find(j=>j.active&&(pay?j.type==='bank'||j.type==='cash':j.type===(sideOf(kind)==='customer'?'sale':'purchase')));
- return {id:'',journalId:journal?.id||'',name:'/',moveType:pay?'entry':kind,state:'draft',date:todayISO(),ref:'',narration:'',partnerId,caseId:'',reversedFrom:'',reversedBy:'',source:'',revision:0,createdBy:'',postedBy:'',postedAt:null,debit:'0',credit:'0',
+ return {id:'',journalId:journal?.id||'',name:'/',moveType:pay?'entry':kind,state:'draft',date:workDate(todayISO()),ref:'',narration:'',partnerId,caseId:'',reversedFrom:'',reversedBy:'',source:'',revision:0,createdBy:'',postedBy:'',postedAt:null,debit:'0',credit:'0',
   invoiceDateDue:null,paymentTermId:'',paymentType:pay?(kind==='customer_payment'?'inbound':'outbound'):'',partnerType:pay?sideOf(kind):'',amountTotal:'0',amountResidual:'0',paymentState:'not_paid',
   lines:pay?[{...blankDocLine(),kind:'payment'}]:[blankDocLine()],matches:[],outstanding:[]};
 }
+/** «تكرار السند»: the same document again as a new draft dated on the working day; its date and details can then be changed. */
+export const repeatDoc=(d:Doc):Doc=>({...d,id:'',name:'/',state:'draft',revision:0,date:workDate(todayISO()),invoiceDateDue:null,reversedFrom:'',reversedBy:'',postedBy:'',postedAt:null,createdBy:'',
+ amountResidual:d.amountTotal,paymentState:'not_paid',matches:[],outstanding:[],chequeNumber:'',chequeState:'',batch:'',lines:d.lines.map(l=>{const c={...l};delete c.id;return c})} as Doc);
 const blankDocLine=():DocLine=>({kind:'product',productId:'',accountId:'',partnerId:'',caseId:'',label:'',quantity:'1',priceUnit:'',discount:'',debit:'',credit:'',dateMaturity:null});
 
 /** Invoices, bills, credit notes or payments of one kind, with what is still due. */
@@ -139,6 +144,7 @@ export function InvoiceEditor({setup,cases,initial,onClose,onChanged,onOpen,onSe
      <ul>{d.outstanding.map(o=><li key={o.lineId}>{o.name} · {formatDate(o.date)} · <b dir="ltr">{amount(o.amount)}</b> <button type="button" className="btn" disabled={busy} onClick={()=>void act(()=>booksRequest<Doc>('add_outstanding',{id:d.id,lineId:o.lineId}),'طُبق الرصيد')}><Link2 size={14}/> استخدام</button></li>)}</ul></div>}
    </div>}
    <label className="field wide"><span>ملاحظات داخلية</span><textarea value={d.narration} readOnly={!editable} onChange={e=>set({narration:e.target.value})} maxLength={4000}/></label>
+   {editable&&<RepeatWarning partnerId={d.partnerId} amount={filsText(total)} date={d.date} reference={d.ref} excludeId={d.id}/>}
    {editable&&<Needs items={postNeeds}/>}
    {paying&&<RegisterPayment setup={setup} docs={[d]} onClose={()=>setPaying(false)} onDone={p=>{setPaying(false);toast.success('سُجلت الدفعة '+p.name);void booksRequest<Doc>('get_move',{id:d.id}).then(x=>onChanged(x),fail)}}/>}
    {crediting&&<CreditNote doc={d} lock={lock} onClose={()=>setCrediting(false)} onDone={c=>{setCrediting(false);toast.success('أُنشئ الإشعار الدائن');onChanged(c)}}/>}
@@ -151,6 +157,7 @@ export function InvoiceEditor({setup,cases,initial,onClose,onChanged,onOpen,onSe
     {setup.canEdit&&d.id&&d.state!=='draft'&&<button className="btn" disabled={busy||!!(lock&&d.date<=lock)} title={lock&&d.date<=lock?'المستند ضمن فترة مقفلة':undefined} onClick={()=>void act(()=>booksRequest<Doc>('reset_draft',{id:d.id,revision:d.revision}),'أُعيد المستند إلى مسودة')}><RotateCcw size={15}/> إعادة إلى مسودة</button>}
     {setup.canEdit&&d.id&&d.state==='draft'&&<button className="btn" disabled={busy} onClick={()=>void act(()=>booksRequest<Doc>('cancel',{id:d.id,revision:d.revision}),'أُلغي المستند')}><Ban size={15}/> إلغاء</button>}
     {setup.canEdit&&d.id&&d.state==='draft'&&d.name==='/'&&<button className="btn danger" disabled={busy} onClick={()=>{if(confirm('حذف هذه المسودة نهائياً؟'))void act(async()=>{await booksRequest('delete_move',{id:d.id,revision:d.revision});return null},'حُذفت المسودة')}}><Trash2 size={15}/> حذف</button>}
+    {setup.canEdit&&d.id&&<button className="btn" disabled={busy} title="نسخة جديدة منه بتاريخ يوم العمل، تعدّل تاريخها ومعطياتها" onClick={()=>onChanged(repeatDoc(d))}><Copy size={15}/> تكرار السند</button>}
     <button className="btn" onClick={print}><Printer size={15}/> طباعة</button>
     <button className="btn" disabled={busy} onClick={onClose}>إغلاق</button>
    </div>
@@ -195,7 +202,7 @@ function CreditNote({doc,lock,onClose,onDone}:{doc:Doc;lock:string;onClose:()=>v
 
 /** A payment received or made on its own: partner, bank or cash, amount; once posted, the documents it settles. */
 export function PaymentEditor({setup,cases,initial,onClose,onChanged,onOpen}:{setup:FullSetup;cases:CaseSummary[];initial:Doc;onClose:()=>void;onChanged:(d:Doc|null)=>void;onOpen:(id:string)=>void}){
- const [d,setD]=useState(initial),[value,setValue]=useState(initial.id?filsText(toFils(initial.amountTotal)):''),[busy,setBusy]=useState(false);
+ const [d,setD]=useState(initial),[value,setValue]=useState(toFils(initial.amountTotal||'0')>0?filsText(toFils(initial.amountTotal)):''),[busy,setBusy]=useState(false);
  const [m,setM]=useState<Method>({method:initial.method||'transfer',chequeNumber:initial.chequeNumber||'',chequeDate:initial.chequeDate||'',chequeBank:initial.chequeBank||''});
  const side=d.partnerType||'customer',editable=setup.canEdit&&d.state==='draft',set=(p:Partial<Doc>)=>setD(x=>({...x,...p}));
  const lock=[setup.settings.fiscalLockDate,...(setup.canConfigure?[]:[setup.settings.lockDate])].filter(Boolean).sort().pop()||'';
@@ -225,6 +232,7 @@ export function PaymentEditor({setup,cases,initial,onClose,onChanged,onOpen}:{se
     {toFils(d.amountResidual)>0&&<p className="muted">غير مستخدم بعد: <b dir="ltr">{amount(d.amountResidual)}</b></p>}
     {setup.canEdit&&d.outstanding.length>0&&<div className="books-outstanding"><b>مستندات مفتوحة لهذا الشريك:</b><ul>{d.outstanding.map(o=><li key={o.lineId}>{o.name} · {formatDate(o.date)} · <b dir="ltr">{amount(o.amount)}</b> <button type="button" className="btn" disabled={busy} onClick={()=>void act(()=>booksRequest<Doc>('add_outstanding',{id:d.id,lineId:o.lineId}),'طُبقت الدفعة')}><Link2 size={14}/> تطبيق</button></li>)}</ul></div>}
    </div>}
+   {editable&&<RepeatWarning partnerId={d.partnerId} amount={bad?'0':value} date={d.date} reference={d.ref} excludeId={d.id}/>}
    {editable&&<Needs items={postNeeds}/>}
    <div className="actions">
     {editable&&<><button className="btn primary" disabled={busy||postNeeds.some(Boolean)} onClick={()=>void act(async()=>{const s=await save();return booksRequest<Doc>('post',{id:s.id,revision:s.revision})},'رُحّلت الدفعة')}><Check size={15}/> ترحيل</button>
@@ -232,6 +240,7 @@ export function PaymentEditor({setup,cases,initial,onClose,onChanged,onOpen}:{se
     {setup.canEdit&&d.id&&d.state!=='draft'&&<button className="btn" disabled={busy||!!(lock&&d.date<=lock)} onClick={()=>void act(()=>booksRequest<Doc>('reset_draft',{id:d.id,revision:d.revision}),'أُعيدت الدفعة إلى مسودة')}><RotateCcw size={15}/> إعادة إلى مسودة</button>}
     {setup.canEdit&&d.id&&d.state==='draft'&&<button className="btn" disabled={busy} onClick={()=>void act(()=>booksRequest<Doc>('cancel',{id:d.id,revision:d.revision}),'أُلغيت الدفعة')}><Ban size={15}/> إلغاء</button>}
     {setup.canEdit&&d.id&&d.state==='draft'&&d.name==='/'&&<button className="btn danger" disabled={busy} onClick={()=>{if(confirm('حذف هذه المسودة نهائياً؟'))void act(async()=>{await booksRequest('delete_move',{id:d.id,revision:d.revision});return null},'حُذفت المسودة')}}><Trash2 size={15}/> حذف</button>}
+    {setup.canEdit&&d.id&&<button className="btn" disabled={busy} title="نسخة جديدة منه بتاريخ يوم العمل، تعدّل تاريخها ومعطياتها" onClick={()=>onChanged(repeatDoc(d))}><Copy size={15}/> تكرار السند</button>}
     <button className="btn" onClick={print}><Printer size={15}/> طباعة السند</button><button className="btn" disabled={busy} onClick={onClose}>إغلاق</button>
    </div></div>
  </EditorDialog>;

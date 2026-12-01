@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useMemo,useState,type ReactNode} from 'react';
-import {Plus,Printer,Download,FileSpreadsheet,Scale,RotateCcw,Undo2,Ban,Trash2,Check,History,Landmark,Banknote,Receipt,ShoppingCart,NotebookPen,Lock,LayoutDashboard,BarChart3,ShieldCheck,Settings} from 'lucide-react';
+import {Plus,Printer,Download,FileSpreadsheet,Scale,RotateCcw,Undo2,Ban,Trash2,Check,History,Landmark,Banknote,Receipt,ShoppingCart,NotebookPen,Lock,LayoutDashboard,BarChart3,ShieldCheck,Settings,Copy,CalendarClock,Users,PieChart,CalendarDays} from 'lucide-react';
 import {toast} from 'sonner';
 import {BOOKS_NOTICE,booksRequest,type BooksNotice} from '@/lib/local-auth';
 import {ACCOUNT_TYPES,DOC_KINDS,GROUP_LABELS,docKindOf,type Doc,type DocKind,JOURNAL_TYPES,MOVE_STATES,PARTNER_KINDS,balanceSheet,balancingLine,fiscalYearStart,money,moveTotals,nextAccountCode,profitAndLoss,runningLedger,toFils,
@@ -23,6 +23,12 @@ import OutsideView,{CollectionsToBooks,MonthlyChart} from './books-outside';
 import Controls,{type CtlSetup,type ControlsTab} from './books-controls';
 import {AttentionList,BooksNav,PageHeader,type Attention,type NavAction,type NavGroup,type NavItem} from './books-nav';
 import {InvoiceEditor,InvoicingPanel,PartnerSide,PaymentEditor,ProductsPanel,TermsPanel,blankDoc,type FullSetup} from './books-invoicing';
+import {Board,ContractWindow,Contracts,InstalmentWindow,Overview,RepeatWarning,useFinance,useWorkDate} from './finance';
+import {ExpenseWindow,PaperWindow,StaffExpenses,StaffLeave,StaffPapers} from './finance-staff';
+import {ChequesPage} from './finance-cheques';
+import {AccountTree,CostCentreTree} from './finance-tree';
+import {OfficeReports,REPORT_PAGES,type ReportKind} from './finance-reports';
+import {daysBetween,fils as finFils,plain as finPlain,setWorkDate,workDate,type FinanceData,type SearchHit} from '@/lib/finance';
 
 type View='dashboard'|'customers'|'vendors'|'bank'|'outside'|'advanced'|'controls'|'moves'|'reports'|'config';
 type Report='trial'|'ledger'|'pl'|'bs'|ExtraReport;
@@ -33,7 +39,7 @@ const popupBlocked=()=>toast.error('اسمح بالنوافذ المنبثقة �
 // A request sent for approval was announced already; it is not an error.
 const fail=(e:unknown)=>{if(!(e as {handled?:boolean}).handled)toast.error((e as Error).message)};
 const blankLine=():MoveLine=>({accountId:'',partnerId:'',caseId:'',label:'',debit:'',credit:'',dateMaturity:null});
-const blankMove=(journalId:string):Draft=>({id:'',journalId,name:'/',moveType:'entry',state:'draft',date:todayISO(),ref:'',narration:'',partnerId:'',caseId:'',reversedFrom:'',reversedBy:'',source:'',revision:0,createdBy:'',postedBy:'',postedAt:null,debit:'0',credit:'0',lines:[blankLine(),blankLine()]});
+const blankMove=(journalId:string):Draft=>({id:'',journalId,name:'/',moveType:'entry',state:'draft',date:workDate(todayISO()),ref:'',narration:'',partnerId:'',caseId:'',reversedFrom:'',reversedBy:'',source:'',revision:0,createdBy:'',postedBy:'',postedAt:null,debit:'0',credit:'0',lines:[blankLine(),blankLine()]});
 
 export {booksAvailable,useBooksAvailable} from '@/lib/books-api';
 
@@ -45,6 +51,8 @@ export {booksAvailable,useBooksAvailable} from '@/lib/books-api';
 export default function Books({cases,access,views}:{cases:CaseSummary[];access:Permissions;views:ReactNode}){
  const [setup,setSetup]=useState<BooksSetup|null>(null),[error,setError]=useState(''),[version,setVersion]=useState(0),[page,setPage]=useState<string>(initialPage);
  const [editing,setEditing]=useState<Draft|null>(null),[doc,setDoc]=useState<Doc|null>(null),[journalFilter,setJournalFilter]=useState(''),[ledgerAccount,setLedgerAccount]=useState('');
+ // The accountant's additions (owner, 1 December 2026): contracts and payments, staff affairs, cheques, trees, office reports.
+ const fin=useFinance(),[focus,setFocus]=useState<SearchHit|null>(null),today=fin.data?.today||todayISO(),wd=useWorkDate(today);
  useEffect(()=>{let live=true;booksRequest<BooksSetup>('setup').then(s=>{if(live){setSetup(s);setError('')}}).catch(e=>{if(live)setError((e as Error).message)});return()=>{live=false}},[version]);
  const reload=()=>setVersion(v=>v+1);
  // Each page is a step in the browser's history, so «back» returns to the previous page; the last one is remembered.
@@ -55,26 +63,33 @@ export default function Books({cases,access,views}:{cases:CaseSummary[];access:P
  useEffect(()=>{const on=(e:Event)=>{const n=(e as CustomEvent<BooksNotice>).detail;
    if(n.kind==='pending'){toast.message('أُرسل للاعتماد',{description:n.message,action:{label:'طلبات الاعتماد',onClick:()=>go('close:approvals')}});setVersion(v=>v+1)}else toast.warning(n.message)};
   addEventListener(BOOKS_NOTICE,on);return()=>removeEventListener(BOOKS_NOTICE,on)},[go]);
- // In an open entry or document: Ctrl+S presses its «حفظ…» button and Ctrl+Enter its «ترحيل» or «تأكيد», only when that button is enabled.
- useEffect(()=>{const key=(e:KeyboardEvent)=>{if(!(e.ctrlKey||e.metaKey)||e.altKey)return;const save=e.code==='KeyS',post=e.key==='Enter';if(!save&&!post)return;
+ // In an open entry or document: Ctrl+S or F5 presses its «حفظ…» button and Ctrl+Enter or F9 its «ترحيل» or «تأكيد», only when that
+ // button is enabled (the accountant's keys, as in the programs he used). F5 reloads the page as usual when no window is open.
+ useEffect(()=>{const key=(e:KeyboardEvent)=>{const f=!e.ctrlKey&&!e.metaKey&&!e.altKey&&(e.key==='F5'||e.key==='F9');if(!f&&(!(e.ctrlKey||e.metaKey)||e.altKey))return;
+   const save=f?e.key==='F5':e.code==='KeyS',post=f?e.key==='F9':e.key==='Enter';if(!save&&!post)return;
    const dialogs=document.querySelectorAll<HTMLElement>('[role=dialog]'),top=dialogs[dialogs.length-1];if(!top)return;
    const button=[...top.querySelectorAll<HTMLButtonElement>('button')].find(b=>!b.disabled&&(save?/^حفظ/:/^(ترحيل|تأكيد)/).test((b.textContent||'').trim()));
-   if(button){e.preventDefault();button.click()}};
+   if(button){e.preventDefault();button.click()}else if(f&&top)e.preventDefault()};
+  addEventListener('keydown',key);return()=>removeEventListener('keydown',key)},[]);
+ // F2: something new where you are (a contract, an expense, a document, an entry); F3: the search box.
+ useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.ctrlKey||e.metaKey||e.altKey||document.querySelector('[role=dialog]'))return;
+   if(e.key==='F3'){e.preventDefault();document.querySelector<HTMLInputElement>('.books-go input')?.focus();return}
+   if(e.key!=='F2')return;const add=[...document.querySelectorAll<HTMLButtonElement>('.books-main .fin-bar .btn.primary,.books-main .department-toolbar .btn.primary')].find(b=>!b.disabled);if(add){e.preventDefault();add.click()}};
   addEventListener('keydown',key);return()=>removeEventListener('keydown',key)},[]);
  // Invoices, bills and payments open in their own editor; other entries in the journal entry editor.
  const open=useCallback(async(id:string)=>{try{const m=await booksRequest<Doc>('get_move',{id});if(docKindOf(m)){setEditing(null);setDoc(m)}else{setDoc(null);setEditing(m as unknown as Draft)}}catch(e){fail(e)}},[]);
  const full=setup&&'paymentTerms' in setup?setup as FullSetup:null,bank=setup&&'bank' in setup?setup as BankSetup:null,adv=setup&&'advanced' in setup?setup as AdvSetup:null,links=!!setup&&'links' in setup,ctl=setup&&'controls' in setup?setup as CtlSetup:null;
  const newDoc=useCallback((kind:DocKind,partnerId='')=>{if(full){setEditing(null);setDoc(blankDoc(full,kind,partnerId))}},[full]);
  const newMove=useCallback((journalId='')=>{if(setup)setEditing(blankMove(journalId||setup.journals.find(j=>j.type==='general')?.id||setup.journals[0]?.id||''))},[setup]);
- const groups=useMemo(()=>setup?navGroups(setup,full,bank,adv,ctl,links):[],[setup,full,bank,adv,ctl,links]);
+ const groups=useMemo(()=>setup?navGroups(setup,full,bank,adv,ctl,links,fin.data):[],[setup,full,bank,adv,ctl,links,fin.data]);
  const actions=useMemo<NavAction[]>(()=>!setup?.canEdit?[]:[
    ...(full?[{id:'out_invoice',label:'فاتورة موكل جديدة',words:'فاتورة بيع أتعاب',run:()=>newDoc('out_invoice')},{id:'customer_payment',label:'سند قبض جديد',words:'مقبوضات تحصيل دفعة',run:()=>newDoc('customer_payment')},
     {id:'in_invoice',label:'فاتورة مورد جديدة',words:'فاتورة شراء مصروف',run:()=>newDoc('in_invoice')},{id:'vendor_payment',label:'سند صرف جديد',words:'مدفوعات دفع',run:()=>newDoc('vendor_payment')},
     {id:'out_refund',label:'إشعار دائن لموكل',words:'مرتجع تخفيض',run:()=>newDoc('out_refund')}]:[]),
    {id:'move',label:'قيد يومية جديد',words:'قيد تسوية',run:()=>newMove()}],[setup,full,newDoc,newMove]);
  const all=groups.flatMap(g=>g.items.map(i=>({g,i}))),here=all.find(x=>x.i.id===page)||all[0],current=here?.i.id||'dashboard';
- const partnerName=useCallback((id:string)=>setup?.partners.find(p=>p.id===id)?.name||'',[setup]);
- const attention=setup?attentionItems(setup,full,bank,adv,ctl,links):[];
+ const onHit=useCallback((h:SearchHit)=>{if(h.kind==='move')void open(h.id);else if(h.kind==='partner')go('sales:partners');else if(h.kind==='cheque')go('bank:chequebooks');else setFocus(h)},[open,go]);
+ const attention=setup?[...financeAttention(fin.data),...attentionItems(setup,full,bank,adv,ctl,links)]:[];
  const [section,tab]=current.split(':');
  const openId=(id:string)=>void open(id);
  return <>
@@ -82,39 +97,53 @@ export default function Books({cases,access,views}:{cases:CaseSummary[];access:P
   <section className="panel work-desk desk-full"><div className="work-desk-head">{views}</div><div className="work-desk-body books-body">
   {error&&<p className="notice" role="alert">{error}</p>}{!setup&&!error&&<p role="status">جارٍ تحميل الدفاتر…</p>}
   {setup&&<div className="books-shell">
-   <BooksNav groups={groups} page={current} onPage={go} actions={actions} partnerName={partnerName} onOpenDoc={openId}/>
-   <div className="books-main"><PageHeader group={here?.g} item={here?.i}/>
+   <BooksNav groups={groups} page={current} onPage={go} actions={actions} onOpenHit={onHit}/>
+   <div className="books-main"><div className="books-head-row"><PageHeader group={here?.g} item={here?.i}/>
+    <label className={'fin-workday'+(wd!==today?' away':'')} title="التاريخ الذي تأخذه العقود والدفعات والمصروفات والسندات الجديدة اليوم"><CalendarDays size={14} aria-hidden/><span>يوم العمل</span>
+     <input type="date" value={wd} onChange={e=>setWorkDate(e.target.value,today)} aria-label="يوم العمل"/>{wd!==today&&<button type="button" className="link" onClick={()=>setWorkDate(today,today)}>اليوم</button>}</label></div>
    <div className="att-section books">
+   {fin.error&&section!=='dashboard'&&['year','staff','oreports'].includes(section)&&<p className="notice" role="alert">{fin.error}</p>}
+   {fin.data&&<FinancePages page={current} data={fin.data} setup={setup} cases={cases} reload={fin.reload} version={fin.version} go={go} canExport={access.canExport}/>}
    {current==='dashboard'&&<><AttentionList items={attention} onPage={go}/><Dashboard setup={setup} full={full} onNew={j=>newMove(j)} onNewDoc={newDoc} onList={j=>{setJournalFilter(j);go('entries:moves')}} onView={v=>go(v==='vendors'?'purchases:in_invoice':'sales:out_invoice')}/>{links&&<MonthlyChart key={version}/>}</>}
    {full&&(section==='sales'||section==='purchases')&&['out_invoice','out_refund','customer_payment','in_invoice','in_refund','vendor_payment','partners'].includes(tab)&&<PartnerSide key={section} setup={full} cases={cases} side={section==='sales'?'customer':'vendor'} tab={tab as DocKind|'partners'} onTab={t=>go(section+':'+t)} onOpen={openId} onNew={newDoc} onChanged={reload} version={version} canExport={access.canExport}/>}
    {adv&&(current==='sales:followups'||current==='close:yearend'||current==='setup:budgets'||(section==='entries'&&tab!=='moves'))&&<Advanced setup={adv} cases={cases} tab={tab as AdvancedTab} onOpen={openId} onChanged={reload} version={version}/>}
    {ctl&&(current==='sales:credit'||current==='purchases:run'||current==='setup:rules'||(section==='close'&&['approvals','periods','changes'].includes(tab)))&&<Controls setup={ctl} tab={tab as ControlsTab} onOpen={openId} onChanged={reload} version={version}/>}
-   {bank&&section==='bank'&&tab!=='outside'&&<BankCash setup={bank} tab={tab as BankTab} onOpen={openId} onChanged={reload} version={version}/>}
+   {bank&&section==='bank'&&tab!=='outside'&&tab!=='chequebooks'&&<BankCash setup={bank} tab={tab as BankTab} onOpen={openId} onChanged={reload} version={version}/>}
    {links&&current==='bank:outside'&&<OutsideView setup={setup} cases={cases} onOpen={openId} onChanged={reload} version={version}/>}
    {current==='entries:moves'&&<Moves setup={setup} cases={cases} journal={journalFilter} onJournal={setJournalFilter} onOpen={openId} onNew={()=>newMove(journalFilter)} version={version} canExport={access.canExport}/>}
    {section==='reports'&&<Reports bare setup={setup} report={tab as Report} onReport={r=>go('reports:'+r)} account={ledgerAccount} onAccount={setLedgerAccount} onOpen={openId} canExport={access.canExport} version={version}/>}
-   {(section==='setup'&&!['budgets','rules'].includes(tab)||current==='close:locks')&&<Config setup={setup} full={full} adv={adv} tab={(current==='close:locks'?'locks':tab) as ConfigTab} onChanged={reload}/>}
+   {(section==='setup'&&!['budgets','rules','tree','centres'].includes(tab)||current==='close:locks')&&<Config setup={setup} full={full} adv={adv} tab={(current==='close:locks'?'locks':tab) as ConfigTab} onChanged={reload}/>}
    </div></div>
   </div>}
   </div></section>
   {full&&doc&&(doc.paymentType?<PaymentEditor key={doc.id+':'+doc.revision+':'+doc.amountResidual+':'+doc.matches.length} setup={full} cases={cases} initial={doc} onClose={()=>setDoc(null)} onChanged={d=>{reload();setDoc(d)}} onOpen={openId}/>
    :<InvoiceEditor key={doc.id+':'+doc.revision+':'+doc.state+':'+doc.amountResidual+':'+doc.matches.length} setup={full} cases={cases} initial={doc} onClose={()=>setDoc(null)} onChanged={d=>{reload();setDoc(d)}} onOpen={openId} onSetup={reload}/>)}
+  {fin.data&&setup&&focus&&<FocusWindow hit={focus} data={fin.data} setup={setup} cases={cases} reload={fin.reload} onClose={()=>setFocus(null)}/>}
   {setup&&editing&&<MoveEditor key={editing.id+':'+editing.revision} setup={setup} cases={cases} initial={editing} onClose={()=>setEditing(null)} onChanged={m=>{reload();if(m)setEditing(m);else setEditing(null)}} onOpen={openId}/>}
  </>;
 }
 
 const PAGE_KEY='mawatheeq.books-page.v1';
-function initialPage(){try{return (history.state?.booksPage as string)||localStorage.getItem(PAGE_KEY)||'dashboard'}catch{return 'dashboard'}}
+// The accountant's first page is the year's contracts and payments (owner, 1 December 2026).
+function initialPage(){try{return (history.state?.booksPage as string)||localStorage.getItem(PAGE_KEY)||'year:overview'}catch{return 'year:overview'}}
 const REPORT_HINTS:Record<string,string>={trial:'أرصدة كل الحسابات في فترة، مدين ودائن، مع الرصيد الافتتاحي.',ledger:'حركات حساب واحد أو كل الحسابات قيداً قيداً.',pl:'الإيرادات ناقص المصروفات في فترة، مع مقارنة.',
  bs:'الأصول والخصوم وحقوق الملكية في تاريخ.',summary:'أهم الأرقام في صفحة واحدة لمسؤول المكتب.',partners:'كشف حساب كل شريك برصيد افتتاحي وجارٍ.',aged_in:'ما يستحق على الموكلين حسب أيام التأخير.',
  aged_out:'ما يستحق للموردين حسب أيام التأخير.',cash:'من أين جاء النقد وأين ذهب في الفترة.',cases:'إيرادات كل قضية ومصروفاتها وربحها.',journal:'كل قيود دفتر معيّن في فترة.',taxes:'الضريبة المحصلة والمدفوعة لكل ضريبة.',analytic:'المصروفات والإيرادات لكل مركز تكلفة.'};
 /** Every accounting page in the groups an accountant works in; only what this office has switched on. */
-function navGroups(setup:BooksSetup,full:FullSetup|null,bank:BankSetup|null,adv:AdvSetup|null,ctl:CtlSetup|null,links:boolean):NavGroup[]{
+function navGroups(setup:BooksSetup,full:FullSetup|null,bank:BankSetup|null,adv:AdvSetup|null,ctl:CtlSetup|null,links:boolean,fin:FinanceData|null):NavGroup[]{
  const st=(k:string)=>full?.documentStats[k],item=(id:string,label:string,hint:string,extra:Partial<NavItem>={}):NavItem=>({id,label,hint,...extra});
  const drafts=Object.values(setup.journalStats).reduce((n,j)=>n+(j.drafts||0),0),toReconcile=bank?Object.values(bank.bank).reduce((n,b)=>n+(b.toReconcile||0),0):0,cheques=bank?Object.values(bank.bank).reduce((n,b)=>n+(b.chequesHeld||0),0):0;
  const unbilled=(setup as BooksSetup&{outsideOpen?:{unbilled:number}}).outsideOpen?.unbilled||0;
  const reports=[...REPORTS,...('reports' in setup?EXTRA_REPORTS:[]).filter(([k])=>(k!=='taxes'||!!adv?.taxesEnabled)&&(k!=='analytic'||!!adv))];
- const groups:NavGroup[]=[{id:'home',title:'الرئيسية',icon:LayoutDashboard,items:[item('dashboard','لوحة المحاسبة','ما ينتظرك اليوم، وأرصدة الدفاتر، والإيرادات والمصروفات شهرياً.',{words:'الرئيسية البداية'})]}];
+ const groups:NavGroup[]=[];
+ if(fin){const today=fin.today,due=fin.instalments.filter(i=>i.status!=='paid'&&daysBetween(today,i.dueDate)<=30),late=due.filter(i=>i.dueDate<today).length,papers=fin.papers.filter(p=>p.status==='active'&&p.expiryDate&&daysBetween(today,p.expiryDate)<=p.warnDays).length;
+  groups.push({id:'year',title:'الدفعات والعقود',icon:CalendarClock,items:[item('year:overview','الدفعات والعقود السنوية','ما يستحق ومتى وكم بقي، والعقود السنوية وما بقي من مدتها، ونسب المدفوع والمتبقي.',{badge:late,alert:true,words:'البداية الرئيسية استحقاق عقود سنوية'}),
+   item('year:board','مجمع الدفعات','الدفعات شهراً بشهر: تم الإرسال، تم السداد، مؤجل.',{badge:due.length-late,words:'شهور دفعات أقساط'}),item('year:contracts','العقود','عقود الشركات وعقود الأفراد، والتزامات المكتب، وبطاقة تعاقد الموكل.',{words:'عقد تعاقد موكل شركة فرد إقرار دين'})]});
+  groups.push({id:'staff',title:'شئون العاملين',icon:Users,items:[item('staff:expenses','مصروفات العاملين','الإقامات والبوفيه ومصروفات الأقسام يومياً وأسبوعياً وشهرياً وسنوياً بنسبها.',{words:'إقامة بوفيه أقسام مصروف'}),
+   item('staff:papers','الإقامات وأوراق الشئون','الإقامات والرخصة واعتماد التوقيع وترخيص الشركة والمستخرج ومدنيات صاحب المكتب، بتنبيه قبل الانتهاء بشهر.',{badge:papers,alert:true,words:'إقامة رخصة توقيع ترخيص مستخرج مدنية انتهاء'}),
+   item('staff:leave','الإجازات ونهاية الخدمة','رصيد الإجازات واستهلاكه وبدله، ومكافأة نهاية الخدمة.',{words:'بدل اجازة نهاية خدمة رصيد مكافأة'})]});
+  groups.push({id:'oreports',title:'تقارير المكتب',icon:PieChart,items:REPORT_PAGES.map(([k,l,h])=>item('oreports:'+k,l,h,{words:'تقرير كشف'}))});}
+ groups.push({id:'home',title:'الرئيسية',icon:LayoutDashboard,items:[item('dashboard','لوحة المحاسبة','ما ينتظرك اليوم، وأرصدة الدفاتر، والإيرادات والمصروفات شهرياً.',{words:'الرئيسية البداية'})]});
  if(full)groups.push({id:'sales',title:'المبيعات والتحصيل',icon:Receipt,items:[
   item('sales:out_invoice','فواتير الموكلين','إنشاء فواتير الأتعاب وتأكيدها ومتابعة ما لم يُحصّل.',{badge:st('out_invoice')?.late,alert:true,words:'فاتورة بيع أتعاب'}),
   item('sales:customer_payment','المقبوضات','سندات القبض من الموكلين وربطها بفواتيرهم.',{words:'سند قبض تحصيل دفعات'}),
@@ -128,12 +157,13 @@ function navGroups(setup:BooksSetup,full:FullSetup|null,bank:BankSetup|null,adv:
   item('purchases:in_refund','إشعارات الموردين','ما يخفّضه المورد من فاتورته.'),
   item('purchases:partners','أرصدة الموردين','ما يستحق لكل مورد، وكشف حسابه.',{words:'ذمم دائنة'}),
   ...(ctl?[item('purchases:run','دفعة الموردين','دفع كل ما يستحق حتى تاريخ في دفعة واحدة.',{words:'دفع جماعي'})]:[])]});
- if(bank||links)groups.push({id:'bank',title:'البنك والنقد',icon:Landmark,items:[
+ if(bank||links||fin)groups.push({id:'bank',title:'البنك والنقد',icon:Landmark,items:[
   ...(bank?[item('bank:reconcile','المطابقة','مطابقة حركات كشف البنك مع الفواتير والقيود.',{badge:toReconcile,alert:true,words:'تسوية بنكية'}),
    item('bank:statements','كشوف الحساب','إدخال كشف البنك أو استيراده من Excel.',{words:'كشف بنك استيراد'}),
    item('bank:cheques','الشيكات','الشيكات قيد التحصيل والمودعة والمرتجعة.',{badge:cheques}),
    item('bank:transfer','التحويل بين الحسابات','نقل مبلغ بين البنك والصندوق.',{words:'تحويل'}),
    item('bank:batches','الدفعات المجمعة','الدفعات المجمعة السابقة وإجماليها.')]:[]),
+  ...(fin?[item('bank:chequebooks','دفاتر الشيكات وطباعتها','تسلسل الشيكات والدفاتر، وطباعة الشيك على شيك البنك بقالب لكل بنك.',{words:'شيك دفتر طباعة تسلسل'})]:[]),
   ...(links?[item('bank:outside','المعاملات الخارجية','رسوم المحاكم والتنفيذ المدفوعة خارج المكتب، وأين أصل الإيصال.',{badge:unbilled,words:'رسوم محكمة إيصال عهدة'})]:[])]});
  groups.push({id:'entries',title:'القيود',icon:NotebookPen,items:[
   item('entries:moves','القيود اليومية','كل القيود والمستندات، المسودة والمرحّلة.',{badge:drafts,words:'قيد يومية مسودة'}),
@@ -148,7 +178,9 @@ function navGroups(setup:BooksSetup,full:FullSetup|null,bank:BankSetup|null,adv:
   ...(adv?[item('close:yearend','إقفال السنة','قائمة ما بقي مفتوحاً ثم إقفال السنة.',{words:'نهاية السنة'})]:[]),
   ...(ctl?[item('close:changes','سجل التغييرات','من غيّر ماذا ومتى، مع القيم قبل وبعد.',{words:'تدقيق سجل'})]:[])]});
  groups.push({id:'setup',title:'الإعداد',icon:Settings,items:[
-  item('setup:accounts','دليل الحسابات','الحسابات ورموزها وأنواعها.',{words:'شجرة حسابات'}),item('setup:journals','الدفاتر','دفاتر المبيعات والمشتريات والبنك والقيود.'),
+  item('setup:accounts','دليل الحسابات','الحسابات ورموزها وأنواعها.',{words:'حسابات'}),
+  ...(fin?[item('setup:tree','شجرة الحسابات','خمسة مستويات: الأصول › الأصول المتداولة › النقدية › البنوك › كل بنك.',{words:'شجرة مستويات بنوك'}),
+   item('setup:centres','تسلسل مراكز التكلفة','مراكز التكلفة شجرةً بأرقام متسلسلة.',{words:'مركز تكلفة تسلسل'})]:[]),item('setup:journals','الدفاتر','دفاتر المبيعات والمشتريات والبنك والقيود.'),
   item('setup:partners','الشركاء','الموكلون والموردون ومن تتعامل معهم.',{words:'موكل مورد'}),
   ...(full?[item('setup:products','الخدمات','الخدمات وأسعارها وحساباتها.',{words:'منتجات أتعاب'}),item('setup:terms','شروط الدفع','مهل الاستحقاق والأقساط.'),
    item('setup:invoicing','الفوترة ونقل الدفتر القديم','حسابات الفوترة الافتراضية ونقل الدفتر السابق.')]:[]),
@@ -259,6 +291,7 @@ function MoveEditor({setup,cases,initial,onClose,onChanged,onOpen}:{setup:BooksS
    {editable&&<div className="actions"><button type="button" className="btn" onClick={()=>setM(x=>({...x,lines:[...x.lines,{...blankLine(),label:x.lines[x.lines.length-1]?.label||''}]}))}><Plus size={15}/> سطر</button>
     <button type="button" className="btn" disabled={!t.valid||t.difference===0} title={t.difference===0?'القيد متوازن':undefined} onClick={()=>{const last=[...m.lines].reverse().find(l=>l.accountId),add=balancingLine(m.lines,journal?.defaultAccount||'',last?.label||'');if(add)setM(x=>({...x,lines:[...x.lines.filter(l=>l.accountId||l.debit||l.credit),add]}))}}><Scale size={15}/> موازنة القيد</button></div>}
    <label className="field wide"><span>ملاحظات داخلية</span><textarea value={m.narration} readOnly={!editable} onChange={e=>set({narration:e.target.value})} maxLength={4000}/></label>
+   {editable&&<RepeatWarning partnerId={m.partnerId} amount={finPlain(t.valid?t.debit:0)} date={m.date} reference={m.ref} excludeId={m.id}/>}
    {editable&&<Needs items={postNeeds}/>}
    {reverse&&<div className="books-reverse panel"><h3>عكس القيد</h3><p className="muted">يُنشأ قيد معاكس بالمبالغ نفسها ويُرحّل فوراً، ويبقى القيد الأصلي كما هو في السجل.</p>
     <div className="form-grid"><DateField label="تاريخ القيد العكسي" value={reverse.date} onChange={v=>setReverse({...reverse,date:v})}/><Field label="السبب" value={reverse.reason} onChange={v=>setReverse({...reverse,reason:v})}/></div>
@@ -269,6 +302,7 @@ function MoveEditor({setup,cases,initial,onClose,onChanged,onOpen}:{setup:BooksS
     {editable&&<><button className="btn primary" disabled={busy||postNeeds.some(Boolean)} onClick={()=>void post()}><Check size={15}/> ترحيل</button>
      <button className="btn" disabled={busy||needs.some(Boolean)} onClick={()=>void act(save,'حُفظت المسودة')}>حفظ كمسودة</button></>}
     {setup.canEdit&&m.state==='posted'&&!m.reversedBy&&!reverse&&<button className="btn" disabled={busy} onClick={()=>setReverse({date:todayISO(),reason:''})}><Undo2 size={15}/> عكس القيد</button>}
+    {setup.canEdit&&m.id&&<button className="btn" disabled={busy} title="نسخة جديدة منه بتاريخ يوم العمل، تعدّل تاريخها ومعطياتها" onClick={()=>onChanged({...m,id:'',name:'/',state:'draft',revision:0,date:workDate(todayISO()),reversedFrom:'',reversedBy:'',postedBy:'',postedAt:null,createdBy:'',source:'',lines:m.lines.map(l=>{const c={...l};delete c.id;return c})} as Move)}><Copy size={15}/> تكرار القيد</button>}
     {setup.canEdit&&m.id&&m.state!=='draft'&&<button className="btn" disabled={busy||!!(lock&&m.date<=lock)||!!m.reversedBy} title={m.reversedBy?'لهذا القيد قيد عكسي مرحّل':lock&&m.date<=lock?'القيد ضمن فترة مقفلة':undefined}
      onClick={()=>void act(()=>booksRequest<Move>('reset_draft',{id:m.id,revision:m.revision}),'أُعيد القيد إلى مسودة')}><RotateCcw size={15}/> إعادة إلى مسودة</button>}
     {setup.canEdit&&m.id&&m.state==='draft'&&<button className="btn" disabled={busy} onClick={()=>void act(()=>booksRequest<Move>('cancel',{id:m.id,revision:m.revision}),'أُلغي القيد')}><Ban size={15}/> إلغاء القيد</button>}
@@ -442,4 +476,38 @@ function Locks({setup,onChanged}:{setup:BooksSetup;onChanged:()=>void}){
    <label className="field"><span>العملة</span><input readOnly value={s.currency}/></label></div>
   {!ro&&<><Needs items={needs}/><div className="actions"><button className="btn primary" disabled={busy||needs.some(Boolean)} onClick={()=>void run(()=>booksRequest('save_settings',{lockDate:lock,fiscalLockDate:fiscal,taxLockDate:s.taxLockDate||'',fiscalYearEnd:yearEnd,revision:s.revision}),'حُفظت إعدادات الإقفال')}><Lock size={15}/> حفظ الإقفال</button></div></>}
  </div>;
+}
+
+/** What the accountant's additions wait on, at the head of the dashboard. */
+function financeAttention(fin:FinanceData|null):Attention[]{
+ if(!fin)return [];const today=fin.today,open=fin.instalments.filter(i=>i.status!=='paid');
+ const late=open.filter(i=>i.dueDate<today),soon=open.filter(i=>i.dueDate>=today&&daysBetween(today,i.dueDate)<=7);
+ const papers=fin.papers.filter(p=>p.status==='active'&&p.expiryDate&&daysBetween(today,p.expiryDate)<=p.warnDays);
+ const sum=(l:typeof open)=>finPlain(l.reduce((n,i)=>n+finFils(i.amount),0));
+ return [{id:'fin-late',label:'دفعة متأخرة عن موعدها',count:late.length,amount:sum(late),page:'year:board',alert:true},{id:'fin-week',label:'دفعة تستحق خلال أسبوع',count:soon.length,amount:sum(soon),page:'year:overview'},
+  {id:'fin-papers',label:'إقامة أو ورقة تنتهي خلال شهر أو انتهت',count:papers.length,page:'staff:papers',alert:true}];
+}
+/** The accountant's own pages, each where the menu puts it. */
+function FinancePages({page,data,setup,cases,reload,version,go,canExport}:{page:string;data:FinanceData;setup:BooksSetup;cases:CaseSummary[];reload:()=>void;version:number;go:(p:string)=>void;canExport:boolean}){
+ const [section,tab]=page.split(':'),ctx={data,setup,cases,reload};
+ if(page==='year:overview')return <Overview {...ctx} onPage={go}/>;
+ if(page==='year:board')return <Board {...ctx}/>;
+ if(page==='year:contracts')return <Contracts {...ctx}/>;
+ if(page==='staff:expenses')return <StaffExpenses data={data} reload={reload}/>;
+ if(page==='staff:papers')return <StaffPapers data={data} reload={reload}/>;
+ if(page==='staff:leave')return <StaffLeave data={data} reload={reload}/>;
+ if(page==='bank:chequebooks')return <ChequesPage data={data} setup={setup} reload={reload} version={version}/>;
+ if(page==='setup:tree')return <AccountTree data={data} setup={setup} reload={reload}/>;
+ if(page==='setup:centres')return <CostCentreTree data={data} reload={reload}/>;
+ if(section==='oreports')return <OfficeReports kind={tab as ReportKind} data={data} setup={setup} version={version} canExport={canExport}/>;
+ return null;
+}
+/** An item found by the search box, opened where it is, wherever the accountant is. */
+function FocusWindow({hit,data,setup,cases,reload,onClose}:{hit:SearchHit;data:FinanceData;setup:BooksSetup;cases:CaseSummary[];reload:()=>void;onClose:()=>void}){
+ const ctx={data,setup,cases,reload},[sub,setSub]=useState<SearchHit|null>(null),h=sub||hit;
+ if(h.kind==='contract'){const c=data.contracts.find(x=>x.id===h.id);return c?<ContractWindow key={c.id+':'+c.revision} ctx={ctx} initial={c} onClose={onClose} onSaved={()=>reload()} onOpenInstalment={i=>setSub({kind:'instalment',id:i.id,label:'',sub:'',date:null})}/>:null}
+ if(h.kind==='instalment'){const i=data.instalments.find(x=>x.id===h.id);return i?<InstalmentWindow key={i.id+':'+i.revision} ctx={ctx} initial={i} onClose={onClose} onSaved={()=>reload()} onOpenContract={c=>setSub({kind:'contract',id:c.id,label:'',sub:'',date:null})}/>:null}
+ if(h.kind==='expense'){const e=data.expenses.find(x=>x.id===h.id);return e?<ExpenseWindow key={e.id+':'+e.revision} data={data} initial={e} onClose={onClose} onSaved={()=>reload()} onDeleted={()=>{reload();onClose()}} onFiles={reload}/>:null}
+ if(h.kind==='paper'){const p=data.papers.find(x=>x.id===h.id);return p?<PaperWindow key={p.id+':'+p.revision} data={data} initial={p} onClose={onClose} onSaved={()=>reload()} onDeleted={()=>{reload();onClose()}} onFiles={reload}/>:null}
+ return null;
 }
