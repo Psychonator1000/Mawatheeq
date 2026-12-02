@@ -272,6 +272,9 @@ export const orderReading = {
   subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; },
 };
 
+// One subscription for the life of the page, not a new one at each drawing (2 December 2026).
+const readingSubscribe = (l: () => void) => { listeners.add(l); void restore(); return () => { listeners.delete(l); }; };
+const readingSubscribeSnapshot = () => state;
 export function useOrderReading() {
-  return useSyncExternalStore(l => { listeners.add(l); void restore(); return () => { listeners.delete(l); }; }, () => state, () => state);
+  return useSyncExternalStore(readingSubscribe, readingSubscribeSnapshot, readingSubscribeSnapshot);
 }

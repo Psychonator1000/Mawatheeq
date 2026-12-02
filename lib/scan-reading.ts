@@ -99,6 +99,9 @@ export const scanReading = {
   onFound(l: (f: FileItem, h: Hint) => void) { found.add(l); return () => { found.delete(l); }; },
 };
 
+// One subscription for the life of the page, not a new one at each drawing (2 December 2026).
+const scanSubscribe = (l: () => void) => { listeners.add(l); void load(); return () => { listeners.delete(l); }; };
+const scanSubscribeSnapshot = () => state;
 export function useScanReading() {
-  return useSyncExternalStore(l => { listeners.add(l); void load(); return () => { listeners.delete(l); }; }, () => state, () => state);
+  return useSyncExternalStore(scanSubscribe, scanSubscribeSnapshot, scanSubscribeSnapshot);
 }

@@ -79,10 +79,15 @@ async function refresh() {
 }
 let timer: ReturnType<typeof setInterval> | undefined;
 /** The deliveries being read and whether this computer helps; looked at again every 15 seconds while shown. */
+// One subscription for the life of the page, not a new one at each drawing (owner, 2 December 2026: a new one at each
+// drawing asked the server again each time, and its answer drew the page again: 28 questions a second, nonstop, and a
+// page that kept rebuilding itself while orders were read).
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  if (listeners.size === 1) { void refresh(); timer = setInterval(() => void refresh(), 15000); }
+  return () => { listeners.delete(l); if (!listeners.size) clearInterval(timer); };
+};
+const snapshot = () => state;
 export function useSharedReading() {
-  return useSyncExternalStore(l => {
-    listeners.add(l);
-    if (listeners.size === 1) { void refresh(); timer = setInterval(() => void refresh(), 15000); }
-    return () => { listeners.delete(l); if (!listeners.size) clearInterval(timer); };
-  }, () => state, () => state);
+  return useSyncExternalStore(subscribe, snapshot, snapshot);
 }
