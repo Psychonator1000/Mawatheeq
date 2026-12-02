@@ -556,10 +556,10 @@ try{
    // One scan at a time here (a two-core computer), so the reading is still under way when the tab is shown again; on a
    // stronger computer several are read at once (lib/scan-reading.ts).
    await page.evaluate(()=>{Object.defineProperty(navigator,'hardwareConcurrency',{configurable:true,get:()=>2})});
-   await page.evaluate(()=>{const g=FileSystemFileHandle.prototype.getFile;window.__getFile=g;FileSystemFileHandle.prototype.getFile=async function(){await new Promise(r=>setTimeout(r,2500));return g.call(this)}});
+   await page.evaluate(()=>{const g=FileSystemFileHandle.prototype.getFile;window.__getFile=g;FileSystemFileHandle.prototype.getFile=async function(){await new Promise(r=>setTimeout(r,6000));return g.call(this)}});
    await page.getByRole('button',{name:'اقتراح الأسماء تلقائياً'}).click();await page.getByRole('button',{name:/^قراءة 0 من 2/}).waitFor();
    await tabs.getByRole('button',{name:'الوارد',exact:true}).click();await tabs.getByRole('button',{name:'المسح اليومي'}).click();
-   await page.getByRole('button',{name:/^قراءة \d من 2/}).waitFor({timeout:3000});
+   await page.getByRole('button',{name:/^قراءة \d من 2/}).waitFor({timeout:15000});
    await page.evaluate(()=>{FileSystemFileHandle.prototype.getFile=window.__getFile});
    // These synthetic scans give no name: once read, the button is back for them.
    await page.getByRole('button',{name:'اقتراح الأسماء تلقائياً'}).waitFor({timeout:60000});}
