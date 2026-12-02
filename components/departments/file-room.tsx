@@ -645,9 +645,13 @@ function FolderPapers({folder,store,canSave,onClose}:{folder:Folder;store:Store;
  useEffect(()=>{let live=true;sharedFiles(folder.name).then(f=>{if(live)setShared(f)}).catch(()=>{});return()=>{live=false}},[folder.name,sharedLeft,sharedDone]);
  const local=mine.filter(i=>i.status==='waiting'||i.status==='reading').length,stuck=mine.length-local,left=local+sharedLeft,[fetched,setFetched]=useState(0),wasLeft=useRef(left);
  useEffect(()=>{if(wasLeft.current>0&&left===0)setFetched(n=>n+1);wasLeft.current=left},[left]);
+ // Read afresh each time the panel opens and when its last order is read, never on a mere redraw (owner, 2 December 2026:
+ // the list was fetched again at every redraw while orders were read, ten times a second, rebuilding the panel and
+ // crowding out the reading's own reports).
+ const closeRef=useRef(onClose);useEffect(()=>{closeRef.current=onClose},[onClose]);
  // Read afresh each time the panel opens: files made from the folder's orders since show at once.
  useEffect(()=>{let live=true;(collectionFiles=departmentPages<CollectionRecord>('collections','records_page').then(r=>r.filter(x=>x.kind==='file'&&!x.archived)))
-  .then(r=>{if(live)setRecords(r)}).catch(e=>{collectionFiles=null;if(live){toast.error((e as Error).message);onClose()}});return()=>{live=false}},[onClose,fetched]);
+  .then(r=>{if(live)setRecords(r)}).catch(e=>{collectionFiles=null;if(live){toast.error((e as Error).message);closeRef.current()}});return()=>{live=false}},[fetched]);
  const wanted:PaperKind[]=kinds==='both'?['bundle','claim']:[kinds];
  const match=useMemo(()=>{
   if(!records)return null;
