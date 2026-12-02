@@ -1,4 +1,5 @@
 import {Fragment,lazy,Suspense,useCallback,useEffect,useMemo,useRef,useState,type ReactElement} from 'react';
+import {useKeptState} from '@/lib/kept-state';
 import {COURTS,NATIONALITIES,WEEKDAYS,weekdayOf,suggestions} from '@/lib/choices';
 import {Plus,FileCheck2,Scale,Link2,Trash2,UserPlus,ListChecks,FileText,Users,ScrollText,Wallet,History,ClipboardList,Printer,Copy,UserCheck,type LucideIcon} from 'lucide-react';
 import BatchPrint from './batch-print';
@@ -85,7 +86,7 @@ export default function Collections({cases,access}:{cases:CaseSummary[];access:P
   &&normalizeSearch([r.payload.code,r.payload.company,r.payload.defendant,...[...(r.payload.plaintiffs||[]),...(r.payload.defendants||[])].flatMap(x=>[x.name,x.civilId,x.phone]),r.payload.fileAutoNumber,r.payload.orderAuto,r.payload.orderNumber,r.payload.lawsuitNumber,r.payload.civilId,r.payload.account,r.payload.customerId,r.payload.phone,r.payload.batchNumber,r.payload.tag1,r.payload.tag2,r.payload.tag3,r.payload.tag4].join(' ')).includes(normalizeSearch(search)));
  const pages=Math.max(1,Math.ceil(filtered.length/PER_PAGE)),current=Math.min(page,pages);
  const {nav,step,enter,openItem:setEditing}=useListNav(filtered,editing,setEditingRaw);
- const [view,setView]=useState<View>('files');
+ const [view,setView]=useKeptState<View>('collections-view','files');
  const active=files.filter(r=>!r.archived),today=todayISO();
  const totals=active.reduce((t,r)=>{const p=pos(r);return {total:t.total+p.total,paid:t.paid+p.paid,remaining:t.remaining+Math.max(0,p.remaining)}},{total:0,paid:0,remaining:0});
  const due=dueStatements(allStatements,today).filter(s=>active.some(f=>f.id===s.subjectId));

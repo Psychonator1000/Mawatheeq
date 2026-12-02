@@ -1,4 +1,5 @@
 import {useEffect,useMemo,useState} from 'react';
+import {useKeptState} from '@/lib/kept-state';
 import {Eraser,Plus,Printer,ScanLine,MapPin,ArrowLeftRight,History,FileText,ClipboardCheck,ClipboardList,Undo2,Inbox,BookCopy,CheckCircle2,type LucideIcon} from 'lucide-react';
 import {toast} from 'sonner';
 import {departmentRequest} from '@/lib/local-auth';
@@ -48,7 +49,7 @@ export default function ArchiveRoom({cases,access}:{cases:CaseSummary[];access:P
  const custody=useMemo(()=>new Map(files.map(f=>[f.id,custodyOf(f,movements)])),[files,movements]);
  const [people,setPeople]=useState<Person[]>([]);
  useEffect(()=>{departmentRequest<Person[]>('people',{workspace:'archive'}).then(setPeople).catch(()=>setPeople([]))},[]);
- const [view,setView]=useState<View>('files'),[search,setSearch]=useState(''),[state,setState]=useState(''),[place,setPlace]=useState(''),[type,setType]=useState(''),[show,setShow]=useState('active'),[page,setPage]=useState(1);
+ const [view,setView]=useKeptState<View>('archive-view','files'),[search,setSearch]=useState(''),[state,setState]=useState(''),[place,setPlace]=useState(''),[type,setType]=useState(''),[show,setShow]=useState('active'),[page,setPage]=useState(1);
  const [editing,setEditingRaw]=useState<ArchiveFile|null>(null),[preset,setPreset]=useState<Preset|null>(null),[location,setLocation]=useState<ArchiveLocation|null>(null),[stocktake,setStocktake]=useState<ArchiveLocation|null>(null),[request,setRequest]=useState<ArchiveRequest|null>(null);
  const [picked,setPicked]=useState<Set<string>>(()=>new Set()),[scan,setScan]=useState(''),[returning,setReturning]=useState<{f:ArchiveFile;out:string}|null>(null);
  const today=todayISO(),all=access.caseScope==='all';

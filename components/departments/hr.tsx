@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {useKeptState} from '@/lib/kept-state';
 import {Plus} from 'lucide-react';
 import {toast} from 'sonner';
 import {departmentRequest} from '@/lib/local-auth';
@@ -25,7 +26,7 @@ const ATT_TABS:[Tab,string][]=[['attendance','الحضور'],['devices','الأ�
 export default function HR({access}:{access:Permissions}) {
  const {rows,loading,error,reload}=useRecords<Record<string,string>>('hr');
  const attendance=useAttendanceEnabled();
- const [tab,setTab]=useState<Tab>('employee'),[search,setSearch]=useState(''),[status,setStatus]=useState(''),[page,setPage]=useState(1),[editing,setEditingRaw]=useState<DepartmentRecord|null>(null);
+ const [tab,setTab]=useKeptState<Tab>('hr-tab','employee'),[search,setSearch]=useState(''),[status,setStatus]=useState(''),[page,setPage]=useState(1),[editing,setEditingRaw]=useState<DepartmentRecord|null>(null);
  const employees=rows.filter(r=>r.kind==='employee'),leaves=rows.filter(r=>r.kind==='leave');
  const employeeName=(id:string)=>employees.find(r=>r.id===id)?.payload.name||'غير متاح';
  // Every sign-in account has an HR file: link a same-named file, otherwise create one (HR editors only).

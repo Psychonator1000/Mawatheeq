@@ -1,4 +1,5 @@
 import {useState,type ReactNode,useMemo} from 'react';
+import {useKeptState} from '@/lib/kept-state';
 import {suggestions} from '@/lib/choices';
 import {Plus,Printer} from 'lucide-react';
 import {toast} from 'sonner';
@@ -22,7 +23,7 @@ const caseCode=(cases:CaseSummary[],id:string)=>{const c=cases.find(x=>x.id===id
 const decimal=(minor:string,places:number)=>{const s=minor.padStart(places+1,'0');return s.slice(0,-places)+'.'+s.slice(-places)};
 const popupBlocked=()=>toast.error('اسمح بالنوافذ المنبثقة في المتصفح للطباعة.');
 export default function Accounting({cases,access}:{cases:CaseSummary[];access:Permissions}) {
- const attendance=useAttendanceEnabled(),books=useBooksAvailable(),[chosen,setView]=useState<'books'|'ledger'|'payroll'|'pay'|'settings'|null>(null);
+ const attendance=useAttendanceEnabled(),books=useBooksAvailable(),[chosen,setView]=useKeptState<'books'|'ledger'|'payroll'|'pay'|'settings'|null>('accounting-view',null);
  // The double-entry books open first once they are available; the simple ledger stays beside them.
  const view=chosen??(books?'books':'ledger');
  const tabs=([['books','الدفاتر المحاسبية'],['ledger','دفتر الحركات'],['payroll','الرواتب والحضور'],['pay','رواتب الموظفين'],['settings','إعدادات الدوام']] as const).filter(([k])=>k==='ledger'||(k==='books'?books:attendance!==false));

@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useState} from 'react';
+import {useKeptState} from '@/lib/kept-state';
 import {Plus,Printer,LogOut,Pencil,Trash2,ChevronRight,ChevronLeft,CalendarCheck,UserCheck,CheckCheck,UserX,X} from 'lucide-react';
 import {toast} from 'sonner';
 import {receptionRequest} from '@/lib/local-auth';
@@ -32,7 +33,7 @@ const esc=(s:string)=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
  * «انتهى» writes the time out.
  */
 export default function Reception({access}:{access:Permissions}){
- const [tab,setTab]=useState<'moves'|'bookings'>('moves'),[date,setDate]=useState(todayISO()),[day,setDay]=useState<Day|null>(null),[error,setError]=useState('');
+ const [tab,setTab]=useKeptState<'moves'|'bookings'>('reception-tab','moves'),[date,setDate]=useState(todayISO()),[day,setDay]=useState<Day|null>(null),[error,setError]=useState('');
  const [visit,setVisit]=useState<Visit|null>(null),[booking,setBooking]=useState<Booking|null>(null),[busy,setBusy]=useState(false),[page,setPage]=useState(1),[filter,setFilter]=useState(''),[advisor,setAdvisor]=useState('');
  const [version,setVersion]=useState(0),load=async()=>{setVersion(v=>v+1)};
  useEffect(()=>{let live=true;receptionRequest<Day>('day',{date}).then(d=>{if(live){setDay(d);setError('')}}).catch(e=>{if(live)setError((e as Error).message)});return()=>{live=false}},[date,version]);

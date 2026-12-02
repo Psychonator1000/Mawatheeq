@@ -667,6 +667,8 @@ try{
     {let n=0;for(let k=0;k<60&&!n;k++){await db.exec('reset role');n=(await db.query("select count(*)::int n from mawatheeq_private.collection_deliveries where delivery='شركة اختبار'")).rows[0].n;await db.exec('set role anon');if(!n)await page.waitForTimeout(500)}
      assert.ok(n>0,'Recorded from the folder');
      await switchTo('التحصيل');
+     // The page reopens on the view left before (owner, 2 December 2026); the files are one click away.
+     await page.getByRole('group',{name:'أقسام التحصيل'}).getByRole('button',{name:'ملفات التحصيل',exact:true}).click();
      // The two orders not saved wait in التحصيل's reading bar for review; set aside here.
      await page.getByRole('status',{name:'قراءة أوامر الأداء'}).getByRole('button',{name:'تجاهل'}).click();await page.getByRole('status',{name:'قراءة أوامر الأداء'}).waitFor({state:'detached'});
      const sections=page.getByRole('list',{name:'التسليمات'});await sections.getByRole('button',{name:/شركة اختبار/}).click();

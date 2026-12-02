@@ -1,5 +1,6 @@
 'use client';
 import {useCallback,useEffect,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {useKeptState} from '@/lib/kept-state';
 import {ChevronDown,Download,FolderInput,FolderOpen,FolderPlus,FolderTree,Inbox,CalendarDays,Scale,Building2,LoaderCircle,RefreshCw,ExternalLink,ShieldCheck,FileText,ArrowLeftRight,MonitorCog,Save,Globe,PencilLine,Wand2,Check,X,FolderDown,Printer,FolderSearch,ChevronLeft,ArrowDownWideNarrow} from 'lucide-react';
 import {toast} from 'sonner';
 import {createPortal} from 'react-dom';
@@ -51,7 +52,7 @@ const placedFilesAr=(n:number)=>n===1?'رُتب ملف واحد':n===2?'رُتب
  * or into a company's payment orders. The originals always stay in «الوارد». Every list says what it holds.
  */
 export default function FileRoom({cases,access}:{cases:CaseSummary[];access:Permissions}){
- const [way,setWay]=useState<Way|null>(null),[tab,setTab]=useState<Tab>('inbox'),[tick,setTick]=useState(0),[fresh,setFresh]=useState(false),[held,setHeld]=useState(false);
+ const [way,setWay]=useState<Way|null>(null),[tab,setTab]=useKeptState<Tab>('files-tab','inbox'),[tick,setTick]=useState(0),[fresh,setFresh]=useState(false),[held,setHeld]=useState(false);
  const reload=useCallback(()=>setTick(t=>t+1),[]);
  // A newer listing from the office computer than the one shown is taken in by itself, with a small notice (owner, 24
  // November 2026: «can this be an automatic process with only a notification … instead of it taking the whole page»);
@@ -112,9 +113,9 @@ export default function FileRoom({cases,access}:{cases:CaseSummary[];access:Perm
    {tab==='setup'&&(way.kind==='helper'?<HelperSetup status={way.status} onSaved={status=>setWay({kind:'helper',status})}/>:way.kind==='browser'?<BrowserSetup roots={way.roots} ok={way.ok} onSaved={reload}/>:null)}
    {tab==='inbox'&&(ready('inbox')?<InboxTab key={tick} store={store} ready={ready} cases={cases} canEdit={access.canEdit&&!remote} canMove={access.canEdit&&!(remote&&way.offline)} onHold={setHeld}/>:need('inbox'))}
    {tab==='daily'&&(ready('daily')?<DailyTab key={tick} store={store} cases={cases} canEdit={access.canEdit&&!(way.kind==='remote'&&way.offline)} canRecord={access.canEdit&&canReadCases(access)} ready={ready} onHold={setHeld}/>:need('daily'))}
-   {tab==='cases'&&(ready('cases')?<CasesTab key={tick} store={store} cases={cases} canEdit={access.canEdit&&!(way.kind==='remote'&&way.offline)}/>:need('cases'))}
+   {tab==='cases'&&(ready('cases')?<CasesTab key={tick} store={store} cases={cases} canEdit={access.canEdit&&!(way.kind==='remote'&&way.offline)} onHold={setHeld}/>:need('cases'))}
    {tab==='explore'&&<ExplorerTab key={tick} store={store} ready={ready}/>}
-   {tab==='orders'&&(ready('orders')?<OrdersTab key={tick} store={store} canPrint={access.canExport&&canOpen(access,'collections')} canRename={access.canEdit&&!!store.rename&&!(way.kind==='remote'&&way.offline)}/>:need('orders'))}
+   {tab==='orders'&&(ready('orders')?<OrdersTab key={tick} store={store} onHold={setHeld} canPrint={access.canExport&&canOpen(access,'collections')} canRename={access.canEdit&&!!store.rename&&!(way.kind==='remote'&&way.offline)}/>:need('orders'))}
   </div><FileViewer/></section>;
 }
 
@@ -580,8 +581,9 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready,onHold}:{store:Stor
 }
 
 /** «ملفات القضايا»: a folder per case code; each line tells its case, how many files and whether their names end with the code. */
-function CasesTab({store,cases,canEdit}:{store:Store;cases:CaseSummary[];canEdit:boolean}){
- const [folders,setFolders]=useState<Folder[]|null>(null),[progress,setProgress]=useState<[number,number]>([0,0]),[q,setQ]=useState(''),[show,setShow]=useState<''|'nocase'|'misnamed'|'empty'>(''),[open,setOpen]=useState('');
+function CasesTab({store,cases,canEdit,onHold}:{store:Store;cases:CaseSummary[];canEdit:boolean;onHold:(on:boolean)=>void}){
+ const [folders,setFolders]=useState<Folder[]|null>(null),[progress,setProgress]=useState<[number,number]>([0,0]),[q,setQ]=useKeptState('files-cases-q',''),[show,setShow]=useState<''|'nocase'|'misnamed'|'empty'>(''),[open,setOpen]=useKeptState('files-cases-open','');
+ useEffect(()=>{onHold(!!open);return()=>onHold(false)},[open,onHold]);
  // The folders read so far show at once and the list grows as the rest are read (owner, 15 November 2026: «show me the
  // already read ones while the others load»).
  useEffect(()=>{let live=true,dirty=false;const got:Folder[]=[];
@@ -703,7 +705,7 @@ function FolderPapers({folder,store,canSave,onClose}:{folder:Folder;store:Store;
  * download as one zip. Nothing is changed from here.
  */
 function ExplorerTab({store,ready}:{store:Store;ready:(k:RootKey)=>boolean}){
- const [at,setAt]=useState<{root:RootKey|null;dir:string[]}>({root:null,dir:[]});
+ const [at,setAt]=useKeptState<{root:RootKey|null;dir:string[]}>('files-explore-at',{root:null,dir:[]});
  const [got,setGot]=useState<{key:string;entries:Entry[];error:string}|null>(null),[q,setQ]=useState(''),[sort,setSort]=useState<'name'|'date'>('name'),[zipping,setZipping]=useState('');
  const key=at.root?at.root+'/'+at.dir.join('/'):'';
  useEffect(()=>{if(!at.root)return;let live=true;
@@ -787,7 +789,7 @@ function CaseFolder({folder,store,canRename,onRenamed}:{folder:Folder;store:Stor
 }
 
 /** «أوامر الأداء»: a folder per company, each with how many orders it holds and when the newest came. */
-function OrdersTab({store,canPrint,canRename}:{store:Store;canPrint:boolean;canRename:boolean}){
+function OrdersTab({store,canPrint,canRename,onHold}:{store:Store;canPrint:boolean;canRename:boolean;onHold:(on:boolean)=>void}){
  // A payment order renamed in its company's folder (owner, 23 November 2026: «add renaming … in awamer al adaa»).
  const [naming,setNaming]=useState<{folder:string;name:string;value:string}|null>(null),[renaming,setRenaming]=useState(false);
  async function rename(f:Folder,x:FileItem,value:string){const to=typedName(x.name,value);if(!to){toast.error('اكتب اسماً للملف.');return}
@@ -795,7 +797,9 @@ function OrdersTab({store,canPrint,canRename}:{store:Store;canPrint:boolean;canR
   setRenaming(true);try{const got=await store.rename!('orders',x.dir,x.name,to);
    setFolders(fs=>fs&&fs.map(g=>g.name!==f.name?g:{...g,files:(g.files||[]).map(y=>y.name===x.name?{...y,name:got}:y)}));setNaming(null);toast.success('أُعيدت تسمية الملف.')}
   catch(e){toast.error((e as Error).message)}finally{setRenaming(false)}}
- const [folders,setFolders]=useState<Folder[]|null>(null),[open,setOpen]=useState(''),[now]=useState(()=>Date.now());
+ const [folders,setFolders]=useState<Folder[]|null>(null),[open,setOpen]=useKeptState('files-orders-open',''),[now]=useState(()=>Date.now());
+ // A folder open (its files, its printing): newer lists from the office wait until it is closed.
+ useEffect(()=>{onHold(!!open||!!naming);return()=>onHold(false)},[open,naming,onHold]);
  const [busy,setBusy]=useState<{folder:string;what:string}|null>(null),[printing,setPrinting]=useState('');
  async function download(f:Folder){const files=f.files||[];setBusy({folder:f.name,what:'…'});try{await zipDownload(store,files,f.name,n=>setBusy({folder:f.name,what:`${n} من ${files.length}`}))}catch(e){toast.error('تعذر تنزيل المجلد: '+(e as Error).message)}finally{setBusy(null)}}
  useEffect(()=>{let live=true;folderSummaries(store,'orders',undefined,true).then(f=>{if(live)setFolders(f.sort((a,b)=>b.count-a.count))}).catch(e=>{if(live)setFolders([]);toast.error((e as Error).message)});return()=>{live=false}},[store]);

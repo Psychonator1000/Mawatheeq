@@ -1,4 +1,5 @@
 import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
+import {useKeptState} from '@/lib/kept-state';
 import {Plus,Printer,Paperclip,Download,Trash2,Send,CheckCircle2,Clock3,RotateCcw,FileText} from 'lucide-react';
 import {toast} from 'sonner';
 import {financeRequest,fileRequest} from '@/lib/local-auth';
@@ -200,7 +201,7 @@ export function Board({data,setup,cases,reload}:Ctx){
 
 /** The contracts, companies and individuals apart (the accountant's wish), with every filter. */
 export function Contracts({data,setup,cases,reload}:Ctx){
- const [tab,setTab]=useState<PartyKind>('company'),[f,setF]=useState<BoardFilter>(blankFilter),[caseLink,setCaseLink]=useState(''),[page,setPage]=useState(1),[open,setOpenRaw]=useState<Contract|null>(null),[pay,setPay]=useState<Instalment|null>(null);
+ const [tab,setTab]=useKeptState<PartyKind>('finance-contracts-tab','company'),[f,setF]=useState<BoardFilter>(blankFilter),[caseLink,setCaseLink]=useState(''),[page,setPage]=useState(1),[open,setOpenRaw]=useState<Contract|null>(null),[pay,setPay]=useState<Instalment|null>(null);
  const today=data.today;
  const list=data.contracts.filter(c=>c.partyKind===tab&&contractFits(c,{...f,kind:''})&&(!f.status||c.status===f.status)&&(!caseLink||(caseLink==='yes'?c.caseIds.length>0:c.caseIds.length===0)));
  const {nav,step,enter,openItem}=useListNav(list,open,setOpenRaw);

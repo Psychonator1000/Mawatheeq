@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {useKeptState} from '@/lib/kept-state';
 import {Plus,Printer,Ruler} from 'lucide-react';
 import {toast} from 'sonner';
 import {financeRequest} from '@/lib/local-auth';
@@ -31,7 +32,7 @@ export const printCheque=(layout:ChequeLayout,c:{day:string;payee:string;amount:
  * cheques written, and the cheque printed on the bank's own paper instead of written by hand.
  */
 export function Cheques({data,setup,reload,paidNumbers}:{data:FinanceData;setup:BooksSetup;reload:()=>void;paidNumbers:Record<string,string[]>}){
- const today=data.today,[tab,setTab]=useState<'cheques'|'books'|'layouts'>('cheques'),[q,setQ]=useState(''),[bank,setBank]=useState(''),[state,setState]=useState(''),[page,setPage]=useState(1);
+ const today=data.today,[tab,setTab]=useKeptState<'cheques'|'books'|'layouts'>('finance-cheques-tab','cheques'),[q,setQ]=useState(''),[bank,setBank]=useState(''),[state,setState]=useState(''),[page,setPage]=useState(1);
  const [write,setWrite]=useState<Partial<Cheque>|null>(null),[book,setBook]=useState<ChequeBook|null>(null),[layout,setLayout]=useState<ChequeLayout|null>(null);
  const list=data.cheques.filter(c=>(!bank||c.bank===bank)&&(!state||c.status===state)&&matchesAll(q,c.number,c.payee,c.bank,c.memo,c.amount));
  const pages=Math.max(1,Math.ceil(list.length/PER_PAGE)),current=Math.min(page,pages),banks=[...new Set([...data.chequeBooks.map(b=>b.bank),...data.layouts.map(l=>l.bank)])];
