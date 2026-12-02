@@ -67,15 +67,34 @@ export async function leaveReading() {
 export async function addOrders(delivery: string, files: string[]) {
   let added = 0;
   for (let i = 0; i < files.length; i += 500) added += (await call<{ added: number }>('reading_add', { delivery, files: files.slice(i, i + 500) })).added;
+  // What was just added is asked for afresh, not answered from the last five seconds.
+  filesAsked.delete(delivery); lastAsked = 0;
   joinReading(); void refresh();
   return added;
 }
 /** The orders of one delivery on the shared list. */
-export const sharedFiles = (delivery: string) => call<{ files: SharedFile[] }>('reading_state', { delivery }).then(r => r.files);
+const filesAsked = new Map<string, { at: number; got: Promise<SharedFile[]> }>();
+export const sharedFiles = (delivery: string) => {
+  const was = filesAsked.get(delivery);
+  if (was && Date.now() - was.at < 5000) return was.got;
+  const got = call<{ files: SharedFile[] }>('reading_state', { delivery }).then(r => r.files);
+  filesAsked.set(delivery, { at: Date.now(), got }); return got;
+};
 
-async function refresh() {
-  const r = await call<{ deliveries: SharedDelivery[] }>('reading_state').catch(() => null);
-  if (r) set({ deliveries: r.deliveries });
+// Asked of the server at most once in five seconds, whoever asks and however often (owner, 2 December 2026: something
+// asked 28 and then 67 times a second while orders were read, and the page rebuilt itself each time an answer came):
+// a call within the five seconds waits for one trailing question; an answer that changes nothing changes nothing on
+// the page.
+let lastAsked = 0, asking: Promise<void> | null = null, trailing: ReturnType<typeof setTimeout> | undefined;
+function refresh(): Promise<void> {
+  const wait = lastAsked + 5000 - Date.now();
+  if (asking) return asking;
+  if (wait > 0) { if (!trailing) trailing = setTimeout(() => { trailing = undefined; void refresh(); }, wait); return Promise.resolve(); }
+  lastAsked = Date.now();
+  asking = call<{ deliveries: SharedDelivery[] }>('reading_state').then(r => {
+    if (r && JSON.stringify(r.deliveries) !== JSON.stringify(state.deliveries)) set({ deliveries: r.deliveries });
+  }, () => {}).finally(() => { asking = null; });
+  return asking;
 }
 let timer: ReturnType<typeof setInterval> | undefined;
 /** The deliveries being read and whether this computer helps; looked at again every 15 seconds while shown. */
