@@ -22,11 +22,17 @@ applyAppearance(loadAppearance());
 window.addEventListener('vite:preloadError', event => { void reloadForUpdate(String((event as Event & { payload?: Error }).payload?.message || '')); });
 { const why = reloadNote(); if (why) void import('sonner').then(m => setTimeout(() => m.toast(why, { duration: 6000 }), 1500)); }
 
+// The office's address is app.mawatheeq.net (owner, 2 December 2026: «make the old link redirect to app.mawatheeq.net»):
+// the old office address sends each visitor there, to the same page, and draws nothing itself.
+const MOVED_FROM = 'mawatheeq-office.pages.dev', MOVED_TO = 'https://app.mawatheeq.net';
+const moving = location.hostname === MOVED_FROM;
+if (moving) location.replace(MOVED_TO + location.pathname + location.search + location.hash);
+
 // The last screen, already showing, gives way as soon as the live page is ready.
-startInstant();
+if (!moving) startInstant();
 // The connection settings are asked for now, while the first screen is built, rather than once it is up.
 checkConfig().catch(() => undefined);
-createRoot(document.getElementById('root')!).render(
+if (!moving) createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ThemeProvider attribute="class" forcedTheme="light">
       <ErrorBoundary><SharedApp /></ErrorBoundary>
