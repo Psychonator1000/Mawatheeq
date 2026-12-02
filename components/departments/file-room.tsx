@@ -798,9 +798,10 @@ function OrdersTab({store,canPrint,canRename,onHold}:{store:Store;canPrint:boole
    setFolders(fs=>fs&&fs.map(g=>g.name!==f.name?g:{...g,files:(g.files||[]).map(y=>y.name===x.name?{...y,name:got}:y)}));setNaming(null);toast.success('أُعيدت تسمية الملف.')}
   catch(e){toast.error((e as Error).message)}finally{setRenaming(false)}}
  const [folders,setFolders]=useState<Folder[]|null>(null),[open,setOpen]=useKeptState('files-orders-open',''),[now]=useState(()=>Date.now());
- // A folder open (its files, its printing): newer lists from the office wait until it is closed.
- useEffect(()=>{onHold(!!open||!!naming);return()=>onHold(false)},[open,naming,onHold]);
- const [busy,setBusy]=useState<{folder:string;what:string}|null>(null),[printing,setPrinting]=useState('');
+ const [busy,setBusy]=useState<{folder:string;what:string}|null>(null),[printing,setPrinting]=useKeptState('files-orders-printing','');
+ // A folder open (its files, its printing): newer lists from the office wait until it is closed, and both are kept if the
+ // page is drawn again (owner, 2 December 2026: the printing panel closed every few minutes).
+ useEffect(()=>{onHold(!!open||!!printing||!!naming);return()=>onHold(false)},[open,printing,naming,onHold]);
  async function download(f:Folder){const files=f.files||[];setBusy({folder:f.name,what:'…'});try{await zipDownload(store,files,f.name,n=>setBusy({folder:f.name,what:`${n} من ${files.length}`}))}catch(e){toast.error('تعذر تنزيل المجلد: '+(e as Error).message)}finally{setBusy(null)}}
  useEffect(()=>{let live=true;folderSummaries(store,'orders',undefined,true).then(f=>{if(live)setFolders(f.sort((a,b)=>b.count-a.count))}).catch(e=>{if(live)setFolders([]);toast.error((e as Error).message)});return()=>{live=false}},[store]);
  // Each file's delivery recorded from the folder its order's PDF is in, oldest folders first (a later folder of orders
