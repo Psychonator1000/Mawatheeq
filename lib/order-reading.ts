@@ -59,9 +59,27 @@ export function patchOrder(id: string, v: Partial<OrderItem>) {
 // How many orders are read at once, each with its own engines (about 300 MB each): three or four on a strong computer
 // (8 or 12 cores and 8 GB), two on an ordinary one (4 cores, 4 GB), one on a weaker one so the page stays smooth.
 // The resolution stays the same everywhere: a lower one misread digits in the tests.
+// A page that died while reading (owner, 2 December 2026: «every few seconds the entire page reloads and rebuilds
+// itself»): the browser ran out of memory with several orders read at once, and the page came back from nothing. The
+// reading marks the page as busy while it reads and clears the mark when the page is closed or reloaded normally; a mark
+// still there when the page starts means it did not close normally, and this visit reads one order at a time.
+const ALIVE = 'mawatheeq.reading-alive', ONE = 'mawatheeq.reading-one';
+export const crashedWhileReading = (() => {
+  if (typeof window === 'undefined') return false;
+  try {
+    const was = Number(sessionStorage.getItem(ALIVE) || 0); sessionStorage.removeItem(ALIVE);
+    if (was && Date.now() - was < 120000) { sessionStorage.setItem(ONE, '1'); return true; }
+    addEventListener('pagehide', () => { try { sessionStorage.removeItem(ALIVE); } catch { /* nothing kept */ } });
+  } catch { /* no storage */ }
+  return false;
+})();
+if (typeof window !== 'undefined') addEventListener('pagehide', () => { try { sessionStorage.removeItem(ALIVE); } catch { /* nothing kept */ } });
+const markAlive = () => { try { sessionStorage.setItem(ALIVE, String(Date.now())); } catch { /* no storage */ } };
 /** How many files this computer reads at once: one engine each (more cores and memory, more at once). */
 export function capacity() {
   const cores = navigator.hardwareConcurrency || 2, memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
+  let one = false; try { one = sessionStorage.getItem(ONE) === '1'; } catch { /* no storage */ }
+  if (one) return { lanes: 1 };
   return { lanes: memory >= 8 && cores >= 12 ? 4 : memory >= 8 && cores >= 8 ? 3 : cores >= 4 && memory >= 4 ? 2 : 1 };
 }
 
@@ -88,6 +106,8 @@ async function run() {
   if (state.running) return;
   const { extractPDF, createOcrEngine } = await import('./pdf-reader'); const { extractFields, civilIdSex, civilIdNationality, civilIdAddressNumber, withCardAddressNumber, statementNationality, sureSex, looksLikeCard } = await import('./document-fields');
   const ctrl = new AbortController(); stopper = ctrl; set({ running: true });
+  const beat = setInterval(markAlive, 5000); markAlive();
+  if (crashedWhileReading) void import('sonner').then(m => m.toast('توقفت الصفحة أثناء قراءة الأوامر (نفدت ذاكرة المتصفح على الأرجح). يقرأ هذا الجهاز الآن أمراً واحداً في كل مرة حتى تُغلق الصفحة.', { id: 'reading-one', duration: 10000 }));
   const { lanes } = capacity();
   // Each lane keeps its own two engines for all the orders it reads, and takes the next order still waiting
   // (marked as being read at once, so no two lanes take the same one).
@@ -96,6 +116,7 @@ async function run() {
     try {
       for (let item = state.items.find(i => i.status === 'waiting'); item && !ctrl.signal.aborted; item = state.items.find(i => i.status === 'waiting')) {
         const it = item;
+        markAlive();
         patchOrder(it.id, { status: 'reading', progress: 0, message: 'تجهيز القراءة…' });
         try {
           // The numbers pass runs on any page still missing its numbers; a page past the usual four is read as a statement.
@@ -155,6 +176,7 @@ async function run() {
   };
   try { await Promise.all(Array.from({ length: lanes }, lane)); }
   finally {
+    clearInterval(beat); try { sessionStorage.removeItem(ALIVE); } catch { /* nothing kept */ }
     stopper = null; set({ running: false });
     // What each delivery read whole gave, once the reading stops.
     if (saved.size) {

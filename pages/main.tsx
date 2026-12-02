@@ -10,15 +10,17 @@ import '@/components/compact.css';
 import SharedApp from './shared-app';
 import { applyAppearance, loadAppearance, onThemeChange } from '@/lib/appearance';
 import { syncThemeStyles } from '@/components/theme-styles';
-import ErrorBoundary, { reloadForUpdate } from '@/components/error-boundary';
+import ErrorBoundary, { reloadForUpdate, reloadNote } from '@/components/error-boundary';
 import { startInstant } from '@/lib/instant';
 import { checkConfig } from '@/lib/supabase-client';
 
 // Apply saved theme and motion choices before the first paint.
 onThemeChange(syncThemeStyles);
 applyAppearance(loadAppearance());
-// After a new version is published, a page that was already open cannot load parts it has not used yet; reload it.
-window.addEventListener('vite:preloadError', event => { if (reloadForUpdate()) event.preventDefault(); });
+// After a new version is published, a page that was already open cannot load parts it has not used yet: reloaded then,
+// and only then (never in a loop), saying why once it is back.
+window.addEventListener('vite:preloadError', event => { void reloadForUpdate(String((event as Event & { payload?: Error }).payload?.message || '')); });
+{ const why = reloadNote(); if (why) void import('sonner').then(m => setTimeout(() => m.toast(why, { duration: 6000 }), 1500)); }
 
 // The last screen, already showing, gives way as soon as the live page is ready.
 startInstant();

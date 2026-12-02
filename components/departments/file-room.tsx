@@ -111,11 +111,11 @@ export default function FileRoom({cases,access}:{cases:CaseSummary[];access:Perm
   {ready('orders')&&access.canEdit&&canOpen(access,'collections')&&!(remote&&way.offline)&&<SharedReadingNotice store={store}/>}
   <div className="work-desk-body">
    {tab==='setup'&&(way.kind==='helper'?<HelperSetup status={way.status} onSaved={status=>setWay({kind:'helper',status})}/>:way.kind==='browser'?<BrowserSetup roots={way.roots} ok={way.ok} onSaved={reload}/>:null)}
-   {tab==='inbox'&&(ready('inbox')?<InboxTab key={tick} store={store} ready={ready} cases={cases} canEdit={access.canEdit&&!remote} canMove={access.canEdit&&!(remote&&way.offline)} onHold={setHeld}/>:need('inbox'))}
-   {tab==='daily'&&(ready('daily')?<DailyTab key={tick} store={store} cases={cases} canEdit={access.canEdit&&!(way.kind==='remote'&&way.offline)} canRecord={access.canEdit&&canReadCases(access)} ready={ready} onHold={setHeld}/>:need('daily'))}
-   {tab==='cases'&&(ready('cases')?<CasesTab key={tick} store={store} cases={cases} canEdit={access.canEdit&&!(way.kind==='remote'&&way.offline)} onHold={setHeld}/>:need('cases'))}
-   {tab==='explore'&&<ExplorerTab key={tick} store={store} ready={ready}/>}
-   {tab==='orders'&&(ready('orders')?<OrdersTab key={tick} store={store} onHold={setHeld} canPrint={access.canExport&&canOpen(access,'collections')} canRename={access.canEdit&&!!store.rename&&!(way.kind==='remote'&&way.offline)}/>:need('orders'))}
+   {tab==='inbox'&&(ready('inbox')?<InboxTab store={store} ready={ready} cases={cases} canEdit={access.canEdit&&!remote} canMove={access.canEdit&&!(remote&&way.offline)} onHold={setHeld}/>:need('inbox'))}
+   {tab==='daily'&&(ready('daily')?<DailyTab store={store} cases={cases} canEdit={access.canEdit&&!(way.kind==='remote'&&way.offline)} canRecord={access.canEdit&&canReadCases(access)} ready={ready} onHold={setHeld}/>:need('daily'))}
+   {tab==='cases'&&(ready('cases')?<CasesTab store={store} cases={cases} canEdit={access.canEdit&&!(way.kind==='remote'&&way.offline)}/>:need('cases'))}
+   {tab==='explore'&&<ExplorerTab store={store} ready={ready}/>}
+   {tab==='orders'&&(ready('orders')?<OrdersTab store={store} onHold={setHeld} canPrint={access.canExport&&canOpen(access,'collections')} canRename={access.canEdit&&!!store.rename&&!(way.kind==='remote'&&way.offline)}/>:need('orders'))}
   </div><FileViewer/></section>;
 }
 
@@ -581,15 +581,15 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready,onHold}:{store:Stor
 }
 
 /** «ملفات القضايا»: a folder per case code; each line tells its case, how many files and whether their names end with the code. */
-function CasesTab({store,cases,canEdit,onHold}:{store:Store;cases:CaseSummary[];canEdit:boolean;onHold:(on:boolean)=>void}){
+function CasesTab({store,cases,canEdit}:{store:Store;cases:CaseSummary[];canEdit:boolean}){
  const [folders,setFolders]=useState<Folder[]|null>(null),[progress,setProgress]=useState<[number,number]>([0,0]),[q,setQ]=useKeptState('files-cases-q',''),[show,setShow]=useState<''|'nocase'|'misnamed'|'empty'>(''),[open,setOpen]=useKeptState('files-cases-open','');
- useEffect(()=>{onHold(!!open);return()=>onHold(false)},[open,onHold]);
  // The folders read so far show at once and the list grows as the rest are read (owner, 15 November 2026: «show me the
  // already read ones while the others load»).
  useEffect(()=>{let live=true,dirty=false;const got:Folder[]=[];
-  const flush=()=>{if(live&&dirty){dirty=false;setFolders([...got].sort((a,b)=>b.latest-a.latest))}},timer=setInterval(flush,500);
+  // Read again (newer lists from the office): the list shown stays whole until the new one is complete.
+  const flush=(done=false)=>{if(live&&dirty){dirty=false;const next=[...got].sort((a,b)=>b.latest-a.latest);setFolders(old=>old&&old.length&&!done?old:next)}},timer=setInterval(()=>flush(),500);
   folderSummaries(store,'cases',(d,t,f)=>{if(!live)return;if(f){got.push(f);dirty=true}setProgress([d,t])},true)
-   .then(()=>{dirty=true;flush()}).catch(e=>{if(live){setFolders(f=>f||[]);toast.error((e as Error).message)}}).finally(()=>clearInterval(timer));
+   .then(()=>{dirty=true;flush(true)}).catch(e=>{if(live){setFolders(f=>f||[]);toast.error((e as Error).message)}}).finally(()=>clearInterval(timer));
   return()=>{live=false;clearInterval(timer)}},[store]);
  const byCode=useMemo(()=>new Map(cases.filter(c=>caseCode(c)).map(c=>[normalizeSearch(caseCode(c)),c])),[cases]);
  const rows=useMemo(()=>(folders||[]).map(f=>{const c=byCode.get(normalizeSearch(f.name)),bad=(f.files||[]).filter(x=>!endsWithCode(x.name,f.name)).length;return {f,c,bad}}),[folders,byCode]);
@@ -799,9 +799,10 @@ function OrdersTab({store,canPrint,canRename,onHold}:{store:Store;canPrint:boole
   catch(e){toast.error((e as Error).message)}finally{setRenaming(false)}}
  const [folders,setFolders]=useState<Folder[]|null>(null),[open,setOpen]=useKeptState('files-orders-open',''),[now]=useState(()=>Date.now());
  const [busy,setBusy]=useState<{folder:string;what:string}|null>(null),[printing,setPrinting]=useKeptState('files-orders-printing','');
- // A folder open (its files, its printing): newer lists from the office wait until it is closed, and both are kept if the
- // page is drawn again (owner, 2 December 2026: the printing panel closed every few minutes).
- useEffect(()=>{onHold(!!open||!!printing||!!naming);return()=>onHold(false)},[open,printing,naming,onHold]);
+ // The open folder and its printing are kept if the page is drawn again; newer lists from the office change the numbers
+ // in place (owner, 2 December 2026: «if numbers have change then only change those numbers rather than a full blown
+ // reload»). Only a file being renamed holds them back.
+ useEffect(()=>{onHold(!!naming);return()=>onHold(false)},[naming,onHold]);
  async function download(f:Folder){const files=f.files||[];setBusy({folder:f.name,what:'…'});try{await zipDownload(store,files,f.name,n=>setBusy({folder:f.name,what:`${n} من ${files.length}`}))}catch(e){toast.error('تعذر تنزيل المجلد: '+(e as Error).message)}finally{setBusy(null)}}
  useEffect(()=>{let live=true;folderSummaries(store,'orders',undefined,true).then(f=>{if(live)setFolders(f.sort((a,b)=>b.count-a.count))}).catch(e=>{if(live)setFolders([]);toast.error((e as Error).message)});return()=>{live=false}},[store]);
  // Each file's delivery recorded from the folder its order's PDF is in, oldest folders first (a later folder of orders
