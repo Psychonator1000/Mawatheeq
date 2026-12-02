@@ -77,7 +77,7 @@ jobs:
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: echo "on=$([ -n "$CF_TOKEN" ] && [ -n "$CF_ACCOUNT" ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
       # The office's own Cloudflare account (owner, 1 December 2026: «boss wants the front end … on his account»), published
-      # to beside the first while everyone moves over, so neither address stops working. Its project is «mawatheeq-office»
+      # to beside the first while everyone moves over, so neither address stops working. Its project is «mawatheeq-app» (renamed by the owner on 2 December 2026; its address stays «mawatheeq-office.pages.dev»)
       # («mawatheeq.pages.dev» belongs to the first account).
       - name: Office Cloudflare configured?
         id: cf_office
@@ -107,5 +107,5 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_OFFICE }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_OFFICE }}
         run: |
-          npx --yes wrangler@4 pages project list | grep -qw mawatheeq-office || npx --yes wrangler@4 pages project create mawatheeq-office --production-branch=main
-          npx --yes wrangler@4 pages deploy dist-pages --project-name=mawatheeq-office --branch=main --commit-dirty=true
+          npx --yes wrangler@4 pages project list | grep -qw mawatheeq-app || npx --yes wrangler@4 pages project create mawatheeq-app --production-branch=main
+          npx --yes wrangler@4 pages deploy dist-pages --project-name=mawatheeq-app --branch=main --commit-dirty=true
