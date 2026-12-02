@@ -3,7 +3,7 @@ import { ACTIONS, handle } from './core.ts';
 
 // Passkeys for Mawatheeq's own addresses only. A passkey belongs to the site it was made on: one made on
 // mawatheeq.pages.dev opens that address, one made on the office's own (1 December 2026) opens that one.
-const ORIGINS = ['https://mawatheeq.pages.dev', 'https://mawatheeq-office.pages.dev'];
+const ORIGINS = ['https://mawatheeq.pages.dev', 'https://mawatheeq-office.pages.dev', 'https://app.mawatheeq.net'];
 const cors: Record<string, string> = {
   'Vary': 'Origin',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',

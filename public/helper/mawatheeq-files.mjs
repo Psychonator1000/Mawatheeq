@@ -24,7 +24,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = '1.6.2';
+export const VERSION = '1.6.3';
 /** A piece of an answer sent to the server, and the largest file sent to another branch. */
 export const CHUNK = 768 * 1024, MAX_REMOTE_FILE = 50 * 1024 * 1024;
 export const ROOT_KEYS = ['inbox', 'daily', 'cases', 'orders'];
@@ -33,7 +33,7 @@ const KEPT_DIR = 'مواثيق';
 const DEFAULT_PORT = 47821;
 // The office's site on Cloudflare (owner, 17 November 2026) and, until it is retired, its first address on GitHub.
 // The office's own address (its Cloudflare account, 1 December 2026) beside the first.
-const DEFAULT_ORIGINS = ['https://mawatheeq.pages.dev', 'https://mawatheeq-office.pages.dev', 'http://localhost:8080', 'http://127.0.0.1:8080', 'http://localhost:4175', 'http://127.0.0.1:4175'];
+const DEFAULT_ORIGINS = ['https://mawatheeq.pages.dev', 'https://mawatheeq-office.pages.dev', 'https://app.mawatheeq.net', 'http://localhost:8080', 'http://127.0.0.1:8080', 'http://localhost:4175', 'http://127.0.0.1:4175'];
 const TYPES = { '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.tif': 'image/tiff', '.tiff': 'image/tiff', '.json': 'application/json' };
 
 /** A folder or file name that stays inside its folder: no separators, no «.» or «..», nothing Windows refuses. */

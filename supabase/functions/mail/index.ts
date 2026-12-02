@@ -12,7 +12,7 @@ const cors = {
 };
 // The app's addresses: the first and the office's own (1 December 2026); each answer names the address that asked,
 // when it is one of these.
-const ORIGINS = ['https://mawatheeq.pages.dev', 'https://mawatheeq-office.pages.dev'];
+const ORIGINS = ['https://mawatheeq.pages.dev', 'https://mawatheeq-office.pages.dev', 'https://app.mawatheeq.net'];
 const reply = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
 function wrap(c: Deno.TcpConn | Deno.TlsConn, host: string): Conn {
