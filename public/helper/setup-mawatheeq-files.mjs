@@ -3,18 +3,20 @@
 // blocks PowerShell by group policy, so the first install and set-up tools could not run there). Started by
 // install-mawatheeq-files.bat, configure-mawatheeq-files.bat and uninstall-mawatheeq-files.bat next to this file.
 //
-//   node setup-mawatheeq-files.mjs install     (as administrator) puts mawatheeq-files.mjs in C:\Mawatheeq\Files and
-//                                              has Windows start it with the computer, hidden, before anyone signs in;
+//   node setup-mawatheeq-files.mjs install     puts mawatheeq-files.mjs in C:\Mawatheeq\Files and has Windows start it,
+//                                              hidden, whenever this Windows account signs in; asks nothing (owner,
+//                                              2 December 2026: «don't make me type the username and password of the
+//                                              pc»), needs no administrator, then goes straight on to the folders;
 //   node setup-mawatheeq-files.mjs configure   asks for the four folders and the connection code made in Mawatheeq
 //                                              (Files > the setup steps > «إنشاء رمز ربط») and hands them to the
 //                                              program running on this PC;
-//   node setup-mawatheeq-files.mjs uninstall   (as administrator) stops it starting with Windows, and stops it now.
+//   node setup-mawatheeq-files.mjs uninstall   stops it starting with Windows, and stops it now.
 //
 // It only talks to the program on this PC (127.0.0.1) and reads the site's public settings (the server's address).
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 export const TASK = 'Mawatheeq Files';
@@ -28,18 +30,19 @@ const WAIT = Number(process.env.MAWATHEEQ_SETUP_WAIT ?? 20);
 
 const xml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 /**
- * The scheduled task, as Windows Task Scheduler reads it. With a password it starts at boot, hidden, before anyone
- * signs in; without one (an account Windows cannot keep a password for) it starts when that account signs in, minimised.
- * No time limit (schtasks alone would stop it after three days) and it is started again if it ever fails.
+ * The scheduled task, as Windows Task Scheduler reads it: started whenever this account signs in, as that account (so
+ * it opens the network folders the way the person does, with no password kept anywhere), with no window: the launcher
+ * runs the program hidden. No time limit (schtasks alone would stop it after three days); started again if it fails.
+ * `admin` asks for the highest rights the account has, which only an administrator may register.
  */
-export function taskXml({ user, runner, home = HOME, atLogon = false }) {
-  const trigger = atLogon ? `<LogonTrigger><Enabled>true</Enabled><UserId>${xml(user)}</UserId></LogonTrigger>` : '<BootTrigger><Enabled>true</Enabled></BootTrigger>';
-  const args = atLogon ? `/c start "" /min "${runner}"` : `/c "${runner}"`;
+export function taskXml({ user, launcher, home = HOME, admin = false }) {
+  const trigger = `<LogonTrigger><Enabled>true</Enabled><UserId>${xml(user)}</UserId></LogonTrigger>`;
+  const args = `"${launcher}"`;
   return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo><Description>Mawatheeq Files: the office folders for Mawatheeq, also from the other branches.</Description></RegistrationInfo>
   <Triggers>${trigger}</Triggers>
-  <Principals><Principal id="Author"><UserId>${xml(user)}</UserId><LogonType>${atLogon ? 'InteractiveToken' : 'Password'}</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
+  <Principals><Principal id="Author"><UserId>${xml(user)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>${admin ? 'HighestAvailable' : 'LeastPrivilege'}</RunLevel></Principal></Principals>
   <Settings>
     <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
     <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
@@ -49,11 +52,13 @@ export function taskXml({ user, runner, home = HOME, atLogon = false }) {
     <RestartOnFailure><Interval>PT1M</Interval><Count>999</Count></RestartOnFailure>
     <Enabled>true</Enabled>
   </Settings>
-  <Actions Context="Author"><Exec><Command>cmd.exe</Command><Arguments>${xml(args)}</Arguments><WorkingDirectory>${xml(home)}</WorkingDirectory></Exec></Actions>
+  <Actions Context="Author"><Exec><Command>wscript.exe</Command><Arguments>${xml(args)}</Arguments><WorkingDirectory>${xml(home)}</WorkingDirectory></Exec></Actions>
 </Task>
 `;
 }
 
+/** The launcher: runs the runner with no window at all (0), and does not wait for it. */
+export const launcherVbs = (runner) => `CreateObject("WScript.Shell").Run """${runner}""", 0, False\r\n`;
 /** The runner: starts the program, and again after 5 seconds whenever it stops (code 3: another copy already runs). */
 export const runnerCmd = (node, home = HOME) => ['@echo off', `cd /d "${home}"`, ':loop', `"${node}" mawatheeq-files.mjs >> "${home}\\mawatheeq-files.log" 2>&1`, 'if %errorlevel%==3 exit /b 0', 'timeout /t 5 /nobreak >nul', 'goto loop', ''].join('\r\n');
 
@@ -106,13 +111,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // ---- Questions in the black window ----
 const lines = [], waiting = [];
-let buffer = '', hiddenMode = null;
+let buffer = '';
 let listening = false;
 function listen() {
   if (listening) return; listening = true;
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', chunk => {
-    if (hiddenMode) { hiddenMode(chunk); return; }
     buffer += chunk; let i;
     while ((i = buffer.search(/\r?\n/)) >= 0) { const line = buffer.slice(0, i); buffer = buffer.slice(i + (buffer[i] === '\r' ? 2 : 1)); (waiting.shift() || (l => lines.push(l)))(line); }
   });
@@ -122,23 +126,6 @@ function ask(question) {
   listen(); process.stdout.write(question);
   process.stdin.resume();
   return new Promise(resolve => { if (lines.length) resolve(lines.shift()); else waiting.push(resolve); }).then(l => { process.stdin.pause(); return l.trim(); });
-}
-/** A password, shown as stars. */
-function askHidden(question) {
-  if (!process.stdin.isTTY) return ask(question);
-  listen(); process.stdout.write(question);
-  return new Promise(resolve => {
-    let typed = '';
-    process.stdin.setRawMode(true); process.stdin.resume();
-    hiddenMode = chunk => {
-      for (const ch of chunk) {
-        if (ch === '\r' || ch === '\n') { process.stdin.setRawMode(false); process.stdin.pause(); hiddenMode = null; process.stdout.write('\n'); resolve(typed); return; }
-        if (ch === '\u0003') { process.stdout.write('\n'); process.exit(1); }
-        if (ch === '\b' || ch === '\u007f') { if (typed) { typed = typed.slice(0, -1); process.stdout.write('\b \b'); } continue; }
-        if (ch >= ' ') { typed += ch; process.stdout.write('*'); }
-      }
-    };
-  });
 }
 
 // ---- Windows ----
@@ -166,52 +153,51 @@ async function stopRunning() {
 
 async function install() {
   if (process.platform !== 'win32') { console.log('This sets up Windows only.'); return 1; }
-  if (!isAdmin()) { console.log('Right-click install-mawatheeq-files.bat and choose "Run as administrator".'); return 1; }
   const here = path.dirname(fileURLToPath(import.meta.url)), src = path.join(here, 'mawatheeq-files.mjs');
   if (!fs.existsSync(src)) { console.log('mawatheeq-files.mjs was not found next to this file. Download all the files into one folder first.'); return 1; }
   fs.mkdirSync(HOME, { recursive: true });
-  if (path.resolve(here).toLowerCase() !== HOME.toLowerCase()) fs.copyFileSync(src, path.join(HOME, 'mawatheeq-files.mjs'));
-  const runner = path.join(HOME, 'run-mawatheeq-files.cmd');
-  fs.writeFileSync(runner, runnerCmd(process.execPath), 'ascii');
-
-  const fallback = process.env.USERDOMAIN && process.env.USERNAME ? process.env.USERDOMAIN + '\\' + process.env.USERNAME : process.env.USERNAME || '';
-  console.log('\nThe program needs the Windows account that opens the office folders (the account normally used on this PC).');
-  const user = (await ask(`Account [${fallback}]: `)) || fallback;
-  const password = await askHidden('Password of that account (Windows keeps it, only to start the program with the computer): ');
-  const file = path.join(HOME, 'task.xml');
-  const register = (atLogon) => {
-    fs.writeFileSync(file, Buffer.from('\ufeff' + taskXml({ user, runner, atLogon }), 'utf16le'));
-    // At sign-in the account is in the task itself; giving it here without a password would make Windows ask for one.
-    const r = run('schtasks', ['/create', '/tn', TASK, '/xml', file, ...(atLogon ? [] : ['/ru', user, '/rp', password]), '/f']);
-    fs.rmSync(file, { force: true });
-    return r;
-  };
-  let r = register(false), atLogon = false;
-  if (r.status !== 0) {
-    console.log('\nWindows did not accept that account and password: ' + (r.stderr || r.stdout || '').trim());
-    const again = (await ask('Start it instead whenever this account signs in (no password needed; it waits for the sign-in after a restart)? (Y/N) ')).toLowerCase();
-    if (!again.startsWith('y')) { console.log('Nothing was installed. Run this again with the right password.'); return 1; }
-    r = register(true); atLogon = true;
-    if (r.status !== 0) { console.log('Windows refused the task: ' + (r.stderr || r.stdout || '').trim()); return 1; }
+  if (path.resolve(here).toLowerCase() !== HOME.toLowerCase()) {
+    fs.copyFileSync(src, path.join(HOME, 'mawatheeq-files.mjs'));
+    // The set-up itself too, so «configure» and «uninstall» work from the program's own folder later.
+    fs.copyFileSync(fileURLToPath(import.meta.url), path.join(HOME, 'setup-mawatheeq-files.mjs'));
   }
-  // Only now, with the task in place, the copy running so far (a black window, or a task from before) is stopped.
-  console.log('Stopping the copy running so far...');
+  const runner = path.join(HOME, 'run-mawatheeq-files.cmd'), launcher = path.join(HOME, 'start-hidden.vbs');
+  fs.writeFileSync(runner, runnerCmd(process.execPath), 'ascii');
+  fs.writeFileSync(launcher, launcherVbs(runner), 'ascii');
+
+  // The account signed in now: the one that opens the office folders. Nothing to type.
+  const user = process.env.USERDOMAIN && process.env.USERNAME ? process.env.USERDOMAIN + '\\' + process.env.USERNAME : process.env.USERNAME || '';
+  const file = path.join(HOME, 'task.xml'), admin = isAdmin();
+  fs.writeFileSync(file, Buffer.from('\ufeff' + taskXml({ user, launcher, admin }), 'utf16le'));
+  const r = run('schtasks', ['/create', '/tn', TASK, '/xml', file, '/f']);
+  fs.rmSync(file, { force: true });
+  // Where Windows will not take a task, the Startup folder does the same: started hidden at every sign-in.
+  let how = 'task';
+  if (r.status !== 0) {
+    fs.mkdirSync(startupDir(), { recursive: true });
+    fs.copyFileSync(launcher, startupFile());
+    how = 'startup';
+  } else fs.rmSync(startupFile(), { force: true });
+  console.log('Stopping any copy running so far...');
   await stopRunning();
-  run('schtasks', ['/run', '/tn', TASK]);
+  spawn('wscript.exe', [launcher], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
   // The other branches reach the folders only while this PC is awake.
   run('powercfg', ['/change', 'standby-timeout-ac', '0']); run('powercfg', ['/change', 'hibernate-timeout-ac', '0']);
   let s = null;
   for (let i = 0; i < 20 && !s; i++) { await sleep(1000); s = await status().catch(() => null); }
   console.log('');
-  if (!s) { console.log('Installed, but the program has not answered yet. Look at ' + HOME + '\\mawatheeq-files.log, or restart the PC and run configure-mawatheeq-files.bat.'); return 1; }
-  console.log(`Done. Mawatheeq Files ${s.version} now runs with this computer${atLogon ? ' (from when this account signs in)' : ', hidden,'} and starts again by itself if it stops.`);
-  console.log('Next: double-click configure-mawatheeq-files.bat to choose the four folders and paste the connection code.');
-  return 0;
+  if (!s) { console.log('Installed, but the program has not answered yet. Look at ' + HOME + '\\mawatheeq-files.log, or sign out and in again, then run configure-mawatheeq-files.bat.'); return 1; }
+  console.log(`Done. Mawatheeq Files ${s.version} now starts by itself, with no window, whenever ${user} signs in to this PC${how === 'startup' ? ' (from the Startup folder)' : ''}, and starts again if it stops.\n`);
+  // Straight on to the folders the first time; later, configure-mawatheeq-files.bat changes them.
+  if (Object.values(s.roots || {}).some(x => x?.path)) { console.log('Its folders are kept as they were. To change them, double-click configure-mawatheeq-files.bat.'); return 0; }
+  return configure();
 }
+const startupDir = () => path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup');
+const startupFile = () => path.join(startupDir(), 'Mawatheeq Files.vbs');
 
 async function configure() {
   let s = await status().catch(() => null);
-  if (!s) { console.log('Mawatheeq Files is not running on this PC. Run install-mawatheeq-files.bat (as administrator) first.'); return 1; }
+  if (!s) { console.log('Mawatheeq Files is not running on this PC. Double-click install-mawatheeq-files.bat first.'); return 1; }
   console.log(`Mawatheeq Files ${s.version} is running on this PC.\n`);
   const drives = process.platform === 'win32' ? mappedDrives(run('net', ['use']).stdout, run('reg', ['query', 'HKCU\\Network', '/s', '/v', 'RemotePath']).stdout) : {};
   console.log('The four folders: type or paste the full network path of each, such as \\\\SERVER\\Share\\Scans.');
@@ -246,9 +232,9 @@ async function configure() {
 
 async function uninstall() {
   if (process.platform !== 'win32') { console.log('This removes the Windows set-up only.'); return 1; }
-  if (!isAdmin()) { console.log('Right-click uninstall-mawatheeq-files.bat and choose "Run as administrator".'); return 1; }
-  const had = taskExists();
-  if (had) { run('schtasks', ['/end', '/tn', TASK]); run('schtasks', ['/delete', '/tn', TASK, '/f']); }
+  const had = taskExists() || fs.existsSync(startupFile());
+  if (taskExists()) { run('schtasks', ['/end', '/tn', TASK]); run('schtasks', ['/delete', '/tn', TASK, '/f']); }
+  fs.rmSync(startupFile(), { force: true });
   await sleep(1500);
   const pid = listener(); if (pid) run('taskkill', ['/pid', pid, '/f', '/t']);
   console.log(had ? 'Mawatheeq Files no longer starts with Windows.' : 'Mawatheeq Files was not set to start with Windows.');

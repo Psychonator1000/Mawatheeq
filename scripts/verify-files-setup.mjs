@@ -9,7 +9,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { createFilesServer } from '../public/helper/mawatheeq-files.mjs';
-import { taskXml, runnerCmd, mappedDrives, cleanPath, CODE } from '../public/helper/setup-mawatheeq-files.mjs';
+import { taskXml, runnerCmd, launcherVbs, mappedDrives, cleanPath, CODE } from '../public/helper/setup-mawatheeq-files.mjs';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mawatheeq-setup-'));
 const scans = path.join(tmp, 'Scans'), daily = path.join(tmp, 'Daily scans');
@@ -69,14 +69,15 @@ assert.equal(cleanPath('"Z:\\Scans\\Daily\\"', drives), '\\\\SRV\\Office\\Scans\
 assert.equal(cleanPath('Z:', drives), '\\\\SRV\\Office');
 assert.equal(cleanPath('  \\\\SRV\\Office\\Inbox  ', drives), '\\\\SRV\\Office\\Inbox');
 assert.ok(CODE.test(`${id}.${key}`) && !CODE.test(key));
-const boot = taskXml({ user: 'OFFICE\\Clerk & Co', runner: 'C:\\Mawatheeq\\Files\\run-mawatheeq-files.cmd' });
-assert.match(boot, /<BootTrigger>/); assert.match(boot, /<LogonType>Password<\/LogonType>/);
+// No account or password asked (owner, 2 December 2026): started at this account's sign-in, as that account, hidden.
+const boot = taskXml({ user: 'OFFICE\\Clerk & Co', launcher: 'C:\\Mawatheeq\\Files\\start-hidden.vbs' });
+assert.match(boot, /<LogonTrigger><Enabled>true<\/Enabled><UserId>OFFICE\\Clerk &amp; Co<\/UserId><\/LogonTrigger>/); assert.match(boot, /<LogonType>InteractiveToken<\/LogonType>/);
+assert.ok(!/Password|BootTrigger/.test(boot), 'no password and no start before sign-in'); assert.match(boot, /<RunLevel>LeastPrivilege<\/RunLevel>/, 'no administrator needed');
+assert.match(taskXml({ user: 'PC\\A', launcher: 'C:\\l.vbs', admin: true }), /<RunLevel>HighestAvailable<\/RunLevel>/);
+assert.match(boot, /<Command>wscript.exe<\/Command>/, 'no window'); assert.equal(launcherVbs('C:\\a b\\r.cmd'), 'CreateObject("WScript.Shell").Run """C:\\a b\\r.cmd""", 0, False\r\n');
 assert.match(boot, /<ExecutionTimeLimit>PT0S<\/ExecutionTimeLimit>/, 'no three-day limit');
 assert.match(boot, /<RestartOnFailure><Interval>PT1M<\/Interval><Count>999<\/Count><\/RestartOnFailure>/);
-assert.match(boot, /OFFICE\\Clerk &amp; Co/, 'the account is escaped');
-assert.match(boot, /<Arguments>\/c &quot;C:\\Mawatheeq\\Files\\run-mawatheeq-files.cmd&quot;<\/Arguments>/);
-const logon = taskXml({ user: 'PC\\Clerk', runner: 'C:\\r.cmd', atLogon: true });
-assert.match(logon, /<LogonTrigger><Enabled>true<\/Enabled><UserId>PC\\Clerk<\/UserId><\/LogonTrigger>/); assert.match(logon, /InteractiveToken/); assert.match(logon, /start &quot;&quot; \/min/);
+assert.match(boot, /<Arguments>&quot;C:\\Mawatheeq\\Files\\start-hidden.vbs&quot;<\/Arguments>/);
 const runner = runnerCmd('C:\\Program Files\\nodejs\\node.exe');
 assert.match(runner, /"C:\\Program Files\\nodejs\\node.exe" mawatheeq-files.mjs >> "C:\\Mawatheeq\\Files\\mawatheeq-files.log" 2>&1/);
 assert.match(runner, /if %errorlevel%==3 exit \/b 0/); assert.ok(runner.includes('\r\n'));
@@ -88,4 +89,4 @@ for (const f of ['install', 'configure', 'uninstall']) {
 assert.ok(!fs.readdirSync('public/helper').some(f => f.endsWith('.ps1')));
 await new Promise(r => site.close(r));
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log('Passed files set-up without PowerShell: folders one at a time (quotes trimmed, a wrong one reported and the rest kept), mapped drives turned into network paths, the connection code with the site settings, Enter keeps everything, a wrong code changes nothing, not running explained, a start-with-Windows task with no time limit that restarts, and a sign-in fallback.');
+console.log('Passed files set-up without PowerShell: folders one at a time (quotes trimmed, a wrong one reported and the rest kept), mapped drives turned into network paths, the connection code with the site settings, Enter keeps everything, a wrong code changes nothing, not running explained, a hidden start at sign-in with no account or password asked, no time limit, restarting.');

@@ -1,6 +1,6 @@
 @echo off
-REM Mawatheeq Files, installed for good: run once, as administrator (right-click > Run as administrator), on the office
-REM PC that stays on, with mawatheeq-files.mjs and setup-mawatheeq-files.mjs in the same folder. Needs Node.js only.
+REM Mawatheeq Files, installed for good: double-click once on the office PC that stays on, with mawatheeq-files.mjs and
+REM setup-mawatheeq-files.mjs in the same folder. Asks for no account or password; starts hidden at every sign-in.
 chcp 65001 >nul
 where node >nul 2>nul
 if errorlevel 1 (

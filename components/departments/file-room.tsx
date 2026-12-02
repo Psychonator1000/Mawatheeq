@@ -131,15 +131,14 @@ function HelperGuide({compact=false}:{compact?:boolean}){
    <li>عُد إلى هذه الصفحة واضغط «إعادة الفحص»، ثم اكتب في «المجلدات» مسار كل مجلد من مجلدات الشبكة.</li>
   </ol>
   <h3 className="file-helper-title">تشغيل دائم دون متصفح (يُنصح به لجهاز المكتب الذي يبقى يعمل)</h3>
-  <p className="subtitle">يبدأ البرنامج مع تشغيل Windows، في الخلفية وقبل تسجيل الدخول، ويعود من تلقاء نفسه إن توقف؛ فيصل زملاء الفروع إلى الملفات دون أن يبقى Mawatheeq مفتوحاً في متصفح على هذا الجهاز. مجاني، ولا يحتاج إلا أن يبقى الجهاز يعمل.</p>
+  <p className="subtitle">يبدأ البرنامج وحده في الخلفية، دون نافذة، كلما دخل هذا الحساب إلى Windows، ويعود من تلقاء نفسه إن توقف؛ فيصل زملاء الفروع إلى الملفات دون أن يبقى Mawatheeq مفتوحاً في متصفح على هذا الجهاز. مجاني، ولا يحتاج إلا أن يبقى الجهاز يعمل.</p>
   <ol className="file-helper-steps">
    <li>ثبّت <b>Node.js</b> (الإصدار LTS) إن لم يكن مثبتاً، ثم نزّل هذه الملفات وضعها معاً في مجلد واحد: {HELPER_INSTALL_FILES.map(f=><a key={f} className="btn" href={assetUrl("/"+f)} download aria-label={"تنزيل "+f.split("/").pop()}><Download size={14}/> <bdi>{f.split('/').pop()}</bdi></a>)}</li>
-   <li>انقر بزر الفأرة الأيمن على <bdi>install-mawatheeq-files.bat</bdi> واختر «تشغيل كمسؤول» (Run as administrator)، واكتب كلمة مرور حساب Windows الذي يفتح مجلدات الشبكة عندما يُطلب.</li>
    <li>اضغط «إنشاء رمز ربط» هنا وانسخ الرمز: <LinkCode/></li>
-   <li>شغّل <bdi>configure-mawatheeq-files.bat</bdi> بنقرة مزدوجة: يسأل في نافذته السوداء عن مسار كل مجلد بصيغة الشبكة (مثل <bdi dir="ltr">\\server\share</bdi>؛ ويحوّل حرف القرص المربوط إليها)، ثم الصق الرمز بزر الفأرة الأيمن. يكتب في النهاية <bdi dir="ltr">Link to the other branches: on</bdi> حين يتصل. لا يحتاج PowerShell.</li>
+   <li>شغّل <bdi>install-mawatheeq-files.bat</bdi> بنقرة مزدوجة، من حساب Windows الذي يفتح مجلدات الشبكة. لا يطلب اسم مستخدم ولا كلمة مرور ولا صلاحية مسؤول. يثبّت البرنامج ثم يسأل في نافذته السوداء عن مسار كل مجلد بصيغة الشبكة (مثل <bdi dir="ltr">\\server\share</bdi>؛ ويحوّل حرف القرص المربوط إليها)، ثم الصق الرمز بزر الفأرة الأيمن. يكتب في النهاية <bdi dir="ltr">Link to the other branches: on</bdi> حين يتصل. لا يحتاج PowerShell.</li>
    <li>بعدها أوقف الوصول من الفروع المفعّل من Chrome على هذا الجهاز إن كان مفعّلاً؛ يكفي البرنامج وحده.</li>
   </ol>
-  <p className="subtitle">لإلغائه: شغّل <bdi>uninstall-mawatheeq-files.bat</bdi> كمسؤول.</p></div>;
+  <p className="subtitle">لتغيير المجلدات لاحقاً: <bdi>configure-mawatheeq-files.bat</bdi>. لإلغائه: <bdi>uninstall-mawatheeq-files.bat</bdi>.</p></div>;
 }
 
 /**
@@ -550,7 +549,7 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready,onHold}:{store:Stor
    {canRename&&ready('cases')&&kept.some(k=>splitOfficeName(k.name)?.code)&&<button type="button" className="btn" disabled={busy||!!copying} title={`ينسخ نسخ «${KEPT_DIR}» لهذا اليوم إلى مجلد كل قضية في «ملفات القضايا»، ويُنشئ مجلد القضية إن لم يكن موجوداً`} onClick={()=>void toCases()}>{copying?<><LoaderCircle className="spin" size={14}/> النسخ {copying.done} من {copying.total}</>:<><FolderInput size={14}/> نسخ إلى ملفات القضايا ({kept.filter(k=>splitOfficeName(k.name)?.code).length})</>}</button>}
    {canRename&&(job?<button type="button" className="btn" title="تستمر القراءة وإن انتقلت إلى قسم أو صفحة أخرى" onClick={()=>scanReading.stop()}><LoaderCircle className="spin" size={14}/> قراءة {job.done} من {job.total} · إيقاف</button>
     :raw.some(f=>/\.pdf$/i.test(f.name)&&!hintOf(f))&&<button type="button" className="btn" title="يقرأ الصفحة الأولى من كل ملف على هذا الجهاز ويقترح اسمه وكوده، ويستمر وإن انتقلت إلى قسم أو صفحة أخرى" onClick={()=>void scanReading.start(store,raw,cases)}><Wand2 size={14}/> اقتراح الأسماء تلقائياً</button>)}</div></div></div>
-  {olderHelper&&<p className="subtitle" role="status">لحفظ الأسماء من هنا يلزم تحديث برنامج الملفات على جهاز المكتب إلى الإصدار 1.5: ضع هذا الملف مكان القديم في <bdi dir="ltr">C:\Mawatheeq\Files</bdi> <a className="btn" href={assetUrl('/helper/mawatheeq-files.mjs')} download aria-label="تنزيل mawatheeq-files.mjs"><Download size={14}/> <bdi>mawatheeq-files.mjs</bdi></a> ثم شغّل <bdi>install-mawatheeq-files.bat</bdi> كمسؤول مرة أخرى (تبقى المجلدات كما هي).</p>}
+  {olderHelper&&<p className="subtitle" role="status">لحفظ الأسماء من هنا يلزم تحديث برنامج الملفات على جهاز المكتب إلى الإصدار 1.5: ضع هذا الملف مكان القديم في <bdi dir="ltr">C:\Mawatheeq\Files</bdi> <a className="btn" href={assetUrl('/helper/mawatheeq-files.mjs')} download aria-label="تنزيل mawatheeq-files.mjs"><Download size={14}/> <bdi>mawatheeq-files.mjs</bdi></a> ثم شغّل <bdi>install-mawatheeq-files.bat</bdi> بنقرة مزدوجة مرة أخرى (تبقى المجلدات كما هي).</p>}
   {canRename&&<p className="subtitle file-named-last" role="status">{last?<>آخر ما سُمّي: <bdi>{last}</bdi>{!raw.length?' · سُمّيت كل ملفات هذا اليوم.':''} · </>:null}تبقى ملفات اليوم بأسمائها في المكتب؛ تُحفظ أسماء مواثيق نسخاً في مجلد «{KEPT_DIR}» لهذا اليوم وفي مجلد القضية.</p>}
   {!files.length?<Empty title="لا ملفات في هذا اليوم" text="اختر يوماً آخر."/>:!naming?list:<div className="file-inbox">
    <div className="file-inbox-list">{list}</div>
