@@ -2,7 +2,7 @@
 // which client the order belongs to, and the new file's details. Reading happens on the user's own computer.
 import { normalizeSearch } from './case-browse.ts';
 import { civilIdValid } from './collections.ts';
-import { amountInWords, blankDocument, oddName, type DocumentData, type Evidence } from './document-fields.ts';
+import { amountInWords, blankDocument, oddName, paperEvidence, type DocumentData, type Evidence } from './document-fields.ts';
 
 /** The fields a new collection file takes from the order, in the order they are checked on screen. */
 type TextField = Exclude<keyof DocumentData, 'evidence'> & string;
@@ -79,14 +79,7 @@ export function clientNameOnFiles(clientId: string, files: ClientFile[], clients
 
 /** The documents of a payment-order bundle, listed for the claim's bundle of evidence. */
 export function orderEvidence(d: DocumentData): Evidence[] {
-  return [
-    { id: 'statement', included: true, date: d.statementDate, description: `صورة كشف حساب المشترك${d.account ? ' رقم (' + d.account + ')' : ''}${d.amount ? '، بإجمالي مديونية قدرها ' + d.amount + ' د.ك' : ''}.`, pages: 1 },
-    { id: 'contract', included: true, date: '', description: 'صورة عقد طلب الخدمة المذيل بتوقيع المدعى عليه وشروطه العامة.', pages: 2 },
-    { id: 'demand', included: true, date: d.demandDate, description: 'صورة كتاب التكليف بالوفاء، مرفقاً به صورة كشف البعثية البريدية.', pages: 2 },
-    { id: 'civil', included: true, date: '', description: `صورة البطاقة المدنية للمدعى عليه ${d.defendant}.`, pages: 1 },
-    { id: 'order', included: true, date: d.rejectedDate, description: `صورة طلب استصدار أمر الأداء ${d.court}${d.orderNumber ? ' رقم ' + d.orderNumber : ''}.`, pages: 1 },
-    { id: 'receipt', included: true, date: d.receiptDate, description: 'صورة إيصال سداد الرسوم القضائية عن طلب أمر الأداء.', pages: 1 },
-  ];
+  return paperEvidence(d);
 }
 
 /**

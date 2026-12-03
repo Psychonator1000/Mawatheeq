@@ -606,3 +606,35 @@ export function paperAddress(raw: string): string {
   const where = place.join('، ');
   return [where && where.replace(/\.?$/, '.'), unit.join('، ')].filter(Boolean).join(' ');
 }
+
+/**
+ * The bundle's documents in the office's own order and words (owner, 3 December 2026, with three of the office's bundles:
+ * «see how they are organized in this specific order of information? they want the same in ours»): the service contract
+ * with its number and the line's number, the statement with what is owed, the demand letter with its postal list, then the
+ * payment order that was refused. The civil ID card and the court-fee receipt are not listed in the office's bundles; they
+ * stay on the file, unticked, for the rare bundle that wants them.
+ */
+export function paperEvidence(d: Pick<DocumentData, 'account' | 'phone' | 'amount' | 'statementDate' | 'demandDate' | 'rejectedDate' | 'orderNumber' | 'receiptDate' | 'defendant'>): Evidence[] {
+  const lines = String(d.phone || '').match(/\d{6,}/g) || [];
+  const line = lines.length === 1 ? `، الخاص بالرقم (${lines[0]})` : lines.length === 2 ? `، الخاص بالرقمين (${lines[0]})، (${lines[1]})` : lines.length ? `، الخاص بالأرقام ${lines.map(l => '(' + l + ')').join('، ')}` : '';
+  const order = String(d.orderNumber || '').trim().replace(/\s*\/\s*/, ' /');
+  return [
+    { id: 'contract', included: true, date: '', description: `صورة عقد طلب الخدمة${d.account ? ' رقم (' + d.account + ')' : ''}${line}.`, pages: 2 },
+    { id: 'statement', included: true, date: d.statementDate, description: `صورة كشف حساب المشترك${line}، موضح به المبالغ المترصدة في ذمة المدعى عليه${d.amount ? '، والمقدرة بمبلغ ' + d.amount + ' د.ك' : ''}.`, pages: 1 },
+    { id: 'demand', included: true, date: d.demandDate, description: 'صورة كتاب التكليف بالوفاء، مرفق به كشف البعثية البريدية المرسلة.', pages: 2 },
+    { id: 'order', included: true, date: d.rejectedDate, description: `صورة أمر الأداء${order ? ' رقم (' + order + ')' : ''} والذي قضي فيه بالرفض.`, pages: 1 },
+    { id: 'civil', included: false, date: '', description: `صورة البطاقة المدنية للمدعى عليه ${d.defendant}.`, pages: 1 },
+    { id: 'receipt', included: false, date: d.receiptDate, description: 'صورة إيصال سداد الرسوم القضائية عن طلب أمر الأداء.', pages: 1 },
+  ];
+}
+const PAPER_IDS = ['contract', 'statement', 'demand', 'order', 'civil', 'receipt'];
+/**
+ * A file's saved list made into the office's order and words when its paper is made: the standard documents are written
+ * afresh from the file (their page counts kept), the four the office lists are in, the civil ID card and the receipt are
+ * out; anything added by hand to the file keeps its place after them, as it was.
+ */
+export function inPaperOrder(d: DocumentData): Evidence[] {
+  const saved = Array.isArray(d.evidence) ? d.evidence : [];
+  const pages = new Map(saved.filter(e => PAPER_IDS.includes(e.id)).map(e => [e.id, e.pages]));
+  return [...paperEvidence(d).map(e => ({ ...e, pages: pages.get(e.id) ?? e.pages })), ...saved.filter(e => !PAPER_IDS.includes(e.id))];
+}
