@@ -4,7 +4,7 @@ The app runs on Cloudflare Pages, with shared records and private PDFs in Supaba
 
 ## Hosting and costs
 
-The GitHub repository is private; the «Publish» workflow (standard GitHub-hosted runners, within the free monthly minutes) checks every change and publishes it to Cloudflare Pages' free plan with the repository secrets `CLOUDFLARE_API_TOKEN` (Cloudflare Pages: Edit only) and `CLOUDFLARE_ACCOUNT_ID`. Keep the Supabase organization on its Free plan. Do not purchase domains, add payment details, upgrade plans, enable paid add-ons, or start paid trials. The app address is https://mawatheeq.pages.dev/.
+The GitHub repository is private; the «Publish» workflow (standard GitHub-hosted runners, within the free monthly minutes) checks every change and publishes it to Cloudflare Pages' free plan with the repository secrets `CLOUDFLARE_API_TOKEN_OFFICE` (Cloudflare Pages: Edit only) and `CLOUDFLARE_ACCOUNT_ID_OFFICE`, the office's account. Keep the Supabase organization on its Free plan. Do not purchase domains, add payment details, upgrade plans, enable paid add-ons, or start paid trials. The app address is https://app.mawatheeq.net/.
 
 Free-plan quotas and inactivity restrictions can limit service. Reduce usage instead of upgrading. Current included quotas include 500 MB of database data, 1 GB of file storage, and 500,000 Edge Function invocations. Check [Supabase billing](https://supabase.com/docs/guides/platform/billing-on-supabase) and [Free-plan restrictions](https://supabase.com/docs/guides/platform/billing-faq) before changing the setup.
 

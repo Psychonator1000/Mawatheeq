@@ -67,18 +67,10 @@ jobs:
             ${{ runner.temp }}/office-ui
             ${{ runner.temp }}/office-vite.log
       # The site lives on Cloudflare Pages (owner, 16–17 November 2026: private repository, free hosting), built for the
-      # root of its own address and published when the repository holds the two Cloudflare secrets; the key reaches the
+      # root of its own address and published when the repository holds the office's two Cloudflare secrets; the key reaches the
       # publishing step only. GitHub's own hosting, which needs a public repository, is no longer used.
-      - name: Cloudflare configured?
-        id: cf
-        if: github.event_name != 'pull_request'
-        env:
-          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: echo "on=$([ -n "$CF_TOKEN" ] && [ -n "$CF_ACCOUNT" ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
       # The office's own Cloudflare account (owner, 1 December 2026: «boss wants the front end … on his account»), published
       # to beside the first while everyone moves over, so neither address stops working. Its project is «mawatheeq-app» (renamed by the owner on 2 December 2026; its address stays «mawatheeq-office.pages.dev»)
-      # («mawatheeq.pages.dev» belongs to the first account).
       - name: Office Cloudflare configured?
         id: cf_office
         if: github.event_name != 'pull_request'
@@ -93,14 +85,6 @@ jobs:
       - name: Check shared backend is configured
         if: github.event_name != 'pull_request'
         run: pnpm run check:pages-config
-      - name: Publish to Cloudflare Pages
-        if: steps.cf.outputs.on == 'yes'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          npx --yes wrangler@4 pages project list | grep -qw mawatheeq || npx --yes wrangler@4 pages project create mawatheeq --production-branch=main
-          npx --yes wrangler@4 pages deploy dist-pages --project-name=mawatheeq --branch=main --commit-dirty=true
       - name: Publish to the office's Cloudflare Pages
         if: steps.cf_office.outputs.on == 'yes'
         env:

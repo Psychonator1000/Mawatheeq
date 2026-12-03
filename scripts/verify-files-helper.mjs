@@ -15,7 +15,7 @@ fs.writeFileSync(path.join(dirs.inbox, 'scan-0002.pdf'), '%PDF-1.4 two two');
 fs.writeFileSync(path.join(dirs.outside, 'secret.pdf'), 'not for the app');
 fs.symlinkSync(dirs.outside, path.join(dirs.inbox, 'escape'));
 const configPath = path.join(tmp, 'mawatheeq-files.json');
-const APP = 'https://mawatheeq.pages.dev';
+const APP = 'https://app.mawatheeq.net';
 const { server, listen } = createFilesServer({ configPath, port: 0 });
 const port = await listen();
 
@@ -41,7 +41,8 @@ try {
   assert.equal(r.status, 200); assert.equal(r.data.app, 'mawatheeq-files'); assert.equal(r.data.roots.inbox.ok, false);
   assert.equal((await call('GET', '/list?root=inbox', { origin: null })).status, 403, 'No origin: only the status');
   assert.equal((await call('GET', '/status', { origin: 'https://evil.example' })).status, 403, 'Another site is refused');
-  assert.equal((await call('GET', '/status', { origin: 'https://mawatheeq.pages.dev' })).status, 200, 'The office site on Cloudflare is answered');
+  assert.equal((await call('GET', '/status', { origin: 'https://app.mawatheeq.net' })).status, 200, 'The office site is answered');
+  assert.equal((await call('GET', '/status', { origin: 'https://mawatheeq.pages.dev' })).status, 403, 'The deleted first address is no longer trusted');
   assert.equal((await call('GET', '/status', { origin: 'https://someone-else.pages.dev' })).status, 403, 'Another Cloudflare site is not');
   assert.equal((await call('GET', '/status', { host: 'evil.example:' + port })).status, 421, 'Another host name (DNS rebinding) is refused');
   r = await call('OPTIONS', '/copy');

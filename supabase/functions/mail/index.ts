@@ -4,7 +4,7 @@ import type { Conn } from './protocol.ts';
 import { ACTIONS, friendlyError, handle, type Deps, type Parsed, type Storage } from './core.ts';
 
 const cors = {
-  'Access-Control-Allow-Origin': 'https://mawatheeq.pages.dev',
+  'Access-Control-Allow-Origin': 'https://app.mawatheeq.net',
   'Vary': 'Origin',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
@@ -12,7 +12,7 @@ const cors = {
 };
 // The app's addresses: the first and the office's own (1 December 2026); each answer names the address that asked,
 // when it is one of these.
-const ORIGINS = ['https://mawatheeq.pages.dev', 'https://mawatheeq-office.pages.dev', 'https://app.mawatheeq.net'];
+const ORIGINS = ['https://app.mawatheeq.net', 'https://mawatheeq-office.pages.dev']; // not «mawatheeq.pages.dev»: deleted on 3 December 2026, so anyone could take that name
 const reply = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
 function wrap(c: Deno.TcpConn | Deno.TlsConn, host: string): Conn {

@@ -6,7 +6,7 @@ Arabic, right-to-left legal case management with shared office records, PDF read
 
 This version uses **Cloudflare Pages for the application** and **Supabase for shared records, private PDFs, and sign-in**. The source is kept in a private GitHub repository.
 
-**[Open Mawatheeq](https://mawatheeq.pages.dev/)**
+**[Open Mawatheeq](https://app.mawatheeq.net/)**
 
 The Cloudflare Pages deployment and sign-in screen are verified. The shared Supabase backend is connected on the Free plan. Sign-in uses a local username and password, with one initial admin account. No email address, Google sign-in, or email verification is required. See [the setup guide](docs/GITHUB_PAGES_SETUP.md).
 
