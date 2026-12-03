@@ -35,7 +35,8 @@ assert.equal(guessClient('شركة أخرى', clients), '', 'No guess for an unk
 const p = orderPayload(good, { clientEntityId: 'x', source: 'أمر أداء (PDF): a.pdf' });
 assert.equal(p.amountWords, 'خمسمائة واثنا عشر ديناراً كويتياً ومائتان وخمسون فلساً', 'The amount in words');
 assert.equal(p.evidence.length, 6, 'The bundle lists the order\'s six documents');
-assert.ok(p.evidence[0].description.includes('1234567890') && p.evidence.every(e => e.included), 'Statement number in the list, every document included');
+assert.deepEqual(p.evidence.map(e => e.id), ['contract', 'statement', 'demand', 'order', 'civil', 'receipt'], 'The office\'s order: contract, statement, demand, order');
+assert.ok(p.evidence[0].description.includes('1234567890') && p.evidence.slice(0, 4).every(e => e.included) && !p.evidence.slice(4).some(e => e.included), 'Contract number in the list; the four office rows included, civil ID and fee receipt left out');
 assert.equal(p.clientEntityId, 'x'); assert.equal(p.sourceReference, 'أمر أداء (PDF): a.pdf');
 assert.equal(pagesText([{ page: 1, text: 'أ' }, { page: 2, text: 'ب', warning: 'x' }]), 'الصفحة 1\nأ', 'Pages that could not be read are left out');
 assert.equal(guessClient('شركة الإتصالات الكويتية ( Stc)', clients), 'stc', 'A hamza and the English name in brackets still find the client');
