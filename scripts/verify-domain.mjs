@@ -37,6 +37,20 @@ assert.equal(elapsedDaysLabel(null),'غير محدد');
  assert.equal(canUndoMove({...moved,procedures:[{id:'p2',date:'2026-02-01',text:'جلسة'}]}),false,'No undo once the new level has work');
  const third=moveToNextLevel({...moved,date:'2026-05-01',outcome:'لصالحنا'},{caseNumber:'2026/9 تمييز',autoNumber:'333',court:'التمييز',appealedBy:'نحن',movedOn:'2026-05-10',note:'طعن'},'s2');
  assert.equal(currentLevel(third),'تمييز');assert.equal(stagesOf(third).length,2);assert.throws(()=>moveToNextLevel(third,{caseNumber:'',autoNumber:'',court:'',appealedBy:'',movedOn:'',note:''}));
+ // Sent back to first instance (إعادة إلى أول درجة): three reasons, each with its reasoning; cassation-only reason not offered on appeal.
+ const {REMAND_REASONS,remandReasonsFor,remandToFirstLevel,remandedFrom}=await import('../lib/case-stages.ts');
+ assert.equal(REMAND_REASONS.length,3);assert.ok(REMAND_REASONS.every(x=>x.label&&x.why.length>40));
+ assert.deepEqual(remandReasonsFor(c),[],'Nothing to send back from first instance');
+ assert.deepEqual(remandReasonsFor(moved).map(x=>x.id),['jurisdiction','objection']);assert.equal(remandReasonsFor(third).length,3);
+ const rd={reason:'jurisdiction',date:'2026-04-01',ruling:'',caseNumber:'',autoNumber:'',court:'',note:'تفاصيل'};
+ assert.throws(()=>remandToFirstLevel(c,rd));assert.throws(()=>remandToFirstLevel(moved,{...rd,reason:'cassation'}));assert.throws(()=>remandToFirstLevel(moved,{...rd,reason:''}));
+ const back=remandToFirstLevel({...moved,procedures:[{id:'p3',date:'2026-03-01',text:'جلسة'}]},rd,'s3');
+ assert.equal(currentLevel(back),'ابتدائي');assert.equal(back.type,'حكم أول درجة');assert.equal(back.date,'');assert.equal(back.outcome,'غير محدد');assert.deepEqual(back.procedures,[]);
+ assert.equal(back.caseNumber,'2026/100','First instance keeps its earlier number when none is given');assert.equal(back.court,'الكلية');
+ const shut=stagesOf(back)[1];assert.equal(shut.level,'استئناف');assert.equal(shut.remand,'jurisdiction');assert.equal(shut.date,'2026-04-01');assert.equal(shut.procedures.length,1);assert.match(shut.note,/عدم الاختصاص.*تفاصيل/);assert.match(shut.ruling,/إعادة الدعوى/);
+ assert.equal(remandedFrom(back)?.id,'s3');assert.equal(remandedFrom(moved),undefined);assert.equal(nextLevel(back),'استئناف','The new first-instance judgment can be appealed again');
+ assert.equal(canUndoMove(back),true);const reopened=undoLastMove(back);assert.equal(currentLevel(reopened),'استئناف');assert.equal(reopened.procedures.length,1);assert.equal(stagesOf(reopened).length,1);
+ const fromCass=remandToFirstLevel(third,{...rd,reason:'cassation',caseNumber:'2026/700',court:'الكلية - دائرة 3'},'s4');assert.equal(fromCass.caseNumber,'2026/700');assert.equal(stagesOf(fromCass).length,3);
 }
 {const {matchLawyer,visibleCases,lawyerLabels}=await import('../lib/lawyer-match.ts');
  const recs=[{id:'1',lawyer:'ا/ ايه'},{id:'2',lawyer:'ا/ ايه'},{id:'3',lawyer:'ا/ جمال الخطيب'},{id:'4',lawyer:'المحامى يوسف الشطى'},{id:'5',lawyer:''},{id:'6',lawyer:'ا/ محمد'},{id:'7',lawyer:'ا/ محمد يحيى'}];

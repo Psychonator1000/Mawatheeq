@@ -937,6 +937,9 @@
 :root[data-mode=dark] .stage-level small{color:var(--brand)}
 :root[data-mode=dark] .stage-facts{background:color-mix(in srgb,var(--muted) 60%,transparent)}
 :root[data-mode=dark] .stage-facts dt{color:var(--muted-foreground)}
+:root[data-mode=dark] .remand-reason{border:1px solid var(--border)}
+:root[data-mode=dark] .remand-reason.on{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 7%,transparent)}
+:root[data-mode=dark] .remand-reason small{color:var(--muted-foreground)}
 :root[data-mode=dark] .step-open:focus-visible{outline:2px solid var(--brand)}
 :root[data-mode=dark] .next-hearing{background:color-mix(in srgb,var(--brand) 8%,transparent);color:var(--foreground)}
 :root[data-mode=dark] .session-form{border:1px solid var(--border);background:var(--card)}

@@ -1,10 +1,10 @@
 'use client';
 import {useEffect,useState} from 'react';
 import {COURTS} from '@/lib/choices';
-import {ArrowUpLeft,Lock,RotateCcw,Scale} from 'lucide-react';
+import {ArrowUpLeft,Lock,RotateCcw,Scale,Undo2} from 'lucide-react';
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from '@/components/ui/dialog';
 import {type CaseRecord,formatDate,todayISO} from '@/lib/domain';
-import {LEVEL_TITLE,currentLevel,nextLevel,stagesOf,canUndoMove,type MoveDetails} from '@/lib/case-stages';
+import {LEVEL_TITLE,currentLevel,nextLevel,stagesOf,canUndoMove,remandReason,remandReasonsFor,remandedFrom,REMAND_RULE,type MoveDetails,type RemandDetails} from '@/lib/case-stages';
 import {Field,DateField} from './shared';
 import {OfficeSelect} from './office-shared';
 import Needs from './needs';
@@ -30,19 +30,44 @@ export function MoveStageDialog({c,busy,onClose,onMove,onFinish}:{c:CaseRecord;b
  </DialogContent></Dialog>;
 }
 
+/** Send the case back to first instance (إعادة إلى أول درجة): pick the reason, each shown with why it sends the case back. */
+export function RemandDialog({c,busy,onClose,onRemand}:{c:CaseRecord;busy:boolean;onClose:()=>void;onRemand:(d:RemandDetails)=>void}){
+ const from=currentLevel(c),reasons=remandReasonsFor(c);
+ const [d,setD]=useState<RemandDetails>({reason:'',date:String(c.date||'')||todayISO(),ruling:'',caseNumber:'',autoNumber:'',court:'',note:''});
+ const set=(k:keyof RemandDetails,v:string)=>setD(x=>({...x,[k]:v}));
+ if(!reasons.length)return null;
+ return <Dialog open onOpenChange={v=>{if(!v&&!busy)onClose()}}><DialogContent dir="rtl" className="office-dialog move-stage-dialog"><DialogHeader><DialogTitle>إعادة القضية إلى أول درجة</DialogTitle>
+  <DialogDescription>يُغلق سجل {LEVEL_TITLE[from]} بحكم الإعادة، وتُفتح أول درجة من جديد بسجل إجراءات جديد دون حكم، فتبدأ مواعيد الطعن من الحكم الجديد.</DialogDescription></DialogHeader>
+  <form onSubmit={e=>{e.preventDefault();if(d.reason)onRemand(d)}}><fieldset disabled={busy}>
+   <div className="remand-reasons" role="radiogroup" aria-label="سبب الإعادة">{reasons.map(r=><label key={r.id} className={'remand-reason'+(d.reason===r.id?' on':'')}><input type="radio" name="remand-reason" value={r.id} checked={d.reason===r.id} onChange={()=>set('reason',r.id)}/><span><b>{r.label}</b><small>{r.why}</small></span></label>)}</div>
+   <p className="notice">{REMAND_RULE}</p>
+   <div className="form-grid">
+   <DateField label="تاريخ حكم الإعادة" value={d.date} onChange={v=>set('date',v)}/>
+   <Field label="منطوق حكم الإعادة (اختياري)" value={d.ruling} onChange={v=>set('ruling',v)} placeholder="إلغاء الحكم وإعادة الدعوى إلى محكمة أول درجة"/>
+   <Field label="رقم القضية في أول درجة" value={d.caseNumber} onChange={v=>set('caseNumber',v)} placeholder="يبقى رقمها السابق إن تُرك فارغاً"/>
+   <Field label="الرقم الآلي" value={d.autoNumber} onChange={v=>set('autoNumber',v)} placeholder="يبقى السابق إن تُرك فارغاً"/>
+   <Field label="المحكمة / الدائرة" suggestions={COURTS} value={d.court} onChange={v=>set('court',v)} placeholder="تبقى دائرة أول درجة إن تُركت فارغة" wide/>
+   <Field label="ملاحظة (اختياري)" value={d.note} onChange={v=>set('note',v)} multiline wide/>
+  </div>
+  <Needs items={[!d.reason&&'اختر سبب الإعادة']}/>
+  <div className="actions"><button type="submit" className="btn primary" disabled={busy||!d.reason}>إعادة إلى أول درجة</button><button type="button" className="btn" onClick={onClose}>إلغاء</button></div></fieldset></form>
+ </DialogContent></Dialog>;
+}
+
 /** Every level the case has been through, newest first; closed levels are read-only records. */
-export function CaseStagesTab({c,focus,canEdit,canUndo,busy,onMove,onUndo,onOpenCurrent}:{c:CaseRecord;focus?:string;canEdit:boolean;canUndo:boolean;busy:boolean;onMove:()=>void;onUndo:()=>void;onOpenCurrent:()=>void}){
- const stages=stagesOf(c),level=currentLevel(c),next=nextLevel(c);
+export function CaseStagesTab({c,focus,canEdit,canUndo,busy,onMove,onRemand,onUndo,onOpenCurrent}:{c:CaseRecord;focus?:string;canEdit:boolean;canUndo:boolean;busy:boolean;onMove:()=>void;onRemand?:()=>void;onUndo:()=>void;onOpenCurrent:()=>void}){
+ const stages=stagesOf(c),level=currentLevel(c),next=nextLevel(c),back=remandedFrom(c),canRemand=remandReasonsFor(c).length>0;
  useEffect(()=>{if(focus)document.getElementById('stage-'+focus)?.scrollIntoView({block:'start',behavior:'smooth'})},[focus]);
  return <div className="stage-list">
   <article className="stage-card current"><header><span className="stage-level"><Scale size={16}/> {LEVEL_TITLE[level]} <small>الدرجة الحالية</small></span>{c.caseNumber&&<b className="mono">{String(c.caseNumber)}</b>}</header>
    <dl className="stage-facts"><div><dt>المحكمة</dt><dd>{String(c.court||'')||'—'}</dd></div><div><dt>تاريخ الحكم</dt><dd>{c.date?formatDate(c.date):'لم يصدر بعد'}</dd></div><div><dt>النتيجة</dt><dd>{c.outcome||'—'}</dd></div><div><dt>الإجراءات</dt><dd>{(c.procedures||[]).length}</dd></div></dl>
-   <div className="actions"><button type="button" className="btn" onClick={onOpenCurrent}><ArrowUpLeft size={15}/> بيانات الحكم الحالي</button>{canEdit&&next&&<button type="button" className="btn primary" disabled={busy} onClick={onMove}>نقل إلى {LEVEL_TITLE[next]}</button>}</div></article>
+   <div className="actions"><button type="button" className="btn" onClick={onOpenCurrent}><ArrowUpLeft size={15}/> بيانات الحكم الحالي</button>{canEdit&&next&&<button type="button" className="btn primary" disabled={busy} onClick={onMove}>نقل إلى {LEVEL_TITLE[next]}</button>}{canEdit&&canRemand&&onRemand&&<button type="button" className="btn" disabled={busy} onClick={onRemand}><Undo2 size={15}/> إعادة إلى أول درجة</button>}</div>
+   {back&&<p className="notice">أُعيدت القضية إلى أول درجة من {LEVEL_TITLE[back.level]}: {remandReason(back.remand)?.label}. {remandReason(back.remand)?.why}</p>}</article>
   {!stages.length&&<p className="muted">لم تنتقل القضية إلى درجة أعلى بعد. عند الطعن في الحكم، انقلها من هنا ليُحفظ ملف هذه الدرجة كاملاً.</p>}
   {[...stages].reverse().map((s,i)=><details key={s.id} id={'stage-'+s.id} className="stage-card closed" open={focus?focus===s.id:i===0}>
    <summary><span className="stage-level"><Lock size={14}/> {LEVEL_TITLE[s.level]}</span>{s.caseNumber&&<b className="mono">{s.caseNumber}</b>}<span className="muted">{s.date?formatDate(s.date):'دون تاريخ حكم'}{s.outcome&&s.outcome!=='غير محدد'?' · '+s.outcome:''}</span></summary>
    <dl className="stage-facts">{([['المحكمة',s.court],['الرقم الآلي',s.autoNumber],['نوع الحكم',s.type],['تاريخ الحكم',s.date&&formatDate(s.date)],['النتيجة',s.outcome],['صفة الموكل',s.role],['المحامي',s.lawyer],['حكم غيابي',s.absent],['الطاعن',s.appealedBy],['تاريخ الطعن',s.movedOn&&formatDate(s.movedOn)],['أغلقه',s.closedBy],['وقت الإغلاق',s.closedAt?formatDate(s.closedAt.slice(0,10))+' '+s.closedAt.slice(11,16):'']] as const).filter(([,v])=>v).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-   {s.ruling&&<p className="stage-ruling"><b>منطوق الحكم:</b> {s.ruling}</p>}{s.note&&<p className="stage-ruling"><b>ملاحظة النقل:</b> {s.note}</p>}
+   {s.ruling&&<p className="stage-ruling"><b>منطوق الحكم:</b> {s.ruling}</p>}{s.remand?<p className="stage-ruling"><b>أعادت القضية إلى أول درجة:</b> {remandReason(s.remand)?.label||s.note}{remandReason(s.remand)&&<small style={{display:'block'}}>{remandReason(s.remand)!.why}</small>}</p>:s.note&&<p className="stage-ruling"><b>ملاحظة النقل:</b> {s.note}</p>}
    <h4>إجراءات {LEVEL_TITLE[s.level]} ({s.procedures.length})</h4>
    <div className="timeline">{[...s.procedures].reverse().map(p=><div className="timeline-item" key={p.id}><small>{formatDate(p.date)}{p.lawyer&&' · '+p.lawyer}</small><p>{p.text}</p>{p.followup&&<small style={{display:'block'}}>موعد المتابعة: {formatDate(p.followup)}</small>}</div>)}{!s.procedures.length&&<p className="muted">لا توجد إجراءات مسجلة في هذه الدرجة.</p>}</div>
    {canUndo&&i===0&&canUndoMove(c)&&<button type="button" className="btn" disabled={busy} onClick={onUndo}><RotateCcw size={15}/> التراجع عن النقل وإعادة فتح هذه الدرجة</button>}

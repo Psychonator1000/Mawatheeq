@@ -22,6 +22,8 @@ export type CaseStage = {
   procedures: Procedure[];
   /** Who took the case to the next level, and the note entered when moving it. */
   appealedBy: string; movedOn: string; note: string;
+  /** Set when the level ended by sending the case back to first instance (إعادة إلى أول درجة): the reason's id. */
+  remand?: string;
   /** Stamped by the server when the level is closed. */
   closedAt?: string; closedBy?: string;
 };
@@ -61,6 +63,53 @@ export function moveToNextLevel(c: CaseRecord, d: MoveDetails, id = crypto.rando
     appealRecorded: '', appealConfirmation: '', noActionConfirmation: '', absent: '',
     copyDate: '', notificationDate: '', announcementDate: '', originalDate: '',
   };
+}
+
+/** Why a higher court sends a case back to first instance (إعادة الدعوى إلى أول درجة). The rule behind all three:
+ *  the parties are entitled to two levels of court on the merits, so when the first court never decided the merits,
+ *  the case goes back for it to decide them. */
+export type RemandReason = { id: string; label: string; why: string; from: Level[] };
+export const REMAND_REASONS: RemandReason[] = [
+  { id: 'jurisdiction', from: ['استئناف', 'تمييز'], label: 'إلغاء حكم عدم الاختصاص',
+    why: 'حكمت محكمة أول درجة بعدم اختصاصها ولم تنظر الموضوع، فلما ألغت المحكمة الأعلى هذا الحكم أعادت الدعوى إليها لتفصل في الموضوع، حتى لا يُحرم الخصوم من درجة من درجتي التقاضي.' },
+  { id: 'objection', from: ['استئناف', 'تمييز'], label: 'إلغاء حكم بقبول دفع شكلي أو فرعي منع نظر الموضوع',
+    why: 'انتهت محكمة أول درجة عند دفع شكلي أو فرعي (عدم القبول، اعتبار الدعوى كأن لم تكن، السقوط أو التقادم) ولم تنظر الموضوع، فلما ألغت المحكمة الأعلى هذا الحكم أعادت الدعوى لتفصل في الموضوع لأول مرة، حفاظاً على درجتي التقاضي.' },
+  { id: 'cassation', from: ['تمييز'], label: 'تمييز الحكم لسبب يستلزم نظر الموضوع من جديد',
+    why: 'ميّزت محكمة التمييز الحكم لسبب يجعل الموضوع لم يُنظر نظراً صحيحاً من أول درجة، فأعادت الدعوى لتُنظر من جديد أمام أول درجة.' },
+];
+/** When the case is NOT sent back: shown with the reasons so the move is not used by mistake. */
+export const REMAND_RULE = 'إذا كانت محكمة أول درجة قد فصلت في الموضوع ثم ألغت المحكمة الأعلى حكمها، فإنها تتصدى للموضوع وتحكم فيه بنفسها ولا تعيد القضية. الإعادة تكون فقط إذا لم تنظر أول درجة الموضوع أصلاً. يُراجع المحامي منطوق الحكم قبل التسجيل.';
+export const remandReason = (id?: string) => REMAND_REASONS.find(r => r.id === id);
+export const remandReasonsFor = (c: CaseRecord) => REMAND_REASONS.filter(r => r.from.includes(currentLevel(c)));
+export type RemandDetails = { reason: string; date: string; ruling: string; caseNumber: string; autoNumber: string; court: string; note: string };
+
+/** Close the appeal or cassation level with the judgment that sent the case back, and reopen first instance with an
+ *  empty judgment and log: the new first-instance judgment starts the appeal deadlines again. */
+export function remandToFirstLevel(c: CaseRecord, d: RemandDetails, id = crypto.randomUUID()): CaseRecord {
+  const level = currentLevel(c), reason = remandReason(d.reason);
+  if (level === 'ابتدائي') throw new Error('القضية في أول درجة، ولا تُعاد إليها.');
+  if (!reason || !reason.from.includes(level)) throw new Error('اختر سبب الإعادة.');
+  const date = d.date || s(c.date), first = [...stagesOf(c)].reverse().find(x => x.level === 'ابتدائي');
+  const closed: CaseStage = {
+    id, level, caseNumber: s(c.caseNumber), autoNumber: s(c.autoNumber), court: s(c.court), lawyer: s(c.lawyer), role: s(c.role),
+    type: s(c.type) || LEVEL_TYPE[level], date, outcome: s(c.outcome), ruling: d.ruling.trim() || s(c.ruling) || 'إلغاء الحكم وإعادة الدعوى إلى محكمة أول درجة',
+    appealRecorded: s(c.appealRecorded), appealConfirmation: s(c.appealConfirmation), absent: s(c.absent),
+    copyDate: s(c.copyDate), notificationDate: s(c.notificationDate), announcementDate: s(c.announcementDate), originalDate: s(c.originalDate),
+    procedures: [...(c.procedures || [])], appealedBy: '', movedOn: date, note: ['إعادة إلى أول درجة: ' + reason.label, d.note.trim()].filter(Boolean).join(' · '),
+    remand: reason.id,
+  };
+  return {
+    ...c, stages: [...stagesOf(c), closed], stage: 'ابتدائي', type: LEVEL_TYPE['ابتدائي'],
+    caseNumber: d.caseNumber.trim() || first?.caseNumber || '', autoNumber: d.autoNumber.trim() || first?.autoNumber || s(c.autoNumber), court: d.court.trim() || first?.court || '',
+    date: '', outcome: 'غير محدد', ruling: '', procedures: [],
+    appealRecorded: '', appealConfirmation: '', noActionConfirmation: '', absent: '',
+    copyDate: '', notificationDate: '', announcementDate: '', originalDate: '',
+  };
+}
+/** The level the case was last sent back from, while it is at first instance again. */
+export function remandedFrom(c: CaseRecord): CaseStage | undefined {
+  const st = stagesOf(c), last = st[st.length - 1];
+  return last?.remand && currentLevel(c) === 'ابتدائي' ? last : undefined;
 }
 
 /** Owner only: reopen the last closed level, while the new level has no judgment or procedures yet. */

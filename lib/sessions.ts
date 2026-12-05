@@ -20,6 +20,8 @@ export const DECISIONS: Decision[] = [
   { label: 'صدور الحكم', next: 'none', judgment: true },
   { label: 'إحالة إلى إدارة الخبراء', next: 'session', experts: true },
   { label: 'إعادة الدعوى من الخبراء', next: 'session' },
+  { label: 'عدم الاختصاص والإحالة', next: 'session' },
+  { label: 'إلغاء الحكم وإعادة الدعوى لأول درجة', next: 'none' },
   { label: 'شطب الدعوى', next: 'none' },
   { label: 'وقف الدعوى', next: 'none' },
   { label: 'أخرى', next: 'session' },

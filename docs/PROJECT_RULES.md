@@ -95,6 +95,7 @@ The owner requested on 25 September 2026 that Mawatheeq run through GitHub with 
 
 - Cases move ابتدائي → استئناف → تمييز. The record holds the current level; each level left is kept in `stages` exactly as it stood, with its own number, court, judgment and procedures.
 - The server stamps who closed a level and when. Staff may add levels but never change or remove a closed one; only the owner or an admin with the reviews power corrects or undoes. A save without `stages` keeps the existing list. Workbook imports match closed levels too. Run `test:domain` and `test:office` when changing this.
+- Sending back to first instance (إعادة إلى أول درجة, 5 December 2026): from appeal or cassation, with one of the three reasons in `REMAND_REASONS` (lib/case-stages.ts), each shown with its reasoning: lack of jurisdiction overturned; a procedural or preliminary objection that stopped the merits overturned; cassation for a reason needing the merits heard again (cassation only). The rule shown with them: if the first court decided the merits, the higher court decides itself and does not send the case back. `remandToFirstLevel` closes the higher level with the remand judgment (`remand` = reason id) and reopens ابتدائي with no judgment and an empty log, keeping the first-instance number and court unless new ones are given. The owner's undo reopens the higher level. No article numbers in the app; the lawyer checks the judgment's wording.
 
 ## Staff chat
 
