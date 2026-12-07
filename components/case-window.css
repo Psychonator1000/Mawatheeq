@@ -177,3 +177,14 @@
 .copy-chip.icon-only:hover,.copy-chip.icon-only.copied{border-color:var(--brand);color:var(--brand)}
 .portal-pair>.portal-btn{margin-inline-start:0}
 .case-id .portal-pair{margin-top:3px}
+/* Short screens (measured, 1280×620): number and word on one line, the boxes slimmer, so the strip stays one or two short
+   rows and the list below keeps its room. */
+@media(max-height:760px){
+ :root:root .calm-sum.sum-boxes{padding:11px 8px 6px;gap:10px 6px;margin-bottom:6px}
+ :root:root .sum-group{padding:8px 6px 4px;min-width:0}
+ :root:root .sum-group-items{flex-wrap:wrap;gap:4px}
+ :root:root .sum-chip{flex-direction:row;align-items:baseline;gap:4px;padding:1px 7px;min-width:0;line-height:1.35}
+ :root:root .sum-chip b{font-size:13.5px}
+ :root:root .sum-chip span{font-size:12px}
+ :root:root .sum-group-title{top:-8px;font-size:11px;line-height:15px}
+}
