@@ -140,7 +140,7 @@
 :root:root:root .list-desk .case-table-rows .case-when .mono{font-size:14px}
 :root:root:root .list-desk .case-table-rows .case-lawyer{font-size:14px}
 :root:root:root .list-desk .case-table-rows .line-story{font-size:13.5px;color:var(--muted-foreground)}
-:root:root:root .list-desk .case-table-rows thead th{font-size:13px;font-weight:600;color:var(--muted-foreground);background:none}
+:root:root:root .list-desk .case-table-rows thead th{font-size:13px;font-weight:600;color:var(--muted-foreground);background:var(--card);box-shadow:inset 0 -1px 0 var(--border)}
 /* Status words as words: a small dot of the tone before plain text, not a coloured block. */
 :root:root:root .list-desk .case-table-rows .tag{background:none;border:0;box-shadow:none;padding:0;font-size:13.5px;font-weight:600;color:var(--foreground);display:inline-flex;align-items:center;gap:6px}
 :root:root:root .list-desk .case-table-rows .tag::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--muted-foreground);flex-shrink:0}
