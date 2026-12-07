@@ -188,3 +188,5 @@
  :root:root .sum-chip span{font-size:12px}
  :root:root .sum-group-title{top:-8px;font-size:11px;line-height:15px}
 }
+:root:root:root .copy-chip.icon-only{padding:0!important;gap:0!important;width:22px;height:22px;min-width:22px;flex:none;box-shadow:none}
+:root:root:root .copy-chip.icon-only svg{width:13px!important;height:13px!important;opacity:1!important;margin:0}
