@@ -546,7 +546,7 @@ await motion.getByRole('heading',{name:'كل قضاياك، في مكان واح
 await motion.goto(base+'#cases');await motion.getByRole('button',{name:/فتح القضية/}).first().click();
 await motion.getByRole('tab',{name:'الطعن والتنفيذ'}).click();
 await motion.getByRole('tabpanel').waitFor();
-{const code=async()=>(await motion.locator('.case-pin-codes').innerText()).match(/TOOL-\d/)?.[0];const first=await code();
+{const code=async()=>(await motion.locator('.case-ids').innerText()).match(/TOOL-\d/)?.[0];const first=await code();
  await motion.keyboard.press('Alt+ArrowLeft');await motion.waitForTimeout(500);const second=await code();assert.ok(first&&second&&first!==second,'Alt+← moves to the next case without closing');
  await motion.keyboard.press('Alt+ArrowRight');await motion.waitForTimeout(500);assert.equal(await code(),first,'Alt+→ returns to the previous case');}
 await motion.waitForTimeout(1300);

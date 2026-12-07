@@ -109,20 +109,22 @@
 :root:root:root .list-desk>.page-head .actions .btn:not(.primary) svg{opacity:.6}
 
 /* The summary: a row of sections, then a few plain lines of clickable numbers. */
-.calm-sum{display:grid;gap:10px;padding:14px 18px;margin-bottom:14px;border:1px solid var(--border);border-radius:14px;background:var(--card)}
-.calm-sum-sections{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:10px;border-bottom:1px solid color-mix(in srgb,var(--border) 70%,transparent)}
-.calm-sum-sections button{border:1px solid var(--border);background:none;border-radius:999px;padding:6px 16px;font:inherit;font-size:14.5px;font-weight:600;color:var(--foreground);cursor:pointer}
+.calm-sum{display:grid;gap:6px;padding:10px 16px;margin-bottom:10px;border:1px solid var(--border);border-radius:14px;background:var(--card)}
+.calm-sum-sections{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:7px;border-bottom:1px solid color-mix(in srgb,var(--border) 70%,transparent)}
+.calm-sum-sections button{border:1px solid var(--border);background:none;border-radius:999px;padding:3px 14px;font:inherit;font-size:14px;font-weight:600;color:var(--foreground);cursor:pointer}
 .calm-sum-sections button b{font-weight:800;margin-inline-start:4px}
 .calm-sum-sections button[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:var(--primary-foreground)}
-.calm-sum-lines{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:6px 28px;margin:0}
+.calm-sum-lines{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:2px 28px;margin:0}
 .calm-sum-lines>div{display:flex;align-items:baseline;gap:12px;min-width:0}
 .calm-sum-lines dt{flex:0 0 108px;font-size:13.5px;font-weight:600;color:var(--muted-foreground)}
 .calm-sum-lines dd{margin:0;display:flex;flex-wrap:wrap;gap:2px 14px;min-width:0}
-.calm-sum-item{border:0;background:none;padding:2px 0;font:inherit;font-size:14.5px;color:var(--foreground);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+.calm-sum-item{border:0;background:none;padding:1px 0;font:inherit;font-size:14.5px;color:var(--foreground);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
 .calm-sum-item b{font-weight:800}
 .calm-sum-item:hover:not(:disabled){border-bottom-color:color-mix(in srgb,var(--brand) 40%,transparent)}
 .calm-sum-item[aria-pressed=true]{border-bottom-color:var(--brand);color:var(--brand)}
 .calm-sum-item:disabled{cursor:default}
+/* Short screens: the summary's lines run on together, so the list keeps its room. */
+@media(max-height:760px){.calm-sum{padding:8px 14px;gap:4px}.calm-sum-sections{padding-bottom:5px}.calm-sum-lines{display:flex;flex-wrap:wrap;gap:2px 30px}.calm-sum-lines dt{flex:none}}
 
 /* The list: plain rows with a hairline between them, larger names, one quiet colour. */
 :root:root:root .list-desk .case-table-rows{border-spacing:0}
