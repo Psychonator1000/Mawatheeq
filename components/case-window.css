@@ -225,3 +225,35 @@
 :root .share-sheet-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:6px 10px;border-bottom:1px solid var(--border)}
 @container (max-width:860px){:root:root .case-docs .share-folder-body{grid-template-columns:1fr}:root:root .case-docs .share-folder-list>ol{max-height:260px}:root:root .case-docs .share-folder-view{border-inline-start:0;border-top:1px solid var(--border);min-height:60vh}}
 @media (max-width:900px){:root:root .case-docs .share-folder-body{grid-template-columns:1fr}:root:root .case-docs .share-folder-list>ol{max-height:260px}:root:root .case-docs .share-folder-view{border-inline-start:0;border-top:1px solid var(--border);min-height:60vh}}
+
+/* Every page's summary strip in the register's boxed form (owner, 7 December 2026): a titled box per question, each
+   number a framed button. Boxes with many names (clients, lawyers) wrap their numbers instead of widening the page. */
+:root:root .calm-sum.pulse-boxes{margin:0 0 10px;border:1px solid var(--border);border-radius:14px;background:var(--card)}
+:root:root .pulse-boxes>.sum-group{flex:1 1 auto;min-width:0}
+:root:root .pulse-boxes .sum-group-items{flex-wrap:wrap}
+:root:root .pulse-boxes .sum-chip span{max-width:210px;overflow:hidden;text-overflow:ellipsis}
+:root:root .pulse-boxes .sum-chip.total{border-color:color-mix(in srgb,var(--brand) 35%,var(--border))}
+:root:root .pulse-boxes .sum-chip.total b{color:var(--brand)}
+:root:root .pulse-boxes .sum-chip.static{cursor:default}
+:root:root .pulse-boxes .sum-chip.t-red b{color:#a3361f}
+:root:root .pulse-boxes .sum-chip.t-amber b{color:#a06200}
+:root:root .pulse-boxes .sum-chip[aria-pressed=true] b{color:inherit}
+:root:root .pulse-boxes .sum-group.on{border-color:var(--brand)}
+:root:root .pulse-boxes .sum-group.days .pulse-days{min-height:44px}
+
+/* Lists drawn like the register's rows (owner, 7 December 2026): flat lines split by a thin rule, no frame per line,
+   and the column names as a header row with its own line, solid while the list scrolls under it. */
+:root:root .story-list{row-gap:0;padding:0}
+:root:root .story-list>li.story-head{padding:8px 13px;font-size:13px;font-weight:600;background:var(--card);box-shadow:inset 0 -1px 0 var(--border);z-index:2}
+:root:root .story-list .story-row{border:0;border-bottom:1px solid color-mix(in srgb,var(--border) 75%,transparent);border-radius:0;background:none;box-shadow:none;padding:9px 13px;min-height:46px}
+:root:root .story-list .story-row:hover{background:color-mix(in srgb,var(--brand) 4%,transparent)}
+:root:root .story-list>li:last-child>.story-row,:root:root .story-list>li:last-child.story-row{border-bottom:0}
+:root:root .work-desk>.calm-sum.pulse-boxes{margin:4px 12px 8px}
+:root:root .sum-group-title{display:inline-flex;align-items:center;gap:4px}
+:root:root .sum-group-title>svg{width:13px;height:13px;flex:none}
+:root:root:root:root .story-list .story-row.client-card{box-shadow:none!important;background:none!important;border-radius:0!important;backdrop-filter:none!important;border-top:0!important;border-inline:0!important}
+:root:root:root:root .story-list .story-row.client-card:hover{background:color-mix(in srgb,var(--brand) 4%,transparent)!important}
+:root:root .team-stories{row-gap:0}
+:root:root .team-story{border:0;border-bottom:1px solid color-mix(in srgb,var(--border) 75%,transparent);border-radius:0;background:none;min-height:42px}
+:root:root .team-story-main{border-radius:0;padding-block:6px}
+:root:root .team-story-cols{padding:8px 11px;font-size:13px;font-weight:600;box-shadow:inset 0 -1px 0 var(--border);z-index:2}

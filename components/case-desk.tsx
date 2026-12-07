@@ -1,4 +1,4 @@
-import {createContext,lazy,Suspense,useContext,useMemo,useState} from 'react';
+import {Children,createContext,isValidElement,lazy,Suspense,useContext,useMemo,useState} from 'react';
 import {Printer,Plus,Save,ArrowUpLeft,AlertTriangle,FileSignature,CheckCircle2} from 'lucide-react';
 import {toast} from 'sonner';
 import {type CaseRecord,type Rules,DEFAULT_RULES,emptyCase,formatDate,todayISO,daysBetween,caseCode,caseState} from '@/lib/domain';
@@ -33,7 +33,9 @@ const ref=(c:CaseRecord)=>caseCode(c)||c.autoNumber||'بلا كود';
 const parties=(c:CaseRecord)=>`${clientName(c)||'—'} ضد ${c.opponent||'—'}`;
 const lawyersOf=(rs:CaseRecord[])=>[...new Set(rs.map(c=>String(c.lawyer||'').trim()).filter(Boolean))].sort();
 function CaseCell({c,onOpen}:{c:CaseRecord;onOpen:(c:CaseRecord)=>void}){return <button type="button" className="desk-case" onClick={()=>onOpen(c)}><b>{ref(c)}</b><small>{parties(c)}</small></button>}
-function Panel({title,note,actions,children}:{title:string;note?:string;actions?:React.ReactNode;children:React.ReactNode}){if(useContext(Bare))return <div className="desk-bare">{actions&&<div className="actions desk-bare-actions">{actions}</div>}{children}</div>;return <section className="panel desk-panel"><div className="panel-head"><div><h2 className="sr-only">{title}</h2>{note&&<p className="panel-note">{note}</p>}</div>{actions&&<div className="actions">{actions}</div>}</div><div className="panel-body">{children}</div></section>}
+function Panel({title,note,actions,children}:{title:string;note?:string;actions?:React.ReactNode;children:React.ReactNode}){if(useContext(Bare))return <div className="desk-bare">{actions&&<div className="actions desk-bare-actions">{actions}</div>}{children}</div>;// The summary strip in a card of its own above the list, as on the register (owner, 7 December 2026).
+ const all=Children.toArray(children),strip=all.filter(c=>isValidElement(c)&&c.type===PulseStrip),rest=all.filter(c=>!strip.includes(c));
+ return <>{strip}<section className="panel desk-panel"><div className="panel-head"><div><h2 className="sr-only">{title}</h2>{note&&<p className="panel-note">{note}</p>}</div>{actions&&<div className="actions">{actions}</div>}</div><div className="panel-body">{rest}</div></section></>}
 /** Prints like «رول الأحكام»: landscape, numbered rows, and column widths in proportion to `widths`. */
 function print(canExport:boolean,title:string,sub:string,headers:string[],rows:string[][],by:string,widths:number[]){if(!canExport)return;if(!printHtml(judgmentRollHtml(title,sub,headers,[['',rows.map(r=>r.map(c=>[c||'—',''] as [string,string]))]],formatDate(todayISO()),by,widths)))toast.error('اسمح بالنوافذ المنبثقة للطباعة.')}
 

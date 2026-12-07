@@ -135,11 +135,11 @@ export default function ClientDirectory({ clients, records, rules=DEFAULT_RULES,
   const stats = useMemo(() => clientStats(records, rules), [records, rules]), busiest = Math.max(1, ...[...stats.values()].map(t => t.cases));
   const { nav, step, enter, openItem: setSelected } = useListNav(filtered, selected, setSelectedRaw);
   return <><div className="list-desk"><div className="page-head"><div><div className="eyebrow">MAWATHEEQ / CLIENTS</div><h1>الموكلون</h1><p className="subtitle">ملف مستقل لكل جهة أو فرد، يجمع الأشخاص المرتبطين به وقضاياه.</p></div>{!readOnly&&<button className="btn primary" onClick={()=>setSelected(emptyClient())}><Plus/> إضافة موكل</button>}</div>
+    {!reviewing&&<ClientPulse clients={clients} stats={stats} reviewOnly={reviewOnly} onReviewOnly={v=>{setReviewOnly(v);setPage(1);}}/>}
     <section className="panel list-desk-panel"><div className="toolbar"><div className="searchbox"><Search/><input aria-label="بحث في الموكلين والأشخاص" placeholder="ابحث باسم الجهة أو أحد الأشخاص…" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/></div>
       <label className="checkbox-line"><input type="checkbox" checked={reviewOnly} onChange={e=>{setReviewOnly(e.target.checked);setPage(1);}}/> يحتاج مراجعة ({clients.filter(c=>c.needsReview||c.contacts.some(p=>p.needsReview)).length})</label>
       {!readOnly&&<button type="button" className={'btn'+(reviewing?' primary':'')} aria-pressed={reviewing} onClick={()=>setReviewing(r=>!r)}><CheckCheck size={15}/> {reviewing?'عرض القائمة':`مراجعة سريعة (${clients.filter(c=>c.needsReview).length})`}</button>}</div>
       {reviewing?<ClientReview clients={clients} counts={counts} canMerge={canMerge} onSaved={onSaved} onReload={onReload} onOpen={c=>setSelected(c)}/>:<>
-      <ClientPulse clients={clients} stats={stats} reviewOnly={reviewOnly} onReviewOnly={v=>{setReviewOnly(v);setPage(1);}}/>
       {filtered.length>0&&<ul className="story-list client-lines" aria-label="الموكلون">
        <li className="story-head" aria-hidden><span>الموكل</span><span>النوع</span><span>القضايا</span><span>النتائج</span><span>في التنفيذ</span><span>باختصار</span></li>
        {filtered.slice((current-1)*PER_PAGE,current*PER_PAGE).map(c=>{const t=stats.get(c.id),l=clientLine(c,t);
