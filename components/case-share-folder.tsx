@@ -1,22 +1,35 @@
 'use client';
-import {useEffect,useState} from 'react';
-import {Download,FileText,FolderOpen,HardDrive,LoaderCircle,RefreshCw,X} from 'lucide-react';
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {Download,ExternalLink,FileImage,FileSpreadsheet,FileText,FolderOpen,HardDrive,LoaderCircle,RefreshCw,Search,Upload,X} from 'lucide-react';
 import {toast} from 'sonner';
-import {filesRequest} from '@/lib/local-auth';
-import {formatSize} from '@/lib/case-files';
+import {caseFileRequest,fileRequest,filesRequest} from '@/lib/local-auth';
+import {formatSize,guessCategory,type CaseFile} from '@/lib/case-files';
+import {normalizeSearch} from '@/lib/case-browse';
 import type {FileItem,Store} from '@/lib/file-room';
 
-type State={step:'looking'}|{step:'away'}|{step:'none';code:string}|{step:'found';folders:string[];files:Record<string,FileItem[]>};
+type State={step:'looking'}|{step:'away'}|{step:'found';folders:string[];files:FileItem[]};
+type Kind='pdf'|'image'|'word'|'excel'|'text'|'other';
+type Shown={item:FileItem;kind:Kind;url?:string;blob?:Blob;rows?:string[][];sheets?:string[];sheet?:number;text?:string;error?:string;loading?:boolean;read?:(i:number)=>string[][]};
+
+const kindOf=(name:string):Kind=>/\.pdf$/i.test(name)?'pdf':/\.(png|jpe?g|gif|webp|bmp)$/i.test(name)?'image':/\.docx$/i.test(name)?'word':/\.(xlsx|xlsm|xls|csv)$/i.test(name)?'excel':/\.(txt|log)$/i.test(name)?'text':'other';
+const typeOf=(name:string)=>({pdf:'application/pdf',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',bmp:'image/bmp'} as Record<string,string>)[(/\.([a-z0-9]+)$/i.exec(name)?.[1]||'').toLowerCase()]||'application/octet-stream';
+const iconFor=(name:string)=>{const k=kindOf(name);return k==='image'?FileImage:k==='excel'?FileSpreadsheet:FileText};
+const day=(t:number)=>t?new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuwait',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(t)):'';
+const key=(f:FileItem)=>f.dir.join('/')+'/'+f.name;
 
 /**
- * The case's own folder on the office's network share (owner, 7 December 2026: «connect each case to its correct file
- * in the pc share»): «ملفات القضايا» is read through the files program, this browser's allowed folders or an office
- * computer answering from afar, and the folder of the case's code (or one carrying its code or numbers) is shown with
- * its papers. Nothing is written: the papers open here or download.
+ * The case's papers, all of them on the office's network share (owner, 7 December 2026: «just remove this old part then
+ * and switch it with the current one with all the abilities to see pdfs or any file on the side»): the case's folder in
+ * «ملفات القضايا» (its code, or a folder carrying its code or numbers) listed with a search and kinds read from the
+ * names, the chosen paper shown beside the list (PDF, pictures, Word, Excel, text), and new papers saved straight into
+ * that folder under the office's naming («name code.pdf»). Papers kept in the database before (the old upload area)
+ * are offered once to move into the folder, then taken out of the database.
  */
-export default function CaseShareFolder({code,autoNumber,caseNumber}:{code:string;autoNumber:string;caseNumber:string}){
+export default function CaseShareFolder({caseId,code,autoNumber,caseNumber,canEdit,onCount}:{caseId:string;code:string;autoNumber:string;caseNumber:string;canEdit:boolean;onCount?:(n:number)=>void}){
  const [state,setState]=useState<State>({step:'looking'}),[store,setStore]=useState<Store|null>(null),[round,setRound]=useState(0);
- const [view,setView]=useState<{name:string;url:string}|null>(null),[opening,setOpening]=useState('');
+ const [shown,setShown]=useState<Shown|null>(null),[query,setQuery]=useState(''),[category,setCategory]=useState('');
+ const [adding,setAdding]=useState(''),[dragging,setDragging]=useState(false),[old,setOld]=useState<CaseFile[]>([]),[moving,setMoving]=useState('');
+ const picker=useRef<HTMLInputElement>(null);
  useEffect(()=>{let live=true;
   (async()=>{
    const fr=await import('@/lib/file-room');
@@ -25,41 +38,131 @@ export default function CaseShareFolder({code,autoNumber,caseNumber}:{code:strin
    setStore(s);
    const names=await fr.caseFolderNames(s,round>0);
    const folders=fr.caseFolderMatches(names,{code,autoNumber,caseNumber}).slice(0,4);
-   if(!folders.length){if(live)setState({step:'none',code});return}
-   const files:Record<string,FileItem[]>={};
-   for(const f of folders)files[f]=await fr.filesIn(s,'cases',[f]).catch(()=>[]);
+   const files:FileItem[]=[];
+   for(const f of folders)files.push(...await fr.filesIn(s,'cases',[f]).catch(()=>[]));
+   files.sort((a,b)=>b.modified-a.modified||a.name.localeCompare(b.name,'ar'));
    if(live)setState({step:'found',folders,files});
   })().catch(()=>{if(live)setState({step:'away'})});
   return()=>{live=false}},[code,autoNumber,caseNumber,round]);
- useEffect(()=>()=>{if(view)URL.revokeObjectURL(view.url)},[view]);
+ useEffect(()=>{if(state.step==='found')onCount?.(state.files.length)},[state,onCount]);
+ // Papers still kept in the database from the old upload area: only to move them into the folder.
+ useEffect(()=>{let live=true;caseFileRequest<{files:CaseFile[]}>('list',{caseId}).then(r=>{if(live)setOld(r.files)}).catch(()=>undefined);return()=>{live=false}},[caseId,round]);
+ useEffect(()=>()=>{if(shown?.url)URL.revokeObjectURL(shown.url)},[shown?.url]);
+
+ const files=useMemo(()=>state.step==='found'?state.files:[],[state]);
+ const counts=useMemo(()=>{const m=new Map<string,number>();for(const f of files){const c=guessCategory(f.name);m.set(c,(m.get(c)||0)+1)}return m},[files]);
+ const list=useMemo(()=>{const q=normalizeSearch(query);return files.filter(f=>(!category||guessCategory(f.name)===category)&&(!q||normalizeSearch(f.name).includes(q)))},[files,category,query]);
+ const many=state.step==='found'&&state.folders.length>1;
+ const writable=canEdit&&!!store?.writes&&!!store.write;
+ const target=state.step==='found'&&state.folders[0]?state.folders[0]:code.trim();
 
  async function open(item:FileItem){
-  if(!store||opening)return;setOpening(item.name);
+  if(!store)return;const kind=kindOf(item.name);
+  setShown({item,kind,loading:true});
   try{const fr=await import('@/lib/file-room');
-   if(!/\.(pdf|png|jpe?g)$/i.test(item.name)){await fr.saveFile(store,item);return}
-   const b=await fr.readWhole(store,item),type=/\.pdf$/i.test(item.name)?'application/pdf':/\.png$/i.test(item.name)?'image/png':'image/jpeg';
-   setView(v=>{if(v)URL.revokeObjectURL(v.url);return{name:item.name,url:URL.createObjectURL(new Blob([b],{type}))}});
-  }catch(e){toast.error('تعذر فتح الملف: '+(e as Error).message)}finally{setOpening('')}
+   const b=await fr.readWhole(store,item);
+   let next:Shown={item,kind,blob:b};
+   if(kind==='pdf'||kind==='image')next={...next,url:URL.createObjectURL(new Blob([b],{type:typeOf(item.name)}))};
+   else if(kind==='text')next={...next,text:new TextDecoder().decode(await b.slice(0,400_000).arrayBuffer())};
+   else if(kind==='excel'){const X=await import('xlsx');const wb=X.read(await b.arrayBuffer(),{type:'array'});
+    const rows=(i:number)=>(X.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[i]],{header:1,blankrows:false,defval:''}) as unknown[][]).slice(0,500).map(r=>r.map(c=>String(c??'')));
+    next={...next,sheets:wb.SheetNames,sheet:0,rows:rows(0),read:rows}}
+   setShown(v=>v?.item===item?next:v);
+  }catch(e){setShown(v=>v?.item===item?{item,kind,error:(e as Error).message}:v)}
  }
  async function save(item:FileItem){if(!store)return;try{await (await import('@/lib/file-room')).saveFile(store,item)}catch(e){toast.error('تعذر تنزيل الملف: '+(e as Error).message)}}
+ /** A name not yet in the folder: «name code.pdf», then «name code (2).pdf». */
+ async function freeName(name:string,taken:Set<string>){
+  const fr=await import('@/lib/file-room');
+  const base=fr.endsWithCode(name,code)||!code?fr.safeName(name.replace(/\.[a-z0-9]{2,5}$/i,''))+(name.match(/\.[a-z0-9]{2,5}$/i)?.[0]||''):fr.suggestName(name,code);
+  const e=base.match(/\.[a-z0-9]{2,5}$/i)?.[0]||'',stem=base.slice(0,base.length-e.length);
+  let n=base;for(let i=2;taken.has(n.toLowerCase());i++)n=`${stem} (${i})${e}`;
+  taken.add(n.toLowerCase());return n;
+ }
+ async function add(chosen:File[]|FileList){
+  const all=Array.from(chosen).filter(f=>f.size>0);if(!all.length||!store?.write||adding)return;
+  if(!target){toast.error('لا يوجد كود للقضية لتسمية مجلدها.');return}
+  const taken=new Set(files.filter(f=>f.dir.join('/')===target).map(f=>f.name.toLowerCase()));let ok=0;const failed:string[]=[];
+  for(const f of all){setAdding(f.name);
+   try{const name=await freeName(f.name,taken);const r=await store.write('cases',[target],name,f,false);if(r.written)ok++;else failed.push(f.name)}
+   catch(e){failed.push(f.name+' ('+(e as Error).message+')')}}
+  setAdding('');
+  if(ok)toast.success(ok===1?`حُفظ الملف في «ملفات القضايا / ${target}»`:`حُفظت ${ok} ملفات في «ملفات القضايا / ${target}»`);
+  if(failed.length)toast.error('لم تُحفظ: '+failed.join('، '));
+  setRound(r=>r+1);
+ }
+ async function moveOld(){
+  if(!store?.write||moving||!target)return;
+  const taken=new Set(files.filter(f=>f.dir.join('/')===target).map(f=>f.name.toLowerCase()));let ok=0;
+  for(const f of old){setMoving(f.title||f.name);
+   try{const r=await fileRequest('case_download',{id:f.id});if(!r.url)throw new Error('لا رابط');
+    const res=await fetch(r.url);if(!res.ok)throw new Error('تعذر تنزيله');const blob=await res.blob();
+    if(blob.size!==f.size)throw new Error('لم يصل كاملاً');
+    const e=f.name.match(/\.[a-z0-9]{2,5}$/i)?.[0]||'',name=await freeName((f.title||f.name.replace(/\.[a-z0-9]{2,5}$/i,''))+e,taken);
+    const w=await store.write('cases',[target],name,blob,false);if(!w.written)throw new Error('لم يُكتب');
+    await fileRequest('case_delete',{id:f.id});ok++;
+   }catch(e){toast.error(`لم يُنقل «${f.title||f.name}»: ${(e as Error).message}`);break}}
+  setMoving('');if(ok)toast.success(`نُقل ${ok} من ${old.length} إلى «ملفات القضايا / ${target}»`);setRound(r=>r+1);
+ }
 
- const total=state.step==='found'?Object.values(state.files).reduce((n,l)=>n+l.length,0):0;
- return <section className="share-folder" aria-label="ملف القضية على شبكة المكتب">
-  <header className="share-folder-head"><HardDrive size={17} aria-hidden/><div><b>ملف القضية على شبكة المكتب</b>
-   <small>{state.step==='looking'?'جارٍ البحث في «ملفات القضايا»…':state.step==='away'?'لا يصل هذا الجهاز إلى مجلدات المكتب الآن':state.step==='none'?`لا يوجد مجلد باسم الكود ${state.code||'—'} أو برقم القضية`:`${state.folders.length===1?'مجلد واحد':state.folders.length+' مجلدات'} · ${total} ${total===1?'ملف':'ملفات'}`}</small></div>
+ return <section className={'share-folder case-docs'+(dragging?' over':'')} aria-label="مستندات القضية على شبكة المكتب"
+  onDragOver={writable?e=>{e.preventDefault();setDragging(true)}:undefined} onDragLeave={writable?e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setDragging(false)}:undefined}
+  onDrop={writable?e=>{e.preventDefault();setDragging(false);if(e.dataTransfer.files.length)void add(e.dataTransfer.files)}:undefined}>
+  <header className="share-folder-head"><HardDrive size={17} aria-hidden/><div><b>مستندات القضية</b>
+   <small>{state.step==='looking'?'جارٍ البحث في «ملفات القضايا»…':state.step==='away'?'لا يصل هذا الجهاز إلى مجلدات المكتب الآن':!state.folders.length?`لا يوجد بعد مجلد باسم الكود ${code||'—'} في «ملفات القضايا»`:<bdi>ملفات القضايا / {state.folders.join('، ')} · {files.length} {files.length===1?'ملف':'ملفات'}</bdi>}</small></div>
+   {writable&&state.step==='found'&&<><button type="button" className="btn primary" disabled={!!adding} onClick={()=>picker.current?.click()}>{adding?<><LoaderCircle className="spin" size={15}/> جارٍ الحفظ…</>:<><Upload size={15}/> إضافة مستندات</>}</button>
+    <input ref={picker} type="file" multiple hidden aria-label="اختيار ملفات للقضية" onChange={e=>{if(e.target.files)void add(e.target.files);e.target.value=''}}/></>}
    <button type="button" className="icon-btn" title="إعادة البحث" aria-label="إعادة البحث في مجلدات المكتب" disabled={state.step==='looking'} onClick={()=>{setState({step:'looking'});setRound(r=>r+1)}}>{state.step==='looking'?<LoaderCircle className="spin" size={15}/>:<RefreshCw size={15}/>}</button></header>
   {state.step==='away'&&<p className="muted share-folder-note">شغّل «برنامج الملفات» على جهاز المكتب، أو اسمح بمجلداته من صفحة «الملفات»، ثم أعد البحث.</p>}
+  {old.length>0&&<p className="share-folder-old" role="status"><b>{old.length} {old.length===1?'مستند قديم محفوظ':'مستندات قديمة محفوظة'} في قاعدة البيانات</b><span>تُنقل إلى مجلد القضية على الشبكة ثم تُحذف من قاعدة البيانات.</span>
+   {writable&&state.step==='found'?<button type="button" className="btn" disabled={!!moving} onClick={()=>void moveOld()}>{moving?<><LoaderCircle className="spin" size={15}/> <bdi>{moving}</bdi></>:'نقلها إلى مجلد القضية'}</button>:<small className="muted">يتم النقل من جهاز يصل إلى مجلدات المكتب.</small>}</p>}
   {state.step==='found'&&<div className="share-folder-body">
-   <ul className="share-folder-list">{state.folders.map(f=><li key={f}>
-    <p className="share-folder-name"><FolderOpen size={14} aria-hidden/><bdi>ملفات القضايا / {f}</bdi>{f!==code&&<span className="tag">مطابق بالاسم</span>}</p>
-    {!state.files[f].length?<p className="muted">المجلد فارغ.</p>:<ol>{state.files[f].map(x=><li key={x.name} className={view?.name===x.name?'on':''}>
-     <button type="button" className="case-file-open" onClick={()=>void open(x)} aria-label={'عرض '+x.name}>{opening===x.name?<LoaderCircle className="spin" size={14}/>:<FileText size={14}/>}<bdi>{x.name}</bdi></button>
-     <small className="mono">{formatSize(x.size)}</small>
+   <section className="share-folder-list" aria-label="ملفات القضية">
+    <label className="case-files-search"><Search size={15}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="ابحث في أسماء الملفات" aria-label="بحث في مستندات القضية"/></label>
+    {counts.size>1&&<div className="case-files-cats" role="tablist" aria-label="أنواع المستندات">
+     <button type="button" role="tab" aria-selected={!category} className={'chip'+(category?'':' active')} onClick={()=>setCategory('')}>الكل <b>{files.length}</b></button>
+     {[...counts].sort((a,b)=>b[1]-a[1]).map(([c,n])=><button key={c} type="button" role="tab" aria-selected={category===c} className={'chip'+(category===c?' active':'')} onClick={()=>setCategory(category===c?'':c)}>{c} <b>{n}</b></button>)}</div>}
+    {!files.length?<p className="muted case-files-empty"><FolderOpen size={18}/> {state.folders.length?'مجلد القضية فارغ.':'لا توجد مستندات للقضية بعد.'}{writable?' اسحب الملفات إلى هنا أو اضغط «إضافة مستندات».':''}</p>
+    :!list.length?<p className="muted case-files-empty">لا توجد ملفات مطابقة.</p>
+    :<ol>{list.map(x=>{const Icon=iconFor(x.name);return <li key={key(x)} className={shown&&key(shown.item)===key(x)?'on':''}>
+     <button type="button" className="case-file-open" onClick={()=>void open(x)} aria-label={'عرض '+x.name}><Icon size={15}/><span><bdi>{x.name}</bdi><small>{day(x.modified)}{day(x.modified)?' · ':''}{formatSize(x.size)}{many?<> · <bdi>{x.dir.join('/')}</bdi></>:null}</small></span></button>
      <button type="button" className="icon-btn" title="تنزيل" aria-label={'تنزيل '+x.name} onClick={()=>void save(x)}><Download size={14}/></button>
-    </li>)}</ol>}
-   </li>)}</ul>
-   {view&&<aside className="share-folder-view" aria-label={'عرض '+view.name}><header><b><bdi>{view.name}</bdi></b><button type="button" className="icon-btn" aria-label="إغلاق العرض" onClick={()=>setView(null)}><X size={15}/></button></header>
-    {/\.pdf$/i.test(view.name)?<iframe src={view.url} title={view.name}/>:<img src={view.url} alt={view.name}/>}</aside>}
+    </li>})}</ol>}
+    {dragging&&<p className="share-folder-drop"><Upload size={18}/> أفلت الملفات لحفظها في «ملفات القضايا / {target}»</p>}
+   </section>
+   <Viewer shown={shown} onClose={()=>setShown(null)} onSave={save} onSheet={i=>setShown(v=>v?.read?{...v,sheet:i,rows:v.read(i)}:v)}/>
   </div>}
  </section>;
+}
+
+/** The chosen paper beside the list: PDFs and pictures as they are, Word laid out as it prints, Excel as a table, text as text. */
+function Viewer({shown,onClose,onSave,onSheet}:{shown:Shown|null;onClose:()=>void;onSave:(f:FileItem)=>void;onSheet:(i:number)=>void}){
+ const host=useRef<HTMLDivElement>(null),area=useRef<HTMLDivElement>(null);
+ useEffect(()=>{if(shown?.kind!=='word'||!shown.blob||!host.current)return;let live=true;const el=host.current;
+  (async()=>{const {openWord}=await import('@/lib/word-preview'),{renderDocument}=await import('@/lib/word-render');const d=await openWord(shown.blob!);if(live)renderDocument(d.zip,d.dom,d.texts,el)})()
+   .catch(()=>{if(live)el.textContent='تعذر عرض ملف Word هذا. نزّله لفتحه في Word.'});
+  return()=>{live=false;el.replaceChildren()}},[shown]);
+ // A Word page is scaled to the viewer's width (never a sideways scroll).
+ useLayoutEffect(()=>{const box=area.current,page=host.current;if(!box||!page||shown?.kind!=='word')return;
+  const fit=()=>{const w=parseFloat(page.querySelector<HTMLElement>('.wd-sheet')?.style.width||'')||794;page.style.zoom=String(Math.min(1,(box.clientWidth-16)/(w+16)))};
+  const ro=new ResizeObserver(fit),mo=new MutationObserver(fit);ro.observe(box);mo.observe(page,{childList:true});fit();return()=>{ro.disconnect();mo.disconnect()}},[shown]);
+ if(!shown)return <aside className="case-files-preview empty share-folder-view"><FolderOpen size={28}/><p>اختر ملفاً من القائمة لعرضه هنا.</p></aside>;
+ const {item,kind}=shown;
+ return <aside className="case-files-preview share-folder-view" aria-label={'عرض '+item.name}>
+  <header><div><b><bdi>{item.name}</bdi></b><small>{guessCategory(item.name)} · {formatSize(item.size)}</small></div>
+   <span>{shown.url&&<a className="icon-btn" href={shown.url} target="_blank" rel="noopener noreferrer" title="فتح في نافذة جديدة" aria-label="فتح في نافذة جديدة"><ExternalLink size={15}/></a>}
+    <button type="button" className="icon-btn" title="تنزيل" aria-label="تنزيل المستند" onClick={()=>onSave(item)}><Download size={15}/></button>
+    <button type="button" className="icon-btn" title="إغلاق العرض" aria-label="إغلاق العرض" onClick={onClose}><X size={15}/></button></span></header>
+  {shown.sheets&&shown.sheets.length>1&&<nav className="share-sheet-tabs" aria-label="أوراق الملف">{shown.sheets.map((s,i)=><button key={s+i} type="button" className={'chip'+(shown.sheet===i?' active':'')} onClick={()=>onSheet(i)}><bdi>{s}</bdi></button>)}</nav>}
+  <div ref={area} className={'case-files-frame kind-'+kind}>
+   {shown.error?<p className="notice">{shown.error}</p>
+   :shown.loading?<p className="muted"><LoaderCircle className="spin" size={15}/> جارٍ فتح الملف…</p>
+   :kind==='pdf'?<iframe src={shown.url} title={item.name}/>
+   :kind==='image'?<img src={shown.url} alt={item.name}/>
+   :kind==='word'?<div className="share-word" ref={host}/>
+   :kind==='excel'?<div className="share-sheet"><table><tbody>{(shown.rows||[]).map((r,i)=><tr key={i}>{r.map((c,j)=><td key={j} dir="auto">{c}</td>)}</tr>)}</tbody></table>{!shown.rows?.length&&<p className="muted">الورقة فارغة.</p>}</div>
+   :kind==='text'?<pre className="share-text" dir="auto">{shown.text}</pre>
+   :<div className="case-files-noview"><FileText size={30}/><p>لا يمكن عرض هذا النوع داخل البرنامج.</p><button type="button" className="btn" onClick={()=>onSave(item)}><Download size={15}/> تنزيل الملف</button></div>}
+  </div>
+ </aside>;
 }

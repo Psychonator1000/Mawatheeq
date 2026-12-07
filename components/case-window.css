@@ -190,3 +190,38 @@
 }
 :root:root:root .copy-chip.icon-only{padding:0!important;gap:0!important;width:22px;height:22px;min-width:22px;flex:none;box-shadow:none}
 :root:root:root .copy-chip.icon-only svg{width:13px!important;height:13px!important;opacity:1!important;margin:0}
+
+/* The case's papers on the share (owner, 7 December 2026: the old database upload area replaced by the share folder,
+   with every paper shown beside the list): the list on the right, the viewer filling the rest of the window. */
+:root:root:root:root .case-window .share-folder.case-docs{display:flex;flex-direction:column;padding:0;min-height:0}
+:root .case-docs .share-folder-head .btn{flex:none}
+:root .case-docs.over{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 18%,transparent)}
+:root .share-folder-old{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0;padding:8px 14px;font-size:12.5px;background:color-mix(in srgb,#d97706 9%,var(--card));border-bottom:1px solid var(--border)}
+:root .share-folder-old>span{color:var(--muted-foreground);flex:1;min-width:200px}
+:root:root .case-docs .share-folder-body{flex:1;display:grid;grid-template-columns:minmax(260px,.8fr) minmax(0,1.5fr);min-height:min(560px,70vh)}
+:root:root .case-docs .share-folder-list{display:flex;flex-direction:column;gap:8px;max-height:none;overflow:hidden;padding:10px 12px;position:relative}
+:root:root .case-docs .share-folder-list>ol{flex:1;overflow:auto;margin:0;padding:0;list-style:none;display:grid;align-content:start;gap:2px}
+:root:root .case-docs .share-folder-list ol li{display:flex;align-items:center;gap:6px;padding:5px 6px;border-radius:8px}
+:root:root .case-docs .share-folder-list ol li.on{background:color-mix(in srgb,var(--brand) 12%,transparent)}
+:root:root .case-docs .share-folder-list ol li:hover:not(.on){background:color-mix(in srgb,var(--brand) 6%,transparent)}
+:root:root .case-docs .case-file-open{flex:1;min-width:0;display:flex;align-items:flex-start;gap:8px;text-align:start;background:none;border:0;padding:0;cursor:pointer;color:inherit;font:inherit;font-size:13px}
+:root:root .case-docs .case-file-open>svg{flex:none;margin-top:2px;color:var(--brand)}
+:root:root .case-docs .case-file-open>span{display:grid;min-width:0}
+:root:root .case-docs .case-file-open bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:root:root .case-docs .case-file-open small{color:var(--muted-foreground);font-size:11.5px}
+:root:root .case-docs .share-folder-list .icon-btn{flex:none;width:28px;height:28px;margin:0}
+:root .share-folder-drop{position:absolute;inset:6px;display:grid;place-content:center;justify-items:center;gap:6px;margin:0;border:2px dashed var(--brand);border-radius:12px;background:color-mix(in srgb,var(--brand) 8%,var(--card));color:var(--brand);font-weight:700;text-align:center;padding:10px}
+:root:root .case-docs .share-folder-view{position:static;border:0;border-inline-start:1px solid var(--border);border-radius:0;height:auto;min-height:0}
+:root:root .case-docs .share-folder-view.empty{display:flex}
+:root:root .case-docs .case-files-frame{overflow:auto}
+:root:root .case-docs .case-files-frame iframe{height:100%;min-height:520px}
+:root .share-word{align-self:start;justify-self:center;padding:8px}
+:root .case-files-frame.kind-word,:root .case-files-frame.kind-excel,:root .case-files-frame.kind-text{place-items:start stretch}
+:root .share-sheet{overflow:auto;max-height:100%;background:var(--card)}
+:root .share-sheet table{border-collapse:collapse;font-size:12.5px}
+:root .share-sheet td{border:1px solid var(--border);padding:3px 8px;white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis}
+:root .share-sheet tr:first-child td{background:color-mix(in srgb,var(--brand) 7%,var(--card));font-weight:700}
+:root .share-text{margin:0;padding:12px 14px;white-space:pre-wrap;font-size:13px;background:var(--card);min-height:100%}
+:root .share-sheet-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:6px 10px;border-bottom:1px solid var(--border)}
+@container (max-width:860px){:root:root .case-docs .share-folder-body{grid-template-columns:1fr}:root:root .case-docs .share-folder-list>ol{max-height:260px}:root:root .case-docs .share-folder-view{border-inline-start:0;border-top:1px solid var(--border);min-height:60vh}}
+@media (max-width:900px){:root:root .case-docs .share-folder-body{grid-template-columns:1fr}:root:root .case-docs .share-folder-list>ol{max-height:260px}:root:root .case-docs .share-folder-view{border-inline-start:0;border-top:1px solid var(--border);min-height:60vh}}

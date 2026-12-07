@@ -64,7 +64,7 @@ async function wireFixture(ctx){
   // Case documents: a signed upload stores the object (the database checks it exists before saving the record).
   if(url.pathname.includes('/storage/v1/object/upload/sign/mawatheeq-case-files/')){const path=decodeURIComponent(url.pathname.split('/mawatheeq-case-files/')[1]);caseUploads.push(path);
    if(/^cases\/[0-9a-f]{32}\/[0-9a-f-]{36}$/.test(path))await db.exec(`reset role;insert into storage.objects(bucket_id,name) values('mawatheeq-case-files','${path}');set role anon`);return route.fulfill({json:{Key:'mawatheeq-case-files/'+path}})}
-  if(url.pathname.includes('/storage/v1/object/sign/mawatheeq-case-files/'))return route.fulfill({contentType:'application/pdf',body:'%PDF-1.4 synthetic'});
+  if(url.pathname.includes('/storage/v1/object/sign/mawatheeq-case-files/'))return route.fulfill({contentType:'application/pdf',headers:{'access-control-allow-origin':'*'},body:'%PDF-1.4 synthetic'});
   const name=url.pathname.split('/').pop();const body=req.postDataJSON();
   // The «passkey» edge function: its own checks (supabase/functions/passkey/core.ts) on this database, for the address
   // the page was opened at (a passkey belongs to a site name, so the passkey run opens the app at «localhost»).
@@ -388,36 +388,38 @@ await page.keyboard.press('Escape');await lv.waitFor({state:'hidden'});
  await page.keyboard.press('Escape');await sw.waitFor({state:'hidden'});
  await page.evaluate(()=>{location.hash='cases'});const row=page.locator('.case-row').filter({hasText:'TOOL-1'}).first();await row.waitFor();
  assert.equal(await row.locator('.hearing-chip').count(),0,'A cancelled hearing no longer shows as the next session in the case list');}
-// Case documents: several files chosen at once, each with a title, category and date; filtered by category, previewed, edited and deleted.
-{await page.keyboard.press('Control+k');const qs=page.getByRole('dialog',{name:'بحث سريع'});await qs.getByRole('combobox').fill('TOOL-1');await qs.getByRole('option',{name:/TOOL-1/}).first().click();
+// Case documents on the office's share (owner, 7 December 2026: the old database upload area replaced by the case's
+// folder in «ملفات القضايا», every paper shown beside the list): here the share is the browser's own storage. A paper
+// opens beside the list, new ones are saved into the folder under «name code», and a paper still kept in the database
+// is moved into the folder and taken out of the database.
+{const token=login.token;const up=await rpc('mawatheeq_case_file_request',[token,'upload',JSON.stringify({caseId:'tools-case-1',size:18,mime:'application/pdf'})]);
+ await db.exec(`reset role;insert into storage.objects(bucket_id,name) values('mawatheeq-case-files','${up.path}');set role anon`);
+ await rpc('mawatheeq_case_file_request',[token,'add',JSON.stringify({caseId:'tools-case-1',path:up.path,name:'old.pdf',size:18,mime:'application/pdf',title:'مذكرة قديمة',category:'مذكرات',docDate:'2026-10-01'})]);
+ await page.evaluate(async()=>{const root=await navigator.storage.getDirectory();for await(const [n] of root.entries())await root.removeEntry(n,{recursive:true});
+  const roots={};for(const k of ['inbox','daily','cases','orders'])roots[k]=await root.getDirectoryHandle(k,{create:true});window.__mawatheeqFileRoots=roots;
+  const put=async(dir,name,text)=>{const f=await dir.getFileHandle(name,{create:true});const w=await f.createWritable();await w.write(new Blob([text],{type:'application/pdf'}));await w.close()};
+  const c=await roots.cases.getDirectoryHandle('TOOL-1',{create:true});await put(c,'صحيفة الدعوى TOOL-1.pdf','%PDF-1.4 claim');await put(c,'حكم أول درجة TOOL-1.pdf','%PDF-1.4 judgment')});
+ await page.keyboard.press('Control+k');const qs=page.getByRole('dialog',{name:'بحث سريع'});await qs.getByRole('combobox').fill('TOOL-1');await qs.getByRole('option',{name:/TOOL-1/}).first().click();
  const sw=page.locator('[data-record-window]');await sw.locator('.case-pin').getByText('TOOL-1',{exact:true}).waitFor();
  // Who made the case, on its own panel (owner, 19 November 2026: «tell who created the files and who made each change»).
  await sw.locator('.case-authors').getByText(/^أنشأها /).waitFor({timeout:15000});assert.match(await sw.locator('.case-authors').innerText(),/أنشأها\s+\S+/);
- await sw.getByRole('tab',{name:/^المستندات/}).click();await sw.getByText('لا توجد مستندات مرفوعة لهذه القضية بعد.').waitFor();
- const pdf=Buffer.from('%PDF-1.4 synthetic');
- await sw.getByLabel('اختيار ملفات للقضية').setInputFiles([{name:'مذكرة دفاع.pdf',mimeType:'application/pdf',buffer:pdf},{name:'حافظة مستندات خبرة.pdf',mimeType:'application/pdf',buffer:pdf},
-  {name:'صورة العقد.png',mimeType:'image/png',buffer:Buffer.from('89504e47','hex')},{name:'برنامج.exe',mimeType:'application/x-msdownload',buffer:Buffer.from('MZ')}]);
- await page.getByText(/لم تُضف هذه الملفات: برنامج\.exe/).waitFor();
- const queue=sw.locator('.case-files-queue');await queue.getByText('3 ملفات بانتظار الرفع').waitFor();
- assert.equal(await queue.getByLabel('تصنيف المستند 1',{exact:true}).inputValue(),'مذكرات','The category is guessed from the file name');
- assert.equal(await queue.getByLabel('تصنيف المستند 2',{exact:true}).inputValue(),'حوافظ مستندات');
- assert.equal(await queue.getByLabel('عنوان المستند 1',{exact:true}).inputValue(),'مذكرة دفاع','The title starts as the file name');
- await queue.getByLabel('عنوان المستند 3',{exact:true}).fill('صورة عقد التوريد');
- await page.screenshot({path:artifacts+'/case-files-queue.png'});
- await queue.getByRole('button',{name:'رفع 3 ملفات'}).click();await sw.locator('.case-files-table').getByText('صورة عقد التوريد').waitFor();
- await queue.waitFor({state:'detached'});assert.equal(caseUploads.length,3,'Each file is uploaded');
- assert.equal(await sw.locator('.case-files-table tbody tr').count(),3);
- await sw.locator('.case-files-cats').getByRole('tab',{name:/^مذكرات/}).click();assert.equal(await sw.locator('.case-files-table tbody tr').count(),1,'Categories filter the list');
- await sw.locator('.case-files-cats').getByRole('tab',{name:/^الكل/}).click();
- await sw.getByRole('button',{name:'عرض مذكرة دفاع'}).click();const frame=sw.locator('.case-files-preview iframe');await frame.waitFor();
- assert.match(await frame.getAttribute('src'),/mawatheeq-case-files\/cases\//,'A PDF opens beside the list');
- await page.screenshot({path:artifacts+'/case-files.png'});
- await sw.getByRole('button',{name:'تعديل مذكرة دفاع'}).click();const dlg=page.getByRole('alertdialog');await dlg.getByLabel('عنوان المستند',{exact:true}).fill('مذكرة دفاع منا');
- await dlg.getByRole('button',{name:'حفظ',exact:true}).click();await sw.locator('.case-files-table').getByText('مذكرة دفاع منا').waitFor();
- await sw.getByRole('button',{name:'حذف صورة عقد التوريد'}).click();await page.getByRole('alertdialog').getByRole('button',{name:'حذف المستند'}).click();
- await sw.locator('.case-files-table').getByText('صورة عقد التوريد').waitFor({state:'detached'});assert.equal(caseRemoved.length,1,'Deleting removes the stored file');
- const kept=await rpc('mawatheeq_case_file_request',[login.token,'list',JSON.stringify({caseId:'tools-case-1'})]);
- assert.deepEqual(kept.files.map(f=>f.title).sort(),['حافظة مستندات خبرة','مذكرة دفاع منا'].sort());
+ await sw.getByRole('tab',{name:/^المستندات/}).click();const docs=sw.locator('.case-docs');
+ await docs.getByText('صحيفة الدعوى TOOL-1.pdf').waitFor();assert.equal(await sw.locator('.case-files-drop').count(),0,'The old database upload area is gone');
+ await docs.getByText('اختر ملفاً من القائمة لعرضه هنا.').waitFor();
+ await docs.getByRole('button',{name:'عرض حكم أول درجة TOOL-1.pdf'}).click();const frame=docs.locator('.share-folder-view iframe');await frame.waitFor();
+ assert.match(await frame.getAttribute('src'),/^blob:/,'A PDF from the share opens beside the list');
+ await docs.getByRole('tab',{name:/^أحكام/}).click();assert.equal(await docs.locator('.share-folder-list li').count(),1,'Kinds read from the names filter the list');
+ await docs.getByRole('tab',{name:/^الكل/}).click();await docs.getByLabel('بحث في مستندات القضية').fill('صحيفه');assert.equal(await docs.locator('.share-folder-list li').count(),1,'The search reads the names');
+ await docs.getByLabel('بحث في مستندات القضية').fill('');
+ await docs.getByLabel('اختيار ملفات للقضية').setInputFiles([{name:'مذكرة دفاع.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4 memo')}]);
+ await docs.getByText('مذكرة دفاع TOOL-1.pdf').waitFor();
+ // The paper kept in the database before: moved into the folder, then gone from the database.
+ await docs.getByText('1 مستند قديم محفوظ في قاعدة البيانات').waitFor();await page.screenshot({path:artifacts+'/case-files.png'});
+ await docs.getByRole('button',{name:'نقلها إلى مجلد القضية'}).click();await docs.getByText('مذكرة قديمة TOOL-1.pdf').waitFor();
+ await docs.locator('.share-folder-old').waitFor({state:'detached'});assert.equal(caseRemoved.length,1,'The moved paper is taken out of the database');
+ const kept=await rpc('mawatheeq_case_file_request',[token,'list',JSON.stringify({caseId:'tools-case-1'})]);assert.equal(kept.files.length,0);
+ const names=await page.evaluate(async()=>{const d=await (await (await navigator.storage.getDirectory()).getDirectoryHandle('cases')).getDirectoryHandle('TOOL-1');const o=[];for await(const [n] of d.entries())o.push(n);return o.sort()});
+ assert.deepEqual(names,['حكم أول درجة TOOL-1.pdf','صحيفة الدعوى TOOL-1.pdf','مذكرة دفاع TOOL-1.pdf','مذكرة قديمة TOOL-1.pdf'].sort());
  await page.keyboard.press('Escape');await sw.waitFor({state:'hidden'});}
 // Court roll import: a synthetic roll with one case already in the register (TOOL-2, automatic number 7002) and one new.
 {const X=createRequire(import.meta.url)('xlsx');const row=cells=>{const r=Array(81).fill('');for(const [k,v] of Object.entries(cells))r[k]=v;return r};
