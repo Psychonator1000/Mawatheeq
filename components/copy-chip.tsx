@@ -3,8 +3,8 @@ import {Check,Copy} from 'lucide-react';
 import {copyText} from '@/lib/polyfills';
 
 /** A small chip that copies a reference number with one click and confirms it briefly. */
-export default function CopyChip({label,value}:{label:string;value:string}){
+export default function CopyChip({label,value,iconOnly=false}:{label:string;value:string;iconOnly?:boolean}){
  const [copied,setCopied]=useState(false);
  if(!value)return null;
- return <button type="button" className={'copy-chip'+(copied?' copied':'')} aria-label={`نسخ ${label}: ${value}`} title={`نسخ ${label}`} onClick={()=>void copyText(value).then(()=>{setCopied(true);setTimeout(()=>setCopied(false),1400)},()=>undefined)}>{copied?<Check/>:<Copy/>}{value}</button>;
+ return <button type="button" className={'copy-chip'+(iconOnly?' icon-only':'')+(copied?' copied':'')} aria-label={`نسخ ${label}: ${value}`} title={`نسخ ${label}`} onClick={e=>{e.stopPropagation();void copyText(value).then(()=>{setCopied(true);setTimeout(()=>setCopied(false),1400)},()=>undefined)}}>{copied?<Check/>:<Copy/>}{iconOnly?null:value}</button>;
 }
