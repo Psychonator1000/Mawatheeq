@@ -1,0 +1,32 @@
+// Administrative work «مؤجل / منجز / غير منجز» with the reason when not done (owner's boss, 7 December 2026). Synthetic data.
+import fs from 'node:fs';import assert from 'node:assert/strict';
+import { PGlite } from '@electric-sql/pglite';import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
+import { workBucket, workClosed, workNoteNeeded, WORK_STATUSES } from '../lib/office.ts';
+const db=new PGlite({extensions:{pgcrypto}});
+await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
+create schema auth;create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+grant usage on schema auth to anon,authenticated,service_role;
+create schema storage;create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text references storage.buckets(id),name text);
+alter table storage.objects enable row level security;grant usage on schema storage to anon,authenticated,service_role;grant select,insert,update,delete on storage.objects to anon,authenticated;`);
+for(const f of fs.readdirSync('supabase/migrations').filter(f=>f.endsWith('.sql')).sort())await db.exec(fs.readFileSync('supabase/migrations/'+f,'utf8'));
+// Run again: nothing changes the second time.
+await db.exec(fs.readFileSync('supabase/migrations/20270115000000_work_outcomes.sql','utf8'));
+await db.query("insert into mawatheeq_private.accounts(username,password_hash,must_change_password) values ('w_owner',extensions.crypt($1,extensions.gen_salt('bf',4)),false)",['Synthetic-password-123']);
+await db.exec("insert into public.mawatheeq_members(user_id,role) select id,'owner' from mawatheeq_private.accounts;set role anon");
+const rpc=async(name,args)=>(await db.query(`select public.${name}(${args.map((_,i)=>'$'+(i+1)).join(',')}) result`,args)).rows[0].result;
+const login=await rpc('mawatheeq_local_login',['w_owner','Synthetic-password-123']);
+const me=(await rpc('mawatheeq_office_request',[login.token,'context','{}'])).user.id;
+const item={id:'00000000-0000-4000-8000-000000000001',revision:0,caseId:'',title:'تجديد رخصة',kind:'task',dueDate:'2026-12-07',dueTime:'',assigneeId:me,priority:'normal',status:'postponed',location:'',notes:'',completionNote:'بانتظار الموكل'};
+const saved=await rpc('mawatheeq_office_request',[login.token,'save_work',JSON.stringify({item})]);
+assert.equal(saved.status,'postponed','Postponed is kept');
+await assert.rejects(()=>rpc('mawatheeq_office_request',[login.token,'save_work',JSON.stringify({item:{...item,revision:saved.revision,status:'not_done',completionNote:' '}})]),/سبب عدم الإنجاز/,'Not done needs its reason');
+const over=await rpc('mawatheeq_office_request',[login.token,'save_work',JSON.stringify({item:{...item,revision:saved.revision,status:'not_done',completionNote:'الموكل لم يرسل الأوراق'}})]);
+assert.equal(over.status,'not_done');assert.equal(over.completionNote,'الموكل لم يرسل الأوراق');
+await assert.rejects(()=>rpc('mawatheeq_office_request',[login.token,'save_work',JSON.stringify({item:{...item,id:'00000000-0000-4000-8000-000000000002',status:'whatever'}})]),/حالتها/,'Other statuses still refused');
+assert.equal(workBucket({status:'not_done',dueDate:'2026-12-01'},'2026-12-07'),'closed','Not done is over');
+assert.equal(workBucket({status:'postponed',dueDate:'2026-12-01'},'2026-12-07'),'overdue','Postponed is still open');
+assert.ok(workClosed('not_done')&&!workClosed('postponed')&&workNoteNeeded('not_done')&&!workNoteNeeded('postponed'));
+assert.equal(WORK_STATUSES.done,'منجز');assert.equal(WORK_STATUSES.not_done,'غير منجز');assert.equal(WORK_STATUSES.postponed,'مؤجل');
+console.log('Passed work outcomes: postponed, done and not done with its reason, and the server refusing anything else.');

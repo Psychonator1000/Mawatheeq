@@ -94,7 +94,7 @@ export default function CaseSessions({courts,c,canEdit,canSchedule,canManage=fal
     {needsNext&&<><DateField label={d?.next==='judgment'?'موعد النطق بالحكم':'موعد الجلسة القادمة'} value={s.nextDate} onChange={v=>set('nextDate',v)}/><Field label="الوقت (اختياري)" type="time" value={s.nextTime} onChange={v=>set('nextTime',v)}/></>}
    </div>
    {needsNext&&canSchedule&&!editing&&<label className="checkbox-line"><input type="checkbox" checked={schedule} onChange={e=>setSchedule(e.target.checked)}/> <CalendarPlus size={15}/> أضف الجلسة القادمة إلى «المهام والجلسات» مع تنبيه في موعدها</label>}
-   {d?.judgment&&!editing&&<p className="subtitle"><Scale size={14}/> بعد التسجيل يُفتح «بيانات الحكم» لتسجيل الحكم ومنطوقه.</p>}
+   {d?.judgment&&!editing&&<p className="subtitle"><Scale size={14}/> بعد التسجيل يُفتح «بيانات القضية» لتسجيل الحكم ومنطوقه.</p>}
    {s.nextDate&&s.nextDate<s.date&&<p className="notice">موعد الجلسة القادمة قبل تاريخ هذه الجلسة.</p>}
    <Needs items={[!s.date&&'اختر «تاريخ الجلسة»',!s.decision&&'اختر «قرار الجلسة»',needsNext&&!s.nextDate&&`اختر «${d?.next==='judgment'?'موعد النطق بالحكم':'موعد الجلسة القادمة'}»`]}/>
    <div className="form-actions"><button type="submit" className="btn primary" disabled={!ready||busy||saving}>{saving?'جارٍ الحفظ…':editing?'حفظ التعديل':'تسجيل الجلسة'}</button>

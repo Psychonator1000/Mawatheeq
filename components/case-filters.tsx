@@ -4,7 +4,7 @@ import { useId, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import type { ClientEntity } from '@/lib/clients';
 import type { CaseRecord } from '@/lib/domain';
-import { caseMonth, fileStatusOf, MONTH_NAMES, type CaseFilters } from '@/lib/case-browse';
+import { caseMonth, CASE_FILE_STATUSES, fileStatusOf, MONTH_NAMES, type CaseFilters } from '@/lib/case-browse';
 import {SelectList} from './filter-select';
 import {arCompare,arNumericCompare,DEFAULT_RULES,type Rules} from '@/lib/domain';
 import ExtraFilterFields from './case-extra-filters';
@@ -49,6 +49,8 @@ export default function CaseFilterFields({ records, inView, extraBase, rules = D
     for (const c of list) { if (!String(c.lawyer ?? '').trim()) none++; const k = fileStatusOf(c) || '-'; st.set(k, (st.get(k) || 0) + 1); }
     // A status chosen stays listed, with its count here, even when none of these cases has it.
     if (filters.fileStatus && !st.has(filters.fileStatus)) st.set(filters.fileStatus, 0);
+    // Every status the office chooses from is offered, even before a case carries it.
+    for (const k of CASE_FILE_STATUSES) if (!st.has(k)) st.set(k, 0);
     return { none, set: list.length - none, statuses: [...st.entries()].sort((a, b) => b[1] - a[1]) }; }, [records, inView, filters.fileStatus]);
   const codeHints = useMemo(() => hints(options.codes, filters.code), [options.codes, filters.code]);
   const opponentHints = useMemo(() => hints(options.opponents, filters.opponent), [options.opponents, filters.opponent]);

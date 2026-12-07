@@ -1,6 +1,6 @@
 import {formatDate,todayISO} from './domain';
 import {getWordTemplate} from './client-api';
-import {genderLine,genderWords,handwrittenBlanks,nationalityPhrase,paperAddress,partyGender,partyNames,withAllParties,inPaperOrder,paperEvidence,type CollectionParty,type DocumentData,type Evidence} from './document-fields';
+import {genderLine,genderWords,handwrittenBlanks,nationalityPhrase,paperAddress,partyGender,partyNames,withAllParties,inPaperOrder,paperEvidence,withoutMissingDates,type CollectionParty,type DocumentData,type Evidence} from './document-fields';
 export {blankDocument,extractFields,extractionSummary,normalizeDigits,amountInWords} from './document-fields';
 export type {DocumentData,Evidence} from './document-fields';
 export {extractPDF} from './pdf-reader';
@@ -26,4 +26,7 @@ export async function generateWord(kind:'claim'|'bundle',data:DocumentData&{plai
  const docs=(kind==='bundle'?inPaperOrder(d):d.evidence).filter(e=>e.included);fields.documentCount=String(docs.length);fields.pageCount=String(docs.reduce((n,e)=>n+Number(e.pages),0));if(kind==='bundle'){const table=dom.getElementsByTagNameNS(ns,'tbl')[1];const rows=table.getElementsByTagNameNS(ns,'tr');const proto=rows[1].cloneNode(true);rows[1].remove();docs.forEach((e,i)=>{const row=proto.cloneNode(true) as Element;let description=e.description;for(const id of [d.civilId,d.receiptNumber,d.orderAuto])if(id)description=description.split(id).join('');const r={index:String(i+1),date:e.date?formatDate(e.date).replace(/(^|\/)0(?=\d)/g,'$1'):'-----------',description:genderLine(description,gender).replace(/\(\s*\)/g,'').replace(/رقم\s*[,،.]/g,'').trim(),pages:String(e.pages)};for(const text of Array.from(row.getElementsByTagNameNS(ns,'t')))text.textContent=(text.textContent||'').replace(/\{\{(\w+)\}\}/g,(_,key)=>r[key as keyof typeof r]||'');table.appendChild(row)})}
  // The company's own address has a line of its own, left out when the file has none.
  if(!String(d.companyAddress||'').trim())for(const p of Array.from(dom.getElementsByTagNameNS(ns,'p')))if((p.textContent||'').includes('{{companyAddress}}'))p.remove();
+ // A date the file does not have is left out with its «بتاريخ», not printed as a blank line (owner, 7 December 2026:
+ // «if there is a date then type it and if there is not then don't bother typing the line of the date»).
+ for(const text of Array.from(dom.getElementsByTagNameNS(ns,'t')))text.textContent=withoutMissingDates(text.textContent||'',d);
  for(const text of Array.from(dom.getElementsByTagNameNS(ns,'t')))text.textContent=paperText((text.textContent||'').replace(/\{\{(\w+)\}\}/g,(_,key)=>fields[key]||'................'));zip.file('word/document.xml',new XMLSerializer().serializeToString(dom));return zip.generate({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',compression:'DEFLATE'});}

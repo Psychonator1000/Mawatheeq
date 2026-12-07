@@ -1,5 +1,7 @@
 import type { CaseRecord, caseState } from './domain';
 import type { WorkItem } from './office';
+// Over: done, not done or cancelled (as «workClosed» in office.ts; kept here so this file loads on its own in tests).
+const workClosed = (status: string) => status === 'done' || status === 'not_done' || status === 'cancelled';
 
 export type NoticeTone = 'danger' | 'warning' | 'info';
 export type Notice = { id: string; tone: NoticeTone; title: string; detail: string; view: string; caseId?: string; workId?: string; mentionId?: number };
@@ -23,7 +25,7 @@ export function buildNotices({ cases, stateOf, work, userId, today, showDeadline
   const active = cases.filter(c => !c.archived);
   if (showWork) {
     for (const w of work) {
-      if (w.assigneeId !== userId || w.status === 'done' || w.status === 'cancelled' || !/^\d{4}-\d{2}-\d{2}$/.test(w.dueDate) || w.dueDate > today) continue;
+      if (w.assigneeId !== userId || workClosed(w.status) || !/^\d{4}-\d{2}-\d{2}$/.test(w.dueDate) || w.dueDate > today) continue;
       const overdue = w.dueDate < today;
       notices.push({
         id: 'work-' + w.id, tone: overdue || w.priority === 'urgent' ? 'danger' : 'warning', view: 'work', workId: w.id, caseId: w.caseId || undefined,
@@ -49,7 +51,7 @@ export function buildNotices({ cases, stateOf, work, userId, today, showDeadline
 
 /** The signed-in user's open work, grouped for the overview. */
 export function myWork(work: WorkItem[], userId: string, today: string, horizon: string) {
-  const mine = work.filter(w => w.assigneeId === userId && w.status !== 'done' && w.status !== 'cancelled' && /^\d{4}-\d{2}-\d{2}$/.test(w.dueDate))
+  const mine = work.filter(w => w.assigneeId === userId && !workClosed(w.status) && /^\d{4}-\d{2}-\d{2}$/.test(w.dueDate))
     .sort((a, b) => (a.dueDate + a.dueTime).localeCompare(b.dueDate + b.dueTime) || a.id.localeCompare(b.id));
   return { overdue: mine.filter(w => w.dueDate < today), today: mine.filter(w => w.dueDate === today), upcoming: mine.filter(w => w.dueDate > today && w.dueDate <= horizon) };
 }

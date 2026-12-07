@@ -1,5 +1,5 @@
 // What each account sees, down to each field: every page of the cases workspace, every other workspace, every tab of
-// the case window, every card in «بيانات الحكم» and every field in those cards. Each item is shown (the default),
+// the case window, every card in «بيانات القضية» and every field in those cards. Each item is shown (the default),
 // read-only or hidden; an item inherits the strictest setting of the items above it (a hidden tab hides its fields).
 // The pages and workspaces still need their section in `sections`; this map only narrows what a section shows.
 
@@ -54,7 +54,7 @@ export const VIEW_ITEMS: ViewItem[] = [
   { id: 'ws:mail', label: 'البريد', kind: 'workspace' },
   { id: 'ws:chat', label: 'المحادثات', kind: 'workspace' },
   // The case window: its tabs…
-  { id: 'tab:case', label: 'بيانات الحكم', kind: 'tab' },
+  { id: 'tab:case', label: 'بيانات القضية', kind: 'tab' },
   { id: 'tab:sessions', label: 'الجلسات', kind: 'tab' },
   { id: 'tab:stages', label: 'درجات التقاضي', kind: 'tab' },
   { id: 'tab:execution', label: 'الطعن والتنفيذ', kind: 'tab' },
@@ -65,8 +65,8 @@ export const VIEW_ITEMS: ViewItem[] = [
   { id: 'tab:collections', label: 'ملفات التحصيل', kind: 'tab' },
   { id: 'tab:verification', label: 'التحقق والمصادر', kind: 'tab' },
   { id: 'tab:discussion', label: 'النقاش', kind: 'tab' },
-  // …the cards of «بيانات الحكم»…
-  { id: 'card:parties', label: 'الملف والأطراف', kind: 'card', parent: 'tab:case' },
+  // …the cards of «بيانات القضية»…
+  { id: 'card:parties', label: 'الأطراف وأرقام الملف', kind: 'card', parent: 'tab:case' },
   { id: 'card:judgment', label: 'الحكم', kind: 'card', parent: 'tab:case' },
   { id: 'card:classify', label: 'التصنيف والملاحظات', kind: 'card', parent: 'tab:case' },
   { id: 'card:contract', label: 'عقد الأتعاب', kind: 'card', parent: 'tab:case' },
@@ -78,7 +78,7 @@ export const VIEW_ITEMS: ViewItem[] = [
   field('judgment', 'caseNumber', 'رقم القضية / السنة'), field('judgment', 'court', 'المحكمة والدائرة'), field('judgment', 'type', 'نوع الحكم'),
   field('judgment', 'date', 'تاريخ الحكم'), field('judgment', 'outcome', 'نتيجة الحكم'), field('judgment', 'lawyer', 'المحامي'),
   field('judgment', 'ruling', 'منطوق الحكم'), field('judgment', 'subject', 'موضوع الدعوى'),
-  field('classify', 'flags', 'تأمين / تنفيذ / اتصالات'), field('classify', 'notes', 'ملاحظات'),
+  field('classify', 'caseKind', 'نوع القضية (مدني، تجاري…)'), field('classify', 'flags', 'تأمين / تنفيذ / اتصالات'), field('classify', 'notes', 'ملاحظات'),
   field('contract', 'contractNumber', 'رقم العقد'), field('contract', 'contractDate', 'تاريخ العقد'), field('contract', 'contractFee', 'الأتعاب المتفق عليها'),
   field('contract', 'contractWaived', 'لا يلزم عقد'),
   field('stay', 'stayed', 'القضية موقوفة'), field('stay', 'stayReason', 'سبب الإيقاف'),
@@ -142,7 +142,7 @@ export const VIEW_TEMPLATES: { id: string; label: string; hint: string; view: Vi
   { id: 'all', label: 'كل شيء', hint: 'كل ما تفتحه صلاحياته ظاهر وقابل للتعديل.', view: {} },
   { id: 'admin', label: 'الأعمال الإدارية فقط', hint: 'الجلسات والمواعيد والإجراءات دون أي شيء مالي: لا المالية ولا التحصيل ولا عقود الأتعاب.', view: hideAll(FINANCE) },
   { id: 'readonly', label: 'اطلاع فقط', hint: 'يرى كل ما يُسمح له به دون أي تعديل.', view: Object.fromEntries(VIEW_ITEMS.filter(i => i.kind === 'tab').map(i => [i.id, 'read'])) as ViewSettings },
-  { id: 'client', label: 'موكل', hint: 'يرى قضاياه للاطلاع: بيانات الحكم والجلسات ودرجات التقاضي والسير الزمني، دون المالية والتحصيل والملاحظات الداخلية والتحقق والنقاش.',
+  { id: 'client', label: 'موكل', hint: 'يرى قضاياه للاطلاع: بيانات القضية والجلسات ودرجات التقاضي والسير الزمني، دون المالية والتحصيل والملاحظات الداخلية والتحقق والنقاش.',
     view: { ...Object.fromEntries(VIEW_ITEMS.filter(i => i.kind === 'tab').map(i => [i.id, 'read'])) as ViewSettings,
       ...hideAll([...FINANCE, 'tab:history', 'tab:verification', 'tab:discussion', 'tab:files', 'card:classify', 'card:stay', 'field:lawyer',
         'page:study', 'page:consultations', 'page:stayed', 'page:verification', 'page:conflicts', 'page:work', 'page:posting', 'page:postingErrors',

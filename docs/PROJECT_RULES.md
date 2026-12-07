@@ -173,6 +173,17 @@ The owner requested on 25 September 2026 that Mawatheeq run through GitHub with 
 - Every disabled button or blocked action says why, what to fill and where (which tab or field), in Arabic. Use `components/needs.tsx`: `<Needs items={[...]}/>` beside the button, or the `needs` prop of `RecordWindow`, which also explains a blocked Ctrl+S save instead of ignoring it. A button disabled only while a request is running needs no reason.
 - Fields a document still needs are marked where they are entered (red outline and «مطلوب لإنشاء…»), counted on their tab, and linked from the document button, as in the collections file.
 
+## Calm case window and register (owner's boss, 7 December 2026)
+
+- «too many clutter and too many colors. fonts are hard to read … way simpler and easier on the eyes»: the case window and the cases register follow `components/calm.css` (loaded last): flat surfaces, hairlines instead of boxes, one accent colour, larger type. New pages follow it; no new tiles, gradients or colour-coded badges.
+- The case window's pinned part stays pinned («the static part stays the same in being static not in looks»): names, «حالة الملف» (chosen by hand per case, `legacyStatus`), the numbers, then the facts. «نوع الحكم» is not pinned.
+- File statuses include «تمييز متداول», «تمييز تنفيذ» and «مسحوب» (`CASE_FILE_STATUSES` in `lib/case-browse.ts`); every status is offered in the register's filter even at zero.
+- Names: tab «بيانات القضية», card «الأطراف وأرقام الملف». A case's kind (مدني، تجاري، جزئي …) is «نوع القضية» (`caseKind`); when empty it is read from the court's circuit.
+- «حركة ملف التنفيذ»: the execution tab opens with the file's steps in order, which are done, which is next and how long since the last (`lib/execution-track.ts`).
+- Administrative work is «مؤجل», «منجز» or «غير منجز»; «غير منجز» needs its reason , saved as the work's result.
+- «نشاط الموظفين» (owner and anyone allowed to manage staff): who created which case, who changed what in which case and when, by period and employee; each case's history can also be shown for one employee.
+- Generated letters drop «بتاريخ {{…}}» when that date is empty («if there is a date then type it and if there is not then don't bother typing»).
+
 ## Working agreements (owner, October–November 2026)
 
 - Never name the office's previous case program anywhere: code, interface, documents or commit messages. Never mention AI anywhere in the app or the repository.

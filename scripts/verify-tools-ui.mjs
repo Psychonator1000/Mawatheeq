@@ -331,7 +331,7 @@ assert.ok(await lv.locator('.progress-steps .step.current').getByText('بانت�
 await page.screenshot({path:artifacts+'/case-levels.png'});
 const saved=(await rpc('mawatheeq_local_request',[login.token,'cases_page','{"offset":0}'])).find(c=>c.id==='tools-case-2').payload;
 assert.equal(saved.stage,'استئناف');assert.equal(saved.stages.length,1);assert.equal(saved.stages[0].caseNumber,'2026/302');assert.equal(saved.date,'');
-await lv.getByRole('tab',{name:/بيانات الحكم/}).click();await lv.locator('.progress-steps .step.done').getByRole('button').click();
+await lv.getByRole('tab',{name:/بيانات القضية/}).click();await lv.locator('.progress-steps .step.done').getByRole('button').click();
 assert.equal(await lv.getByRole('tab',{name:/درجات التقاضي/}).getAttribute('aria-selected'),'true','A finished level opens its record');
 await page.keyboard.press('Escape');await lv.waitFor({state:'hidden'});
 // Sessions: an adjournment is logged in the case's level, closes today's hearing, schedules the next one (pinned and in the timeline), and the day's roll prints it.
@@ -357,7 +357,7 @@ await page.keyboard.press('Escape');await lv.waitFor({state:'hidden'});
  await page.screenshot({path:artifacts+'/timeline.png'});
  assert.equal(await sw.getByRole('tab',{name:'المالية'}).count(),1,'Accounting users see the case finances');await sw.getByRole('tab',{name:'المالية'}).click();await sw.getByText(/لا توجد حركات مالية مسجلة لهذه القضية/).waitFor();
  // صفة الموكل is a list with «أخرى…» for anything else (looked at, not changed, so nothing is left unsaved).
- await sw.getByRole('tab',{name:/^بيانات الحكم/}).click();await sw.getByRole('combobox',{name:'صفة الموكل'}).click();
+ await sw.getByRole('tab',{name:/^بيانات القضية/}).click();await sw.getByRole('combobox',{name:'صفة الموكل'}).click();
  for(const o of ['مدعي','مدعى عليه','أخرى…'])await page.getByRole('option',{name:o,exact:true}).waitFor();await page.keyboard.press('Escape');await page.getByRole('listbox').waitFor({state:'hidden'});
  assert.equal(await sw.locator('input[aria-autocomplete=list]').count()>0,true,'Court and opponent fields offer typing suggestions');
  await page.keyboard.press('Escape');await sw.waitFor({state:'hidden'});

@@ -1,5 +1,7 @@
 import { type CaseRecord, caseCode } from './domain.ts';
 import type { WorkItem } from './office';
+// Over: done, not done or cancelled (as «workClosed» in office.ts; kept here so this file loads on its own in tests).
+const workClosed = (status: string) => status === 'done' || status === 'not_done' || status === 'cancelled';
 import type { MonthSummary } from './attendance';
 
 import { brandMarkSvg } from './brand-mark.ts';
@@ -26,7 +28,7 @@ export function caseSheetHtml(c: CaseRecord, timing: { label: string; value: str
   const timingRows = timing.map(t => `<tr><th>${escape(t.label)}</th><td>${escape(t.value)}</td></tr>`).join('');
   const procedures = (c.procedures || []).filter(p => p.text || p.date).sort((a, b) => String(a.date).localeCompare(String(b.date)));
   const procedureRows = procedures.map(p => `<tr><td class="nowrap">${escape(dmy(p.date))}</td><td>${escape(p.text)}</td><td>${escape(p.lawyer)}</td><td class="nowrap">${escape(dmy(p.followup || ''))}</td></tr>`).join('');
-  const open = work.filter(w => w.caseId === c.id && w.status !== 'done' && w.status !== 'cancelled').sort((a, b) => (a.dueDate + a.dueTime).localeCompare(b.dueDate + b.dueTime));
+  const open = work.filter(w => w.caseId === c.id && !workClosed(w.status)).sort((a, b) => (a.dueDate + a.dueTime).localeCompare(b.dueDate + b.dueTime));
   const stages = Array.isArray(c.stages) ? c.stages as { level: string; caseNumber: string; court: string; date: string; outcome: string; ruling: string; appealedBy: string; procedures?: { date: string; text: string }[] }[] : [];
   const stageRows = stages.map(st => `<tr><td class="nowrap">${escape(st.level === 'ابتدائي' ? 'أول درجة' : st.level)}</td><td class="nowrap">${escape(st.caseNumber)}</td><td>${escape(st.court)}</td><td class="nowrap">${escape(dmy(st.date))}</td><td>${escape(st.outcome)}</td><td>${escape(st.ruling)}</td><td>${escape(st.appealedBy === 'الطرفان' ? 'طاعن ومطعون ضده' : st.appealedBy)}</td><td>${(st.procedures || []).length}</td></tr>`).join('');
   const workRows = open.map(w => `<tr><td class="nowrap">${escape(dmy(w.dueDate))} ${escape(w.dueTime)}</td><td>${escape(w.kind === 'hearing' ? 'جلسة' : 'مهمة')}</td><td>${escape(w.title)}</td><td>${escape(w.location)}</td></tr>`).join('');

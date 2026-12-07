@@ -13,6 +13,24 @@ export const EMPTY_CASE_FILTERS: CaseFilters = { search: '', year: '', month: ''
 export const NO_EXTRA_FILTERS: Partial<CaseFilters> = { appeal: '', experts: '', judgmentType: '', result: '', deadline: '', court: '', lawyerName: '', role: '', execution: '', caseNumberSet: '', from: '', to: '', subject: '' };
 /** A case's recorded file status as shown and filtered: the text as stored, trimmed. */
 export const fileStatusOf = (record: CaseRecord) => String(record.legacyStatus ?? '').trim();
+/**
+ * The file's status, chosen by hand on each case (owner, 7 December 2026: «the file status let me change it manually for
+ * each case and add to the filter تمييز متداول - تمييز تنفيذ - مسحوب»). The office's own words from its old register,
+ * spelt as it spells them, so the cases already carrying them stay found.
+ */
+/**
+ * What kind of case it is (owner's boss, 7 December 2026: «وهل القضية مدني ولا تجاري ولا جزئي»): chosen on the case, else
+ * read from its circuit («المحكمة الكلية - تجاري / 3» is تجاري).
+ */
+export const CASE_KINDS = ['مدني', 'تجاري', 'جزئي', 'عمالي', 'جزائي', 'أحوال شخصية', 'إداري', 'إيجارات'];
+const KIND_WORDS: [RegExp, string][] = [[/مدن[يى]/, 'مدني'], [/تجار[يى]/, 'تجاري'], [/عمال[يى]/, 'عمالي'], [/جزائ[يى]|جنح|جنايات/, 'جزائي'], [/أحوال|احوال/, 'أحوال شخصية'], [/[إا]دار[يى]/, 'إداري'], [/إيجار|ايجار/, 'إيجارات'], [/جزئ[يى]/, 'جزئي']];
+export function caseKindOf(record: Pick<CaseRecord, 'court'> & { caseKind?: unknown }): string {
+  const chosen = String(record.caseKind ?? '').trim();
+  if (chosen) return chosen;
+  const court = String(record.court ?? '');
+  return KIND_WORDS.find(([re]) => re.test(court))?.[1] || '';
+}
+export const CASE_FILE_STATUSES = ['متداول', 'تحت الرفع', 'متابعه', 'تنفيذ', 'تمييز متداول', 'تمييز تنفيذ', 'وقف موكل', 'مضمومه', 'مشطوب', 'مسحوب', 'منتهي', 'أخرى'];
 const analysisFields=['type','outcome','status','appeal','appealRecorded'];
 export const MONTH_NAMES = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 

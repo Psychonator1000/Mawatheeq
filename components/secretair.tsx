@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import {ChevronRight,ChevronLeft,Clock3,Plus,Printer} from 'lucide-react';
 import type {CaseSummary} from '@/lib/departments';
-import type {OfficeContext,WorkItem} from '@/lib/office';
+import {WORK_STATUSES,type OfficeContext,type WorkItem} from '@/lib/office';
 import {todayISO,formatDate,addDays} from '@/lib/domain';
 import {DateField} from './shared';
 import OfficeWork from './office-work';
@@ -24,7 +24,7 @@ export default function Secretary(props:{items:WorkItem[];context:OfficeContext;
   <div className="sec-agenda-list">{agenda.length?agenda.map(w=><button key={w.id} className={'agenda-item '+(w.status==='done'?'done':'')} onClick={()=>open(w)}>
    <span className="agenda-time"><Clock3 size={14}/>{w.dueTime||'دون وقت'}</span>
    <span className="agenda-body"><b>{w.title}</b><small>{w.kind==='hearing'?'جلسة':'مهمة'} · {who(w.assigneeId)}{w.location?' · '+w.location:''}</small></span>
-   <span className={'tag '+(w.status==='done'?'green':w.priority==='urgent'?'red':'')}>{w.status==='done'?'مكتملة':w.priority==='urgent'?'عاجلة':'مجدولة'}</span></button>)
+   <span className={'tag '+(w.status==='done'?'green':w.status==='not_done'||w.priority==='urgent'?'red':w.status==='postponed'?'amber':'')}>{w.status==='done'||w.status==='not_done'||w.status==='postponed'?WORK_STATUSES[w.status]:w.priority==='urgent'?'عاجلة':'مجدولة'}</span></button>)
    :<p className="muted sec-empty">لا توجد مواعيد في هذا اليوم.</p>}</div>
   <button className="btn sec-roll" disabled={!hearings} title={hearings?undefined:'لا توجد جلسات في هذا اليوم'} onClick={()=>roll(day)}><Printer size={16}/> طباعة رول جلسات هذا اليوم ({hearings})</button>
  </section>}/>;

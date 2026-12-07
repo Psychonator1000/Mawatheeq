@@ -34,16 +34,17 @@ import {COURTS,PERSON_ROLES,suggestions} from '@/lib/choices';
 import type {RollCase} from '@/lib/judgment-roll';
 import {LEVEL_TITLE,currentLevel} from '@/lib/case-stages';
 import {loadOffice as fetchOffice,exportOfficeData} from '@/lib/office-api';
-import {type OfficeData,type WorkItem,ANALYSIS_LABELS,reviewStatus} from '@/lib/office';
+import {type OfficeData,type WorkItem,ANALYSIS_LABELS,reviewStatus,workClosed} from '@/lib/office';
 import {ALL_POWERS,canOpen,canReadCases,readsAllReports,canManageStaff,canCreateCases,canEditClients,NO_ACCESS,FULL_ACCESS,fixedFilters,type Permissions} from '@/lib/permissions';
 import {canSee,effectiveView,toolOff} from '@/lib/view-map';
 import {localRequest,commentRequest} from '@/lib/local-auth';
 import NotificationBell from './notification-bell';
-import {Mail as MailIcon,FolderOpen as PaperIcon} from 'lucide-react';
+import {Mail as MailIcon,FolderOpen as PaperIcon,UserRoundSearch} from 'lucide-react';
 import MailBell from './mail/mail-bell';
 import {OPEN_MAIL_EVENT,takePendingMail,useMailAvailable,useMailCounts} from '@/lib/mail';
 const MailPage=lazy(()=>import('./mail/mail-page'));
 const PaperFilesPage=lazy(()=>import('./paper-files-page'));
+const StaffActivity=lazy(()=>import('./staff-activity'));
 import TopbarClock from './topbar-clock';
 import AccountMenu,{AccountContext} from './account-menu';
 import {AssistantSlot,ChatSlot,PaperSlot,TicketSlot} from './chat-slot';
@@ -74,7 +75,7 @@ const isDesk=(v:string):v is DeskPage=>DESK_PAGES.some(d=>d[0]===v);
 /** Pages opened from «مهام اليوم والتقرير» rather than the sidebar: they belong to it, and lead back to it. */
 const DAY_CHILDREN=['work','deadlines','posting','followup'];
 const dayChild=(v:string)=>sharedBackend&&DAY_CHILDREN.includes(v);
-const NAV=[{id:'overview',label:'نظرة عامة',icon:LayoutDashboard},{id:'cases',label:'سجل الأحكام',icon:Scale},...(sharedBackend?[{id:'daily',label:'مهام اليوم والتقرير',icon:ClipboardCheck}]:[]),{id:'clients',label:'الموكلون',icon:Building2},{id:'deadlines',label:'المواعيد والمتابعة',icon:CalendarDays},{id:'analytics',label:'التحليل والإحصائيات',icon:ChartNoAxesCombined},...(sharedBackend?[{id:'verification',label:'التحقق من القضايا',icon:ShieldCheck},{id:'work',label:'المهام والجلسات',icon:CheckCheck},{id:'conflicts',label:'فحص الأطراف',icon:Search}]:[])];
+const NAV=[{id:'overview',label:'نظرة عامة',icon:LayoutDashboard},{id:'cases',label:'سجل الأحكام',icon:Scale},...(sharedBackend?[{id:'daily',label:'مهام اليوم والتقرير',icon:ClipboardCheck}]:[]),{id:'clients',label:'الموكلون',icon:Building2},{id:'deadlines',label:'المواعيد والمتابعة',icon:CalendarDays},{id:'analytics',label:'التحليل والإحصائيات',icon:ChartNoAxesCombined},...(sharedBackend?[{id:'verification',label:'التحقق من القضايا',icon:ShieldCheck},{id:'work',label:'المهام والجلسات',icon:CheckCheck},{id:'conflicts',label:'فحص الأطراف',icon:Search},{id:'activity',label:'نشاط الموظفين',icon:UserRoundSearch}]:[])];
 function Nav({view,go,total,errors,access,owner,mail}:{view:string;go:(s:string)=>void;total:number;errors:number;access:Permissions;owner:boolean;mail:number|null}){
  const {setOpenMobile}=useSidebar(),[q,setQ]=useState(''),[active,setActive]=useState(0),box=useRef<HTMLInputElement>(null);
  type Item={id:string;label:string;icon:React.ElementType;count?:number;alert?:boolean};
@@ -92,7 +93,7 @@ function Nav({view,go,total,errors,access,owner,mail}:{view:string;go:(s:string)
   {title:'القضايا',items:pick(['cases','study','consultations','stayed','noContract','verification','conflicts'])},
   // Online, the day's missions and report replace the separate hearing pages (still reachable from it and by search).
   {title:'الجلسات والمواعيد',items:pick(sharedBackend?['daily','postingErrors']:['posting','postingErrors','followup','deadlines'])},
-  {title:'الموكلون والتقارير',items:pick(['clients','summary','analytics'])},
+  {title:'الموكلون والتقارير',items:pick(['clients','summary','analytics','activity'])},
   {title:'بريدي وملفاتي',items:pick(['mail','paper'])},
   {title:'',items:pick(['settings'])}];
  const term=normalizeSearch(q.trim()),hits=term?groups.flatMap(g=>g.items).filter(n=>normalizeSearch(n.label).includes(term)):[];
@@ -233,7 +234,7 @@ export default function Workspace({access=sharedBackend?NO_ACCESS:FULL_ACCESS,ow
  const filterInView=useMemo(()=>filterRecords.filter(c=>(!filters.category||inCaseCategory(c,filters.category as CaseCategory,rules))&&matchesCaseFilters(c,{...filters,fileStatus:'',lawyerSet:''},booked,rules)),[filterRecords,filters,rules,booked]);
  // What the finer filters count: the cases every other choice leaves.
  const extraBase=useMemo(()=>filterRecords.filter(c=>(!filters.category||inCaseCategory(c,filters.category as CaseCategory,rules))&&matchesCaseFilters(c,{...filters,...NO_EXTRA_FILTERS} as CaseFilters,booked,rules)),[filterRecords,filters,rules,booked]);
- const dueWork=useMemo(()=>new Set((office?.work||[]).filter(w=>w.caseId&&w.dueDate===reportDate&&w.status!=='done'&&w.status!=='cancelled').map(w=>w.caseId)),[office,reportDate]);
+ const dueWork=useMemo(()=>new Set((office?.work||[]).filter(w=>w.caseId&&w.dueDate===reportDate&&!workClosed(w.status)).map(w=>w.caseId)),[office,reportDate]);
  // The register's list: the same rules as the server's «cases_list» (lib/case-list.ts), so a page read from either agrees.
  // The register's list is worked out once the register (or the deadlines) has been opened, not on an opening that
  // shows another page; from then on it is kept up to date as before, so going back to it is instant.
@@ -336,6 +337,7 @@ export default function Workspace({access=sharedBackend?NO_ACCESS:FULL_ACCESS,ow
  {view==='work'&&office&&<OfficeWork compact canModerate={powers.includes('chat')} key={workFocus?.at||'work'} focusId={workFocus?.id} items={office.work} context={office.context} records={records} onChanged={()=>void refreshOffice()} onOpenCase={c=>setSelected(records.find(r=>r.id===c.id)||null)}/>}
  {view==='verification'&&office&&<OfficeVerification records={records} data={office} initial={reviewSelection} onOpenCase={c=>{setSelectedTab('verification');setSelected(c)}}/>}
  {view==='conflicts'&&<OfficeConflicts records={records} clients={clients} onOpenCase={setSelected}/>}
+ {view==='activity'&&canOpen(access,'activity',owner)&&<Suspense fallback={<p role="status">جارٍ التحميل…</p>}><StaffActivity onOpenCase={id=>{const c=allRecords.find(r=>r.id===id);if(c)setSelected(c);else toast.error('القضية غير ظاهرة في حسابك أو حُذفت.')}}/></Suspense>}
  {view==='clients'&&<ClientDirectory rules={rules} canCollections={sharedBackend&&access.sections.includes('collections')} readOnly={!canChangeClient} clients={clients} records={records} canMerge={canMerge} onSaved={onClientSaved} onReload={load} onShowCases={id=>go('cases',{clientEntityId:id})} onAddCase={canAdd?id=>setSelected(newCategoryCase('',id)):undefined} onOpenCase={setSelected}/>}
  {isDesk(view)&&<div className="list-desk"><Suspense fallback={<p role="status">جارٍ التحميل…</p>}><Heading title={DESK_PAGES.find(d=>d[0]===view)![1]} sub={DESK_PAGES.find(d=>d[0]===view)![2]}/><CaseDesk page={view} {...deskProps}/></Suspense></div>}
  {view==='settings'&&<><Heading title="الإعدادات والبيانات" sub="مدد العمل، استيراد السجلات، والنسخ الاحتياطية."/><div className="info-grid">{powers.includes('settings')&&<section className="panel"><div className="panel-head"><h2>مدد احتساب المواعيد</h2></div><div className="panel-body"><p className="subtitle" style={{marginBottom:22}}>الأيام تقويمية، وتبدأ من تاريخ الحكم وفق إعدادات ملف المكتب.</p><div className="form-grid">{[['first','حكم أول درجة'],['appeal','حكم استئناف'],['objection','إشكال'],['execution','موعد التنفيذ'],['warning','التنبيه قبل الموعد']].map(([key,label])=><Field key={key} label={label+' (يوم)'} type="number" value={String(draftRules[key as keyof Rules])} onChange={v=>setDraftRules(r=>({...r,[key]:Number(v)}))}/>)}</div><button className="btn primary" style={{marginTop:22}} onClick={async()=>{try{await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rules:draftRules})});setRules(draftRules);toast.success('حُفظت مدد المواعيد')}catch(e){toast.error((e as Error).message)}}}><Save/> حفظ الإعدادات</button></div></section>}<section className="panel"><div className="panel-head"><h2>ملفات المكتب</h2></div><div className="panel-body"><div className="help-block"><h3>تصدير السجلات</h3><p>ملف Excel يشمل الأحكام والتنفيذ والتأمين والإجراءات والتحليل.</p>{access.canExport&&<button className="btn" style={{marginTop:12}} onClick={exportXlsx} disabled={busy}><Download/> تنزيل Excel</button>}</div>{powers.includes('settings')&&<div className="help-block"><h3>إضافة سجلات من Excel</h3><p>تُعرض معاينة قبل الاستيراد. تُتجاوز المطابقات دون الكتابة فوق السجلات الحالية.</p><button className="btn" style={{marginTop:12}} onClick={()=>fileRef.current?.click()} disabled={busy}><Upload/> اختيار ملف</button></div>}{owner&&<div className="help-block"><h3>نسخة كاملة للبيانات</h3><p>تنزيل السجلات والموكلين والمراجعات ومراجعها والمهام وسجل التغييرات وبيانات المرفقات بصيغة JSON. لا تشمل كلمات المرور أو محتوى ملفات PDF؛ نزّل المرفقات منفصلة من ملف القضية.</p><button className="btn" style={{marginTop:12}} onClick={()=>void backup()} disabled={busy}><Download/> نسخة احتياطية</button></div>}</div></section></div></>}

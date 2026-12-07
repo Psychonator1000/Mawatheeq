@@ -573,6 +573,8 @@ export function genderWords(gender: Gender, several = false): Record<string, str
     defendantWord: f ? 'مدعى عليها' : 'مدعى عليه', theDefendant: f ? 'المدعى عليها' : 'المدعى عليه'
   };
 }
+/** « بتاريخ {{rejectedDate}}» and the like dropped when that date is empty; the hearing's handwritten blanks stay. */
+export const withoutMissingDates=(t:string,d:Record<string,unknown>)=>t.replace(/\s*بتاريخ\s*\{\{(rejectedDate|demandDate|statementDate|receiptDate)\}\}/g,(all,key:string)=>String(d[key]||'').trim()?all:'');
 /** A suggested paper's line worded for a woman («المدعى عليه» → «المدعى عليها»), and back. */
 export const genderLine = (text: string, gender: Gender) => gender === 'f' ? text.replace(/(لمدعى عليه)(?![\u0621-\u064a])/g, '$1ا') : text.replace(/(لمدعى عليه)ا(?![\u0621-\u064a])/g, '$1');
 /**

@@ -6,7 +6,7 @@ import { fils, kwd, kwdPlain, position, dueStatements, FILE_STATUSES, mapCollect
 import { custodyOf, isOverdue, nextNumber, code39, code39Ready, code39Svg, daysBetween, MOVEMENTS } from '../lib/archive.ts';
 import { clampPage, pageNumbers, parsePage } from '../lib/pagination.ts';
 import { suggestUsername, generatePassword, PASSWORD_SETS } from '../lib/staff-accounts.ts';
-import { workflowOf, isFiled, lastSitting, nextSitting, dueForPosting, postingErrors, sittingsBetween, judgmentsBetween, stayOf, renewalDeadline, withoutContract, isWeekend, requiredAction, rollSittings, placeParts } from '../lib/case-desk.ts';
+import { workflowOf, isFiled, lastSitting, nextSitting, dueForPosting, postingErrors, sittingsBetween, judgmentsBetween, stayOf, renewalDeadline, withoutContract, isWeekend, requiredAction, rollSittings, placeParts, venueMatches, hearingVenue, EXPERTS } from '../lib/case-desk.ts';
 
 const fixture = (id, fields) => ({ ...emptyCase(), id, ...fields });
 const records = [
@@ -230,6 +230,13 @@ assert.ok(FILE_STATUSES.includes('تحصيل ودي'));
   assert.deepEqual(rolled.map(s => [s.c.id, s.date]), [['A', '2026-10-13'], ['D', '2026-10-16'], ['E', '2026-10-18']], 'Once each; archived cases and cancelled hearings left out');
   assert.equal(rolled[1].place.room, '9', 'A sitting from the log takes the calendar place of the same day');
   assert.deepEqual([rolled[2].court, rolled[2].place.floor, rolled[2].required], ['ت جزئى / 7', '1', 'لورود التقرير'], 'From the calendar: its circuit, floor and the court\'s own purpose');
+  // Court sittings or expert sittings only (owner, 7 December 2026). A case can sit before the court and an expert the same day.
+  const both = rollSittings(all, [...cal, { caseId: 'E', kind: 'hearing', title: 'جلسة خبراء · أول درجة', dueDate: '2026-10-18', dueTime: '10:00', status: 'open', location: 'إدارة الخبراء · الخبراء الرقعى · يوسف بدر · قاعة 1110', notes: 'من رول الجلسات · الغرض: مناقشه' }], '2026-10-13', '2026-10-20');
+  assert.equal(both.length, 4, 'The expert sitting is its own sitting');
+  const ex = both.filter(s => venueMatches(s.venue, 'experts'));
+  assert.deepEqual(ex.map(s => [s.c.id, s.venue, s.time, s.court]), [['E', EXPERTS, '10:00', 'الخبراء الرقعى · يوسف بدر · قاعة 1110']]);
+  assert.equal(both.filter(s => venueMatches(s.venue, 'court')).length, 3); assert.equal(both.filter(s => venueMatches(s.venue, '')).length, 4);
+  assert.equal(hearingVenue({ title: 'جلسة · أول درجة', location: 'الأحمدى · ت جزئى / 7' }), 'المحكمة');
   // What to do, from the court's own words as they are in the register (owner: «it should be already clear what to do»).
   const said = d => requiredAction({ id: 'x', date: '2026-11-01', kind: 'جلسة', decision: d, followup: '2026-11-20' });
   for (const [d, want] of [
@@ -321,4 +328,18 @@ console.log('Passed one code sequence, duplicate detection and code-first search
   assert.deepEqual(counts.court, [['الكلية', 1]], 'the other choices count within the picked appeal');
   assert.equal(describeExtraFilters({ appeal: 'no', court: 'الكلية', from: '2026-01-01' }), 'الطعن: لا طعن · المحكمة: الكلية · تاريخ الحكم: من 01/01/2026');
   console.log('finer filters OK');
+}
+
+// The execution file's movement (owner's boss, 7 December 2026: «وعمل حركة ملف التنفيذ بشكل اوضح»).
+{
+  const { executionSteps, executionSummary } = await import('../lib/execution-track.ts');
+  const none = executionSteps({ date: '2026-10-01' });
+  assert.equal(none[0].state, 'done');
+  assert.equal(none[1].state, 'next', 'the step after the judgment comes next');
+  assert.equal(none.filter(s => s.state === 'next').length, 1);
+  assert.equal(executionSummary({ date: '2026-10-01' }, '2026-12-07'), '', 'nothing beyond the judgment is recorded yet');
+  const some = executionSteps({ date: '2026-10-01', copyDate: '2026-11-01', originalDate: 'bad' });
+  assert.deepEqual(some.map(s => s.state), ['done', 'waiting', 'done', 'next', 'waiting', 'waiting', 'waiting'], 'a skipped step waits; the next is after the last done');
+  assert.equal(executionSummary({ date: '2026-10-01', copyDate: '2026-11-01', announcementDate: '2026-11-20' }, '2026-12-07'), 'بداية الإعلان · منذ 17 يوم');
+  assert.equal(executionSummary({ date: '2026-10-01', executionOpenDate: '2026-12-07' }, '2026-12-07'), 'فتح ملف التنفيذ');
 }

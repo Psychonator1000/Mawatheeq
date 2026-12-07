@@ -1,0 +1,186 @@
+/*
+ * Calm look for the case window and the cases register (owner's boss, 7 December 2026: «make things easier on the eyes
+ * to catch and traverse», «too many clutter and too many colors. fonts are hard to read … way simpler»).
+ * One accent (the theme's own colour), plain rows instead of tinted boxes, larger and darker text, fewer borders.
+ * Only the theme's variables are used here, so every theme and dark mode follow without generated copies.
+ * Loaded last (pages/main.tsx), so it wins over office.css and compact.css.
+ */
+
+/* ── Case window: the fixed side column ─────────────────────────────────────────────────────────── */
+:root:root:root .case-window>.case-pin{background:var(--card);gap:16px;padding:26px 24px 18px}
+:root:root:root .case-window .case-pin-top{gap:4px;padding-inline-start:30px}
+:root:root:root .case-window .case-pin-names h2{font-size:24px;font-weight:700;line-height:1.35;color:var(--foreground)}
+:root:root:root .case-window .case-pin-names p{font-size:16px;font-weight:500;margin-top:2px}
+:root:root:root .case-window .case-pin-names .vs{font-size:13px}
+
+/* The file's status: the one thing set from the side column. */
+.case-file-status{display:grid;gap:5px}
+.case-file-status>span{font-size:13px;font-weight:600;color:var(--muted-foreground)}
+.case-file-status .filter-select-box,.case-file-status input,.case-file-status button{font-size:15.5px;font-weight:650}
+.case-file-status .filter-select-box{border:1.5px solid color-mix(in srgb,var(--brand) 55%,var(--border));border-radius:10px;background:color-mix(in srgb,var(--brand) 5%,var(--card))}
+
+/* Numbers and facts: label on one side, value on the other, a hairline between rows. */
+.case-ids,:root:root:root .case-window .case-facts{display:grid;grid-template-columns:1fr;gap:0;margin:0;padding:0;background:none;border-radius:0}
+.case-ids>div,:root:root:root .case-window .case-facts>div{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid color-mix(in srgb,var(--border) 70%,transparent);min-width:0}
+.case-ids>div:last-child,:root:root:root .case-window .case-facts>div:last-child{border-bottom:0}
+.case-ids dt,:root:root:root .case-window .case-facts dt{flex-shrink:0;font-size:13.5px;font-weight:500;color:var(--muted-foreground)}
+.case-ids dd,:root:root:root .case-window .case-facts dd{margin:0;min-width:0;font-size:15px;font-weight:650;color:var(--foreground);text-align:end;white-space:normal;overflow-wrap:anywhere;line-height:1.5}
+:root:root:root .case-window .case-facts dd.muted,.case-ids .muted{font-weight:500;color:var(--muted-foreground)}
+.case-ids .copy-chip{background:none;border:0;box-shadow:none;padding:0;font-size:15.5px;font-weight:700;color:var(--foreground);gap:6px}
+.case-ids .copy-chip svg{width:13px;height:13px;opacity:.45}
+.case-ids .copy-chip:hover svg,.case-ids .copy-chip.copied svg{opacity:1;color:var(--brand)}
+.case-ids-stages dd{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 10px}
+.case-ids .stage-number{font-size:13.5px;font-weight:600;color:var(--foreground);background:none;padding:0}
+.case-kind-hint{align-self:end;font-size:12.5px;padding-bottom:9px}
+
+/* Progress, the next sitting and the side buttons: quiet. */
+:root:root:root .case-window .next-hearing{margin:0;padding:9px 12px;border-radius:10px;background:color-mix(in srgb,var(--brand) 6%,transparent);font-size:14px;line-height:1.7}
+:root:root:root .case-window .case-quick{gap:6px}
+:root:root:root .case-window .case-quick .btn{justify-content:flex-start;min-height:38px;font-size:14px;font-weight:600;background:transparent;box-shadow:none}
+:root:root:root .case-window .case-quick .btn:hover{background:color-mix(in srgb,var(--brand) 7%,transparent)}
+:root:root:root .case-window .case-nav{font-size:13px}
+:root:root:root .case-window .case-keys{font-size:11.5px}
+
+/* ── Case window: tabs and sections ──────────────────────────────────────────────────────────────── */
+:root:root:root .case-window .case-tabs{background:none!important;border:0;border-bottom:1px solid var(--border);border-radius:0;padding:0!important;gap:2px;box-shadow:none}
+:root:root:root .case-window .case-tabs>[role=tab]{background:none;border-radius:0;padding:10px 12px 11px;font-size:14.5px;font-weight:500;color:var(--muted-foreground);box-shadow:none}
+:root:root:root .case-window .case-tabs>[role=tab]:hover{background:none;color:var(--foreground)}
+:root:root:root .case-window .case-tabs>[role=tab][data-state=active]{background:none;color:var(--foreground);font-weight:700;box-shadow:none}
+:root:root:root .case-window .case-tabs>[role=tab][data-state=active]::after{inset-inline:8px;bottom:-1px;height:3px;border-radius:3px 3px 0 0;background:var(--brand)}
+:root:root:root .case-window .case-tabs>[role=tab] svg{width:15px;height:15px;opacity:.6}
+:root:root:root .case-window .case-tabs .tab-count{background:color-mix(in srgb,var(--foreground) 8%,transparent);color:var(--foreground)}
+
+/* Sections: a heading and a hairline above, no boxes inside boxes. */
+:root:root:root .case-window .tab-card{background:none;border:0;border-top:1px solid var(--border);border-radius:0;padding:18px 2px 6px;margin-top:10px;box-shadow:none}
+:root:root:root .case-window .tab-card:first-of-type{border-top:0;padding-top:6px}
+:root:root:root .case-window .tab-card>header{border:0;margin-bottom:12px;padding:0;gap:10px;align-items:baseline}
+:root:root:root .case-window .tab-card-icon{display:none}
+:root:root:root .case-window .tab-card h3{font-size:17px;font-weight:700;color:var(--foreground)}
+:root:root:root .case-window .tab-card header small{display:inline;margin:0 8px 0 0;font-size:13px;color:var(--muted-foreground)}
+:root:root:root .case-window .stage-banner{margin:4px 0 0;padding:0;background:none;border:0;font-size:14px}
+
+/* Fields: darker labels, larger values. */
+:root:root:root .case-window .case-main .field>span,:root:root:root .case-window .case-main .client-select-head{font-size:13.5px;font-weight:600;color:color-mix(in srgb,var(--foreground) 72%,transparent)}
+:root:root:root .case-window .case-main :is(input,textarea,select),:root:root:root .case-window .case-main .filter-select-box{font-size:15px}
+:root:root:root .case-window .case-main .form-grid{gap:12px 16px}
+:root:root:root .case-window .timeline-item{background:none;border:0;border-bottom:1px solid var(--border);border-radius:0;padding:10px 2px}
+:root:root:root .case-window .timeline-item p{font-size:15px}
+
+/* Solid surfaces: the side column a shade off the page, the working pane plain. Nothing shows through. */
+:root:root:root .case-window>.case-pin{background:color-mix(in srgb,var(--muted) 55%,var(--card))}
+:root:root:root .case-window>.case-main{background:var(--card)}
+:root:root:root .case-window>.case-main .detail-tabs{background:var(--card)!important}
+/* «نوع القضية» beside the hint of what the circuit says. */
+.case-kind-row{display:flex;align-items:flex-end;gap:14px;flex:1 1 100%;min-width:0}
+.case-kind-row>*:first-child{flex:0 1 300px;min-width:0}
+/* Values in the fields: 14.5px instead of the dense 13px, in this window only. */
+:root:root:root .case-window .case-main .field :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea){font-size:14.5px}
+:root:root:root .case-window .case-main .filter-select-box input{font-size:14.5px}
+
+/* ── «حركة ملف التنفيذ»: the execution file's steps in a row, done ones ticked, the next one marked ───────────────── */
+.exec-track-wrap{display:grid;gap:10px;margin:4px 0 6px}
+.exec-track-wrap>h3{margin:0;font-size:17px;font-weight:700}
+.exec-track{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0}
+.exec-step{position:relative;display:grid;justify-items:center;text-align:center;gap:4px;padding:0 4px}
+.exec-step:not(:last-child)::after{content:'';position:absolute;top:13px;inset-inline-start:calc(50% + 16px);inset-inline-end:calc(-50% + 16px);height:2px;background:var(--border)}
+.exec-step.done:not(:last-child)::after{background:var(--brand)}
+.exec-dot{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:12.5px;font-weight:700;border:2px solid var(--border);background:var(--card);color:var(--muted-foreground);position:relative;z-index:1}
+.exec-step.done .exec-dot{background:var(--brand);border-color:var(--brand);color:var(--primary-foreground)}
+.exec-step.next .exec-dot{border-color:var(--brand);color:var(--brand);box-shadow:0 0 0 4px color-mix(in srgb,var(--brand) 14%,transparent)}
+.exec-step b{font-size:13.5px;font-weight:650;line-height:1.4}
+.exec-step small{font-size:12.5px;color:var(--muted-foreground)}
+.exec-step.done small{color:var(--foreground)}
+.exec-step.next b,.exec-step.next small{color:var(--brand);font-weight:700}
+.exec-step.waiting b{color:var(--muted-foreground);font-weight:500}
+.exec-stage{margin:2px 0 0;font-size:14px}
+@media(max-width:900px){.exec-track{grid-template-columns:1fr;gap:10px}.exec-step{grid-template-columns:28px 1fr auto;justify-items:start;text-align:start;align-items:center;gap:10px}.exec-step:not(:last-child)::after{top:30px;bottom:-12px;inset-inline-start:13px;inset-inline-end:auto;width:2px;height:auto}}
+/* The execution dates in the track's order, three to a row; the summary figures as plain lines, not tinted boxes. */
+:root:root:root .case-window .tab-dates{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 16px}
+@media(max-width:900px){:root:root:root .case-window .tab-dates{grid-template-columns:1fr}}
+:root:root:root .case-window .detail-summary.tab-stats>div{background:none;border:0;border-inline-start:3px solid color-mix(in srgb,var(--brand) 35%,var(--border));border-radius:0;box-shadow:none;padding:4px 12px}
+:root:root:root .case-window .detail-summary.tab-stats small{font-size:13px;color:var(--muted-foreground)}
+:root:root:root .case-window .detail-summary.tab-stats b{font-size:15.5px}
+
+/* ── Cases register («سجل الأحكام») ──────────────────────────────────────────────────────────────── */
+/* The page's tools: one filled button (add), the rest quiet text buttons in one line. */
+:root:root:root .list-desk>.page-head .actions{gap:2px 4px}
+:root:root:root .list-desk>.page-head .actions .btn:not(.primary){background:none;border-color:transparent;box-shadow:none;color:var(--foreground);font-weight:600;font-size:14px;padding-inline:10px}
+:root:root:root .list-desk>.page-head .actions .btn:not(.primary):hover{background:color-mix(in srgb,var(--brand) 7%,transparent)}
+:root:root:root .list-desk>.page-head .actions .btn:not(.primary) svg{opacity:.6}
+
+/* The summary: a row of sections, then a few plain lines of clickable numbers. */
+.calm-sum{display:grid;gap:10px;padding:14px 18px;margin-bottom:14px;border:1px solid var(--border);border-radius:14px;background:var(--card)}
+.calm-sum-sections{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:10px;border-bottom:1px solid color-mix(in srgb,var(--border) 70%,transparent)}
+.calm-sum-sections button{border:1px solid var(--border);background:none;border-radius:999px;padding:6px 16px;font:inherit;font-size:14.5px;font-weight:600;color:var(--foreground);cursor:pointer}
+.calm-sum-sections button b{font-weight:800;margin-inline-start:4px}
+.calm-sum-sections button[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:var(--primary-foreground)}
+.calm-sum-lines{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:6px 28px;margin:0}
+.calm-sum-lines>div{display:flex;align-items:baseline;gap:12px;min-width:0}
+.calm-sum-lines dt{flex:0 0 108px;font-size:13.5px;font-weight:600;color:var(--muted-foreground)}
+.calm-sum-lines dd{margin:0;display:flex;flex-wrap:wrap;gap:2px 14px;min-width:0}
+.calm-sum-item{border:0;background:none;padding:2px 0;font:inherit;font-size:14.5px;color:var(--foreground);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+.calm-sum-item b{font-weight:800}
+.calm-sum-item:hover:not(:disabled){border-bottom-color:color-mix(in srgb,var(--brand) 40%,transparent)}
+.calm-sum-item[aria-pressed=true]{border-bottom-color:var(--brand);color:var(--brand)}
+.calm-sum-item:disabled{cursor:default}
+
+/* The list: plain rows with a hairline between them, larger names, one quiet colour. */
+:root:root:root .list-desk .case-table-rows{border-spacing:0}
+:root:root:root .list-desk .case-table-rows tbody tr.case-row{background:none;box-shadow:none;border:0;border-bottom:1px solid color-mix(in srgb,var(--border) 75%,transparent);border-radius:0}
+:root:root:root .list-desk .case-table-rows tbody tr.case-row>td{background:none;border:0;box-shadow:none;padding-block:12px}
+:root:root:root .list-desk .case-table-rows tbody tr.case-row:hover>td{background:color-mix(in srgb,var(--brand) 4%,transparent)}
+:root:root:root .list-desk .case-table-rows tbody tr.case-row>td:first-child{border-inline-start:0}
+:root:root:root .list-desk .case-table-rows tr[class*=edge-]>td:first-child,:root:root:root .list-desk .case-table-rows tr[class*=edge-]{box-shadow:none;border-inline-start-color:transparent}
+:root:root:root .list-desk .case-table-rows .party strong{font-size:15.5px;font-weight:700;color:var(--foreground)}
+:root:root:root .list-desk .case-table-rows .party small{font-size:13px;color:var(--muted-foreground)}
+:root:root:root .list-desk .case-table-rows .number-link{font-size:15px;font-weight:700}
+:root:root:root .list-desk .case-table-rows .case-id small{font-size:12.5px}
+:root:root:root .list-desk .case-table-rows .case-when .mono{font-size:14px}
+:root:root:root .list-desk .case-table-rows .case-lawyer{font-size:14px}
+:root:root:root .list-desk .case-table-rows .line-story{font-size:13.5px;color:var(--muted-foreground)}
+:root:root:root .list-desk .case-table-rows thead th{font-size:13px;font-weight:600;color:var(--muted-foreground);background:none}
+/* Status words as words: a small dot of the tone before plain text, not a coloured block. */
+:root:root:root .list-desk .case-table-rows .tag{background:none;border:0;box-shadow:none;padding:0;font-size:13.5px;font-weight:600;color:var(--foreground);display:inline-flex;align-items:center;gap:6px}
+:root:root:root .list-desk .case-table-rows .tag::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--muted-foreground);flex-shrink:0}
+:root:root:root .list-desk .case-table-rows .tag.green::before{background:#3f8f5a}
+:root:root:root .list-desk .case-table-rows .tag.red::before{background:#b23a48}
+:root:root:root .list-desk .case-table-rows .tag.amber::before{background:#c48a1c}
+:root:root:root .list-desk .case-table-rows .tag.wine::before{background:var(--brand)}
+/* The deadline meter: the words, with a thin neutral line under them. */
+:root:root:root .list-desk .case-table-rows .line-meter b{font-size:13.5px;font-weight:600;color:var(--foreground)}
+:root:root:root .list-desk .case-table-rows .line-meter i{height:3px;background:color-mix(in srgb,var(--border) 80%,transparent)}
+:root:root:root .list-desk .case-table-rows .line-meter s{background:color-mix(in srgb,var(--foreground) 45%,transparent)}
+:root:root:root .list-desk .case-table-rows .line-meter.m-red s{background:#b23a48}
+:root:root:root .list-desk .case-table-rows .line-steps-dots i{background:var(--border)}
+:root:root:root .list-desk .case-table-rows .line-steps-dots i.done,:root:root:root .list-desk .case-table-rows .line-steps-dots i.now{background:color-mix(in srgb,var(--foreground) 55%,transparent)}
+:root:root:root .list-desk .case-table-rows .line-steps-label{font-size:13px;color:var(--foreground)}
+/* Rows flat: no card per row, no coloured edge; a hairline under each. */
+:root:root:root .list-desk .case-table-rows:has(td.case-step){border-collapse:collapse;border-spacing:0;margin-top:0}
+:root:root:root .list-desk .case-table-rows:has(td.case-step)>tbody>tr.case-row>td{background:none;border:0!important;border-bottom:1px solid color-mix(in srgb,var(--border) 75%,transparent)!important;border-radius:0!important;padding-top:11px!important;padding-bottom:11px!important}
+:root:root:root .list-desk .case-table-rows:has(td.case-step)>tbody>tr.case-row:hover>td{background:color-mix(in srgb,var(--brand) 4%,transparent)}
+:root:root:root .list-desk .case-table-rows:has(td.case-step)>tbody>tr.case-row.picked>td{background:color-mix(in srgb,var(--brand) 8%,transparent)}
+:root:root:root .list-desk .case-table-rows .line-steps-dots i{border-color:color-mix(in srgb,var(--foreground) 25%,transparent)}
+:root:root:root .list-desk .case-table-rows .line-steps-dots i+i::before{background:color-mix(in srgb,var(--foreground) 20%,transparent)}
+:root:root:root .list-desk .case-table-rows .line-steps-dots i.done{background:color-mix(in srgb,var(--foreground) 55%,transparent);border-color:transparent}
+:root:root:root .list-desk .case-table-rows .line-steps-dots i.done+i::before{background:color-mix(in srgb,var(--foreground) 45%,transparent)}
+:root:root:root .list-desk .case-table-rows .line-steps-dots i.now{border-color:var(--foreground);box-shadow:none}
+
+/* ── «نشاط الموظفين» ──────────────────────────────────────────────────────────────────────────── */
+.staff-activity .activity-tools{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 16px;padding:14px 18px}
+.staff-activity .activity-tools>*{flex:0 1 230px;min-width:180px;margin:0}
+.staff-activity .activity-tools>[role=status]{flex:none;align-self:center;display:inline-flex;gap:6px;align-items:center}
+.staff-activity h2{margin:0 0 10px;font-size:17px;font-weight:700}.staff-activity h2 small{font-size:13px;font-weight:500;margin-inline-start:8px}
+.staff-activity .activity-people,.staff-activity .activity-rows{padding:14px 18px}
+.staff-activity .office-table td,.staff-activity .office-table th{font-size:14px}
+:root:root:root .staff-activity .activity-list{list-style:none;margin:0 0 12px;padding:0}
+:root:root:root .staff-activity .activity-list>li{display:grid;grid-template-columns:150px 110px 80px minmax(0,1.3fr) minmax(0,1fr);align-items:baseline;gap:12px;padding:10px 2px;border-bottom:1px solid color-mix(in srgb,var(--border) 70%,transparent);font-size:14px}
+:root:root:root .staff-activity .activity-list time{font-size:13px;color:var(--muted-foreground)}
+:root:root:root .staff-activity .activity-who{font-weight:650}
+:root:root:root .staff-activity .activity-what{color:var(--muted-foreground)}:root:root:root .staff-activity .activity-what.new{color:var(--brand);font-weight:700}
+:root:root:root .staff-activity .activity-case{text-align:start;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:root:root:root .staff-activity .activity-fields{color:var(--muted-foreground);font-size:13.5px}
+/* Narrow screens: the same pieces wrap onto their own lines with space between them, never run together. */
+@media(max-width:900px){:root:root:root .staff-activity .activity-list>li{display:flex;flex-wrap:wrap;gap:4px 14px}:root:root:root .staff-activity .activity-case,:root:root:root .staff-activity .activity-fields{flex-basis:100%;white-space:normal}}
+/* The case window's change log: the employee filter above it and the fields changed on each line. */
+.history-who{max-width:280px;margin:6px 0 10px}
+.history-fields{color:var(--muted-foreground);font-weight:400}

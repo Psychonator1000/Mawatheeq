@@ -24,7 +24,14 @@ export function attendsCourt(m?: Member) {
   return m.role !== 'owner' && !!m.permissions?.lawyerNames?.length;
 }
 export type OfficeContext = { members:Member[]; canManage:boolean; user:LocalUser; permissions:Permissions; switchedBy?:string|null };
-export const WORK_STATUSES = {open:'لم تبدأ',in_progress:'قيد العمل',done:'مكتملة',cancelled:'ملغاة'};
+// The office's administrative work is «مؤجل / منجز / غير منجز», with the reason when it was not done (owner's boss,
+// 7 December 2026: «الاعمال الادارية تصنف مؤجل / منجز - غير منجز مع اضافة سبب عدم الانجاز»).
+export const WORK_STATUSES = {open:'لم تبدأ',in_progress:'قيد العمل',postponed:'مؤجل',done:'منجز',not_done:'غير منجز',cancelled:'ملغاة'};
+/** Work that is over: done, not done (with its reason) or cancelled. */
+export const workClosed = (status: string) => status === 'done' || status === 'not_done' || status === 'cancelled';
+/** The note a status asks for: the result when done, the reason when not done or postponed. */
+export const workNoteLabel = (status: string) => status === 'not_done' ? 'سبب عدم الإنجاز' : status === 'postponed' ? 'سبب التأجيل' : 'نتيجة المهمة / قرار الجلسة';
+export const workNoteNeeded = (status: string) => status === 'done' || status === 'not_done';
 export const WORK_BUCKETS = {overdue:'متأخرة',today:'اليوم',upcoming:'قادمة',closed:'مغلقة',undated:'بلا تاريخ'};
 export type WorkItem = {id:string;revision:number;caseId:string;title:string;kind:'task'|'hearing';dueDate:string;dueTime:string;assigneeId:string;priority:'normal'|'urgent';status:keyof typeof WORK_STATUSES;location:string;notes:string;completionNote:string;createdBy?:string;updatedBy?:string;createdAt?:string;updatedAt?:string;completedAt?:string|null};
 export type OfficeData = {context:OfficeContext;reviews:Review[];work:WorkItem[];loadedAt:string};
@@ -35,7 +42,7 @@ export function reviewStatus(record:Pick<CaseRecord,'id'|'revision'>,reviews:Rev
  return latest.current&&latest.caseRevision===record.revision?'verified':'outdated';
 }
 export function workBucket(item:Pick<WorkItem,'status'|'dueDate'>,today:string):keyof typeof WORK_BUCKETS {
- if(item.status==='done'||item.status==='cancelled')return 'closed';
+ if(workClosed(item.status))return 'closed';
  if(!/^\d{4}-\d{2}-\d{2}$/.test(item.dueDate))return 'undated';
  return item.dueDate<today?'overdue':item.dueDate===today?'today':'upcoming';
 }

@@ -96,3 +96,13 @@ assert.ok(!genderUnsure('', ''), 'no name: the name is what is missing');
  assert.ok(!missingDocumentFields({...data,defendantGender:'m'},'claim').includes(GENDER_UNSURE),'Chosen: it prints');
  assert.ok(!missingDocumentFields({...data,defendant:'محمد سالم'},'claim').includes(GENDER_UNSURE),'A name that tells');}
 console.log('Passed «السيد/السيدة»: women\'s and men\'s first names, the choice on the file first, «كويتية الجنسية», «المدعى عليها», the boss\'s address style, his claim as the template with fields only (no data, no initials, no names), and the server keeping the choice and refusing anything else.');
+
+// A date the file does not have leaves its «بتاريخ» out of the claim (owner, 7 December 2026: «if there is a date then
+// type it and if there is not then don't bother typing the line of the date to begin with»).
+{ const { withoutMissingDates } = await import('../lib/document-fields.ts');
+  const line = 'وقضي فيه بالرفض بتاريخ {{rejectedDate}}، مما حدا بها';
+  assert.equal(withoutMissingDates(line, { rejectedDate: '' }), 'وقضي فيه بالرفض، مما حدا بها', 'No date: no «بتاريخ»');
+  assert.equal(withoutMissingDates(line, { rejectedDate: '2026-10-01' }), line, 'A date: kept for the merge to fill');
+  assert.equal(withoutMissingDates('أرسل بتاريخ {{demandDate}} وفقاً', {}), 'أرسل وفقاً', 'The demand letter too');
+  assert.equal(withoutMissingDates('في يوم {{hearingDay}} الموافق {{hearingDate}}', {}), 'في يوم {{hearingDay}} الموافق {{hearingDate}}', 'The hearing\'s handwritten blanks stay'); }
+console.log('withoutMissingDates ok');

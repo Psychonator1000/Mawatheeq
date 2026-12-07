@@ -46,6 +46,8 @@ export const FULL_ACCESS: Permissions = { ...NO_ACCESS, sections: Object.keys(SE
 /** «settings» opens for the owner and for admins holding the staff, settings or backup power. */
 export function canOpen(access: Permissions, section: string, admin = false) {
   // «مهام اليوم والتقرير» opens for whoever writes a report, has hearings or tasks, or reads the team's reports.
+  // «نشاط الموظفين»: the office owner and whoever manages the staff (owner, 7 December 2026).
+  if (section === 'activity') return admin || canManageStaff(access.adminPowers || []);
   if (section === 'daily') return admin || access.sections.some(s => s === 'daily' || s === 'work' || s === 'cases' || s === 'deadlines') || readsAllReports(access.adminPowers || []);
   return section === 'help' || (section === 'settings' ? admin : access.sections.includes(section as Section));
 }

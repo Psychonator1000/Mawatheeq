@@ -9,8 +9,8 @@ const after = (n: number) => n === 1 ? 'غداً' : n === 2 ? 'بعد يومين
 export function workLine(w: WorkItem, today: string): { story: string; edge: 'red' | 'amber' | 'green' | 'grey' } {
   const b = workBucket(w, today), short = (d: string) => d.slice(0, 4) === today.slice(0, 4) ? formatDate(d).slice(0, 5) : formatDate(d);
   const when = b === 'overdue' ? late(daysBetween(w.dueDate, today) || 1) : b === 'today' ? 'اليوم' + (w.dueTime ? ' ' + w.dueTime : '') : b === 'upcoming' ? after(daysBetween(today, w.dueDate) || 1) : '';
-  const closed = w.status === 'done' ? 'أُنجزت' + (w.completedAt ? ' ' + short(w.completedAt.slice(0, 10)) : '') + (w.completionNote.trim() ? ` «${w.completionNote.trim()}»` : '') : w.status === 'cancelled' ? 'أُلغيت' : '';
-  const parts = [when, closed, b !== 'closed' ? WORK_STATUSES[w.status] : '', w.location.trim(), w.notes.trim().split('\n')[0]].filter(Boolean);
+  const closed = w.status === 'done' ? 'أُنجزت' + (w.completedAt ? ' ' + short(w.completedAt.slice(0, 10)) : '') + (w.completionNote.trim() ? ` «${w.completionNote.trim()}»` : '') : w.status === 'not_done' ? 'لم تُنجز' + (w.completionNote.trim() ? ` «${w.completionNote.trim()}»` : '') : w.status === 'cancelled' ? 'أُلغيت' : '';
+  const parts = [when, closed, b !== 'closed' ? WORK_STATUSES[w.status] + (w.status === 'postponed' && w.completionNote.trim() ? ` «${w.completionNote.trim()}»` : '') : '', w.location.trim(), w.notes.trim().split('\n')[0]].filter(Boolean);
   return { story: parts.join(' · '), edge: b === 'overdue' ? 'red' : b === 'today' ? 'amber' : b === 'closed' ? 'green' : 'grey' };
 }
 

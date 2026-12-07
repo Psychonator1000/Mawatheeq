@@ -113,7 +113,7 @@ export default function ViewEditor({value,onChange,records=[],part='all'}:{value
     {legend}
     <p className="subtitle"><MousePointerClick size={14} aria-hidden/> اضغط صفحة لتغييرها: ظاهر ← اطلاع فقط ← مخفي، أو اضغط واسحب فوق عدة صفحات. «مهام اليوم والتقرير» ظاهرة: يكتب تقريره؛ اطلاع فقط: يرى يومه دون تقرير.</p>
    </div></div></section>;
- // The case window as it opens: its tabs, then the cards of «بيانات الحكم» and their fields.
+ // The case window as it opens: its tabs, then the cards of «بيانات القضية» and their fields.
  const windowPart=<section className="view-editor ve-window" aria-label="نافذة القضية كما يراها">
   <div className="ve-case" aria-label="نافذة القضية"><div className="ve-window-bar"><b>نافذة القضية</b>{legend}</div>
    <div className="ve-tabs">{tabs.map(t=>item(t,'ve-tab'))}</div>

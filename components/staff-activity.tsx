@@ -1,0 +1,71 @@
+'use client';
+import { useEffect, useState } from 'react';
+import { LoaderCircle, UserRound } from 'lucide-react';
+import { activityRequest } from '@/lib/local-auth';
+import { addDays, todayISO } from '@/lib/domain';
+import { DateField } from './shared';
+import { OfficeSelect, officeTime, fieldLabels } from './office-shared';
+
+type Person = { actorId: string | null; name: string; created: number; changed: number; cases: number; lastAt: string };
+type Row = { id: number; caseId: string; revision: number; created: boolean; actorId: string | null; actor: string; createdAt: string; code: string | null; autoNumber: string | null; client: string | null; opponent: string | null; archived: boolean; fields: string[] };
+type Result = { people: Person[]; rows: Row[]; total: number };
+
+/**
+ * «نشاط الموظفين» (owner, 7 December 2026: «a page that makes me see what each employee did whether made a new case, change
+ * anything inside each case and when»): per employee, the cases created and changed in the period; then every save, newest
+ * first, with the case, what changed and when. A case opens from its line.
+ */
+export default function StaffActivity({ onOpenCase }: { onOpenCase: (caseId: string) => void }) {
+  const today = todayISO();
+  const [from, setFrom] = useState(addDays(today, -6)), [to, setTo] = useState(today), [who, setWho] = useState('');
+  const [data, setData] = useState<Result | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(true);
+  const [people, setPeople] = useState<Person[]>([]);
+  useEffect(() => {
+    let live = true;
+    activityRequest<Result>('case_activity', { from, to, actorId: who })
+      .then(r => { if (!live) return; setData(r); if (!who) setPeople(r.people); })
+      .catch(e => { if (live) setError((e as Error).message); })
+      .finally(() => { if (live) setBusy(false); });
+    return () => { live = false; };
+  }, [from, to, who]);
+  // A new period or employee: the list reloads (set here, not in the effect, so it renders once).
+  const change = (now: string, set: (v: string) => void) => (v: string) => { if (v === now) return; setBusy(true); setError(''); set(v); };
+  async function more() {
+    if (!data) return;
+    setBusy(true);
+    try { const next = await activityRequest<Result>('case_activity', { from, to, actorId: who, offset: data.rows.length }); setData({ ...data, rows: [...data.rows, ...next.rows] }); }
+    catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
+  const label = (k: string) => fieldLabels[k] || k;
+  return <div className="list-desk staff-activity">
+    <div className="page-head"><div><h1>نشاط الموظفين</h1><p className="subtitle">ما أنشأه كل موظف من قضايا وما عدّله فيها، ومتى. الأوقات بتوقيت المكتب.</p></div></div>
+    <section className="panel activity-tools">
+      <DateField label="من" value={from} onChange={v => v && change(from, setFrom)(v)}/>
+      <DateField label="إلى" value={to} onChange={v => v && change(to, setTo)(v)}/>
+      <OfficeSelect label="الموظف" value={who} onChange={change(who, setWho)} empty="كل الموظفين" options={people.filter(p => p.actorId).map(p => [p.actorId!, p.name])}/>
+      {busy && <span className="muted" role="status"><LoaderCircle className="spin" size={14}/> جارٍ التحميل…</span>}
+    </section>
+    {error && <p className="notice" role="alert">{error}</p>}
+    {data && <>
+      {!who && people.length > 0 && <section className="panel activity-people">
+        <h2>حسب الموظف</h2>
+        <div className="table-wrap"><table className="office-table"><thead><tr><th>الموظف</th><th>قضايا جديدة</th><th>تعديلات</th><th>قضايا عمل عليها</th><th>آخر نشاط</th></tr></thead>
+          <tbody>{people.map(p => <tr key={p.actorId || 'none'}>
+            <td>{p.actorId ? <button type="button" className="text-link" onClick={() => change(who, setWho)(p.actorId!)}><UserRound size={14} aria-hidden/> {p.name}</button> : p.name}</td>
+            <td className="mono">{p.created}</td><td className="mono">{p.changed}</td><td className="mono">{p.cases}</td><td>{officeTime(p.lastAt)}</td></tr>)}</tbody></table></div>
+      </section>}
+      <section className="panel activity-rows">
+        <h2>{who ? `ما فعله ${people.find(p => p.actorId === who)?.name || ''}` : 'كل ما حدث'} <small className="muted">{data.total} عملية</small></h2>
+        {!data.rows.length ? <p className="muted">لا نشاط في هذه الفترة.</p> :
+          <ol className="activity-list">{data.rows.map(r => <li key={r.id}>
+            <time>{officeTime(r.createdAt)}</time>
+            <span className="activity-who">{r.actor}</span>
+            <span className={'activity-what' + (r.created ? ' new' : '')}>{r.created ? 'أنشأ قضية' : 'عدّل'}</span>
+            <button type="button" className="text-link activity-case" onClick={() => onOpenCase(r.caseId)}>{[r.code || r.autoNumber || 'بلا كود', r.client].filter(Boolean).join(' · ')}{r.opponent ? ' ضد ' + r.opponent : ''}{r.archived ? ' (مؤرشفة)' : ''}</button>
+            {!r.created && <span className="activity-fields">{r.fields.length ? r.fields.slice(0, 6).map(label).join('، ') + (r.fields.length > 6 ? ` و${r.fields.length - 6} غيرها` : '') : 'حفظ دون تغيير'}</span>}
+          </li>)}</ol>}
+        {data.rows.length < data.total && <button type="button" className="btn" disabled={busy} onClick={() => void more()}>عرض المزيد</button>}
+      </section>
+    </>}
+  </div>;
+}

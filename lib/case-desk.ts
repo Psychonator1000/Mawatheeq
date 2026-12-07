@@ -122,7 +122,13 @@ export function placeParts(location: string) {
   const courthouse = parts.find(p => p !== circuit && !/الدور|غرفة|قاعة/.test(p)) || '';
   return { courthouse, kind: m ? m[1].trim() : '', number: m ? m[2].trim() : '', floor, room };
 }
-type CalendarHearing = { caseId: string; kind: string; dueDate: string; dueTime: string; status: string; location: string; notes?: string };
+type CalendarHearing = { caseId: string; kind: string; dueDate: string; dueTime: string; status: string; location: string; notes?: string; title?: string };
+export const EXPERTS = 'إدارة الخبراء';
+/** Where a calendar hearing sits: the experts' office when its title or place says so, the court otherwise. */
+export const hearingVenue = (w: { title?: string; location?: string }) => /خبراء/.test((w.title || '') + ' ' + (w.location || '')) ? EXPERTS : 'المحكمة';
+/** Court sittings or expert sittings only, as the court's own roll can be printed (owner, 7 December 2026). */
+export type SittingVenue = '' | 'court' | 'experts';
+export const venueMatches = (venue: string, only: SittingVenue) => !only || (only === 'experts') === (venue === EXPERTS);
 // What the court's roll says the hearing is for, kept in the calendar entry's note («الغرض: لورود التقرير»).
 const purposeOf = (notes = '') => /الغرض:\s*([^·]+)/.exec(notes)?.[1].trim() || '';
 /**
@@ -132,14 +138,16 @@ const purposeOf = (notes = '') => /الغرض:\s*([^·]+)/.exec(notes)?.[1].trim
 export function rollSittings(records: CaseRecord[], work: CalendarHearing[], from: string, to: string): (Sitting & { place?: ReturnType<typeof placeParts> })[] {
   const own = sittingsBetween(records, from, to), byId = new Map(records.map(c => [c.id, c]));
   const booked = work.filter(w => w.kind === 'hearing' && w.status !== 'cancelled' && w.dueDate >= from && w.dueDate <= to && byId.has(w.caseId));
-  const at = new Map(booked.map(w => [w.caseId + '|' + w.dueDate, w]));
-  const seen = new Set(own.map(s => s.c.id + '|' + s.date));
-  const extra = booked.filter(w => !seen.has(w.caseId + '|' + w.dueDate) && live(byId.get(w.caseId)!)).map(w => {
-    const c = byId.get(w.caseId)!, last = lastSitting(c), place = placeParts(w.location);
-    seen.add(w.caseId + '|' + w.dueDate);
-    return { c, date: w.dueDate, time: w.dueTime || '', court: [place.kind, place.number].filter(Boolean).join(' / ') || String(last?.court || c.court || ''), venue: String(last?.venue || 'المحكمة'), last, required: purposeOf(w.notes) || requiredAction(last), place };
+  // A case can sit before the court and before an expert on the same day: each is its own sitting.
+  const key = (id: string, date: string, venue: string) => id + '|' + date + '|' + (venue === EXPERTS ? EXPERTS : 'المحكمة');
+  const at = new Map(booked.map(w => [key(w.caseId, w.dueDate, hearingVenue(w)), w]));
+  const seen = new Set(own.map(s => key(s.c.id, s.date, s.venue)));
+  const extra = booked.filter(w => !seen.has(key(w.caseId, w.dueDate, hearingVenue(w))) && live(byId.get(w.caseId)!)).map(w => {
+    const c = byId.get(w.caseId)!, last = lastSitting(c), place = placeParts(w.location), venue = hearingVenue(w);
+    seen.add(key(w.caseId, w.dueDate, venue));
+    return { c, date: w.dueDate, time: w.dueTime || '', court: venue === EXPERTS ? w.location.replace(/^إدارة الخبراء\s*·\s*/, '') : [place.kind, place.number].filter(Boolean).join(' / ') || String(last?.court || c.court || ''), venue, last, required: purposeOf(w.notes) || requiredAction(last), place: venue === EXPERTS ? undefined : place };
   });
-  return [...own.map(s => { const w = at.get(s.c.id + '|' + s.date); return w?.location ? { ...s, place: placeParts(w.location) } : s; }), ...extra]
+  return [...own.map(s => { const w = at.get(key(s.c.id, s.date, s.venue)); return w?.location && hearingVenue(w) !== EXPERTS ? { ...s, place: placeParts(w.location) } : s; }), ...extra]
     .sort((a, b) => a.date.localeCompare(b.date) || a.court.localeCompare(b.court) || a.time.localeCompare(b.time));
 }
 
