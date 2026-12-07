@@ -153,6 +153,11 @@
 :root:root:root .list-desk .case-table-rows .line-meter i{height:3px;background:color-mix(in srgb,var(--border) 80%,transparent)}
 :root:root:root .list-desk .case-table-rows .line-meter s{background:color-mix(in srgb,var(--foreground) 45%,transparent)}
 :root:root:root .list-desk .case-table-rows .line-meter.m-red s{background:#b23a48}
+/* The line under the words, not beside them: the larger words then fit their column and never run into the status beside it. */
+:root:root:root .list-desk .case-table-rows .line-meter{flex-direction:column-reverse;align-items:stretch;gap:5px;max-width:100%}
+:root:root:root .list-desk .case-table-rows td.case-remaining{padding-inline:8px!important}
+:root:root:root .list-desk .case-table-rows .line-meter i{flex:none;width:100%;min-width:0}
+:root:root:root .list-desk .case-table-rows .line-meter b{white-space:normal;line-height:1.35}
 :root:root:root .list-desk .case-table-rows .line-steps-dots i{background:var(--border)}
 :root:root:root .list-desk .case-table-rows .line-steps-dots i.done,:root:root:root .list-desk .case-table-rows .line-steps-dots i.now{background:color-mix(in srgb,var(--foreground) 55%,transparent)}
 :root:root:root .list-desk .case-table-rows .line-steps-label{font-size:13px;color:var(--foreground)}
