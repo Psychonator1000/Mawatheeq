@@ -77,6 +77,7 @@
 :root[data-theme=noir] .field select,:root[data-theme=noir] .chart-year select{background:#141210}
 :root[data-theme=noir] .page-jump input{background:#141210}
 :root[data-theme=noir] .month-link{background:#1e1c19;color:#c0b9b2}
+:root[data-theme=noir] .month-link .month-active{color:#bdb5ae}
 :root[data-theme=noir] .month-link:hover,:root[data-theme=noir] .month-link:focus-visible{background:#22201c;border-color:#523f43}
 :root[data-theme=noir] .case-category{background:#11100e;color:#cec2be}
 :root[data-theme=noir] .case-category.active{color:#11100e}
@@ -762,6 +763,7 @@
 :root[data-mode=dark] .chart-year{color:var(--muted-foreground)}
 :root[data-mode=dark] .month-link{background:#201d19;border:1px solid transparent;color:#c6bfb7}
 :root[data-mode=dark] .month-link b{color:var(--brand)}
+:root[data-mode=dark] .month-link .month-active{color:#c4bbb3}
 :root[data-mode=dark] .month-link:hover,:root[data-mode=dark] .month-link:focus-visible{background:#231b1c;border-color:#5a4247}
 :root[data-mode=dark] .case-category{border:1px solid var(--border);background:#131313;color:#d4c6c2}
 :root[data-mode=dark] .case-category.active{background:var(--brand)!important;color:#131313;border-color:var(--brand)!important}

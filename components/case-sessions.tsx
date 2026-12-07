@@ -2,7 +2,7 @@
 import {useState} from 'react';
 import {suggestions} from '@/lib/choices';
 import CircuitField from './circuit-field';
-import {CalendarPlus,Gavel,Pencil,Scale,Trash2} from 'lucide-react';
+import {CalendarDays,CalendarPlus,Gavel,Pencil,Scale,Trash2} from 'lucide-react';
 import {AlertDialog,AlertDialogAction,AlertDialogCancel,AlertDialogContent,AlertDialogDescription,AlertDialogFooter,AlertDialogHeader,AlertDialogTitle} from '@/components/ui/alert-dialog';
 import {toast} from 'sonner';
 import {type CaseRecord,type Procedure,formatDate,todayISO} from '@/lib/domain';
@@ -99,8 +99,8 @@ export default function CaseSessions({courts,c,canEdit,canSchedule,canManage=fal
    <Needs items={[!s.date&&'اختر «تاريخ الجلسة»',!s.decision&&'اختر «قرار الجلسة»',needsNext&&!s.nextDate&&`اختر «${d?.next==='judgment'?'موعد النطق بالحكم':'موعد الجلسة القادمة'}»`]}/>
    <div className="form-actions"><button type="submit" className="btn primary" disabled={!ready||busy||saving}>{saving?'جارٍ الحفظ…':editing?'حفظ التعديل':'تسجيل الجلسة'}</button>
     {editing&&<button type="button" className="btn" onClick={stopEdit}>إلغاء التعديل</button>}</div></fieldset></form>}
-  <h3 className="section-title">جلسات {level} ({sessions.length})</h3>
-  <SessionTable sessions={sessions} editingId={editing?.id} onEdit={manage?startEdit:undefined} onDelete={manage?p=>{setCancelNext(true);setRemoving(p)}:undefined}/>
+  <section className="session-list-box"><h3 className="section-title"><CalendarDays size={17}/> جلسات {level} ({sessions.length})</h3>
+  <SessionTable sessions={sessions} editingId={editing?.id} onEdit={manage?startEdit:undefined} onDelete={manage?p=>{setCancelNext(true);setRemoving(p)}:undefined}/></section>
   <AlertDialog open={!!removing} onOpenChange={o=>{if(!o&&!saving)setRemoving(null)}}><AlertDialogContent dir="rtl"><AlertDialogHeader><AlertDialogTitle>حذف جلسة {removing&&formatDate(removing.date)}؟</AlertDialogTitle>
    <AlertDialogDescription>تُحذف الجلسة وقرارها «{removing?.decision||removing?.text}» من ملف القضية. لا يمكن التراجع عن الحذف.</AlertDialogDescription></AlertDialogHeader>
    {removing&&canSchedule&&scheduledBy(removing)&&<label className="checkbox-line"><input type="checkbox" checked={cancelNext} onChange={e=>setCancelNext(e.target.checked)}/> ألغِ الجلسة القادمة ({formatDate(removing.followup||'')}) التي جدولتها في «المهام والجلسات»</label>}

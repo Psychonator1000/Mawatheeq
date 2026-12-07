@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { DATED, isSessionNote, officeDate, officeName, scanCase, scanDate, scanKind, scanPaperDate, scanTitle, sessionNearScan, splitOfficeName, stampKind } from '../lib/scan-names.ts';
 import { inkBoxes, inkPicture, stampInk } from '../lib/stamp-ink.ts';
-import { endsWithCode } from '../lib/file-room.ts';
+import { endsWithCode, caseFolderMatches } from '../lib/file-room.ts';
 
 const note = 'MAWATHEEQ_ LEGAL CONSULTANTS & LAW FIRM للاستشارات القانونبة وأعمال المحاماة نوتة حضور عن يوم 2026/11/16 أمام الخبرة | شركة الاتصالات المتنقلة مدعية الخصسسم | مريم سعدون مبارك سعدون مدعى عليه | موضوع الدعوى: مطالبة يمبلغ 4381/446 د.ك قرار آخر جلسة: نحضر بتوكيل ونقدم مذكرة دفاع وحافظة مستندات';
 assert.equal(scanKind(note), 'نوتة حضور جلسة', 'A session note that mentions a memo and a bundle is still a session note');
@@ -176,3 +176,12 @@ assert.equal(pic.data[0], 255, 'Its margin white');
 assert.deepEqual(inkBoxes(new Uint8ClampedArray(16 * 4).fill(255), 4, 4, 10), [], 'A page smaller than a square');
 
 console.log('Passed scan names: kinds as the office names them (judgments by what they decided, receipts, executory formulas, the court\'s blue stamps), session dates, whose bundle or memo, codes from the automated number or the full name, no guesses, and names in the office\'s way with Mawatheeq\'s codes.');
+
+// A case's folder on the share: its code first, then a folder carrying the code or its numbers as a whole word.
+{
+  const folders = ['2344', '2344 عبدالرحمن', '23440', 'ملف 2344', '254785660', '12344', '2345'];
+  assert.deepEqual(caseFolderMatches(folders, { code: '2344', autoNumber: '254785660', caseNumber: '2026/1245' }), ['2344', '2344 عبدالرحمن', 'ملف 2344', '254785660']);
+  assert.deepEqual(caseFolderMatches(folders, { code: '٢٣٤٥' }), ['2345']);
+  assert.deepEqual(caseFolderMatches(folders, { code: '' }), []);
+  console.log('Passed case folders: each case finds its own folder on the share, never a longer number.');
+}

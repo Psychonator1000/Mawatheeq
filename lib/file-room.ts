@@ -675,3 +675,26 @@ export async function autoDaily(store: Store, files: FileItem[], placed: Placed)
   }
   return { copied, placed: await notePlaced(store, adds) };
 }
+
+/**
+ * The folders of «ملفات القضايا» that belong to a case (owner, 7 December 2026: «connect each case to its correct file in
+ * the pc share»): the folder named by its code first, then any folder whose name carries the code, the automatic number
+ * or the case number as a whole word («2344 عبدالرحمن», «ملف 2344»), never a longer number that only contains it.
+ */
+export function caseFolderMatches(folders: string[], c: { code?: string; autoNumber?: string; caseNumber?: string }) {
+  const word = (s: string) => s.replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).trim();
+  const code = word(String(c.code || '')), auto = word(String(c.autoNumber || '')), num = word(String(c.caseNumber || ''));
+  const has = (name: string, key: string) => !!key && new RegExp(`(^|[^0-9/])${key.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}($|[^0-9/])`).test(word(name));
+  const rank = (name: string) => word(name) === code && code ? 0 : has(name, code) ? 1 : has(name, auto) ? 2 : has(name, num) ? 3 : 9;
+  return folders.map(name => ({ name, rank: rank(name) })).filter(x => x.rank < 9).sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name, 'ar')).map(x => x.name);
+}
+/** The names of the case folders, read once a visit (the whole folder can take a while through another branch). */
+let caseFolderList: { at: number; names: Promise<string[]> } | null = null;
+export function caseFolderNames(store: Store, fresh = false) {
+  if (fresh || !caseFolderList || Date.now() - caseFolderList.at > 10 * 60_000) {
+    const names = foldersIn(store, 'cases');
+    caseFolderList = { at: Date.now(), names };
+    names.catch(() => { caseFolderList = null; });
+  }
+  return caseFolderList.names;
+}

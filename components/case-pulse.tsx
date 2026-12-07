@@ -1,5 +1,5 @@
 'use client';
-import { useMemo } from 'react';
+import React, { useMemo } from 'react';
 import type { CaseRecord, CaseCategory, Rules } from '@/lib/domain';
 import { casePulse } from '@/lib/case-line';
 import { fileStatusOf } from '@/lib/case-browse';
@@ -25,18 +25,19 @@ export default function CasePulse({ records, rules, booked, category, onCategory
   }, [records]);
   const picked = (key: 'fileStatus' | 'sessions', value: string) => (key === 'fileStatus' ? fileStatus : sessions) === value;
   const pick = (key: 'fileStatus' | 'sessions', value: string) => () => onPick?.(category as CaseCategory | '', key, picked(key, value) ? '' : value);
+  // Each number is a small framed button: what can be pressed looks pressable, the picked one is filled.
   const item = (label: string, value: number, on: boolean, onClick?: () => void) =>
-    <button key={label} type="button" className="calm-sum-item" aria-pressed={on} onClick={onClick} disabled={!onClick}><b>{value}</b> {label}</button>;
-  return <section className="calm-sum" aria-label="ملخص القضايا">
-    <div className="calm-sum-sections" role="group" aria-label="الأقسام">
-      {([['', 'كل القضايا', p.all], ['execution', 'التنفيذ', p.execution.total], ['insurance', 'التأمين', p.insurance.total], ['telecom', 'الاتصالات', p.telecom.total]] as [CaseCategory | '', string, number][])
-        .map(([k, label, n]) => <button key={label} type="button" aria-pressed={category === k} onClick={() => onCategory(k as CaseCategory)}>{label} <b>{n}</b></button>)}
-    </div>
-    <dl className="calm-sum-lines">
-      {statuses.length > 0 && <div><dt>حالة الملف</dt><dd>{statuses.map(([k, n]) => item(k, n, picked('fileStatus', k), onPick ? pick('fileStatus', k) : undefined))}</dd></div>}
-      <div><dt>النتائج</dt><dd>{([['لصالحنا', 'لصالحنا'], ['غير صالحنا', 'ضدنا'], ['غير محدد', 'غير محدد']] as const).map(([k, label]) => item(label, p.outcome[k] || 0, outcome === k, () => onOutcome(outcome === k ? '' : k)))}</dd></div>
-      <div><dt>الجلسات القادمة</dt><dd>{item('خلال أسبوع', p.sessions.week, picked('sessions', 'week'), onPick ? pick('sessions', 'week') : undefined)}{item('خلال شهر', p.sessions.week + p.sessions.month, picked('sessions', 'month'), onPick ? pick('sessions', 'month') : undefined)}{item('كلها', p.sessions.week + p.sessions.month + p.sessions.later, picked('sessions', 'upcoming'), onPick ? pick('sessions', 'upcoming') : undefined)}</dd></div>
-      <div><dt>مواعيد الطعن</dt><dd>{item('تنتهي خلال أسبوع', p.deadline.week, false, onDeadlines)}{item('خلال شهر', p.deadline.month, false, onDeadlines)}{item('انتهت', p.deadline.ended, false, onDeadlines)}</dd></div>
-    </dl>
+    <button key={label} type="button" className="sum-chip" aria-pressed={on} onClick={onClick} disabled={!onClick}><b>{value}</b>{' '}<span>{label}</span></button>;
+  // The strip as titled boxes side by side (owner, 7 December 2026: «let me know where a section starts and where it
+  // ends … are you wasting too much space?»): each box is one question, its title sits on its top edge.
+  const group = (title: string, children: React.ReactNode, tone = '') =>
+    <div key={title} className={'sum-group ' + tone} role="group" aria-label={title}><span className="sum-group-title">{title}</span><div className="sum-group-items">{children}</div></div>;
+  return <section className="calm-sum sum-boxes" aria-label="ملخص القضايا">
+    {group('القسم', ([['', 'كل القضايا', p.all], ['execution', 'التنفيذ', p.execution.total], ['insurance', 'التأمين', p.insurance.total], ['telecom', 'الاتصالات', p.telecom.total]] as [CaseCategory | '', string, number][])
+      .map(([k, label, n]) => item(label, n, category === k, () => onCategory(k as CaseCategory))), 'sections')}
+    {statuses.length > 0 && group('حالة الملف', statuses.map(([k, n]) => item(k, n, picked('fileStatus', k), onPick ? pick('fileStatus', k) : undefined)))}
+    {group('النتائج', ([['لصالحنا', 'لصالحنا'], ['غير صالحنا', 'ضدنا'], ['غير محدد', 'غير محدد']] as const).map(([k, label]) => item(label, p.outcome[k] || 0, outcome === k, () => onOutcome(outcome === k ? '' : k))))}
+    {group('الجلسات القادمة', <>{item('خلال أسبوع', p.sessions.week, picked('sessions', 'week'), onPick ? pick('sessions', 'week') : undefined)}{item('خلال شهر', p.sessions.week + p.sessions.month, picked('sessions', 'month'), onPick ? pick('sessions', 'month') : undefined)}{item('كلها', p.sessions.week + p.sessions.month + p.sessions.later, picked('sessions', 'upcoming'), onPick ? pick('sessions', 'upcoming') : undefined)}</>)}
+    {group('مواعيد الطعن', <>{item('تنتهي خلال أسبوع', p.deadline.week, false, onDeadlines)}{item('خلال شهر', p.deadline.month, false, onDeadlines)}{item('انتهت', p.deadline.ended, false, onDeadlines)}</>, 'deadlines')}
   </section>;
 }

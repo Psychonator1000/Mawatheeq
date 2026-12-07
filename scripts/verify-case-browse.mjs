@@ -56,7 +56,8 @@ for (const year of ['2025', '2026']) {
   for (const month of months) {
     const linkedMonth = monthFromHash(caseMonthHash(month.key));
     assert.equal(linkedMonth, month.key);
-    assert.equal(find(caseMonthFilters(linkedMonth)).length, month.count, 'Every chart count must match its linked case list');
+    assert.equal(find(caseMonthFilters(linkedMonth)).length, month.active, 'Every month\'s active count must match its linked case list');
+    assert.ok(month.count >= month.active, 'A month counts at least the cases whose latest judgment it holds');
   }
 }
 assert.equal(monthLabel('2026-09'), 'سبتمبر 2026');

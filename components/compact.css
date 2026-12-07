@@ -2409,3 +2409,21 @@ button.explore-row{all:unset;box-sizing:border-box;width:100%;cursor:pointer;dis
 .fin-cheque-preview{position:relative;margin:10px 0;border:1px dashed #999;border-radius:6px;background:repeating-linear-gradient(45deg,transparent 0 10px,color-mix(in srgb,var(--border) 25%,transparent) 10px 11px)}
 .fin-cheque-preview span{position:absolute;font-size:11px;padding:1px 4px;border:1px dotted #c33;color:#a22;background:color-mix(in srgb,var(--card) 80%,transparent);white-space:nowrap;overflow:hidden}
 .fin-move .field{min-width:220px}
+/* The case's folder on the office share: a bordered block of its own above the uploaded documents. */
+:root .share-folder{border:1px solid var(--border);border-inline-start:3px solid var(--brand);border-radius:12px;background:var(--card);margin-bottom:12px;overflow:hidden}
+:root .share-folder-head{display:flex;align-items:center;gap:10px;padding:10px 14px;background:color-mix(in srgb,var(--brand) 6%,var(--card))}
+:root .share-folder-head>div{flex:1;display:flex;flex-direction:column;gap:2px}:root .share-folder-head small{color:var(--muted-foreground);font-size:12px}
+:root .share-folder-note{padding:8px 14px;margin:0;font-size:12.5px}
+:root .share-folder-body{display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,1.4fr);gap:0}
+:root .share-folder-body:has(.share-folder-list:only-child){grid-template-columns:1fr}
+:root .share-folder-list{list-style:none;margin:0;padding:8px 12px;max-height:340px;overflow:auto}
+:root .share-folder-name{display:flex;align-items:center;gap:6px;font-weight:700;font-size:13px;margin:4px 0}
+:root .share-folder-list ol{list-style:none;margin:0 0 8px;padding:0}
+:root .share-folder-list ol li{display:flex;align-items:center;gap:8px;padding:3px 6px;border-radius:7px}
+:root .share-folder-list ol li.on,:root .share-folder-list ol li:hover{background:color-mix(in srgb,var(--brand) 8%,transparent)}
+:root .share-folder-list ol li .case-file-open{flex:1;min-width:0;display:flex;align-items:center;gap:6px;text-align:start;background:none;border:0;padding:0;cursor:pointer;color:inherit;font:inherit;font-size:13px}
+:root .share-folder-list ol li .case-file-open bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:root .share-folder-view{border-inline-start:1px solid var(--border);display:flex;flex-direction:column}
+:root .share-folder-view header{display:flex;align-items:center;justify-content:space-between;padding:6px 10px;border-bottom:1px solid var(--border);font-size:12.5px}
+:root .share-folder-view iframe,:root .share-folder-view img{width:100%;height:340px;border:0;object-fit:contain}
+@media (max-width:760px){:root .share-folder-body{grid-template-columns:1fr}}

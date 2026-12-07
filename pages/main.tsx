@@ -8,6 +8,7 @@ import '../app/globals.css';
 import './pages.css';
 import '@/components/compact.css';
 import '@/components/calm.css';
+import '@/components/case-window.css';
 import SharedApp from './shared-app';
 import { applyAppearance, loadAppearance, onThemeChange } from '@/lib/appearance';
 import { syncThemeStyles } from '@/components/theme-styles';

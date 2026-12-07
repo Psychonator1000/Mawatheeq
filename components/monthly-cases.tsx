@@ -30,7 +30,7 @@ export default function MonthlyCases({ records, onSelectMonth }: { records: Case
     const ro = new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width), h = Math.round(e.contentRect.height); setSize(s => s.w === w && s.h === h ? s : { w, h }); });
     ro.observe(el); return () => ro.disconnect(); }, []);
   return <section className="panel">
-    <div className="panel-head"><div><h2>حركة الأحكام</h2><p className="panel-note">اضغط على الشهر لعرض أحكامه</p></div>
+    <div className="panel-head"><div><h2>حركة الأحكام</h2><p className="panel-note">كل حكم في شهره · الرقم الصغير: قضايا آخر حكم فيها هذا الشهر، وهي ما يفتحه الضغط</p></div>
       <label className="chart-year"><span>السنة</span><SelectList aria-label="السنة" value={year} onChange={e => setYear(e.target.value)}>{years.map(y => <option key={y} value={y}>{y}</option>)}</SelectList></label>
     </div>
     <div className="panel-body">
@@ -44,13 +44,13 @@ export default function MonthlyCases({ records, onSelectMonth }: { records: Case
           <defs><linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--brand)" stopOpacity={.22}/><stop offset="100%" stopColor="var(--brand)" stopOpacity={0}/></linearGradient></defs>
           <CartesianGrid strokeDasharray="4 6" vertical={false} verticalCoordinatesGenerator={noLines} horizontalCoordinatesGenerator={fourLines} stroke="#e8dfd3"/>
           <XAxis dataKey="month" axisLine={false} tickLine={false} interval={size.w < 560 ? 1 : 0} tick={MonthTick}/>
-          {tip&&<Tooltip contentStyle={{ border: '1px solid var(--border)', borderRadius: 10, fontSize: 13, textAlign: 'right', background: 'var(--popover)', color: 'var(--popover-foreground)' }} formatter={value => [value, 'سجل حكم']}/>}
+          {tip&&<Tooltip contentStyle={{ border: '1px solid var(--border)', borderRadius: 10, fontSize: 13, textAlign: 'right', background: 'var(--popover)', color: 'var(--popover-foreground)' }} formatter={(value, _name, item) => [`${value} — آخر حكم في ${(item?.payload as { active?: number })?.active ?? 0} قضية`, 'أحكام الشهر']}/>}
           <Area dataKey="count" type="monotone" stroke="var(--brand)" strokeWidth={2.5} fill={`url(#${gradientId})`} dot={{ r: 3 }} activeDot={{ r: 6 }} animationDuration={500}/>
         </AreaChart>}
       </div></div>
       <div className="month-links" aria-label={`أحكام أشهر سنة ${year}`}>
         {monthly.map(month => <button type="button" key={month.key} className="month-link" onClick={() => onSelectMonth(month.key)}
-          aria-label={`عرض أحكام ${monthLabel(month.key)}، ${month.count} سجل`}><span>{month.month}</span><b className="mono">{month.count}</b></button>)}
+          aria-label={`عرض أحكام ${monthLabel(month.key)}: ${month.count} حكم، آخر حكم في ${month.active} قضية`} title={`${month.count} حكم · آخر حكم في ${month.active} قضية`}><span>{month.month}</span><b className="mono">{month.count}</b>{month.active !== month.count && <small className="mono month-active">{month.active}</small>}</button>)}
       </div>
     </div>
   </section>;

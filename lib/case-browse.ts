@@ -164,16 +164,21 @@ export function sessionsMatch(record: CaseRecord, sessions: string, today = toda
   return sessions === 'week' ? next <= shiftDays(today, 7) : sessions === 'month' ? next <= shiftDays(today, 30) : true;
 }
 
+/** Each judgment counts in the month it was given, so a case judged in April and again on appeal in July counts in both.
+ *  `active` is how many cases have their latest judgment in that month: the ones the month opens in the register. */
 export function monthlyCaseCounts(records: CaseRecord[], year: string) {
-  const counts = new Map<string, number>();
+  const counts = new Map<string, number>(), active = new Map<string, number>();
   for (const record of records) {
     if (record.archived) continue;
-    const month = caseMonth(record.date);
-    if (month) counts.set(month, (counts.get(month) || 0) + 1);
+    const latest = caseMonth(record.date);
+    if (latest) active.set(latest, (active.get(latest) || 0) + 1);
+    const months = new Set<string>(latest ? [latest] : []);
+    for (const step of record.procedures || []) if (String(step.kind || '').startsWith('حكم')) { const m = caseMonth(String(step.date || '')); if (m) months.add(m); }
+    for (const m of months) counts.set(m, (counts.get(m) || 0) + 1);
   }
   return MONTH_NAMES.map((month, index) => {
     const key = `${year}-${String(index + 1).padStart(2, '0')}`;
-    return { key, month, count: counts.get(key) || 0 };
+    return { key, month, count: counts.get(key) || 0, active: active.get(key) || 0 };
   });
 }
 
