@@ -68,6 +68,16 @@ export default function CaseDetail({records=[],caseLabel,canManageSessions=false
  // A field the view map hides is not drawn; a read-only one is drawn locked.
  const V=(key:string,node:React.ReactNode)=>!canSee(view,'field:'+key)?null:canChange(view,'field:'+key)?node:<fieldset key={'v-'+key} className="ve-locked" disabled>{node}</fieldset>;
  const windowRef=useRef<HTMLDivElement>(null);
+ // The facts column never scrolls and nothing in it is cut (owner, 7 December 2026): when the window is too short for it,
+ // its blocks are scaled down just enough to fit (--pin-fit, read by case-window.css), and back up when there is room.
+ useEffect(()=>{const pin=windowRef.current?.querySelector<HTMLElement>('.case-pin');if(!pin||typeof ResizeObserver==='undefined')return;
+  let frame=0;const fit=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{
+   if(!matchMedia('(min-width:901px)').matches){pin.style.removeProperty('--pin-fit');return}
+   let f=1;pin.style.setProperty('--pin-fit','1');
+   for(let i=0;i<4&&pin.scrollHeight>pin.clientHeight+1&&f>.6;i++){f=Math.max(.6,f*pin.clientHeight/pin.scrollHeight-.005);pin.style.setProperty('--pin-fit',f.toFixed(3))}})};
+  const sizes=new ResizeObserver(fit),watch=()=>{sizes.disconnect();sizes.observe(pin);for(const k of Array.from(pin.children))sizes.observe(k)};
+  const kids=new MutationObserver(()=>{watch();fit()});watch();kids.observe(pin,{childList:true});fit();
+  return()=>{cancelAnimationFrame(frame);sizes.disconnect();kids.disconnect()}},[ready]);
  const [moving,setMoving]=useState(false),[remanding,setRemanding]=useState(false),[stageFocus,setStageFocus]=useState<string>();
  const level=currentLevel(c),next=nextLevel(c),stages=stagesOf(c);
  // Hearings for this case go to the lawyer whose account follows the case's lawyer name, otherwise to whoever records them.

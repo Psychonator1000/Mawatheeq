@@ -116,3 +116,48 @@
 :root:root:root:root .case-window .session-list-box>.table-wrap{border:0;box-shadow:none}
 :root:root:root:root .case-window .share-folder{padding:0 0 12px}
 :root:root:root:root .case-window .share-folder>.share-folder-head{border-radius:13px 13px 0 0;background:color-mix(in srgb,var(--brand) 6%,var(--card));border-bottom:1px solid color-mix(in srgb,var(--brand) 14%,var(--border))}
+
+/* The content fills the window (owner, 7 December 2026: «make the card cover the screen not part of it»): the tab column
+   and the open tab run to the window's bottom, the last box of a short tab grows to meet it, and both start on one line. */
+@media(min-width:901px){
+ :root:root:root:root .case-window>.case-main{container-type:size}
+ :root:root:root:root .case-window .case-tabs-frame{grid-template-rows:minmax(calc(100cqh - 24px),auto);align-items:stretch;height:auto}
+ :root:root:root:root .case-window>.case-main .case-tabs.case-rail{align-self:start;height:calc(100cqh - 24px)!important;max-height:none}
+}
+:root:root:root:root .case-window .case-panes{display:flex;flex-direction:column;gap:0}
+:root:root:root:root .case-window .case-panes>[role=tabpanel][data-state=active]{flex:1 0 auto;display:flex;flex-direction:column}
+:root:root:root:root .case-window .case-panes>[role=tabpanel][data-state=active]>:is(.case-sessions,fieldset.readonly-fields):last-child{flex:1 0 auto;display:flex;flex-direction:column;min-width:0}
+:root:root:root:root .case-window .case-panes :is([role=tabpanel],.case-sessions,fieldset.readonly-fields)>:is(.tab-card,.session-list-box,.session-form,.share-folder,.case-files):last-child{flex:1 0 auto;margin-bottom:0}
+:root:root:root:root .case-window .case-panes>[role=tabpanel]>:first-child,:root:root:root:root .case-window .case-panes :is(.case-sessions,fieldset.readonly-fields)>:first-child{margin-top:0}
+/* «الجهة»: the two choices side by side, the same height as the fields beside them. */
+:root:root:root:root .case-window .venue-choice{display:flex;flex-wrap:nowrap;gap:8px}
+:root:root:root:root .case-window .venue-choice>*{flex:1 1 0;min-width:0;justify-content:center;white-space:nowrap}
+:root:root:root:root .case-window .session-list-box>.table-wrap{margin:0 14px!important;width:auto}
+
+/* The facts column fits the window at any size (owner, 7 December 2026: «no matter the size of the screen no info is cut
+   out here and require a scroll»): denser blocks first — the three numbers side by side, the facts in two columns — and,
+   when a short screen still cannot hold it, the column scales itself down to fit (case-detail.tsx sets --pin-fit). */
+@media(min-width:901px){
+ :root:root:root:root .case-window>.case-pin{overflow:hidden!important;gap:10px;padding:16px 16px 12px}
+ :root:root:root:root .case-window>.case-pin>*{zoom:var(--pin-fit,1)}
+ :root:root:root:root .case-window .case-pin-names [data-slot=sheet-title],:root:root:root:root .case-window .case-pin-names h2{font-size:21px;line-height:1.3}
+ :root:root:root:root .case-window .case-pin .case-ids{grid-template-columns:1fr;gap:0;padding:2px 10px;border:1px solid var(--border);border-radius:10px;background:var(--card)}
+ :root:root:root:root .case-window .case-pin .case-ids>div{padding:4px 0;align-items:center}
+ :root:root:root:root .case-window .case-pin .case-ids dt{font-size:12px}
+ :root:root:root:root .case-window .case-pin .case-ids .copy-chip{font-size:14.5px;white-space:nowrap}
+ :root:root:root:root .case-window .case-pin .case-facts{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;padding:0}
+ :root:root:root:root .case-window .case-pin .case-facts>div{flex-direction:column;align-items:stretch;gap:1px;padding:5px 0}
+ :root:root:root:root .case-window .case-pin .case-facts>div:nth-last-child(2):nth-child(odd){border-bottom:0}
+ :root:root:root:root .case-window .case-pin .case-facts dt{font-size:11.5px}
+ :root:root:root:root .case-window .case-pin .case-facts dd{text-align:start;font-size:14px}
+ :root:root:root:root .case-window .case-pin .case-keys{margin:0;font-size:11px}
+}
+@media(min-width:901px){
+ :root:root:root:root .case-window .case-pin .case-quick{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+ :root:root:root:root .case-window .case-pin .case-quick>.btn{min-height:0;padding:5px 7px;font-size:12.5px;gap:5px}
+ :root:root:root:root .case-window .case-pin .case-quick>.btn svg{width:14px;height:14px}
+ :root:root:root:root .case-window .case-pin .case-nav{margin:0}
+ :root:root:root:root .case-window .case-pin .case-nav>.btn{min-height:0;padding:4px 10px}
+ :root:root:root:root .case-window .case-pin .case-file-status :is(.filter-select-box,select,button){min-height:36px}
+}
+@media(min-width:901px) and (max-height:820px){:root:root:root:root .case-window .case-pin .case-keys{display:none}}
