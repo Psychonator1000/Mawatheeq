@@ -153,7 +153,8 @@
  :root:root:root:root .case-window .case-pin .case-keys{margin:0;font-size:11px}
 }
 @media(min-width:901px){
- :root:root:root:root .case-window .case-pin .case-quick{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+ :root:root:root:root .case-window .case-pin .case-quick{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:5px}
+ :root:root:root:root .case-window .case-pin .case-quick>.btn{width:auto;max-width:none;flex:none}
  :root:root:root:root .case-window .case-pin .case-quick>.btn{min-height:0;padding:5px 7px;font-size:12.5px;gap:5px}
  :root:root:root:root .case-window .case-pin .case-quick>.btn svg{width:14px;height:14px}
  :root:root:root:root .case-window .case-pin .case-nav{margin:0}
@@ -161,3 +162,12 @@
  :root:root:root:root .case-window .case-pin .case-file-status :is(.filter-select-box,select,button){min-height:36px}
 }
 @media(min-width:901px) and (max-height:820px){:root:root:root:root .case-window .case-pin .case-keys{display:none}}
+
+/* The automatic number opens the ministry's lookup (components/moj-portal.tsx). */
+.portal-number{display:inline-flex;align-items:center;gap:6px;padding:1px 0;border:0;border-bottom:1px dashed color-mix(in srgb,var(--brand) 45%,transparent);background:none;font:inherit;font-size:15px;font-weight:700;color:var(--foreground);cursor:pointer}
+.portal-number svg{width:13px;height:13px;color:var(--brand);flex:none}
+.portal-number:hover{color:var(--brand);border-bottom-style:solid}
+.portal-number:focus-visible,.portal-btn:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.portal-btn{display:inline-grid;place-items:center;width:22px;height:22px;margin-inline-start:6px;padding:0;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--brand);cursor:pointer;vertical-align:middle}
+.portal-btn svg{width:13px;height:13px}
+.portal-btn:hover{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 8%,var(--card))}
