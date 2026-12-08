@@ -34,3 +34,20 @@ export function visibleCases(p: Pick<Permissions, 'caseScope' | 'caseIds' | 'law
   const ids = new Set(p.caseIds), names = new Set((p.lawyerNames || []).map(lawyerKey));
   return records.filter(c => ids.has(c.id) || (names.size > 0 && (names.has(lawyerKey(c.lawyer)) || (!!c.lawyer2 && names.has(lawyerKey(c.lawyer2)))))).length;
 }
+
+type Person = { displayName?: string; username?: string; enabled?: boolean; permissions?: Pick<Permissions, 'jobRole' | 'jobRoles' | 'lawyerNames' | 'accountKind'> };
+/**
+ * Whether the person named on a case is an advisor (owner, 8 December 2026: «is ayah a lawyer? no … if it's an advisor
+ * then type it advisor»): the office account whose name, or one of whose case names, is this name, and whose main job is
+ * «مستشار». A name with no account falls back to the case's own choice.
+ */
+export function isCounsel(name: unknown, people: Person[], fallback = false): boolean {
+  const key = lawyerKey(name);
+  if (!key) return false;
+  const p = people.find(m => [m.displayName, plainName(String(m.displayName || '')), ...(m.permissions?.lawyerNames || [])].some(n => n && lawyerKey(n) === key));
+  if (!p?.permissions) return fallback;
+  const main = p.permissions.jobRoles?.[0] || p.permissions.jobRole;
+  return main ? main === 'counsel' : p.permissions.accountKind === 'counsel';
+}
+/** «المستشار» or «المحامي» for the person named on a case. */
+export const personTitle = (name: unknown, people: Person[], fallback = false) => isCounsel(name, people, fallback) ? 'المستشار' : 'المحامي';

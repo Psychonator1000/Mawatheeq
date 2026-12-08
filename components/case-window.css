@@ -279,8 +279,11 @@
   transition:width .18s ease}
  :root:root:root:root .case-window>.case-main .case-tabs.case-rail:is(:hover,:has(:focus-visible)){width:212px!important}
  :root:root:root:root .case-window>.case-main .case-rail>[role=tab]{overflow:hidden;padding-inline:10px}
- :root:root:root:root .case-window .case-rail:not(:hover):not(:has(:focus-visible)) .case-rail-group{font-size:0;padding:0;margin:5px 4px;min-height:0}
- :root:root:root:root .case-window .case-rail:not(:hover):not(:has(:focus-visible)) .case-rail-group:first-child{display:none}
+ /* Folded, the group titles keep their room (their text only fades), so every icon stays where it is when the column
+    opens (owner, 8 December 2026: «the icon I intended to press moves away when it expands»). */
+ :root:root:root:root .case-window>.case-main .case-rail .case-rail-group{white-space:nowrap;overflow:hidden;text-overflow:clip;transition:color .18s ease}
+ :root:root:root:root .case-window>.case-main .case-rail>[role=tab]{white-space:nowrap}
+ :root:root:root:root .case-window .case-rail:not(:hover):not(:has(:focus-visible)) .case-rail-group{color:transparent}
  :root:root:root:root .case-window .case-rail:not(:hover):not(:has(:focus-visible)) .tab-count{visibility:hidden}
 }}
 
