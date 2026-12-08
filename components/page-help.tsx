@@ -1,4 +1,3 @@
-import {CircleHelp} from 'lucide-react';
 import type {Rules} from '@/lib/domain';
 
 type HelpItem=[title:string,text:string];
@@ -20,6 +19,7 @@ export function pageHelp(view:string,rules:Rules):HelpItem[] {
   default:return [];
  }
 }
-export default function PageHelp({items}:{items:HelpItem[]}) {
- return <details className="page-help"><summary><CircleHelp size={16}/> كيف يعمل هذا القسم؟</summary><div>{items.map(([title,text])=><div key={title}><h3>{title}</h3><p>{text}</p></div>)}</div></details>;
+// Owner, 8 December 2026: the «كيف يعمل هذا القسم؟» box is removed from every page.
+export default function PageHelp(_:{items:HelpItem[]}) {
+ return null;
 }

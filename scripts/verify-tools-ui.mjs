@@ -231,8 +231,8 @@ await page.setViewportSize({width:1440,height:1000});
 assert.equal(await page.locator('.quick-card').count(),0);
 assert.equal(await page.getByText('دليل الاستخدام').count(),0);
 await page.goto(base+'#deadlines');await page.reload();
-await page.getByText('كيف يعمل هذا القسم؟').click();
-await page.getByText(/حكم أول درجة 30 يوماً، الاستئناف 60 يوماً/).waitFor();
+// The page help box is removed from every page (owner, 8 December 2026).
+assert.equal(await page.getByText('كيف يعمل هذا القسم؟').count(),0);
 
 // Client contacts can be called or messaged from the profile.
 await page.goto(base+'#clients');await page.reload();

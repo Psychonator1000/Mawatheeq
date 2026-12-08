@@ -57,8 +57,24 @@ export default function CaseFilterFields({ records, inView, extraBase, rules = D
   // The client choices, sorted and with same-named files told apart, once per change of the client list.
   const clientOptions = useMemo(() => { const named = new Map<string, number>(); for (const c of clients) named.set(c.name, (named.get(c.name) || 0) + 1);
     return [...clients].sort((a, b) => arCompare(a.name, b.name)).map(c => ({ id: c.id, label: c.name + ((named.get(c.name) || 0) > 1 ? ' · ' + c.id.slice(0, 8) : '') })); }, [clients]);
+  // Owner, 8 December 2026 («the filter eats up the entire screen»): the fields open in a side panel over the page,
+  // and what is chosen shows as a line of small removable chips, so the list keeps its height.
+  const MONTH = (m: string) => MONTH_NAMES[Number(m) - 1] || m;
+  const chips: [keyof CaseFilters, string][] = [];
+  const core: [keyof CaseFilters, string, (v: string) => string][] = [['year', 'سنة الحكم', v => v], ['month', 'شهر الحكم', MONTH], ['code', 'الكود', v => v],
+    ['clientEntityId', 'الموكل', v => clientOptions.find(c => c.id === v)?.label || v], ['opponent', 'الخصم', v => v],
+    ['lawyerSet', 'المحامي', v => v === 'none' ? 'بلا محامٍ' : 'مسجل لها محامٍ'], ['fileStatus', 'حالة الملف', v => v === '-' ? 'بلا حالة' : v],
+    ['sessions', 'الجلسات', v => ({ week: 'خلال أسبوع', month: 'خلال شهر', upcoming: 'لها جلسة قادمة', none: 'بلا جلسة قادمة' } as Record<string, string>)[v] || v]];
+  for (const [k, l, f] of core) if (filters[k] && !locked[k]) chips.push([k, `${l}: ${f(String(filters[k]))}`]);
+  for (const k of Object.keys(NO_EXTRA_FILTERS) as (keyof CaseFilters)[]) if (filters[k] && !locked[k] && !core.some(c => c[0] === k)) chips.push([k, describeExtraFilters({ [k]: filters[k] }) || String(filters[k])]);
+  const drawer = open && !alwaysOpen;
   return <div className="case-filters">
-    {(open || set > 0) && <div className="case-filter-grid">
+    {drawer && <div className="filter-drawer-backdrop" onClick={() => setOpen(false)}/>}
+    {open && <div className={drawer ? 'filter-drawer' : undefined} role={drawer ? 'dialog' : undefined} aria-label={drawer ? 'تصفية متقدمة' : undefined}
+      onKeyDown={drawer ? e => { if (e.key === 'Escape') setOpen(false); } : undefined}>
+    {drawer && <div className="filter-drawer-head"><strong>تصفية متقدمة</strong><span className="muted" aria-live="polite">{total} سجل مطابق</span>
+      <button type="button" className="icon-btn" aria-label="إغلاق" onClick={() => setOpen(false)}><X size={16}/></button></div>}
+    <div className="case-filter-grid">
       {!off('year') && <label className="field"><span>سنة الحكم</span><SelectList aria-label="سنة الحكم" value={filters.year} onChange={e => onChange('year', e.target.value)}>
         <option value="">كل السنوات</option>{options.years.map(year => <option key={year} value={year}>{year}</option>)}
       </SelectList></label>}
@@ -77,13 +93,17 @@ export default function CaseFilterFields({ records, inView, extraBase, rules = D
         <option value="">الكل</option><option value="week">جلسة خلال أسبوع</option><option value="month">جلسة خلال شهر</option><option value="upcoming">لها جلسة قادمة</option><option value="none">بلا جلسة قادمة</option></SelectList></label>}
       {/* The judgment's type and result and the lawyer have their own lists above the register; not twice. */}
       <ExtraFilterFields records={extraBase || inView || records} filters={filters} rules={rules} onChange={onChange} hide={[...extraHide, ...hide, ...(Object.keys(locked) as (keyof CaseFilters)[]).filter(k => locked[k])]}/>
+    </div>
+    {drawer && <div className="filter-drawer-foot">{hasFilters && <button type="button" className="text-link" onClick={onClear}>مسح الكل</button>}
+      <button type="button" className="btn primary" onClick={() => setOpen(false)}>عرض {total} سجل</button></div>}
     </div>}
     <datalist id={codeList}>{codeHints.map(value => <option key={value} value={value}/>)}</datalist>
     <datalist id={opponentList}>{opponentHints.map(value => <option key={value} value={value}/>)}</datalist>
     <div className="case-filter-summary"><div className="actions">
-      <button type="button" className={'btn more-filters' + (set ? ' on' : '')} aria-expanded={open || set > 0} onClick={() => setOpen(o => !o)}>تصفية متقدمة{set ? ` (${set})` : ''}</button>
+      <button type="button" className={'btn more-filters' + (set ? ' on' : '')} aria-expanded={open} onClick={() => setOpen(o => !o)}>تصفية متقدمة{set ? ` (${set})` : ''}</button>
       {filters.numberStatus === 'missing' && <button type="button" className="tag amber" onClick={() => onChange('numberStatus', '')}
         aria-label="إلغاء تصفية الأرقام الآلية الناقصة">أرقام آلية تحتاج استكمال <X size={14}/></button>}
+      {chips.map(([k, label]) => <button key={k} type="button" className="tag filter-chip" onClick={() => onChange(k, '')} aria-label={`إلغاء ${label}`}>{label} <X size={12}/></button>)}
       <span aria-live="polite">{hasFilters ? `${total} سجل مطابق للتصفية` : 'يمكن الجمع بين عوامل التصفية'}</span>
       {Object.keys(locked).some(k => locked[k as keyof CaseFilters]) && <span className="tag" title="حددها مسؤول المكتب لحسابك، ولا تتغير">تصفية ثابتة لحسابك{describeExtraFilters(locked) ? ': ' + describeExtraFilters(locked) : ''}</span>}</div>
       {hasFilters && <button type="button" className="text-link" onClick={onClear}>مسح عوامل التصفية</button>}
