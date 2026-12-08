@@ -268,6 +268,8 @@ assert.deepEqual((await office(admin.token,'account_history',{id:editor.user.id}
  await assert.rejects(()=>office(admin.token,'create_member',{username:'bad_powers',password:pw,permissions:{...noAccess,adminPowers:['everything']}}),/صلاحيات الإدارة غير صالحة/);
  await office(admin.token,'create_member',{username:'deputy',password:pw,permissions:{...full,adminPowers:['staff','chat']}});
  await office(admin.token,'create_member',{username:'keeper',password:pw,permissions:{...noAccess,adminPowers:['backup','settings']}});
+ await office(admin.token,'create_member',{username:'recorder',password:pw,permissions:{...full,adminPowers:['records']}});
+ assert.deepEqual((await id('recorder')).permissions.adminPowers,['records'],'Editing and removing sessions and procedures is its own power');
  const deputy=await ready('deputy'),keeper=await ready('keeper');
  assert.deepEqual((await local(deputy.token,'access')).adminPowers,['chat','staff']);
  const dctx=await office(deputy.token,'context');assert.equal(dctx.canManage,true,'Staff power opens account management');assert.ok(dctx.members.some(m=>m.permissions),'and the grants list');

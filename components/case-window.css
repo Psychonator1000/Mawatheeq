@@ -266,3 +266,7 @@
 .filter-drawer-foot{border-bottom:0;border-top:1px solid var(--border);justify-content:flex-end}
 .filter-drawer>.case-filter-grid{flex:1;overflow:auto;padding:14px 16px;display:grid!important;grid-template-columns:1fr 1fr!important;gap:10px;align-content:start;margin:0}
 .case-filter-summary .filter-chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;padding:2px 8px;cursor:pointer}
+/* Edit / remove buttons on a procedure-log entry (holders of «تعديل وحذف الجلسات والإجراءات»). */
+:root:root:root:root .timeline-item:has(>.proc-actions){position:relative;padding-inline-end:76px}
+:root:root:root:root .timeline-item>.proc-actions{position:absolute;inset-inline-end:6px;top:6px;display:flex;gap:4px}
+:root:root:root:root .timeline-item.editing{border-color:var(--brand)}

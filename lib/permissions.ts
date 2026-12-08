@@ -51,7 +51,7 @@ export function canOpen(access: Permissions, section: string, admin = false) {
   if (section === 'daily') return admin || access.sections.some(s => s === 'daily' || s === 'work' || s === 'cases' || s === 'deadlines') || readsAllReports(access.adminPowers || []);
   return section === 'help' || (section === 'settings' ? admin : access.sections.includes(section as Section));
 }
-export type AdminPower = 'staff' | 'reviews' | 'settings' | 'backup' | 'chat' | 'tickets';
+export type AdminPower = 'staff' | 'reviews' | 'settings' | 'backup' | 'chat' | 'tickets' | 'records';
 export const ADMIN_POWERS: Record<AdminPower, { label: string; hint: string }> = {
   staff: { label: 'إدارة الموظفين والصلاحيات', hint: 'إضافة الحسابات وتعديل صلاحياتها وكلمات مرورها، والدخول بحساباتهم، ومنح صلاحيات الإدارة التي يملكها.' },
   reviews: { label: 'الاعتماد وتصحيح الدرجات', hint: 'اعتماد مراجعات المصادر، وتصحيح درجات التقاضي المغلقة أو التراجع عن النقل.' },
@@ -59,6 +59,7 @@ export const ADMIN_POWERS: Record<AdminPower, { label: string; hint: string }> =
   backup: { label: 'النسخة الكاملة للبيانات', hint: 'لحساب مالك التطبيق فقط: تنزيل نسخة احتياطية كاملة لكل السجلات.' },
   chat: { label: 'مراجعة المحادثات والتعليقات', hint: 'قراءة كل محادثات الموظفين للمراجعة، وحذف التعليقات.' },
   tickets: { label: 'استقبال الطلبات', hint: 'رؤية كل طلبات الموظفين (البرنامج والأجهزة والمهام) والرد عليها وتغيير حالتها.' },
+  records: { label: 'تعديل وحذف الجلسات والإجراءات', hint: 'تعديل الجلسات وبنود سجل الإجراءات المسجلة في القضايا أو حذفها. إضافة الجديد متاحة لكل من يعدّل القضية.' },
 };
 export const ALL_POWERS = Object.keys(ADMIN_POWERS) as AdminPower[];
 export function powersOf(access: Pick<Permissions, 'adminPowers'>, owner = false): AdminPower[] { return owner ? ALL_POWERS : access.adminPowers || []; }
@@ -66,6 +67,8 @@ export function powersOf(access: Pick<Permissions, 'adminPowers'>, owner = false
 export function isAdmin(powers: AdminPower[]) { return powers.some(p => p === 'settings'); }
 /** Powers that can be given to a staff account: the full backup is the owner's alone (owner, 12 November 2026). */
 export const GRANTABLE_POWERS = (Object.keys(ADMIN_POWERS) as AdminPower[]).filter(p => p !== 'backup');
+/** May change or remove sessions and procedure-log entries already recorded in a case. */
+export function canManageRecords(powers: AdminPower[]) { return powers.includes('records'); }
 /** Admins who open the separate «فريق المكتب» page (accounts, roles and permissions). */
 export function canManageStaff(powers: AdminPower[]) { return powers.includes('staff'); }
 export const LEGAL_SECTIONS: Section[] = ['overview','cases','clients','deadlines','analytics','verification','work','conflicts','documents','daily'];
