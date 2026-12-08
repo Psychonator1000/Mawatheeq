@@ -2500,3 +2500,23 @@ button.explore-row{all:unset;box-sizing:border-box;width:100%;cursor:pointer;dis
 .ve-cw-hint{display:inline-flex;align-items:center;gap:5px;color:var(--muted-foreground);font-size:12px}
 :root .ve-cw-rail{gap:6px;padding:8px 7px}:root .ve-cw-group{gap:2px}
 :root .ve-cw-rail .ve-cw-tab{padding:4px 8px;min-height:30px}
+/* The «استيراد وتصدير» list opens over the summary boxes below it, never under them: the header sits above the page's
+   later blocks (which animate, each in its own layer), and the list is solid in every theme. */
+:root:root:root .list-desk>.page-head{position:relative;z-index:40}
+:root:root:root .more-actions-pop{z-index:80;background:var(--popover,var(--card));backdrop-filter:none;opacity:1}
+/* On narrower screens the register's buttons drop their icons, so the title and every button still share one line. */
+:root:root:root .list-desk>.page-head h1{white-space:nowrap}
+@media (min-width:1100px) and (max-width:1599px){:root:root:root .list-desk>.page-head .actions>.btn:not(.primary) svg:first-child,:root:root:root .list-desk>.page-head .more-actions>.btn>svg:first-child{display:none}
+ :root:root:root .list-desk>.page-head .actions .btn:not(.primary){padding-inline:7px}}
+/* The register's filter row, tighter and even (owner, 8 December 2026: «sqeeze this part and align the boxes»): every box,
+   list and button is the same height, centred on one line, with less room above and below. */
+:root:root:root .list-desk-panel .toolbar{--filter-h:38px;padding-block:8px;align-items:center;gap:8px}
+:root:root:root .list-desk-panel .toolbar :is(.searchbox,.filter-select-box,.more-filters){height:38px;min-height:38px;box-sizing:border-box}
+:root:root:root .list-desk-panel .toolbar .filter-select-box{display:block;position:relative}
+:root:root:root .list-desk-panel .toolbar .searchbox input,:root:root:root .list-desk-panel .toolbar .filter-select-box input{height:100%;min-height:0;padding-block:0}
+:root:root:root .list-desk-panel .toolbar .filter{margin:0;align-self:center}
+:root:root:root .list-desk-panel .toolbar>.icon-btn{width:38px;height:38px;min-height:38px}
+:root:root:root .list-desk-panel .toolbar .filter-select-box,:root:root:root .list-desk-panel .toolbar .filter-select-box>input{height:38px!important;min-height:38px!important;max-height:38px}
+/* Register toolbar: text centred in its 38px boxes (owner, 8 December 2026: «the text is a little bit to the north»). */
+:root:root:root .list-desk-panel .toolbar :is(.searchbox input,.filter-select-box>input){line-height:36px!important;padding-block:2px 0!important}
+:root:root:root .list-desk-panel .toolbar .more-filters{display:inline-flex;align-items:center;padding-block:2px 0;line-height:1}

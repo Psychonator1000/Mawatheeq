@@ -3,6 +3,7 @@
 import type { CaseRecord } from './domain';
 import type { Permissions } from './permissions';
 import { plainName } from './staff-accounts.ts';
+import { guessGender } from './document-fields.ts';
 
 // Kept in step with mawatheeq_private.normalized() on the server.
 export const lawyerKey = (v: unknown) => String(v ?? '').normalize('NFKC').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
@@ -50,4 +51,8 @@ export function isCounsel(name: unknown, people: Person[], fallback = false): bo
   return main ? main === 'counsel' : p.permissions.accountKind === 'counsel';
 }
 /** «المستشار» or «المحامي» for the person named on a case. */
-export const personTitle = (name: unknown, people: Person[], fallback = false) => isCounsel(name, people, fallback) ? 'المستشار' : 'المحامي';
+/** «المستشار/المستشارة» or «المحامي/المحامية» for the person named on a case, by the first name (owner, 8 December 2026: «be gender specific»). */
+export const personTitle = (name: unknown, people: Person[], fallback = false) => {
+  const woman = guessGender(String(name ?? '')) === 'f';
+  return isCounsel(name, people, fallback) ? (woman ? 'المستشارة' : 'المستشار') : (woman ? 'المحامية' : 'المحامي');
+};

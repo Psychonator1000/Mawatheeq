@@ -50,7 +50,7 @@ console.log('view map OK');
 // New pages start hidden for restricted accounts (owner, 13 November 2026): a page added later is hidden for an account
 // that hides any page or workspace until it is shown to it, and shown as before to everyone else.
 for (const [id] of DESK_PAGES) assert.ok(VIEW_ITEMS.some(i => i.id === 'page:' + id), `page:${id} can be hidden per account`);
-assert.deepEqual(VIEW_ITEMS.filter(isNewPage).map(i => i.id), ['ws:reception'], 'Every page of 13 November stays as it is for every account; «الاستقبال» came after');
+assert.deepEqual(VIEW_ITEMS.filter(isNewPage).map(i => i.id), ['page:adminWork', 'ws:reception'], 'Every page of 13 November stays as it is for every account; «الاستقبال» and the admin works roll came after');
 const future = { id: 'page:future', label: 'صفحة لاحقة', kind: 'page', section: 'cases' }, tab = { id: 'tab:future', label: 'تبويب', kind: 'tab' };
 const nwrLike = { 'page:roll': 'hide', 'page:summary': 'hide', 'field:court': 'hide' };
 assert.ok(restricted(nwrLike)); assert.ok(!restricted({ 'field:court': 'hide', 'tab:finance': 'read' }), 'Hiding fields or tabs is not a restricted menu');
@@ -58,8 +58,8 @@ assert.equal(withDefaults(nwrLike, [...VIEW_ITEMS, future, tab])['page:future'],
 assert.equal(withDefaults(nwrLike, [...VIEW_ITEMS, future, tab])['tab:future'], undefined, 'Only pages and workspaces');
 assert.equal(withDefaults({}, [future])['page:future'], undefined, 'Shown as before to an account that sees everything');
 assert.equal(withDefaults({ ...nwrLike, 'page:future': 'show' }, [future])['page:future'], 'show', 'Once shown to it, it stays shown');
-assert.deepEqual(withDefaults(nwrLike), { ...nwrLike, 'ws:reception': 'hide' }, 'Nothing changes for the pages of 13 November; «الاستقبال», added later, starts hidden for a narrowed menu');
-assert.deepEqual(effectiveView({ view: nwrLike }), { ...nwrLike, 'ws:reception': 'hide' });
+assert.deepEqual(withDefaults(nwrLike), { ...nwrLike, 'page:adminWork': 'hide', 'ws:reception': 'hide' }, 'Nothing changes for the pages of 13 November; «الاستقبال», added later, starts hidden for a narrowed menu');
+assert.deepEqual(effectiveView({ view: nwrLike }), { ...nwrLike, 'page:adminWork': 'hide', 'ws:reception': 'hide' });
 assert.deepEqual(cleanView({ 'page:roll': 'show', 'page:cases': 'hide' }), { 'page:cases': 'hide' }, '«show» is kept only for new pages');
 assert.deepEqual(setMode({ 'page:roll': 'hide' }, 'page:roll', 'show'), {}, 'Showing a page of today leaves no mark');
 console.log('New pages start hidden for restricted accounts.');

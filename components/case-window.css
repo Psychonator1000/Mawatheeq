@@ -310,3 +310,11 @@
 /* Four places a session is held: two by two inside the field. */
 :root:root:root:root .case-window .venue-choice{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 :root:root:root:root .case-window .venue-choice>*{min-height:36px}
+/* «تصفية متقدمة» slides in from its side and its shade fades in, quickly (owner, 8 December 2026: «would love a slide in
+   animation, a quick one»). */
+@keyframes filter-drawer-in{from{transform:translateX(100%)}to{transform:none}}
+@keyframes filter-shade-in{from{opacity:0}to{opacity:1}}
+.filter-drawer{animation:filter-drawer-in .2s cubic-bezier(.2,.8,.2,1)}
+.filter-drawer-backdrop{animation:filter-shade-in .2s ease}
+:root[data-motion=off] :is(.filter-drawer,.filter-drawer-backdrop){animation:none}
+@media (prefers-reduced-motion:reduce){:is(.filter-drawer,.filter-drawer-backdrop){animation:none}}

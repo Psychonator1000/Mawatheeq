@@ -55,8 +55,9 @@ assert.equal(elapsedDaysLabel(null),'غير محدد');
 // An advisor named on a case is titled «المستشار» from his account's job, whatever the case says.
 {const {personTitle}=await import('../lib/lawyer-match.ts');
   const people=[{displayName:'آية زينهم',permissions:{jobRole:'counsel',jobRoles:['counsel']}},{displayName:'أحمد علي',permissions:{jobRoles:['lawyer','counsel']}}];
-  assert.equal(personTitle('ايه زينهم',people),'المستشار');assert.equal(personTitle('أحمد علي',people),'المحامي');
-  assert.equal(personTitle('اسم خارجي',people),'المحامي');assert.equal(personTitle('اسم خارجي',people,true),'المستشار');}
+  assert.equal(personTitle('ايه زينهم',people),'المستشارة');assert.equal(personTitle('أحمد علي',people),'المحامي');
+  assert.equal(personTitle('اسم خارجي',people),'المحامي');assert.equal(personTitle('اسم خارجي',people,true),'المستشار');
+  assert.equal(personTitle('مريم خالد',[]),'المحامية');}
 {const {matchLawyer,visibleCases,lawyerLabels}=await import('../lib/lawyer-match.ts');
  const recs=[{id:'1',lawyer:'ا/ ايه'},{id:'2',lawyer:'ا/ ايه'},{id:'3',lawyer:'ا/ جمال الخطيب'},{id:'4',lawyer:'المحامى يوسف الشطى'},{id:'5',lawyer:''},{id:'6',lawyer:'ا/ محمد'},{id:'7',lawyer:'ا/ محمد يحيى'}];
  const labels=lawyerLabels(recs).map(([l])=>l);assert.deepEqual(lawyerLabels(recs)[0],['ا/ ايه',2]);

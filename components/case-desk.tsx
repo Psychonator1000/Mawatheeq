@@ -1,15 +1,15 @@
 import {Children,createContext,isValidElement,lazy,Suspense,useContext,useMemo,useState} from 'react';
 import {Printer,Plus,Save,ArrowUpLeft,AlertTriangle,FileSignature,CheckCircle2} from 'lucide-react';
 import {toast} from 'sonner';
-import {type CaseRecord,type Rules,DEFAULT_RULES,emptyCase,formatDate,todayISO,daysBetween,caseCode,caseState} from '@/lib/domain';
+import {type CaseRecord,type Procedure,type Rules,ADMIN_STATUSES,DEFAULT_RULES,emptyCase,formatDate,todayISO,daysBetween,caseCode,caseState} from '@/lib/domain';
 import {splitCircuit} from '@/lib/circuits';
 import {currentLevel,LEVEL_TITLE} from '@/lib/case-stages';
 const ClientSummary=lazy(()=>import('./client-summary'));
 import {type ClientEntity,clientName,enrichCase} from '@/lib/clients';
-import {DECISIONS,EXPERT_DECISIONS,sessionProcedure,type Venue} from '@/lib/sessions';
+import {DECISIONS,EXPERT_DECISIONS,isSession,sessionProcedure,type Venue} from '@/lib/sessions';
 import {type DeskPage,CONSULTATION_STATUSES,CONSULTATION_TYPES,POSTING_ERRORS,dueForPosting,forJudgment,judgmentsBetween,lastSitting,nextSitting,postingErrors,renewalDeadline,shiftDays,sittingsBetween,rollSittings,placeParts,venueMatches,EXPERTS,type SittingVenue,stayOf,withoutContract,workflowOf,type ConsultationStatus} from '@/lib/case-desk';
 import {ROLL_BLANK,judgmentRollHtml,printHtml,rollCardsHtml} from '@/lib/print';
-import {Field,DateField,Empty,api} from './shared';
+import {Field,DateField,Empty,api,Choice} from './shared';
 import {OfficeSelect} from './office-shared';
 import {EditorDialog} from './departments/shared';
 import {attendsCourt,type Member,type WorkItem} from '@/lib/office';
@@ -50,6 +50,7 @@ function DeskPageView(p:Props){
   case 'summary':return <Suspense fallback={<p role="status">جارٍ التحميل…</p>}><ClientSummary records={p.records.filter(c=>!workflowOf(c))} clients={p.clients} rules={p.rules||DEFAULT_RULES} printedBy={p.printedBy} canExport={p.canExport} onOpen={p.onOpen}/></Suspense>;
   case 'consultations':return <Consultations {...p}/>;
   case 'judgments':return <Judgments {...p}/>;
+  case 'adminWork':return <AdminRoll {...p}/>;
   case 'noContract':return <NoContract {...p}/>;
   case 'study':return <Study {...p}/>;
   case 'stayed':return <Stayed {...p}/>;
@@ -327,6 +328,42 @@ function Judgments(p:Props){
   actions={p.canExport&&!!rows.length&&<button className="btn" onClick={()=>print(p.canExport,'الأحكام الصادرة',`من ${formatDate(from)} إلى ${formatDate(to)}`,headers,rows.map(line),p.printedBy,[8,7,7,9,22,12,8,27])}><Printer size={15}/> طباعة</button>}>
   <div className="desk-toolbar"><DateField label="من" value={from} onChange={setFrom}/><DateField label="إلى" value={to} onChange={setTo}/><OfficeSelect label="النتيجة" value={outcome} onChange={setOutcome} options={[['','الكل'],['لصالحنا','لصالحنا'],['غير صالحنا','غير صالحنا']]}/><span className="tag">{rows.length} حكم</span></div>
   {!rows.length?<Empty title="لا أحكام في هذه الفترة"/>:<div className="table-wrap"><table className="office-table"><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map(j=><tr key={j.c.id+j.date+j.level}><td className="nowrap">{formatDate(j.date)}</td><td>{j.level||'—'}{!j.current&&<small>درجة سابقة</small>}</td><td><CaseCell c={j.c} onOpen={p.onOpen}/></td><td>{j.caseNumber||'—'}</td><td>{parties(j.c)}</td><td>{j.court||'—'}</td><td><span className={'tag '+(j.outcome.startsWith('لصالحنا')?'green':j.outcome.startsWith('غير')?'red':'')}>{j.outcome||'—'}</span></td><td>{j.ruling||'—'}</td></tr>)}</tbody></table></div>}
+ </Panel>;
+}
+/**
+ * «رول الأعمال الإدارية» (owner, 8 December 2026: «add مؤجل - منجز - غير منجز as a filter and add a filter button in main
+ * page for it to search for a range in dates»; «where is edary rolls???»): every administrative work of the period across
+ * the cases, with its status changed in place, ready to print.
+ */
+function AdminRoll(p:Props){
+ const month=todayISO().slice(0,8),[from,setFrom]=useState(month+'01'),[to,setTo]=useState(todayISO()),[status,setStatus]=useState(''),[by,setBy]=useState<'date'|'followup'>('date'),[who,setWho]=useState('');
+ const [busy,setBusy]=useState('');
+ const all=useMemo(()=>p.records.flatMap(c=>(c.procedures||[]).filter(x=>!isSession(x)).map(w=>({c,w}))),[p.records]);
+ const day=(w:Procedure)=>by==='followup'?String(w.followup||''):String(w.date||'');
+ const inRange=all.filter(({w})=>{const d=day(w);return !!d&&(!from||d>=from)&&(!to||d<=to)});
+ const people=[...new Set(inRange.map(({w})=>String(w.lawyer||'').trim()).filter(Boolean))].sort();
+ const ofWho=inRange.filter(({w})=>!who||String(w.lawyer||'').trim()===who);
+ const statusOf=(w:Procedure)=>String(w.status||'');
+ const rows=ofWho.filter(({w})=>!status||(status==='-'?!statusOf(w):statusOf(w)===status)).sort((a,b)=>day(a.w).localeCompare(day(b.w)));
+ const count=(s:string)=>ofWho.filter(({w})=>s==='-'?!statusOf(w):statusOf(w)===s).length;
+ async function setWork(c:CaseRecord,w:Procedure,next:string){
+  setBusy(w.id);try{p.onSaved(await saveCase({...c,procedures:c.procedures.map(x=>x.id===w.id?{...x,status:next}:x)},p.clients));toast.success(`«${next}»: ${ref(c)}`)}
+  catch(e){toast.error((e as Error).message)}finally{setBusy('')}
+ }
+ const headers=['التاريخ','القضية','الأطراف','العمل','المسؤول','موعد المتابعة','الحالة'];
+ const line=({c,w}:typeof rows[number])=>[formatDate(w.date),ref(c),parties(c),w.text||'',String(w.lawyer||''),w.followup?formatDate(w.followup):'',statusOf(w)||'بلا حالة'];
+ const tones:Record<string,string>={'منجز':'green','مؤجل':'amber','غير منجز':'red'};
+ return <Panel title="الأعمال الإدارية" note="كل الأعمال الإدارية في الفترة عبر القضايا. غيّر حالة العمل من هنا مباشرة."
+  actions={p.canExport&&!!rows.length&&<button className="btn" onClick={()=>print(p.canExport,'رول الأعمال الإدارية',[`من ${formatDate(from)} إلى ${formatDate(to)}`,status&&(status==='-'?'بلا حالة':status),who].filter(Boolean).join(' · '),headers,rows.map(line),p.printedBy,[8,9,20,31,11,9,9])}><Printer size={15}/> طباعة</button>}>
+  <div className="desk-toolbar"><DateField label="من" value={from} onChange={setFrom}/><DateField label="إلى" value={to} onChange={setTo}/>
+   <OfficeSelect label="التاريخ حسب" value={by} onChange={v=>setBy(v as 'date'|'followup')} options={[['date','تاريخ العمل'],['followup','موعد المتابعة']]}/>
+   <OfficeSelect label="الحالة" value={status} onChange={setStatus} options={[['',`كل الحالات (${ofWho.length})`],...ADMIN_STATUSES.map(s=>[s,`${s} (${count(s)})`] as [string,string]),['-',`بلا حالة (${count('-')})`]]}/>
+   <OfficeSelect label="المسؤول" value={who} onChange={setWho} options={[['','الكل'],...people.map(n=>[n,n] as [string,string])]}/>
+   <span className="tag">{rows.length} عمل</span></div>
+  {!rows.length?<Empty title="لا أعمال إدارية في هذه الفترة" text="غيّر الفترة أو الحالة."/>:<div className="table-wrap"><table className="office-table admin-roll"><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead>
+   <tbody>{rows.map(({c,w})=><tr key={c.id+w.id}><td className="nowrap">{formatDate(w.date)}</td><td><CaseCell c={c} onOpen={p.onOpen}/></td><td>{parties(c)}</td><td>{w.text||'—'}</td><td>{w.lawyer||'—'}</td><td className="nowrap">{w.followup?formatDate(w.followup):'—'}</td>
+    <td className="admin-roll-status">{p.canEdit?<Choice label={'حالة العمل '+ref(c)} empty="بلا حالة" value={statusOf(w)} onChange={v=>{if(busy!==w.id&&v&&v!==statusOf(w))void setWork(c,w,v)}} options={[...ADMIN_STATUSES]}/>
+     :<span className={'tag '+(tones[statusOf(w)]||'')}>{statusOf(w)||'بلا حالة'}</span>}</td></tr>)}</tbody></table></div>}
  </Panel>;
 }
 function ContractRow({c,p,today}:{c:CaseRecord;p:Props;today:string}){

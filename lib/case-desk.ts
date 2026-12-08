@@ -185,7 +185,7 @@ export const CONSULTATION_STATUSES: [ConsultationStatus, string][] = [['new', '�
 export const CONSULTATION_TYPES = ['شفهية', 'مكتوبة', 'مراجعة عقد', 'صياغة عقد', 'رأي قانوني', 'أخرى'];
 
 /** The pages of the cases desk, with their sidebar label and a one-line description. */
-export type DeskPage='posting'|'postingErrors'|'roll'|'followup'|'statements'|'summary'|'consultations'|'judgments'|'noContract'|'study'|'stayed';
+export type DeskPage='adminWork'|'posting'|'postingErrors'|'roll'|'followup'|'statements'|'summary'|'consultations'|'judgments'|'noContract'|'study'|'stayed';
 export const DESK_PAGES:[DeskPage,string,string][]=[
  ['posting','ترحيل الجلسات','سجّل قرار كل جلسة وموعد الجلسة التالية.'],
  ['postingErrors','أخطاء الترحيل','جلسات لم تُرحَّل، أو رُحّلت بموعد ناقص أو غير صحيح.'],
@@ -194,6 +194,7 @@ export const DESK_PAGES:[DeskPage,string,string][]=[
  ['statements','كشوف القضايا','كشف قضايا موكل أو محامٍ أو محكمة، للطباعة أو الإرسال.'],
  ['summary','ملخص الموكلين','قضايا كل موكل حسب حالة الملف ودرجة التقاضي، مجمعة تحت الأشخاص المرتبطين بأكثر من ملف.'],
  ['consultations','الاستشارات','طلبات الرأي القانوني ومواعيد الرد عليها.'],
+ ['adminWork','رول الأعمال الإدارية','الأعمال الإدارية في فترة بكل القضايا وحالتها: منجز أو مؤجل أو غير منجز، للطباعة.'],
  ['judgments','الأحكام الصادرة','الأحكام الصادرة في فترة بكل درجات التقاضي، بما فيها الدرجات السابقة، للطباعة.'],
  ['noContract','القضايا بدون عقود','قضايا مفتوحة لم يُسجل لها عقد أتعاب.'],
  ['study','قضايا تحت الدراسة','قضايا قبل رفعها: الدراسة ثم القيد.'],

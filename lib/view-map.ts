@@ -37,6 +37,7 @@ export const VIEW_ITEMS: ViewItem[] = [
   page('deadlines', 'المواعيد والمتابعة', 'الجلسات والمواعيد', 'deadlines'),
   page('roll', 'مواعيد الجلسات (رول)', 'الجلسات والمواعيد', 'cases'),
   page('judgments', 'الأحكام الصادرة', 'الجلسات والمواعيد', 'cases'),
+  page('adminWork', 'رول الأعمال الإدارية', 'الجلسات والمواعيد', 'cases'),
   page('statements', 'كشوف القضايا', 'الجلسات والمواعيد', 'cases'),
   page('clients', 'الموكلون', 'الموكلون والتقارير', 'clients'),
   page('summary', 'ملخص الموكلين', 'الموكلون والتقارير', 'clients'),
@@ -146,7 +147,7 @@ export const VIEW_TEMPLATES: { id: string; label: string; hint: string; view: Vi
     view: { ...Object.fromEntries(VIEW_ITEMS.filter(i => i.kind === 'tab').map(i => [i.id, 'read'])) as ViewSettings,
       ...hideAll([...FINANCE, 'tab:history', 'tab:verification', 'tab:discussion', 'tab:files', 'card:classify', 'card:stay', 'field:lawyer',
         'page:study', 'page:consultations', 'page:stayed', 'page:verification', 'page:conflicts', 'page:work', 'page:posting', 'page:postingErrors',
-        'page:followup', 'page:deadlines', 'page:roll', 'page:judgments', 'page:statements', 'page:clients', 'page:summary', 'page:analytics',
+        'page:followup', 'page:deadlines', 'page:roll', 'page:judgments', 'page:adminWork', 'page:statements', 'page:clients', 'page:summary', 'page:analytics',
         'ws:secretary', 'ws:collections', 'ws:accounting', 'ws:hr', 'ws:archive', 'ws:reception']) } },
 ];
 export const DEFAULT_TEMPLATE: Record<AccountKind, string> = { staff: 'all', lawyer: 'all', counsel: 'all', client: 'client' };
