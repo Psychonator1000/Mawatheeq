@@ -71,7 +71,7 @@ begin
  if position($q$jsonb_array_length(v_powers)>5$q$ in d)>0 and position($q$('staff','reviews','settings','backup','chat')$q$ in d)>0 then
   execute replace(replace(d,$q$jsonb_array_length(v_powers)>5$q$,$q$jsonb_array_length(v_powers)>6$q$),
    $q$('staff','reviews','settings','backup','chat')$q$,$q$('staff','reviews','settings','backup','chat','tickets')$q$);
- elsif position($q$'chat','tickets')$q$ in d)=0 then raise exception 'save_access_powers is not as expected';
+ elsif position($q$'chat','tickets'$q$ in d)=0 then raise exception 'save_access_powers is not as expected';
  end if;
 end $$;
 
