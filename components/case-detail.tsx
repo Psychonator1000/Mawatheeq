@@ -74,7 +74,7 @@ export default function CaseDetail({records=[],caseLabel,canManageSessions=false
   let frame=0;const fit=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{
    if(!matchMedia('(min-width:901px)').matches){pin.style.removeProperty('--pin-fit');return}
    let f=1;pin.style.setProperty('--pin-fit','1');
-   for(let i=0;i<4&&pin.scrollHeight>pin.clientHeight+1&&f>.6;i++){f=Math.max(.6,f*pin.clientHeight/pin.scrollHeight-.005);pin.style.setProperty('--pin-fit',f.toFixed(3))}})};
+   for(let i=0;i<4&&pin.scrollHeight>pin.clientHeight+1&&f>.9;i++){f=Math.max(.9,f*pin.clientHeight/pin.scrollHeight-.005);pin.style.setProperty('--pin-fit',f.toFixed(3))}})};
   const sizes=new ResizeObserver(fit),watch=()=>{sizes.disconnect();sizes.observe(pin);for(const k of Array.from(pin.children))sizes.observe(k)};
   const kids=new MutationObserver(()=>{watch();fit()});watch();kids.observe(pin,{childList:true});fit();
   return()=>{cancelAnimationFrame(frame);sizes.disconnect();kids.disconnect()}},[ready]);

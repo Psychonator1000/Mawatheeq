@@ -2520,3 +2520,12 @@ button.explore-row{all:unset;box-sizing:border-box;width:100%;cursor:pointer;dis
 /* Register toolbar: text centred in its 38px boxes (owner, 8 December 2026: «the text is a little bit to the north»). */
 :root:root:root .list-desk-panel .toolbar :is(.searchbox input,.filter-select-box>input){line-height:36px!important;padding-block:2px 0!important}
 :root:root:root .list-desk-panel .toolbar .more-filters{display:inline-flex;align-items:center;padding-block:2px 0;line-height:1}
+/* The side menu fills its column (owner, 8 December 2026: «use the empty space by expanding»): every row the same
+   height, its share of the column after the group titles (30–46px), with slightly larger words and icons. */
+@media(min-width:768px){
+ :root:root:root [data-sidebar=content].nav-fill{container-type:size;--nav-row:clamp(30px,calc((100cqh - var(--nav-g,0) * 33px - 30px) / var(--nav-n,12) - 2px),46px)}
+ :root:root:root .nav-fill .nav-block [data-sidebar=menu]{gap:2px}
+ :root:root:root .nav-fill .nav-block .nav-button{height:var(--nav-row)!important;font-size:clamp(13.5px,calc(var(--nav-row) * .34),14.5px)!important}
+ :root:root:root .nav-fill .nav-block .nav-button>svg{width:18px;height:18px}
+ :root:root:root .nav-fill .nav-block>.nav-section{height:clamp(26px,calc(var(--nav-row) - 11px),33px);box-sizing:border-box;padding-top:calc(clamp(26px,calc(var(--nav-row) - 11px),33px) - 19px)!important;padding-bottom:0!important;font-size:12px}
+}

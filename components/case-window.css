@@ -318,3 +318,22 @@
 .filter-drawer-backdrop{animation:filter-shade-in .2s ease}
 :root[data-motion=off] :is(.filter-drawer,.filter-drawer-backdrop){animation:none}
 @media (prefers-reduced-motion:reduce){:is(.filter-drawer,.filter-drawer-backdrop){animation:none}}
+/* The court levels across in one row in the case column, not stacked (owner, 8 December 2026: «text is even more
+   shrunk»): the stack took about 160px, so the column scaled its text down to fit. Across, dot above the words. */
+@media(min-width:901px){
+ :root:root:root:root .case-window .case-pin .progress-steps{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+ :root:root:root:root .case-window .case-pin .progress-steps .step{flex-direction:column;align-items:center;text-align:center;gap:4px;padding:0}
+ :root:root:root:root .case-window .case-pin .progress-steps .step-open{flex-direction:column;align-items:center}
+ :root:root:root:root .case-window .case-pin .progress-steps .step:not(:last-child)::after{top:11px;bottom:auto;inset-inline-start:calc(50% + 16px);inset-inline-end:calc(-50% + 16px);width:auto;height:2px}
+ :root:root:root:root .case-window .case-pin .progress-steps .step-text{justify-items:center;padding:0}
+ :root:root:root:root .case-window .case-pin .progress-steps .step-text b{font-size:13px}
+}
+/* The text never scales below 90%; on a screen too short even then, the column scrolls rather than cut anything off. */
+@media(min-width:901px){:root:root:root:root:root .case-window>.case-pin{overflow-y:auto!important;overflow-x:hidden!important;scrollbar-width:thin}}
+/* The tab column starts on the first box's line and runs to the window's bottom (owner, 8 December 2026: «not aligned
+   with the start of the box right next to it»), its tabs sharing the extra height (up to 52px each). */
+@media(min-width:901px){
+ :root:root:root:root:root .case-window>.case-main .case-tabs.case-rail{height:100cqh!important}
+ :root:root:root:root:root .case-window .case-tabs-frame:has(.case-panes>[role=tabpanel][data-state=active]>.stage-banner:first-child)>.case-rail{margin-top:21px!important;height:calc(100cqh - 21px)!important}
+ :root:root:root:root:root .case-window>.case-main .case-rail>[role=tab]{flex:1 1 auto;max-height:52px;min-height:34px}
+}
