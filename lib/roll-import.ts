@@ -116,9 +116,13 @@ export function rollDecision(outcome: string, expert: boolean): string {
 
 /** Sessions held before today, as entries for the case's session log (the roll gives what each was adjourned to). */
 export function rollSessions(c: RollCase, today: string): Procedure[] {
-  return c.hearings.filter(h => h.date < today && h.nextDate).map(h => {
+  // The court's roll sometimes splits one session in two rows of the same date: the first «adjourned» to that same
+  // day, the second carrying the real decision (owner, 8 December 2026). The first is dropped; a lone row adjourned to
+  // its own day keeps no next date («حجزت للتقرير»).
+  const sameDay = (h: RollCase['hearings'][number]) => h.nextDate === h.date;
+  return c.hearings.filter(h => h.date < today && h.nextDate && !(sameDay(h) && c.hearings.some(o => o !== h && o.date === h.date))).map(h => {
     const venue = h.expert ? 'إدارة الخبراء' : 'المحكمة', decision = rollDecision(h.outcome, h.expert);
-    const next = decisionOf(venue, decision)?.next === 'none' ? '' : h.nextDate;
+    const next = decisionOf(venue, decision)?.next === 'none' || sameDay(h) ? '' : h.nextDate;
     return {
       id: `roll-${c.autoNumber}-${h.date}`, date: h.date, kind: h.expert ? 'جلسة خبراء' : 'جلسة', venue,
       court: h.expert ? [h.expertName, h.expertRoom && 'قاعة ' + h.expertRoom].filter(Boolean).join(' · ') : c.circuit,
