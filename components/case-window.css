@@ -91,6 +91,7 @@
 :root:root .sum-chip:hover:not(:disabled){border-color:var(--brand);background:color-mix(in srgb,var(--brand) 6%,var(--card))}
 :root:root .sum-chip[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:var(--primary-foreground,#fff)}
 :root:root .sum-chip[aria-pressed=true] span{color:inherit}
+:root:root .sum-chip[aria-pressed=true]:hover:not(:disabled){background:var(--card);border-color:var(--brand);color:var(--brand)}
 :root:root .sum-chip:disabled{cursor:default;border-style:dashed;opacity:.85}
 :root:root .sum-chip:focus-visible{outline:2px solid var(--ring);outline-offset:1px}
 :root:root .sum-group.deadlines .sum-chip:first-child b{color:#a3361f}
