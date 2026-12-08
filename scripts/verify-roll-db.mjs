@@ -97,6 +97,13 @@ assert.equal(unassigned.assigneeId, '', 'An unknown lawyer leaves the hearing wi
 // Importing the same roll again adds nothing.
 const again = await roll(owner, cases, false);
 assert.deepEqual([again.matched, again.created, again.sessionsAdded, again.sessionsKnown, again.hearingsAdded, again.hearingsKnown, again.hearingsClosed], [4, 0, 0, 4, 0, 3, 0]);
+// A case that absorbed a merged record keeps its automatic number in otherAutoNumbers; a roll showing that number adds to it.
+await local(owner, 'save_case', { case: { id: 'roll-merged', code: 'K-6', autoNumber: '900100700', otherAutoNumbers: ['900100600'], client: 'موكل مدموج', opponent: 'خصم', type: 'حكم أول درجة', procedures: [] } });
+const merged = await roll(owner, [item('900100600', { client: 'موكل مدموج', upcoming: [] })], false);
+assert.deepEqual([merged.matched, merged.created], [1, 0], 'A merged automatic number finds the case it was merged into');
+await db.exec('reset role');
+assert.equal((await db.query("select jsonb_array_length(payload->'procedures') n from public.mawatheeq_cases where id='roll-merged'")).rows[0].n, 1);
+await db.exec('set role anon');
 await assert.rejects(() => local(owner, 'import_roll', { cases: Array.from({ length: 151 }, () => ({})) }), /150/);
 await db.exec('reset role');
 assert.equal((await db.query("select has_function_privilege('anon','mawatheeq_private.import_roll(jsonb,text,boolean,uuid)','execute') ok")).rows[0].ok, false, 'The import is reached only through the request');
