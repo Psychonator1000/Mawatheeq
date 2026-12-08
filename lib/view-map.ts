@@ -58,7 +58,7 @@ export const VIEW_ITEMS: ViewItem[] = [
   { id: 'tab:sessions', label: 'الجلسات', kind: 'tab' },
   { id: 'tab:stages', label: 'درجات التقاضي', kind: 'tab' },
   { id: 'tab:execution', label: 'الطعن والتنفيذ', kind: 'tab' },
-  { id: 'tab:history', label: 'سجل الإجراءات', kind: 'tab' },
+  { id: 'tab:history', label: 'أعمال إدارية', kind: 'tab' },
   { id: 'tab:timeline', label: 'السير الزمني', kind: 'tab' },
   { id: 'tab:files', label: 'المستندات', kind: 'tab' },
   { id: 'tab:finance', label: 'المالية', kind: 'tab' },

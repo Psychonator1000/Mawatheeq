@@ -1,5 +1,6 @@
 import {Eye,EyeOff,Lock,MousePointerClick,UserRound,Briefcase,Scale,BookOpenCheck,LayoutDashboard,FileSearch,MessagesSquare,PauseCircle,FileX,ShieldCheck,Search,ClipboardCheck,TriangleAlert,
- Building2,ChartNoAxesCombined,BarChart3,Mail,FolderOpen,CalendarClock,CalendarCheck,CalendarDays,CheckCheck,ClipboardList,Landmark,FileText,MessageCircle} from 'lucide-react';
+ Building2,ChartNoAxesCombined,BarChart3,Mail,FolderOpen,CalendarClock,CalendarCheck,CalendarDays,CheckCheck,ClipboardList,Landmark,FileText,MessageCircle,
+ Gavel,Layers,History,Clock3,HandCoins,Wallet,Users,Tag,FileSignature,Copy} from 'lucide-react';
 import BrandLogo from './brand-logo';
 import {ACCOUNT_KINDS,DEFAULT_TEMPLATE,VIEW_ITEMS,VIEW_TEMPLATES,itemGranted,itemMode,nextItemMode,viewMode,withItemMode,type AccountKind,type ViewItem,type ViewMode,type ViewSettings} from '@/lib/view-map';
 import type {Permissions} from '@/lib/permissions';
@@ -10,9 +11,7 @@ import {normalizeSearch} from '@/lib/case-browse';
 const KIND_ICONS:Record<AccountKind,typeof Eye>={staff:Briefcase,lawyer:Scale,counsel:BookOpenCheck,client:UserRound};
 const MODE_LABEL:Record<ViewMode,string>={show:'ظاهر',read:'اطلاع فقط',hide:'مخفي'};
 const DAILY_HINT:Record<ViewMode,string>={show:' (يكتب تقريره اليومي)',read:' (يرى يومه دون تقرير)',hide:''};
-const pages=VIEW_ITEMS.filter(i=>i.kind==='page'),spaces=VIEW_ITEMS.filter(i=>i.kind==='workspace'&&i.section),tools=VIEW_ITEMS.filter(i=>i.kind==='workspace'&&!i.section),tabs=VIEW_ITEMS.filter(i=>i.kind==='tab');
 const cards=VIEW_ITEMS.filter(i=>i.kind==='card'),fieldsOf=(card:string)=>VIEW_ITEMS.filter(i=>i.parent===card);
-const groups=[...new Set(pages.map(p=>p.group||''))];
 // The cases workspace's side list as it really is (components/workspace.tsx «Nav»), and the pages opened from inside
 // other pages, so the employee's screen is set where it is seen (owner, 30 November 2026: «try to mimic how the actual
 // work space looks like so I don't get confused»).
@@ -24,6 +23,14 @@ const SIDE:[string,string[]][]=[['',['page:overview']],['القضايا',['page:
  ['الجلسات والمواعيد',['page:daily','page:postingErrors']],['الموكلون والتقارير',['page:clients','page:summary','page:analytics']],['بريدي وملفاتي',['ws:mail','page:paper']]];
 const INSIDE:[string,string[]][]=[['من «مهام اليوم والتقرير»',['page:posting','page:followup','page:deadlines','page:work']],['من أزرار «سجل الأحكام»',['page:roll','page:judgments','page:statements']]];
 const byId=(id:string)=>VIEW_ITEMS.find(i=>i.id===id)!;
+// The case window's side list as it really is (components/case-detail.tsx), in its groups and with its icons, and the
+// icons of the cards of «بيانات القضية» (owner, 8 December 2026: «see this screen? add it in the permission section»).
+const RAIL:[string,[string,typeof Eye][]][]=[['الملف',[['tab:case',FileText],['tab:files',FolderOpen],['tab:discussion',MessagesSquare]]],
+ ['سير الدعوى',[['tab:sessions',Gavel],['tab:stages',Layers],['tab:history',History],['tab:timeline',Clock3]]],
+ ['بعد الحكم',[['tab:execution',Scale],['tab:collections',HandCoins],['tab:finance',Wallet]]],['المراجعة',[['tab:verification',ShieldCheck]]]];
+for(const [,ids] of RAIL)for(const [id,Icon] of ids)ICONS[id]=Icon;
+const CARD_ICONS:Record<string,typeof Eye>={'card:parties':Users,'card:judgment':Gavel,'card:classify':Tag,'card:contract':FileSignature,'card:stay':PauseCircle};
+const WIDE=new Set(['field:ruling','field:subject','field:notes']);
 
 /**
  * «ما يراه في البرنامج»: the account's screen as it will look, live. Each page, tab, card and field is a button: a
@@ -31,7 +38,7 @@ const byId=(id:string)=>VIEW_ITEMS.find(i=>i.id===id)!;
  * back on. A page whose section is not granted is shown off; a click grants it (see `toggle`).
  */
 /** `part` splits the editor so the dialog can keep the preview still beside the scrolling controls. */
-export default function ViewEditor({value,onChange,records=[],part='all'}:{value:Permissions;onChange:(v:Permissions)=>void;records?:CaseRecord[];part?:'all'|'controls'|'preview'|'kind'|'pages'|'window'}){
+export default function ViewEditor({value,onChange,records=[],part}:{value:Permissions;onChange:(v:Permissions)=>void;records?:CaseRecord[];part:'kind'|'pages'|'window'}){
  // The client files on the cases, with how many cases each has: a client account sees the cases of the files ticked here.
  const files=useMemo(()=>{const m=new Map<string,{name:string;n:number}>();for(const c of records){const id=String(c.clientEntityId||'');if(!id)continue;const f=m.get(id)||{name:String(c.clientEntityName||c.client||''),n:0};f.n++;m.set(id,f)}
   return [...m].map(([id,f])=>({id,...f})).sort((a,b)=>b.n-a.n)},[records]);
@@ -76,27 +83,6 @@ export default function ViewEditor({value,onChange,records=[],part='all'}:{value
     return <label key={f.id} className={'checkbox-line'+(on?' on':'')}><input type="checkbox" checked={on} onChange={e=>onChange({...value,clientEntityIds:e.target.checked?[...(value.clientEntityIds||[]),f.id]:(value.clientEntityIds||[]).filter(x=>x!==f.id)})}/> {f.name} <small>({f.n} قضية)</small></label>})}</div>
    {!(value.clientEntityIds||[]).length&&<p className="notice">اختر ملف موكل واحداً على الأقل قبل الحفظ.</p>}
   </div>;
- const controls=<>
-  <div className="ve-head"><div><h3>ما يراه في البرنامج</h3><p className="subtitle"><MousePointerClick size={14} aria-hidden/> اضغط أي صفحة أو تبويب أو حقل لتغييره: ظاهر ← اطلاع فقط ← مخفي. ما تراه هنا هو ما سيراه صاحب الحساب.</p></div>
-</div>
-  <div className="ve-row" role="group" aria-label="نوع الحساب">{(Object.keys(ACCOUNT_KINDS) as AccountKind[]).map(k=>{const Icon=KIND_ICONS[k];return <button type="button" key={k} title={ACCOUNT_KINDS[k].hint} className={'btn ve-choice'+(kind===k?' primary':'')} aria-pressed={kind===k} onClick={()=>applyKind(k)}><Icon size={14}/> {ACCOUNT_KINDS[k].label}</button>})}</div>
-  <div className="ve-row" role="group" aria-label="قوالب العرض"><small>قوالب:</small>{VIEW_TEMPLATES.map(t=><button type="button" key={t.id} title={t.hint} className={'btn ve-choice'+(same(view,t.view)?' primary':'')} onClick={()=>set({...t.view})}>{t.label}</button>)}</div>
-  {clientPart}
- </>;
- const preview=<>
-  <div className="ve-preview-head"><b>معاينة حيّة لما يراه</b>
-<div className="ve-legend"><span className="ve-item ve-show">ظاهر</span><span className="ve-item ve-read">اطلاع فقط <Lock size={12}/></span><span className="ve-item ve-hide">مخفي <EyeOff size={12}/></span></div></div>
-  <div className="ve-preview">
-   <aside className="ve-side" aria-label="القائمة الجانبية"><div className="ve-side-scroll">{groups.map(g=><div key={g||'top'} className="ve-group">{g&&<small>{g}</small>}{pages.filter(p=>(p.group||'')===g).map(p=>item(p,'ve-page',p.id!=='page:paper'))}</div>)}
-    <div className="ve-group"><small>مساحات العمل الأخرى</small>{spaces.map(s=>item(s,'ve-page',false))}</div>
-    <div className="ve-group"><small>التواصل</small>{tools.map(s=>item(s,'ve-page',false))}</div></div></aside>
-   <div className="ve-case" aria-label="نافذة القضية">
-    <div className="ve-tabs">{tabs.map(t=>item(t,'ve-tab'))}</div>
-    <div className="ve-cards">{cards.map(c=>{const mode=viewMode(view,c.id);return <div key={c.id} className={'ve-card ve-'+mode}>
-     {item(c,'ve-card-title')}<div className="ve-fields">{fieldsOf(c.id).map(f=>item(f,'ve-field'))}</div></div>})}</div>
-   </div>
-  </div>
- </>;
  const legend=<div className="ve-legend"><span className="ve-item ve-show">ظاهر</span><span className="ve-item ve-read">اطلاع فقط <Lock size={12}/></span><span className="ve-item ve-hide">مخفي <EyeOff size={12}/></span></div>;
  const kindPart=<section className="view-editor-controls" aria-label="نوع الحساب">
   <div className="ve-row" role="group" aria-label="نوع الحساب">{(Object.keys(ACCOUNT_KINDS) as AccountKind[]).map(k=>{const Icon=KIND_ICONS[k];return <button type="button" key={k} title={ACCOUNT_KINDS[k].hint} className={'btn ve-choice'+(kind===k?' primary':'')} aria-pressed={kind===k} onClick={()=>applyKind(k)}><Icon size={14}/> {ACCOUNT_KINDS[k].label}</button>})}</div>
@@ -113,16 +99,23 @@ export default function ViewEditor({value,onChange,records=[],part='all'}:{value
     {legend}
     <p className="subtitle"><MousePointerClick size={14} aria-hidden/> اضغط صفحة لتغييرها: ظاهر ← اطلاع فقط ← مخفي، أو اضغط واسحب فوق عدة صفحات. «مهام اليوم والتقرير» ظاهرة: يكتب تقريره؛ اطلاع فقط: يرى يومه دون تقرير.</p>
    </div></div></section>;
- // The case window as it opens: its tabs, then the cards of «بيانات القضية» and their fields.
+ // The case window as it opens, laid out as the real one: the case's summary column, the side list of tabs in its groups,
+ // and the cards of «بيانات القضية» with their fields where they sit in the form. Every tab, card and field is a button.
  const windowPart=<section className="view-editor ve-window" aria-label="نافذة القضية كما يراها">
-  <div className="ve-case" aria-label="نافذة القضية"><div className="ve-window-bar"><b>نافذة القضية</b>{legend}</div>
-   <div className="ve-tabs">{tabs.map(t=>item(t,'ve-tab'))}</div>
-   <div className="ve-cards">{cards.map(c=>{const mode=viewMode(view,c.id);return <div key={c.id} className={'ve-card ve-'+mode}>
-    {item(c,'ve-card-title')}<div className="ve-fields">{fieldsOf(c.id).map(f=>item(f,'ve-field'))}</div></div>})}</div></div></section>;
+  <div className="ve-window-bar"><small className="ve-cw-hint"><MousePointerClick size={14} aria-hidden/> اضغط للتغيير، أو اضغط واسحب فوق عدة عناصر معاً.</small>{legend}</div>
+  <div className="ve-cw">
+   <aside className="ve-cw-pin" aria-hidden><b>اسم الموكل</b><small>ضد الخصم</small><span className="ve-cw-status">حالة الملف</span>
+    <div className="ve-cw-ids">{['رقم القضية','الرقم الآلي','كود المكتب'].map(l=><span key={l}><Copy size={11}/><small>{l}</small><i/></span>)}</div>
+    <div className="ve-cw-facts">{['صفة الموكل','النتيجة','تاريخ الحكم','المحامي','التصنيف'].map(l=><span key={l}><small>{l}</small><i/></span>)}</div>
+    <div className="ve-cw-steps"><i/><i/><i/></div><small className="ve-cw-note">الملخص الجانبي يتبع الحقول التي يراها</small></aside>
+   <nav className="ve-cw-rail" aria-label="تبويبات نافذة القضية">{RAIL.map(([g,ids])=><div key={g} className="ve-cw-group"><small>{g}</small>
+    {ids.map(([id])=>item(byId(id),'ve-tab ve-cw-tab',true,true))}</div>)}</nav>
+   <div className="ve-cw-body">{cards.map(c=>{const mode=viewMode(view,c.id),Icon=CARD_ICONS[c.id]||FileText;return <div key={c.id} className={'ve-cw-card ve-'+mode}>
+    <div className="ve-cw-card-head"><span className="ve-cw-card-icon"><Icon aria-hidden size={15}/></span>{item(c,'ve-card-title')}</div>
+    <div className="ve-cw-fields">{fieldsOf(c.id).map(f=>item(f,'ve-field'+(WIDE.has(f.id)?' ve-wide':'')))}</div></div>})}</div>
+  </div>
+ </section>;
  if(part==='kind')return kindPart;
  if(part==='pages')return pagesPart;
- if(part==='window')return windowPart;
- if(part==='controls')return <section className="view-editor-controls" aria-label="إعداد ما يراه في البرنامج">{controls}</section>;
- if(part==='preview')return <section className="view-editor" aria-label="ما يراه في البرنامج">{preview}</section>;
- return <section className="view-editor" aria-label="ما يراه في البرنامج">{controls}{preview}</section>;
+ return windowPart;
 }

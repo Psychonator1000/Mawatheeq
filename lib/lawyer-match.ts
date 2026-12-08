@@ -9,9 +9,10 @@ export const lawyerKey = (v: unknown) => String(v ?? '').normalize('NFKC').repla
   .replace(/[\u064B-\u065Fـ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 
 /** Distinct lawyer names on the cases with how many cases carry each, busiest first. */
-export function lawyerLabels(records: Pick<CaseRecord, 'lawyer'>[]): [string, number][] {
+export function lawyerLabels(records: Pick<CaseRecord, 'lawyer' | 'lawyer2'>[]): [string, number][] {
   const m = new Map<string, number>();
-  for (const c of records) { const l = String(c.lawyer || '').replace(/\s+/g, ' ').trim(); if (l) m.set(l, (m.get(l) || 0) + 1); }
+  // Either lawyer of a case counts (a second lawyer, owner, 8 December 2026).
+  for (const c of records) for (const v of [c.lawyer, c.lawyer2]) { const l = String(v || '').replace(/\s+/g, ' ').trim(); if (l) m.set(l, (m.get(l) || 0) + 1); }
   return [...m].sort((a, b) => b[1] - a[1]);
 }
 
@@ -28,8 +29,8 @@ export function matchLawyer(name: string, labels: string[]): string | undefined 
 }
 
 /** How many of the loaded cases an account can open. */
-export function visibleCases(p: Pick<Permissions, 'caseScope' | 'caseIds' | 'lawyerNames'>, records: Pick<CaseRecord, 'id' | 'lawyer'>[]) {
+export function visibleCases(p: Pick<Permissions, 'caseScope' | 'caseIds' | 'lawyerNames'>, records: Pick<CaseRecord, 'id' | 'lawyer' | 'lawyer2'>[]) {
   if (p.caseScope === 'all') return records.length;
   const ids = new Set(p.caseIds), names = new Set((p.lawyerNames || []).map(lawyerKey));
-  return records.filter(c => ids.has(c.id) || (names.size > 0 && names.has(lawyerKey(c.lawyer)))).length;
+  return records.filter(c => ids.has(c.id) || (names.size > 0 && (names.has(lawyerKey(c.lawyer)) || (!!c.lawyer2 && names.has(lawyerKey(c.lawyer2)))))).length;
 }

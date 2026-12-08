@@ -16,8 +16,8 @@ import Needs from './needs';
 /** Sessions of the current court level, newest first. */
 export function SessionTable({sessions,onEdit,onDelete,editingId}:{sessions:Procedure[];onEdit?:(p:Procedure)=>void;onDelete?:(p:Procedure)=>void;editingId?:string}){
  if(!sessions.length)return <p className="muted">لا توجد جلسات مسجلة في هذه الدرجة بعد.</p>;
- return <div className="table-wrap"><table className="office-table session-table"><thead><tr><th>تاريخ الجلسة</th><th>الجهة</th><th>الدائرة والقاعة</th><th>القرار</th><th>الجلسة القادمة</th><th>سجّلها</th>{onEdit&&<th><span className="sr-only">إجراءات</span></th>}</tr></thead>
-  <tbody>{[...sessions].sort((a,b)=>b.date.localeCompare(a.date)).map(s=><tr key={s.id} className={s.id===editingId?'editing':''}><td className="mono">{formatDate(s.date)}</td><td>{s.kind==='جلسة خبراء'?'إدارة الخبراء':'المحكمة'}</td><td>{s.court||'—'}</td><td><b>{s.decision||s.text}</b>{s.decision&&s.text!==s.decision&&<small>{s.text.replace(s.decision+' — ','')}</small>}</td><td className="mono">{s.followup?formatDate(s.followup)+(s.nextTime?' '+s.nextTime:''):'—'}</td><td>{s.recordedBy||s.lawyer||'—'}</td>
+ return <div className="table-wrap"><table className="office-table session-table"><thead><tr><th>تاريخ الجلسة</th><th>الجهة</th><th>الدائرة والقاعة / الخبير</th><th>القرار</th><th>الجلسة التالية</th><th>سجّلها</th>{onEdit&&<th><span className="sr-only">إجراءات</span></th>}</tr></thead>
+  <tbody>{[...sessions].sort((a,b)=>b.date.localeCompare(a.date)).map(s=><tr key={s.id} className={s.id===editingId?'editing':''}><td className="mono">{formatDate(s.date)}</td><td>{s.kind==='جلسة خبراء'?'إدارة الخبراء':s.venue==='جلسة تحقيق'||s.venue==='شئون'?s.venue:'المحكمة'}</td><td>{[s.court,s.committee?'لجنة ثلاثية: '+[s.expert,s.expert2,s.expert3].filter(Boolean).join('، '):s.expert&&'الخبير '+s.expert,s.expertFloor&&'الدور '+s.expertFloor,s.expertOffice&&'مكتب '+s.expertOffice].filter(Boolean).join(' · ')||'—'}</td><td><b>{s.decision||s.text}</b>{s.decision&&s.text!==s.decision&&<small>{s.text.replace(s.decision+' — ','')}</small>}</td><td className="mono">{s.followup?formatDate(s.followup)+(s.nextTime?' '+s.nextTime:''):'—'}</td><td>{s.recordedBy||s.lawyer||'—'}</td>
    {onEdit&&<td className="row-actions"><button type="button" className="icon-btn" title="تعديل الجلسة" aria-label={'تعديل جلسة '+formatDate(s.date)} onClick={()=>onEdit(s)}><Pencil size={15}/></button>
     {onDelete&&<button type="button" className="icon-btn danger" title="حذف الجلسة" aria-label={'حذف جلسة '+formatDate(s.date)} onClick={()=>onDelete(s)}><Trash2 size={15}/></button>}</td>}</tr>)}</tbody></table></div>;
 }
@@ -29,7 +29,7 @@ export function SessionTable({sessions,onEdit,onDelete,editingId}:{sessions:Proc
 export default function CaseSessions({courts,c,canEdit,canSchedule,canManage=false,busy,username,assigneeId,work,onRecord,onUpdate,onDone,onJudgment,onCourt}:{onCourt?:(court:string)=>void;courts?:string[];onDone:()=>void;c:CaseRecord;canEdit:boolean;canSchedule:boolean;canManage?:boolean;busy:boolean;username:string;assigneeId:string;work:WorkItem[];onRecord:(p:Procedure)=>Promise<boolean>;onUpdate?:(id:string,p:Procedure|null)=>Promise<boolean>;onJudgment:(date:string)=>void}){
  const level=LEVEL_TITLE[currentLevel(c)],sessions=(c.procedures||[]).filter(isSession);
  const last=[...sessions].sort((a,b)=>b.date.localeCompare(a.date))[0];
- const blank=():SessionInput=>({date:last?.followup&&last.followup<=todayISO()?last.followup:todayISO(),venue:(last?nextVenue({date:'',venue:(last.venue as Venue)||'المحكمة',court:'',decision:last.decision||'',details:'',nextDate:'',nextTime:'',recordedBy:''}):'المحكمة'),court:last?.court||String(c.court||''),decision:'',details:'',nextDate:'',nextTime:'',recordedBy:username});
+ const blank=():SessionInput=>({date:last?.followup&&last.followup<=todayISO()?last.followup:todayISO(),venue:(last?nextVenue({date:'',venue:(last.venue as Venue)||'المحكمة',court:'',decision:last.decision||'',details:'',nextDate:'',nextTime:'',recordedBy:''}):'المحكمة'),court:last?.court||String(c.court||''),expert:last?.expert||'',expertFloor:last?.expertFloor||'',expertOffice:last?.expertOffice||'',committee:!!last?.committee,expert2:last?.expert2||'',expert3:last?.expert3||'',decision:'',details:'',nextDate:'',nextTime:'',recordedBy:username});
  const [s,setS]=useState<SessionInput>(blank),[schedule,setSchedule]=useState(true),[saving,setSaving]=useState(false);
  const [editing,setEditing]=useState<Procedure|null>(null),[removing,setRemoving]=useState<Procedure|null>(null),[cancelNext,setCancelNext]=useState(true);
  const manage=canManage&&canEdit&&!!onUpdate;
@@ -45,7 +45,7 @@ export default function CaseSessions({courts,c,canEdit,canSchedule,canManage=fal
    if(!await onUpdate(editing.id,proc))return;
    // Keep the next hearing it scheduled in step: move it to the new date, or cancel it when there is no next session now.
    if(next&&(next.dueDate!==proc.followup||next.dueTime!==(proc.nextTime||'')))
-    await officeRequest('save_work',{item:proc.followup?{...next,dueDate:proc.followup,dueTime:proc.nextTime||''}:{...next,status:'cancelled',completionNote:'أُلغيت بعد تعديل الجلسة التي جدولتها'}}).catch(()=>toast.error('عُدلت الجلسة، لكن تعذر تحديث الجلسة القادمة في «المهام والجلسات».'));
+    await officeRequest('save_work',{item:proc.followup?{...next,dueDate:proc.followup,dueTime:proc.nextTime||''}:{...next,status:'cancelled',completionNote:'أُلغيت بعد تعديل الجلسة التي جدولتها'}}).catch(()=>toast.error('عُدلت الجلسة، لكن تعذر تحديث الجلسة التالية في «المهام والجلسات».'));
    toast.success('عُدلت الجلسة');setEditing(null);setS(blank());onDone();
   }finally{setSaving(false)}
  }
@@ -54,7 +54,7 @@ export default function CaseSessions({courts,c,canEdit,canSchedule,canManage=fal
   try{
    const next=canSchedule&&cancelNext?scheduledBy(p):undefined;
    if(!await onUpdate(p.id,null))return;
-   if(next)await officeRequest('save_work',{item:{...next,status:'cancelled',completionNote:'أُلغيت بعد حذف الجلسة التي جدولتها'}}).catch(()=>toast.error('حُذفت الجلسة، لكن تعذر إلغاء الجلسة القادمة في «المهام والجلسات».'));
+   if(next)await officeRequest('save_work',{item:{...next,status:'cancelled',completionNote:'أُلغيت بعد حذف الجلسة التي جدولتها'}}).catch(()=>toast.error('حُذفت الجلسة، لكن تعذر إلغاء الجلسة التالية في «المهام والجلسات».'));
    toast.success('حُذفت الجلسة');if(editing?.id===p.id)stopEdit();onDone();
   }finally{setSaving(false);setRemoving(null)}
  }
@@ -73,13 +73,13 @@ export default function CaseSessions({courts,c,canEdit,canSchedule,canManage=fal
     for(const w of held)await officeRequest('save_work',{item:{...w,status:'done',completionNote:proc.text}}).catch(()=>undefined);
     if(proc.followup&&schedule){
      const next=nextVenue(s);
-     try{await officeRequest('save_work',{item:{id:crypto.randomUUID(),revision:0,caseId:c.id,title:nextSessionTitle(s,level,c),kind:'hearing',dueDate:proc.followup,dueTime:proc.nextTime||'',assigneeId,priority:d?.next==='judgment'?'urgent':'normal',status:'open',location:next==='إدارة الخبراء'?'إدارة الخبراء':s.court,notes:'القرار السابق: '+proc.text,completionNote:''}});toast.success('سُجلت الجلسة وأُضيفت الجلسة القادمة إلى المهام والجلسات')}
-     catch(e){toast.error('سُجلت الجلسة، لكن تعذر إضافة الجلسة القادمة: '+(e as Error).message)}
+     try{await officeRequest('save_work',{item:{id:crypto.randomUUID(),revision:0,caseId:c.id,title:nextSessionTitle(s,level,c),kind:'hearing',dueDate:proc.followup,dueTime:proc.nextTime||'',assigneeId,priority:d?.next==='judgment'?'urgent':'normal',status:'open',location:next==='إدارة الخبراء'?'إدارة الخبراء':s.court,notes:'القرار السابق: '+proc.text,completionNote:''}});toast.success('سُجلت الجلسة وأُضيفت الجلسة التالية إلى المهام والجلسات')}
+     catch(e){toast.error('سُجلت الجلسة، لكن تعذر إضافة الجلسة التالية: '+(e as Error).message)}
     }else toast.success('سُجلت الجلسة');
    }else toast.success('سُجلت الجلسة');
    onDone();
    if(d?.judgment)onJudgment(s.date);
-   setS({...blank(),date:proc.followup&&proc.followup<=todayISO()?proc.followup:todayISO(),venue:nextVenue(s),court:s.court});
+   setS({...blank(),date:proc.followup&&proc.followup<=todayISO()?proc.followup:todayISO(),venue:nextVenue(s),court:s.court,...(nextVenue(s)===s.venue?{expert:s.expert,expertFloor:s.expertFloor,expertOffice:s.expertOffice,committee:s.committee,expert2:s.expert2,expert3:s.expert3}:{})});
   }finally{setSaving(false)}
  }
  const options=(s.venue==='إدارة الخبراء'?EXPERT_DECISIONS:DECISIONS).map(x=>x.label);
@@ -88,22 +88,27 @@ export default function CaseSessions({courts,c,canEdit,canSchedule,canManage=fal
    <fieldset disabled={busy||saving}><div className="form-grid">
     <DateField label="تاريخ الجلسة" value={s.date} onChange={v=>set('date',v)}/>
     <div className="field" role="radiogroup" aria-label="جهة الجلسة"><span>الجهة</span><div className="venue-choice">{VENUES.map(v=><label key={v} className="checkbox-line"><input type="radio" name="session-venue" checked={s.venue===v} onChange={()=>{set('venue',v);set('decision','')}}/>{v}</label>)}</div></div>
-    {s.venue==='إدارة الخبراء'?<Field label="مكتب الخبير / الخبير" value={s.court} onChange={v=>set('court',v)} suggestions={suggestions(c.procedures,p=>p.venue===s.venue?p.court:'')}/>:<CircuitField label="المحكمة" value={s.court} onChange={v=>{set('court',v);if(!editing)onCourt?.(v)}} kinds={courts}/>}
+    {s.venue==='إدارة الخبراء'?<><Field label="مكان الخبير" value={s.court} onChange={v=>set('court',v)} suggestions={suggestions(c.procedures,p=>p.venue===s.venue?p.court:'')}/>
+     <Field label="الدور" value={s.expertFloor||''} onChange={v=>set('expertFloor',v)} placeholder="مثل 3"/>
+     <Field label="رقم المكتب" value={s.expertOffice||''} onChange={v=>set('expertOffice',v)} placeholder="مثل 12"/>
+     <div className="field committee-field"><span>الخبراء</span><label className="checkbox-line"><input type="checkbox" checked={!!s.committee} onChange={e=>set('committee',e.target.checked)}/> لجنة ثلاثية</label></div>
+     <Field label={s.committee?'الخبير الأول':'اسم الخبير'} value={s.expert||''} onChange={v=>set('expert',v)} suggestions={suggestions(c.procedures.flatMap(p=>p.venue===s.venue?[p.expert,p.expert2,p.expert3]:[]),x=>x||'')}/>
+     {s.committee&&<><Field label="الخبير الثاني" value={s.expert2||''} onChange={v=>set('expert2',v)} suggestions={suggestions(c.procedures.flatMap(p=>p.venue===s.venue?[p.expert,p.expert2,p.expert3]:[]),x=>x||'')}/><Field label="الخبير الثالث" value={s.expert3||''} onChange={v=>set('expert3',v)} suggestions={suggestions(c.procedures.flatMap(p=>p.venue===s.venue?[p.expert,p.expert2,p.expert3]:[]),x=>x||'')}/></>}</>:s.venue==='شئون'?<Field label="المكان" value={s.court} onChange={v=>set('court',v)} suggestions={suggestions(c.procedures,p=>p.venue===s.venue?p.court:'')}/>:<CircuitField label="المحكمة" value={s.court} onChange={v=>{set('court',v);if(!editing)onCourt?.(v)}} kinds={courts}/>}
     <label className="field"><span>قرار الجلسة</span><Choice label="قرار الجلسة" empty="اختر القرار" value={s.decision} onChange={v=>set('decision',v)} options={options}/></label>
     <Field label="تفاصيل القرار (اختياري)" value={s.details} onChange={v=>set('details',v)} wide/>
-    {needsNext&&<><DateField label={d?.next==='judgment'?'موعد النطق بالحكم':'موعد الجلسة القادمة'} value={s.nextDate} onChange={v=>set('nextDate',v)}/><Field label="الوقت (اختياري)" type="time" value={s.nextTime} onChange={v=>set('nextTime',v)}/></>}
+    {needsNext&&<><DateField label={d?.next==='judgment'?'موعد النطق بالحكم':'موعد الجلسة التالية'} value={s.nextDate} onChange={v=>set('nextDate',v)}/><Field label="الوقت (اختياري)" type="time" value={s.nextTime} onChange={v=>set('nextTime',v)}/></>}
    </div>
-   {needsNext&&canSchedule&&!editing&&<label className="checkbox-line"><input type="checkbox" checked={schedule} onChange={e=>setSchedule(e.target.checked)}/> <CalendarPlus size={15}/> أضف الجلسة القادمة إلى «المهام والجلسات» مع تنبيه في موعدها</label>}
+   {needsNext&&canSchedule&&!editing&&<label className="checkbox-line"><input type="checkbox" checked={schedule} onChange={e=>setSchedule(e.target.checked)}/> <CalendarPlus size={15}/> أضف الجلسة التالية إلى «المهام والجلسات» مع تنبيه في موعدها</label>}
    {d?.judgment&&!editing&&<p className="subtitle"><Scale size={14}/> بعد التسجيل يُفتح «بيانات القضية» لتسجيل الحكم ومنطوقه.</p>}
-   {s.nextDate&&s.nextDate<s.date&&<p className="notice">موعد الجلسة القادمة قبل تاريخ هذه الجلسة.</p>}
-   <Needs items={[!s.date&&'اختر «تاريخ الجلسة»',!s.decision&&'اختر «قرار الجلسة»',needsNext&&!s.nextDate&&`اختر «${d?.next==='judgment'?'موعد النطق بالحكم':'موعد الجلسة القادمة'}»`]}/>
+   {s.nextDate&&s.nextDate<s.date&&<p className="notice">موعد الجلسة التالية قبل تاريخ هذه الجلسة.</p>}
+   <Needs items={[!s.date&&'اختر «تاريخ الجلسة»',!s.decision&&'اختر «قرار الجلسة»',needsNext&&!s.nextDate&&`اختر «${d?.next==='judgment'?'موعد النطق بالحكم':'موعد الجلسة التالية'}»`]}/>
    <div className="form-actions"><button type="submit" className="btn primary" disabled={!ready||busy||saving}>{saving?'جارٍ الحفظ…':editing?'حفظ التعديل':'تسجيل الجلسة'}</button>
     {editing&&<button type="button" className="btn" onClick={stopEdit}>إلغاء التعديل</button>}</div></fieldset></form>}
   <section className="session-list-box"><h3 className="section-title"><CalendarDays size={17}/> جلسات {level} ({sessions.length})</h3>
   <SessionTable sessions={sessions} editingId={editing?.id} onEdit={manage?startEdit:undefined} onDelete={manage?p=>{setCancelNext(true);setRemoving(p)}:undefined}/></section>
   <AlertDialog open={!!removing} onOpenChange={o=>{if(!o&&!saving)setRemoving(null)}}><AlertDialogContent dir="rtl"><AlertDialogHeader><AlertDialogTitle>حذف جلسة {removing&&formatDate(removing.date)}؟</AlertDialogTitle>
    <AlertDialogDescription>تُحذف الجلسة وقرارها «{removing?.decision||removing?.text}» من ملف القضية. لا يمكن التراجع عن الحذف.</AlertDialogDescription></AlertDialogHeader>
-   {removing&&canSchedule&&scheduledBy(removing)&&<label className="checkbox-line"><input type="checkbox" checked={cancelNext} onChange={e=>setCancelNext(e.target.checked)}/> ألغِ الجلسة القادمة ({formatDate(removing.followup||'')}) التي جدولتها في «المهام والجلسات»</label>}
+   {removing&&canSchedule&&scheduledBy(removing)&&<label className="checkbox-line"><input type="checkbox" checked={cancelNext} onChange={e=>setCancelNext(e.target.checked)}/> ألغِ الجلسة التالية ({formatDate(removing.followup||'')}) التي جدولتها في «المهام والجلسات»</label>}
    <AlertDialogFooter><AlertDialogCancel disabled={saving}>إلغاء</AlertDialogCancel><AlertDialogAction disabled={saving} onClick={e=>{e.preventDefault();void remove()}}>حذف الجلسة</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
  </div>;
 }

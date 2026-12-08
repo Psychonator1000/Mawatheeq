@@ -344,7 +344,7 @@ await page.keyboard.press('Escape');await lv.waitFor({state:'hidden'});
  await sw.getByRole('combobox',{name:'نوع الدائرة'}).click();await page.getByRole('option',{name:'تجاري كلي',exact:true}).click();await sw.getByLabel('رقم الدائرة',{exact:true}).fill('5');await sw.getByLabel('رقم القاعة',{exact:true}).fill('30');await sw.getByLabel('الدور',{exact:true}).fill('3');
  await sw.getByRole('combobox',{name:'قرار الجلسة'}).click();await page.getByRole('option',{name:'تأجيل للإعلان',exact:true}).click();
  assert.equal(await sw.getByRole('button',{name:'تسجيل الجلسة'}).isDisabled(),true,'An adjournment needs the next session date');
- await sw.getByRole('button',{name:/^موعد الجلسة القادمة/}).click();await page.locator('.date-popover').getByRole('button',{name:'اليوم',exact:true}).click();
+ await sw.getByRole('button',{name:/^موعد الجلسة التالية/}).click();await page.locator('.date-popover').getByRole('button',{name:'اليوم',exact:true}).click();
  await sw.getByLabel('الوقت (اختياري)',{exact:true}).fill('10:30');await sw.getByRole('button',{name:'تسجيل الجلسة'}).click();
  await sw.locator('.session-table').getByText('تأجيل للإعلان').waitFor();await sw.locator('.case-authors').getByText(/^آخر تعديل: /).waitFor({timeout:15000});await sw.locator('.next-hearing').getByText(/10:30/).waitFor({timeout:8000});
  const saved=(await rpc('mawatheeq_local_request',[login.token,'cases_page','{"offset":0}'])).find(c=>c.id==='tools-case-1').payload;
@@ -381,7 +381,7 @@ await page.keyboard.press('Escape');await lv.waitFor({state:'hidden'});
  let sessions=(await rpc('mawatheeq_local_request',[login.token,'cases_page','{"offset":0}'])).find(c=>c.id==='tools-case-1').payload.procedures.filter(p=>p.kind==='جلسة');
  assert.deepEqual(sessions.map(p=>[p.court,p.text,p.nextTime,p.recordedBy]),[['تجاري كلي / 5 · قاعة 30 · الدور 2','تأجيل للإعلان — تصحيح تجريبي','11:15','tools_owner']],'The session is changed in place');
  await sw.locator('.session-table').getByRole('button',{name:/^حذف جلسة/}).click();const confirm=page.getByRole('alertdialog');
- await confirm.getByRole('checkbox',{name:/ألغِ الجلسة القادمة/}).waitFor();assert.equal(await confirm.getByRole('checkbox',{name:/ألغِ الجلسة القادمة/}).isChecked(),true);
+ await confirm.getByRole('checkbox',{name:/ألغِ الجلسة التالية/}).waitFor();assert.equal(await confirm.getByRole('checkbox',{name:/ألغِ الجلسة التالية/}).isChecked(),true);
  await confirm.getByRole('button',{name:'حذف الجلسة'}).click();await sw.getByText('لا توجد جلسات مسجلة في هذه الدرجة بعد.').waitFor();
  sessions=(await rpc('mawatheeq_local_request',[login.token,'cases_page','{"offset":0}'])).find(c=>c.id==='tools-case-1').payload.procedures.filter(p=>p.kind==='جلسة');
  assert.equal(sessions.length,0,'The session is deleted');await sw.locator('.next-hearing').waitFor({state:'detached',timeout:8000});
@@ -428,7 +428,9 @@ await page.keyboard.press('Escape');await lv.waitFor({state:'hidden'});
   row({0:'ا/ محامٍ تجريبي',8:'للاطلاع',21:dmy(date),29:'91'+seq,43:'مطالبة من الرول',61:'مدعى',68:client}),row({0:'6',8:outcome,21:next?dmy(next):'',31:'متداول',46:'تجارى',59:'2026/9'+seq,68:opp})];
  const sheet=[row({34:'رول الجلســـات'}),...block('1','7002','شركة أدوات تجريبية','خصم الأدوات 2',before,'للحكم',soon),...block('2','880000001','موكل من الرول','خصم من الرول',soon,'','')];
  const w=X.utils.book_new();X.utils.book_append_sheet(w,X.utils.aoa_to_sheet(sheet),'Sheet');fs.writeFileSync(artifacts+'/roll.xls',X.write(w,{type:'buffer',bookType:'xls'}));
- await page.evaluate(()=>{location.hash='cases'});await page.getByRole('button',{name:'استيراد القضايا من Excel',exact:true}).waitFor();
+ await page.evaluate(()=>{location.hash='cases'});
+ // Import and export fold under «استيراد وتصدير», so the register's actions stay on one line.
+ await page.getByRole('button',{name:'استيراد وتصدير',exact:true}).click();await page.getByRole('button',{name:'استيراد القضايا من Excel',exact:true}).waitFor();
  await page.getByRole('button',{name:'استيراد الجلسات من Excel'}).waitFor();const dlg=page.getByRole('dialog',{name:'استيراد الجلسات من Excel'});
  // The button opens the file picker straight away; the preview window opens once a file is chosen.
  await page.getByLabel('ملف رول الجلسات').setInputFiles(artifacts+'/roll.xls');await dlg.getByText(/2 جلسة لـ 2 قضية/).waitFor();

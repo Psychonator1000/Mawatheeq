@@ -156,7 +156,7 @@ export default function DayDesk(p:Props){
   day:team?'لكل محامٍ سطر يحكي يومه باختصار: تقريره وما فيه، وجلساته ومهامه، وما تأخر عليه، والتالي عليه.'+(p.missionsOn?' وبجانب الفريق جلسات ومهام المكتب.':'')+' اضغط السطر لقراءة التقرير، والسهم لفتح يومه.'
    :self?(p.missionsOn&&p.canReport?'أنجز جلساتك ومهامك من القائمة، وأضف ما عملته خارجها، ثم أرسل التقرير من الشريط في الأسفل.':p.canReport?'أضف ما عملته اليوم بالأزرار، ثم أرسل التقرير من الشريط في الأسفل.':'جلساتك ومهامك في هذا اليوم. التقرير اليومي غير مفعّل لهذا الحساب (التفاصيل في القسم الثاني).')
    :`يوم ${name}: جلساته ومهامه، وتقريره.`,
-  posting:`كل جلسات المكتب في هذا اليوم (${posting.length}). اضغط «ترحيل» في كل جلسة لتسجيل ما تم فيها وتحديد الجلسة القادمة.`,
+  posting:`كل جلسات المكتب في هذا اليوم (${posting.length}). اضغط «ترحيل» في كل جلسة لتسجيل ما تم فيها وتحديد الجلسة التالية.`,
   dates:'مواعيد الطعن والمتابعات من أسبوع مضى إلى ثلاثين يوماً قادمة. اختر تصنيفاً، ثم «فتح القضية» للعمل عليها.',
   calendar:'الشهر كاملاً: عدد الجلسات والمهام في كل يوم. اضغط أي يوم لفتح قائمته.',
   perf:'لكل محامٍ في الفترة: التقارير المرسلة، والجلسات التي حضرها ورحّلها، والأعمال، وما تأخر. اضغط صفاً لفتح يومه.',
@@ -205,7 +205,7 @@ function PostForm({c,date,p,onClose,onPosted}:{c:CaseRecord;date:string;p:Props;
   setBusy(true);
   try{const proc=sessionProcedure({date,venue,court:String(last?.court||c.court||''),decision,details,nextDate:needsNext?next:'',nextTime:needsNext?time:'',recordedBy:p.printedBy});
    const d=await api('/api/cases',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({case:{...c,procedures:[...c.procedures,proc]}})});
-   p.onSaved(enrichCase(d.case,p.clients));onPosted([decision,details.trim()].filter(Boolean).join(' — '),needsNext?'الجلسة القادمة '+formatDate(next):'');toast.success('رُحّلت جلسة '+ref);onClose()}
+   p.onSaved(enrichCase(d.case,p.clients));onPosted([decision,details.trim()].filter(Boolean).join(' — '),needsNext?'الجلسة التالية '+formatDate(next):'');toast.success('رُحّلت جلسة '+ref);onClose()}
   catch(e){toast.error((e as Error).message)}finally{setBusy(false)}
  }
  return <div className="mission-form"><SelectList aria-label={'قرار جلسة '+ref} value={decision} onChange={e=>setDecision(e.target.value)}><option value="">قرار الجلسة</option>{options.map(d=><option key={d.label}>{d.label}</option>)}</SelectList>

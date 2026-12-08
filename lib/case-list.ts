@@ -30,7 +30,7 @@ export function listCases(records: CaseRecord[], rules: Rules, q: ListQuery, tod
       && (!q.filters.analysisField || analysisValue(c, s, q.filters.analysisField) === q.filters.analysisValue)
       && (!q.outcome || s.outcome === q.outcome)
       && (!q.type || (c.type || 'يحتاج مراجعة') === q.type)
-      && (!q.lawyer || c.lawyer === q.lawyer);
+      && (!q.lawyer || c.lawyer === q.lawyer || c.lawyer2 === q.lawyer);
   });
   const remaining = (c: CaseRecord) => {
     const s = caseState(c, rules, day);

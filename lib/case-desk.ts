@@ -36,7 +36,7 @@ export function lastSitting(c: CaseRecord): Procedure | undefined {
 export const nextSitting = (c: CaseRecord) => { const p = lastSitting(c); return valid(p?.followup) ? p!.followup! : ''; };
 
 /** Decisions that end the sittings of a level, so no next date is expected after them. */
-const ENDS = ['صدور الحكم', 'شطب الدعوى', 'وقف الدعوى', 'إيداع التقرير', 'ترك الخصومة', 'انقطاع سير الخصومة', 'إلغاء الحكم وإعادة الدعوى لأول درجة'];
+const ENDS = ['صدور الحكم', 'شطب الدعوى', 'وقف الدعوى', 'إيداع التقرير', 'حجزت للتقرير', 'ترك الخصومة', 'انقطاع سير الخصومة', 'إلغاء الحكم وإعادة الدعوى لأول درجة'];
 const decisionOf = (p: Procedure) => String(p.decision || p.text?.split(' — ')[0] || '').trim();
 const live = (c: CaseRecord) => isFiled(c) && !c.archived;
 

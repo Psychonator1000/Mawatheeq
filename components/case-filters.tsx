@@ -1,6 +1,7 @@
 'use client';
 import { normalizeSearch } from '@/lib/case-browse';
 import { useId, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import type { ClientEntity } from '@/lib/clients';
 import type { CaseRecord } from '@/lib/domain';
@@ -19,7 +20,7 @@ export function baseOptions(records: CaseRecord[]) {
   if (!o) { o = { years: unique(records.map(c => caseMonth(c.date).slice(0, 4))).reverse(), codes: unique(records.map(c => c.code)), opponents: unique(records.map(c => c.opponent)) }; optionCache.set(records, o); }
   return o;
 }
-export default function CaseFilterFields({ records, inView, extraBase, rules = DEFAULT_RULES, clients, filters, onChange, onClear, hasFilters, total, alwaysOpen = false, hide = [], extraHide = ['judgmentType', 'result', 'lawyerName'], locked = {} }: {
+export default function CaseFilterFields({ records, inView, extraBase, rules = DEFAULT_RULES, clients, filters, onChange, onClear, hasFilters, total, alwaysOpen = false, hide = [], extraHide = ['judgmentType', 'result', 'lawyerName'], locked = {}, triggerIn }: {
   records: CaseRecord[]; clients: ClientEntity[]; filters: CaseFilters; onChange: (key: keyof CaseFilters, value: string) => void;
   onClear: () => void; hasFilters: boolean; total: number;
   /** The cases the other choices leave (the section picked on a tile included), which the lawyer and status counts
@@ -32,6 +33,9 @@ export default function CaseFilterFields({ records, inView, extraBase, rules = D
   alwaysOpen?: boolean; hide?: (keyof CaseFilters)[]; extraHide?: (keyof CaseFilters)[];
   /** An account's fixed filter: its fields are not shown at all; a line says what it sees. */
   locked?: Partial<CaseFilters>;
+  /** Where the «تصفية متقدمة» button goes: beside the register's other lists (owner, 8 December 2026: «put the
+   *  advanced search beside the other filters»). In its own line under them when not given. */
+  triggerIn?: HTMLElement | null;
 }) {
   const off = (k: keyof CaseFilters) => hide.includes(k) || !!locked[k];
   const opponentList = useId(), codeList = useId();
@@ -64,10 +68,12 @@ export default function CaseFilterFields({ records, inView, extraBase, rules = D
   const core: [keyof CaseFilters, string, (v: string) => string][] = [['year', 'سنة الحكم', v => v], ['month', 'شهر الحكم', MONTH], ['code', 'الكود', v => v],
     ['clientEntityId', 'الموكل', v => clientOptions.find(c => c.id === v)?.label || v], ['opponent', 'الخصم', v => v],
     ['lawyerSet', 'المحامي', v => v === 'none' ? 'بلا محامٍ' : 'مسجل لها محامٍ'], ['fileStatus', 'حالة الملف', v => v === '-' ? 'بلا حالة' : v],
-    ['sessions', 'الجلسات', v => ({ week: 'خلال أسبوع', month: 'خلال شهر', upcoming: 'لها جلسة قادمة', none: 'بلا جلسة قادمة' } as Record<string, string>)[v] || v]];
+    ['sessions', 'الجلسات', v => ({ week: 'خلال أسبوع', month: 'خلال شهر', upcoming: 'لها جلسة قادمة', none: 'بلا جلسة قادمة' } as Record<string, string>)[v] || v],
+    ['adminStatus', 'أعمال إدارية', v => v], ['adminFrom', 'أعمال إدارية من', v => v.split('-').reverse().join('/')], ['adminTo', 'أعمال إدارية إلى', v => v.split('-').reverse().join('/')]];
   for (const [k, l, f] of core) if (filters[k] && !locked[k]) chips.push([k, `${l}: ${f(String(filters[k]))}`]);
   for (const k of Object.keys(NO_EXTRA_FILTERS) as (keyof CaseFilters)[]) if (filters[k] && !locked[k] && !core.some(c => c[0] === k)) chips.push([k, describeExtraFilters({ [k]: filters[k] }) || String(filters[k])]);
-  const drawer = open && !alwaysOpen;
+  const drawer = open && !alwaysOpen, anyLocked = Object.keys(locked).some(k => locked[k as keyof CaseFilters]);
+  const trigger = <button type="button" className={'btn more-filters' + (set ? ' on' : '')} aria-expanded={open} onClick={() => setOpen(o => !o)}>تصفية متقدمة{set ? ` (${set})` : ''}</button>;
   return <div className="case-filters">
     {drawer && <div className="filter-drawer-backdrop" onClick={() => setOpen(false)}/>}
     {open && <div className={drawer ? 'filter-drawer' : undefined} role={drawer ? 'dialog' : undefined} aria-label={drawer ? 'تصفية متقدمة' : undefined}
@@ -99,14 +105,15 @@ export default function CaseFilterFields({ records, inView, extraBase, rules = D
     </div>}
     <datalist id={codeList}>{codeHints.map(value => <option key={value} value={value}/>)}</datalist>
     <datalist id={opponentList}>{opponentHints.map(value => <option key={value} value={value}/>)}</datalist>
-    <div className="case-filter-summary"><div className="actions">
-      <button type="button" className={'btn more-filters' + (set ? ' on' : '')} aria-expanded={open} onClick={() => setOpen(o => !o)}>تصفية متقدمة{set ? ` (${set})` : ''}</button>
+    {triggerIn && createPortal(trigger, triggerIn)}
+    {(!triggerIn || hasFilters || anyLocked || filters.numberStatus === 'missing') && <div className="case-filter-summary"><div className="actions">
+      {!triggerIn && trigger}
       {filters.numberStatus === 'missing' && <button type="button" className="tag amber" onClick={() => onChange('numberStatus', '')}
         aria-label="إلغاء تصفية الأرقام الآلية الناقصة">أرقام آلية تحتاج استكمال <X size={14}/></button>}
       {chips.map(([k, label]) => <button key={k} type="button" className="tag filter-chip" onClick={() => onChange(k, '')} aria-label={`إلغاء ${label}`}>{label} <X size={12}/></button>)}
       <span aria-live="polite">{hasFilters ? `${total} سجل مطابق للتصفية` : 'يمكن الجمع بين عوامل التصفية'}</span>
-      {Object.keys(locked).some(k => locked[k as keyof CaseFilters]) && <span className="tag" title="حددها مسؤول المكتب لحسابك، ولا تتغير">تصفية ثابتة لحسابك{describeExtraFilters(locked) ? ': ' + describeExtraFilters(locked) : ''}</span>}</div>
+      {anyLocked && <span className="tag" title="حددها مسؤول المكتب لحسابك، ولا تتغير">تصفية ثابتة لحسابك{describeExtraFilters(locked) ? ': ' + describeExtraFilters(locked) : ''}</span>}</div>
       {hasFilters && <button type="button" className="text-link" onClick={onClear}>مسح عوامل التصفية</button>}
-    </div>
+    </div>}
   </div>;
 }

@@ -270,3 +270,40 @@
 :root:root:root:root .timeline-item:has(>.proc-actions){position:relative;padding-inline-end:76px}
 :root:root:root:root .timeline-item>.proc-actions{position:absolute;inset-inline-end:6px;top:6px;display:flex;gap:4px}
 :root:root:root:root .timeline-item.editing{border-color:var(--brand)}
+
+/* ── The tab column folds to its icons and opens on hover, the page moving aside for it rather than lying under it
+   (owner, 8 December 2026: «make this expandable. showing icons and expand when hovered over»; «don't make it overlap») ──────────────────────────────────────────── */
+@media(min-width:901px){@container (min-width:861px){
+ :root:root:root:root .case-window .case-tabs-frame{grid-template-columns:auto minmax(0,1fr)}
+ :root:root:root:root .case-window>.case-main .case-tabs.case-rail{width:54px!important;overflow-x:hidden;overflow-y:auto;scrollbar-width:none;
+  transition:width .18s ease}
+ :root:root:root:root .case-window>.case-main .case-tabs.case-rail:is(:hover,:has(:focus-visible)){width:212px!important}
+ :root:root:root:root .case-window>.case-main .case-rail>[role=tab]{overflow:hidden;padding-inline:10px}
+ :root:root:root:root .case-window .case-rail:not(:hover):not(:has(:focus-visible)) .case-rail-group{font-size:0;padding:0;margin:5px 4px;min-height:0}
+ :root:root:root:root .case-window .case-rail:not(:hover):not(:has(:focus-visible)) .case-rail-group:first-child{display:none}
+ :root:root:root:root .case-window .case-rail:not(:hover):not(:has(:focus-visible)) .tab-count{visibility:hidden}
+}}
+
+/* The side column's small print brought up to its icons (owner, 8 December 2026: «font here is too small for the
+   given icon size»): labels, the court levels, the latest step, who made the file, and the quick actions. */
+:root:root:root:root .case-window .case-pin .case-facts dt{font-size:12.5px}
+:root:root:root:root .case-window .case-pin .progress-steps .step-text :is(small,span:first-child){font-size:12.5px}
+:root:root:root:root .case-window .case-pin .latest-step,:root:root:root:root .case-window .case-pin .latest-step small{font-size:13px}
+:root:root:root:root .case-window .case-pin .progress-foot .tag{font-size:12.5px}
+:root:root:root:root .case-window .case-pin .case-authors{font-size:12.5px}
+:root:root:root:root .case-window .case-pin .case-authors .text-link{font-size:13px;gap:5px}
+:root:root:root:root .case-window .case-pin .case-authors .text-link svg{width:14px;height:14px}
+:root:root:root:root .case-window .case-pin .case-quick>.btn{font-size:13.5px;gap:6px}
+:root:root:root:root .case-window .case-pin .case-quick>.btn svg{width:15px;height:15px}
+
+/* The summary boxes, shorter (owner, 8 December 2026: «squeeze this space … vertically»). */
+:root:root:root .calm-sum.sum-boxes{padding:11px 10px 6px;gap:12px 8px;margin-bottom:8px}
+:root:root:root .sum-group{padding:9px 8px 5px}
+:root:root:root .sum-chip{padding:1px 9px 2px;line-height:1.15}
+:root:root:root .sum-chip b{font-size:15px}
+:root:root:root .sum-chip span{font-size:11.5px}
+:root:root:root .list-desk .page-head{margin-bottom:6px}
+:root:root:root .list-desk .page-head h1{line-height:1.3}
+/* Four places a session is held: two by two inside the field. */
+:root:root:root:root .case-window .venue-choice{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+:root:root:root:root .case-window .venue-choice>*{min-height:36px}

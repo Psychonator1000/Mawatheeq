@@ -63,6 +63,10 @@ assert.deepEqual((await local(lawyer.token,'cases_page',{offset:0,light:true})).
 assert.equal((await local(lawyer.token,'cases_changes',{since:'',light:true})).count,1);
 assert.equal((await local(lawyer.token,'case_full',{id:'long'})).payload.procedures.length,8,'The full case opens');
 await assert.rejects(()=>local(lawyer.token,'case_full',{id:'short'}),/غير متاحة/,'Another lawyer\'s case stays closed');
+// A second lawyer on a case (owner, 8 December 2026): the lawyer named second sees it as well.
+await local(owner.token,'save_case',{case:{...base,id:'pair',code:'P-1',lawyer:'سارة',lawyer2:'أحمد علي',lawyerRole:'مستشار',procedures:[]}});
+assert.deepEqual((await local(lawyer.token,'cases_page',{offset:0,light:true})).map(r=>r.id).sort(),['long','pair'],'A case where the lawyer is second shows too');
+assert.equal((await local(lawyer.token,'case_full',{id:'pair'})).payload.lawyerRole,'مستشار','It opens, with the advisor mark kept');
 // Running the migration again changes nothing: no history entry and no new «changed at».
 await db.exec('reset role');
 const before=(await db.query('select count(*)::int n from mawatheeq_private.case_changes')).rows[0].n,stamp=(await row('long')).updated_at;

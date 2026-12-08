@@ -6,9 +6,10 @@ export type CaseFilters = { search: string; year: string; month: string; code: s
   /** «none»: cases with no lawyer named; «set»: cases with one. */ lawyerSet?: string; /** The file's recorded status (منتهي، تنفيذ، متداول…), «-» for none. */ fileStatus?: string;
   /** Its next session (owner, 24 November 2026): «upcoming» today or later, «week» within seven days, «month» within thirty, «none» none ahead. */ sessions?: string;
   /** The finer filters (`EXTRA_FIELDS`): a value each, «-» for none. */ appeal?: string; experts?: string; judgmentType?: string; result?: string; deadline?: string; court?: string; lawyerName?: string; role?: string; execution?: string; caseNumberSet?: string;
-  /** The judgment's dates from and to (ISO), and words of its subject or ruling. */ from?: string; to?: string; subject?: string };
+  /** The judgment's dates from and to (ISO), and words of its subject or ruling. */ from?: string; to?: string; subject?: string;
+  /** Its administrative works: a status, and the dates they fall between (owner, 8 December 2026). */ adminStatus?: string; adminFrom?: string; adminTo?: string };
 export const EMPTY_CASE_FILTERS: CaseFilters = { search: '', year: '', month: '', code: '', client: '', opponent: '', numberStatus: '', category: '', clientEntityId: '', analysisField:'',analysisValue:'', lawyerSet: '', fileStatus: '', sessions: '',
-  appeal: '', experts: '', judgmentType: '', result: '', deadline: '', court: '', lawyerName: '', role: '', execution: '', caseNumberSet: '', from: '', to: '', subject: '' };
+  appeal: '', experts: '', judgmentType: '', result: '', deadline: '', court: '', lawyerName: '', role: '', execution: '', caseNumberSet: '', from: '', to: '', subject: '', adminStatus: '', adminFrom: '', adminTo: '' };
 /** The finer filters' keys, blank: what the counts of those choices start from. */
 export const NO_EXTRA_FILTERS: Partial<CaseFilters> = { appeal: '', experts: '', judgmentType: '', result: '', deadline: '', court: '', lawyerName: '', role: '', execution: '', caseNumberSet: '', from: '', to: '', subject: '' };
 /** A case's recorded file status as shown and filtered: the text as stored, trimmed. */
@@ -117,13 +118,26 @@ function searchText(record: CaseRecord) {
   const known = haystacks.get(record);
   if (known) return known.text;
   const raw = [record.code, caseCode(record), record.autoNumber, record.client, record.clientGroup, record.opponent,
-    record.caseNumber, record.lawyer, record.ruling, record.clientEntityName, record.clientContactName, record.casePerson,
+    record.caseNumber, record.lawyer, record.lawyer2, record.code2, ...(Array.isArray(record.otherAutoNumbers) ? record.otherAutoNumbers as string[] : []), record.ruling, record.clientEntityName, record.clientContactName, record.casePerson,
     ...(Array.isArray(record.stages) ? (record.stages as { caseNumber?: string; autoNumber?: string }[]).flatMap(st => [st.caseNumber, st.autoNumber]) : [])].join(' ');
   const hit = haystacks.get(record);
   if (hit && hit.raw === raw) return hit.text;
   const text = normalizeSearch(raw);
   haystacks.set(record, { raw, text });
   return text;
+}
+/**
+ * Whether a case has an administrative work (an entry of «أعمال إدارية», not a session) with the status chosen, dated
+ * between the two dates chosen; every case when none of the three is chosen.
+ */
+export function adminWorkMatch(record: CaseRecord, f: Partial<CaseFilters>) {
+  if (!f.adminStatus && !f.adminFrom && !f.adminTo) return true;
+  return (record.procedures || []).some(p => {
+    const kind = String(p.kind || ''); if (kind === 'جلسة' || kind === 'جلسة خبراء') return false;
+    const d = String(p.date || '');
+    return (!f.adminStatus || (f.adminStatus === '-' ? !p.status : p.status === f.adminStatus))
+      && (!f.adminFrom || (!!d && d >= f.adminFrom)) && (!f.adminTo || (!!d && d <= f.adminTo));
+  });
 }
 export function matchesCaseFilters(record: CaseRecord, filters: CaseFilters, booked?: Map<string, string>, rules: Rules = DEFAULT_RULES) {
   const includes = (value: unknown, term: string) => !term || normalizeSearch(value).includes(normalizeSearch(term));
@@ -138,6 +152,7 @@ export function matchesCaseFilters(record: CaseRecord, filters: CaseFilters, boo
     && (!filters.lawyerSet || (filters.lawyerSet === 'none') === !String(record.lawyer ?? '').trim())
     && (!filters.fileStatus || (filters.fileStatus === '-' ? !fileStatusOf(record) : fileStatusOf(record) === filters.fileStatus))
     && (!filters.sessions || sessionsMatch(record, filters.sessions, todayISO(), booked))
+    && adminWorkMatch(record, filters)
     && matchesExtraFilters(record, filters, rules)
     && (!filters.search || searchText(record).includes(normalizeSearch(filters.search)));
 }
@@ -275,7 +290,8 @@ export function codeFirst<T extends Pick<CaseRecord, 'code'>>(records: T[], sear
 // The finer filters (owner, 25 November 2026: «add extreme filters here including cases with and without "طعن"»): a
 // value per case for each, «-» when it has none. Shared by the cases register and «كشوف القضايا».
 type ExtraKey = 'appeal' | 'experts' | 'judgmentType' | 'result' | 'deadline' | 'court' | 'lawyerName' | 'role' | 'execution' | 'caseNumberSet';
-type ExtraField = { key: ExtraKey; label: string; none: string; valueOf: (c: CaseRecord, s: ReturnType<typeof caseState>) => string; names?: Record<string, string> };
+type ExtraField = { key: ExtraKey; label: string; none: string; valueOf: (c: CaseRecord, s: ReturnType<typeof caseState>) => string; names?: Record<string, string>;
+  /** A second value the case is also found by (the second lawyer). */ alsoOf?: (c: CaseRecord) => string };
 const text = (v: unknown) => String(v ?? '').trim();
 /**
  * Whether a case has ever been with the experts: an expert session, the experts as the venue, or a decision naming the
@@ -291,7 +307,7 @@ export const EXTRA_FIELDS: ExtraField[] = [
   { key: 'result', label: 'نتيجة الحكم', none: 'غير محدد', valueOf: (_c, s) => s.outcome },
   { key: 'deadline', label: 'مهلة الطعن', none: '—', valueOf: (_c, s) => s.alert },
   { key: 'court', label: 'المحكمة', none: 'بلا محكمة', valueOf: c => text(c.court) },
-  { key: 'lawyerName', label: 'اسم المحامي', none: 'بلا محامٍ', valueOf: c => text(c.lawyer) },
+  { key: 'lawyerName', label: 'اسم المحامي', none: 'بلا محامٍ', valueOf: c => text(c.lawyer), alsoOf: c => text(c.lawyer2) },
   { key: 'role', label: 'صفة الموكل', none: 'بلا صفة', valueOf: c => text(c.role) },
   { key: 'execution', label: 'التنفيذ', none: 'بلا بيان', valueOf: c => text(c.executionNote) },
   { key: 'caseNumberSet', label: 'رقم القضية', none: '—', valueOf: c => text(c.caseNumber) ? 'set' : 'none', names: { set: 'مسجل', none: 'غير مسجل' } },
@@ -302,7 +318,7 @@ export function matchesExtraFilters(c: CaseRecord, f: Partial<CaseFilters>, rule
   for (const field of EXTRA_FIELDS) {
     const want = f[field.key]; if (!want || field.key === skip) continue;
     s ??= caseState(c, rules, today);
-    if ((field.valueOf(c, s) || '-') !== want) return false;
+    if ((field.valueOf(c, s) || '-') !== want && !(field.alsoOf && field.alsoOf(c) === want)) return false;
   }
   const date = text(c.date);
   if (f.from && !(date && date >= f.from)) return false;
@@ -315,7 +331,8 @@ export function extraFilterCounts(records: CaseRecord[], f: Partial<CaseFilters>
   const out = {} as Record<ExtraKey, [string, number][]>;
   for (const field of EXTRA_FIELDS) {
     const m = new Map<string, number>();
-    for (const c of records) if (matchesExtraFilters(c, f, rules, today, field.key)) { const v = field.valueOf(c, caseState(c, rules, today)) || '-'; m.set(v, (m.get(v) || 0) + 1); }
+    for (const c of records) if (matchesExtraFilters(c, f, rules, today, field.key)) { const v = field.valueOf(c, caseState(c, rules, today)) || '-'; m.set(v, (m.get(v) || 0) + 1);
+      const w = field.alsoOf?.(c); if (w && w !== v) m.set(w, (m.get(w) || 0) + 1); }
     const picked = f[field.key]; if (picked && !m.has(picked)) m.set(picked, 0);
     out[field.key] = [...m.entries()].sort((a, b) => field.names ? Object.keys(field.names).indexOf(a[0]) - Object.keys(field.names).indexOf(b[0]) : b[1] - a[1] || arNumericCompare(a[0], b[0]));
   }

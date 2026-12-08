@@ -3,7 +3,8 @@
 // the next session date, a reserved judgment the pronouncement date, a judgment closes the level's sessions.
 import type { CaseRecord, Procedure } from './domain';
 
-export const VENUES = ['المحكمة', 'إدارة الخبراء'] as const;
+/** Where a session is held. «جلسة تحقيق» and «شئون» are recorded as court sessions, with their own name as the venue. */
+export const VENUES = ['المحكمة', 'إدارة الخبراء', 'جلسة تحقيق', 'شئون'] as const;
 export type Venue = typeof VENUES[number];
 export type Decision = { label: string; next: 'session' | 'judgment' | 'none'; experts?: boolean; judgment?: boolean };
 export const DECISIONS: Decision[] = [
@@ -30,26 +31,35 @@ export const EXPERT_DECISIONS: Decision[] = [
   { label: 'تأجيل لحضور الأطراف', next: 'session' },
   { label: 'تأجيل لتقديم مستندات', next: 'session' },
   { label: 'معاينة', next: 'session' },
-  { label: 'إيداع التقرير', next: 'none' },
+  { label: 'حجزت للتقرير', next: 'none' },
   { label: 'أخرى', next: 'session' },
 ];
-export const decisionOf = (venue: string, label: string) => (venue === 'إدارة الخبراء' ? EXPERT_DECISIONS : DECISIONS).find(d => d.label === label);
+/** Sessions saved before 8 December 2026 say «إيداع التقرير» for what is now «حجزت للتقرير». */
+export const REPORT_DECISION = 'حجزت للتقرير', OLD_REPORT_DECISION = 'إيداع التقرير';
+const current = (label: string) => label === OLD_REPORT_DECISION ? REPORT_DECISION : label;
+export const decisionOf = (venue: string, label: string) => (venue === 'إدارة الخبراء' ? EXPERT_DECISIONS : DECISIONS).find(d => d.label === current(label));
 export const isSession = (p: Procedure) => p.kind === 'جلسة' || p.kind === 'جلسة خبراء';
 
-export type SessionInput = { date: string; venue: Venue; court: string; decision: string; details: string; nextDate: string; nextTime: string; recordedBy: string };
+export type SessionInput = { date: string; venue: Venue; court: string; decision: string; details: string; nextDate: string; nextTime: string; recordedBy: string;
+  /** At the experts: the expert's name, the floor and the office number. */
+  expert?: string; expertFloor?: string; expertOffice?: string;
+  /** «لجنة ثلاثية»: three experts sit together, so two more names. */
+  committee?: boolean; expert2?: string; expert3?: string };
 /** The procedure-log entry for a session. */
 export function sessionProcedure(s: SessionInput, id: string = crypto.randomUUID()): Procedure {
   const d = decisionOf(s.venue, s.decision), next = d?.next === 'none' ? '' : s.nextDate;
   return {
     id, date: s.date, kind: s.venue === 'إدارة الخبراء' ? 'جلسة خبراء' : 'جلسة', venue: s.venue, court: s.court.trim(), decision: s.decision,
     text: [s.decision, s.details.trim()].filter(Boolean).join(' — '), followup: next, nextTime: next ? s.nextTime : '', recordedBy: s.recordedBy, source: 'إدخال يدوي',
+    ...(s.venue === 'إدارة الخبراء' ? { expert: (s.expert || '').trim(), expertFloor: (s.expertFloor || '').trim(), expertOffice: (s.expertOffice || '').trim(),
+      ...(s.committee ? { committee: true, expert2: (s.expert2 || '').trim(), expert3: (s.expert3 || '').trim() } : {}) } : {}),
   };
 }
 /** The form values of a recorded session, for editing it. */
 export function sessionInput(p: Procedure): SessionInput {
-  const decision = p.decision || '', text = p.text || '';
-  const details = decision && text.startsWith(decision) ? text.slice(decision.length).replace(/^\s*—\s*/, '') : decision ? '' : text;
-  return { date: p.date, venue: p.kind === 'جلسة خبراء' || p.venue === 'إدارة الخبراء' ? 'إدارة الخبراء' : 'المحكمة', court: p.court || '', decision, details, nextDate: p.followup || '', nextTime: p.nextTime || '', recordedBy: p.recordedBy || '' };
+  const raw = p.decision || '', decision = current(raw), text = p.text || '';
+  const details = raw && text.startsWith(raw) ? text.slice(raw.length).replace(/^\s*—\s*/, '') : raw ? '' : text;
+  return { date: p.date, venue: p.kind === 'جلسة خبراء' || p.venue === 'إدارة الخبراء' ? 'إدارة الخبراء' : (VENUES as readonly string[]).includes(p.venue || '') ? p.venue as Venue : 'المحكمة', court: p.court || '', decision, details, nextDate: p.followup || '', nextTime: p.nextTime || '', recordedBy: p.recordedBy || '', expert: p.expert || '', expertFloor: p.expertFloor || '', expertOffice: p.expertOffice || '', committee: !!p.committee, expert2: p.expert2 || '', expert3: p.expert3 || '' };
 }
 /** Title of the hearing created for the next session. */
 export function nextSessionTitle(s: SessionInput, level: string, c: Pick<CaseRecord, 'code' | 'autoNumber'>) {
@@ -60,6 +70,6 @@ export function nextSessionTitle(s: SessionInput, level: string, c: Pick<CaseRec
 /** Where the next session is held: a referral moves the case to the experts, a return brings it back to court. */
 export function nextVenue(s: SessionInput): Venue {
   if (decisionOf(s.venue, s.decision)?.experts) return 'إدارة الخبراء';
-  if (s.venue === 'إدارة الخبراء' && s.decision === 'إيداع التقرير') return 'المحكمة';
+  if (s.venue === 'إدارة الخبراء' && current(s.decision) === REPORT_DECISION) return 'المحكمة';
   return s.venue;
 }
