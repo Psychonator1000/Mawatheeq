@@ -409,7 +409,7 @@ await page.keyboard.press('Escape');await lv.waitFor({state:'hidden'});
  await docs.getByRole('button',{name:'عرض حكم أول درجة TOOL-1.pdf'}).click();const frame=docs.locator('.share-folder-view iframe');await frame.waitFor();
  assert.match(await frame.getAttribute('src'),/^blob:/,'A PDF from the share opens beside the list');
  await docs.getByRole('tab',{name:/^أحكام/}).click();assert.equal(await docs.locator('.share-folder-list li').count(),1,'Kinds read from the names filter the list');
- await docs.getByRole('tab',{name:/^الكل/}).click();await docs.getByLabel('بحث في مستندات القضية').fill('صحيفه');assert.equal(await docs.locator('.share-folder-list li').count(),1,'The search reads the names');
+ await docs.getByRole('tab',{name:/^الكل/}).click();await docs.getByLabel('بحث في مستندات القضية').fill('صحيفه');await docs.locator('.share-folder-list li').nth(1).waitFor({state:'detached'});assert.equal(await docs.locator('.share-folder-list li').count(),1,'The search reads the names');
  await docs.getByLabel('بحث في مستندات القضية').fill('');
  await docs.getByLabel('اختيار ملفات للقضية').setInputFiles([{name:'مذكرة دفاع.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4 memo')}]);
  await docs.getByText('مذكرة دفاع TOOL-1.pdf').waitFor();

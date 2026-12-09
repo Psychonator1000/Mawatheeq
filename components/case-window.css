@@ -335,5 +335,64 @@
 @media(min-width:901px){
  :root:root:root:root:root .case-window>.case-main .case-tabs.case-rail{height:100cqh!important}
  :root:root:root:root:root .case-window .case-tabs-frame:has(.case-panes>[role=tabpanel][data-state=active]>.stage-banner:first-child)>.case-rail{margin-top:21px!important;height:calc(100cqh - 21px)!important}
- :root:root:root:root:root .case-window>.case-main .case-rail>[role=tab]{flex:1 1 auto;max-height:52px;min-height:34px}
+ :root:root:root:root:root .case-window>.case-main .case-rail>[role=tab]{flex:1 1 auto;max-height:52px;min-height:30px}
+ :root:root:root:root:root .case-window>.case-main .case-rail>.case-rail-group{flex:none}
 }
+
+/* «تحضير الملفات»: the list of a kind's papers beside the one being written. */
+:root:root .case-papers{display:grid;grid-template-columns:200px minmax(0,1fr);gap:12px;align-items:start}
+:root:root .paper-list{display:flex;flex-direction:column;gap:6px;position:sticky;top:0}
+:root:root .paper-list ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;max-height:60vh;overflow:auto}
+:root:root .paper-line{display:grid;grid-template-columns:1fr auto;gap:0 6px;width:100%;padding:6px 8px;border:0;border-radius:8px;background:none;font:inherit;color:inherit;text-align:start;cursor:pointer}
+:root:root .paper-line b{font-size:13.5px;font-weight:600}
+:root:root .paper-line small{grid-column:1;color:var(--muted-foreground);font-size:12px}
+:root:root .paper-line .tag{grid-row:1/3;grid-column:2;align-self:center;font-size:11px}
+:root:root .paper-line:hover{background:color-mix(in srgb,var(--brand) 7%,transparent)}
+:root:root .paper-line.on{background:color-mix(in srgb,var(--brand) 12%,transparent)}
+:root:root .paper-edit{display:flex;flex-direction:column;gap:8px;min-width:0}
+:root:root .paper-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+:root:root .paper-state{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;flex:1;min-width:0;font-size:13px}
+:root:root .paper-who select{font:inherit;padding:1px 4px;border:1px solid var(--border);border-radius:6px;background:var(--background)}
+:root:root .paper-returned{color:#9a3412;font-size:13px}
+:root:root .paper-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+:root:root .paper-return{display:flex;gap:6px;width:100%}
+:root:root .paper-return input{flex:1;font:inherit;padding:4px 8px;border:1px solid var(--border);border-radius:8px}
+:root:root .paper-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px;margin:0;padding:0;border:0;min-width:0}
+:root:root .paper-form>.wide,:root:root .paper-form>.paper-parties,:root:root .paper-form>.paper-after,:root:root .paper-form>.paper-ref,:root:root .paper-form>.paper-sign{grid-column:1/-1}
+:root:root .paper-form textarea{width:100%;font:inherit;line-height:1.6;resize:vertical}
+:root:root .paper-parties{display:flex;flex-direction:column;gap:4px;margin:0;padding:6px 8px;border:1px solid var(--border);border-radius:8px}
+:root:root .paper-parties legend{padding:0 4px;font-size:12.5px;font-weight:600;color:var(--muted-foreground)}
+:root:root .paper-party{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1.2fr) auto;gap:6px;align-items:center}
+:root:root .paper-party input,:root:root .paper-section-head input,:root:root .paper-rows input,:root:root .paper-rows textarea{width:100%;font:inherit;padding:4px 8px;border:1px solid var(--border);border-radius:8px;background:var(--background)}
+:root:root .paper-parties .text-link{align-self:flex-start;display:inline-flex;align-items:center;gap:3px;font-size:12.5px}
+:root:root .paper-ref,:root:root .paper-sign{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 10px}
+:root:root .paper-after{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border:1px solid color-mix(in srgb,var(--brand) 35%,var(--border));border-radius:10px;background:color-mix(in srgb,var(--brand) 3%,transparent)}
+:root:root .paper-after h4{display:flex;align-items:center;gap:6px;margin:0;font-size:14px}
+:root:root .paper-after-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px}
+:root:root .paper-after-grid>.wide{grid-column:1/-1}
+:root:root .paper-after-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+:root:root .paper-rows table{width:100%;table-layout:fixed}
+:root:root .paper-rows th:nth-child(1){width:42px}:root:root .paper-rows th:nth-child(2){width:150px}:root:root .paper-rows th:nth-child(4){width:80px}:root:root .paper-rows th:nth-child(5){width:96px}
+:root:root .paper-rows td{vertical-align:top;padding:3px 4px}
+:root:root .paper-rows-foot{display:flex;flex-wrap:wrap;align-items:end;gap:8px 12px;margin-top:6px}
+:root:root .paper-rows-foot .field{flex:1;min-width:240px}
+:root:root .paper-sections{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+:root:root .paper-section{display:flex;flex-direction:column;gap:4px;width:100%}
+:root:root .paper-section-head{display:flex;gap:4px;align-items:center}
+:root:root .paper-section-head input{font-weight:600}
+:root:root .paper-log{font-size:12.5px;color:var(--muted-foreground)}
+:root:root .paper-log ol{margin:4px 0 0;padding-inline-start:18px}
+:root:root .paper-log q{margin-inline-start:6px;color:var(--foreground)}
+:root:root .paper-empty{padding:24px 8px}
+@media (max-width:900px){:root:root .case-papers{grid-template-columns:1fr}:root:root .paper-list{position:static}:root:root .paper-form,:root:root .paper-ref,:root:root .paper-sign,:root:root .paper-after-grid{grid-template-columns:1fr 1fr}}
+/* The header list of what waits: papers, and work handed over. */
+.prep-line{cursor:default}
+.prep-line .ticket-line-main{border:0;background:none;font:inherit;color:inherit;text-align:start;cursor:pointer;padding:0}
+.prep-note{color:#9a3412}
+.prep-acts{display:flex;gap:4px;flex:none}
+.prep-acts .btn{padding:3px 8px;font-size:12.5px}
+.prep-panel{width:min(440px,94vw)}
+.prep-panel .mail-panel-foot{display:flex;flex-wrap:wrap;gap:6px}
+.prep-form{grid-template-columns:repeat(2,minmax(0,1fr))}
+.prep-managers{display:flex;flex-wrap:wrap;gap:4px 14px;border:1px solid var(--border);border-radius:8px;padding:6px 8px}
+.prep-table{margin-top:8px;font-size:13px}

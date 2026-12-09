@@ -1,6 +1,8 @@
 // Opening a record from anywhere in the app (chat references, for example): the request waits until the case
 // workspace is showing and its records are loaded, then the workspace opens it.
-export type OpenRef = { type: 'case' | 'client' | 'work'; id: string };
+export type OpenRef = { type: 'case' | 'client' | 'work'; id: string; tab?: string; paperId?: string };
+/** A paper to open in the case window's «تحضير الملفات» once it shows (from the papers' header list). */
+export const paperFocus = { id: '' };
 export const OPEN_EVENT = 'mawatheeq-open';
 let pending: OpenRef | null = null;
 export function requestOpen(ref: OpenRef) { pending = ref; window.dispatchEvent(new Event(OPEN_EVENT)); }

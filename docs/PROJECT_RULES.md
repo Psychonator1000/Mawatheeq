@@ -187,6 +187,14 @@ The owner requested on 25 September 2026 that Mawatheeq run through GitHub with 
 - «نشاط الموظفين» (owner and anyone allowed to manage staff): who created which case, who changed what in which case and when, by period and employee; each case's history can also be shown for one employee.
 - Generated letters drop «بتاريخ {{…}}» when that date is empty («if there is a date then type it and if there is not then don't bother typing»).
 
+## «تحضير الملفات» (owner's boss, 9 December 2026)
+
+- The case window has a group «تحضير الملفات»: نوتة حضور جلسة، حافظة مستندات، مذكرة، صحيفة دعوى، صحيفة استئناف، صحيفة تمييز. Papers are made inside the app in the office's exact format («just follow the same exact format»); layouts are rebuilt from the office's scans (`lib/paper-word.ts`) until Word templates are supplied. Papers are stored as fields (`mawatheeq_private.case_papers`), editable any time, printable and downloadable as Word.
+- The note is ready to print at once and anyone who can open the case may fill it. The part once written by hand in blue («بعد الجلسة») is entered on screen; saving it records the sitting in the case's sessions and schedules the next hearing.
+- Bundles, memos and statements go «مسودة» → «اعتماد» → «مراجعة» → «جاهزة للطباعة». The approver and reviewer default to محمد يحيى; the owner or a manager (Mr. Mahmoud) changes them. Returning a paper needs a note. Editing a sent paper sends it back to draft unless the editor is at that step.
+- Secretaries see papers ready to print in the header's «تحضير الملفات» list and mark them printed.
+- «تسليم العمل لزميل»: an advisor on holiday hands their cases and files to another advisor for a period; it takes effect only after the other advisor accepts. Staff permission pages never save handed-over access.
+
 ## Working agreements (owner, October–November 2026)
 
 - Never name the office's previous case program anywhere: code, interface, documents or commit messages. Never mention AI anywhere in the app or the repository.

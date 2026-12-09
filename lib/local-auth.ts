@@ -69,6 +69,8 @@ export const filesRequest = <T = unknown>(action: string, data: Record<string, u
 export const appearanceRequest = <T = unknown>(action: string, data: Record<string, unknown> = {}) => sessionRequest<T>('mawatheeq_appearance_request', action, data);
 /** «الطلبات»: what anyone asks of the office's support, and the queue for those with the tickets power (owner, 17 November 2026). */
 export const ticketRequest = <T = unknown>(action: string, data: Record<string, unknown> = {}) => sessionRequest<T>('mawatheeq_ticket_request', action, data);
+/** «تحضير الملفات»: a case's papers, their approval and review, the printers' list and the advisors' handovers. */
+export const paperRequest = <T = unknown>(action: string, data: Record<string, unknown> = {}) => sessionRequest<T>('mawatheeq_paper_request', action, data);
 export const mailRequest = <T = unknown>(action: string, data: Record<string, unknown> = {}) => sessionRequest<T>('mawatheeq_mail_request', action, data);
 export async function restoreSession(): Promise<LocalUser | null> {
   await checkConfig();
