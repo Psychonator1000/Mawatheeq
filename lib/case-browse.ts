@@ -118,7 +118,7 @@ function searchText(record: CaseRecord) {
   const known = haystacks.get(record);
   if (known) return known.text;
   const raw = [record.code, caseCode(record), record.autoNumber, record.client, record.clientGroup, record.opponent,
-    record.caseNumber, record.lawyer, record.lawyer2, record.code2, ...(Array.isArray(record.otherAutoNumbers) ? record.otherAutoNumbers as string[] : []), record.ruling, record.clientEntityName, record.clientContactName, record.casePerson,
+    record.caseNumber, record.lawyer, record.lawyer2, record.code2, `${record.code2Letter || ''}${record.code2 || ''}`, ...(Array.isArray(record.otherAutoNumbers) ? record.otherAutoNumbers as string[] : []), record.ruling, record.clientEntityName, record.clientContactName, record.casePerson,
     ...(Array.isArray(record.stages) ? (record.stages as { caseNumber?: string; autoNumber?: string }[]).flatMap(st => [st.caseNumber, st.autoNumber]) : [])].join(' ');
   const hit = haystacks.get(record);
   if (hit && hit.raw === raw) return hit.text;

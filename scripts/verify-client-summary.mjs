@@ -63,3 +63,11 @@ console.log('Passed client summary: status buckets, one count per case, totals a
  ],DEFAULT_RULES,today);
  assert.deepEqual([r.total,r.filed,r.judged,r.referred,r.direct],[4,3,2,2,1]);
 }
+
+// «ترقيم 2»: the letter apart from the number, older joined values still split.
+{
+ const { code2Parts } = await import('../lib/domain.ts');
+ assert.deepEqual(code2Parts({ code2: 'و658' }), { letter: 'و', num: '658' });
+ assert.deepEqual(code2Parts({ code2: '658', code2Letter: 'و' }), { letter: 'و', num: '658' });
+ assert.deepEqual(code2Parts({ code2: '' }), { letter: '', num: '' });
+}

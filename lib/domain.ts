@@ -3,7 +3,7 @@ export const ADMIN_STATUSES=['غير منجز','مؤجل','منجز'] as const;
 export type Procedure={id:string;date:string;text:string;lawyer?:string;source?:string;followup?:string;kind?:string;status?:string;
  /** Session records: where it was held, the court's decision, and the time of the next session (followup holds its date). */
  venue?:string;court?:string;decision?:string;nextTime?:string;recordedBy?:string;expert?:string;expertFloor?:string;expertOffice?:string;committee?:boolean;expert2?:string;expert3?:string};
-export type CaseRecord={id:string;code:string;autoNumber:string;client:string;clientGroup:string;opponent:string;role:string;type:string;ruling:string;outcome:string;appealRecorded:string;appealConfirmation:string;date:string;notes:string;executionNote:string;copyDate:string;notificationDate:string;announcementDate:string;originalDate:string;executionStage:string;executionLegacy:string;noActionConfirmation:string;caseNumber:string;court:string;subject:string;lawyer:string;source:string;review:string;legacyNotes:string;insurance:boolean;procedures:Procedure[];revision?:number;archived?:boolean;executionFile?:boolean;telecom?:boolean;lawyer2?:string;lawyerRole?:string;code2?:string;clientEntityId?:string;clientContactId?:string;clientEntityName?:string;clientSector?:string;clientContactName?:string;casePerson?:string;casePersonRole?:string;executionOpenDate?:string;executionProcedureDate?:string;importReview?:string;[key:string]:unknown};
+export type CaseRecord={id:string;code:string;autoNumber:string;client:string;clientGroup:string;opponent:string;role:string;type:string;ruling:string;outcome:string;appealRecorded:string;appealConfirmation:string;date:string;notes:string;executionNote:string;copyDate:string;notificationDate:string;announcementDate:string;originalDate:string;executionStage:string;executionLegacy:string;noActionConfirmation:string;caseNumber:string;court:string;subject:string;lawyer:string;source:string;review:string;legacyNotes:string;insurance:boolean;procedures:Procedure[];revision?:number;archived?:boolean;executionFile?:boolean;telecom?:boolean;lawyer2?:string;lawyerRole?:string;code2?:string;code2Letter?:string;clientEntityId?:string;clientContactId?:string;clientEntityName?:string;clientSector?:string;clientContactName?:string;casePerson?:string;casePersonRole?:string;executionOpenDate?:string;executionProcedureDate?:string;importReview?:string;[key:string]:unknown};
 export const EXECUTION_NOTES=['تم عمل اجراءات التنفيذ','لم يتم عمل اجراءات التنفيذ','غير متداول','تم فتح ملف التنفيذ','لم يتم فتح ملف التنفيذ','مراجعة المستشار'];
 export const TYPES=['حكم أول درجة','حكم استئناف','حكم تمييز','إشكال','يحتاج مراجعة'];
 export type Rules={first:number;appeal:number;objection:number;execution:number;warning:number};
@@ -77,3 +77,11 @@ export function newCategoryCase(category:CaseCategory,clientEntityId=''):CaseRec
  */
 export const INSURANCE_CODE_PREFIX='ت-';
 export function caseCode(c:{code?:unknown;insurance?:unknown}){const k=String(c.code??'').trim();return k&&c.insurance?INSURANCE_CODE_PREFIX+k:k}
+
+/** «ترقيم 2»: its letter (e.g. «و») kept apart from the number, so copying takes the number only (owner, 9 December 2026).
+ *  Older values written together («و658») still split. */
+export function code2Parts(c:{code2?:unknown;code2Letter?:unknown}):{letter:string;num:string}{
+ const raw=String(c.code2??'').trim(),m=raw.match(/^([^\d]*?)\s*(\d.*)$/);
+ const num=m?m[2].trim():raw,letter=String(c.code2Letter??'').trim()||(m?m[1].trim():'');
+ return {letter,num};
+}
