@@ -133,12 +133,15 @@ function runProps(ctx: Ctx, r: Element, base: RPr) {
   return readRPr(rPr, rp);
 }
 
+// The office's fonts drawn with the app's own look-alikes on a computer that lacks them (owner, 9 December 2026: «make
+// preview as close as the actual files»): the heavy heading face as a bold naskh (the body face comes with Windows).
+const STAND_IN: Record<string, string> = { 'PT Bold Heading': '"Noto Naskh Arabic Variable", ' };
 const ARABIC = /[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]/;
 function font(ctx: Ctx, rp: RPr, text: string) {
   const complex = rp.rtl || rp.csFlag || ARABIC.test(text);
   const name = complex ? rp.cs || ctx.theme[rp.csTheme || 'minorBidi'] : rp.ascii || ctx.theme[rp.asciiTheme || 'minorHAnsi'];
   const size = (complex ? rp.szCs ?? rp.sz : rp.sz) ?? 22;
-  return { family: `${name ? `"${name}", ` : ''}"Simplified Arabic", "Traditional Arabic", Arial, sans-serif`, px: size / 2 * 4 / 3, bold: complex ? rp.bCs ?? rp.b : rp.b, italic: complex ? rp.iCs ?? rp.i : rp.i };
+  return { family: `${name ? `"${name}", ` : ''}${STAND_IN[name || ''] || ''}"Simplified Arabic", "Traditional Arabic", Arial, sans-serif`, px: size / 2 * 4 / 3, bold: complex ? rp.bCs ?? rp.b : rp.b, italic: complex ? rp.iCs ?? rp.i : rp.i };
 }
 function styleRun(el: HTMLElement, ctx: Ctx, rp: RPr, text: string) {
   const f = font(ctx, rp, text), s = el.style;
@@ -342,11 +345,17 @@ function table(ctx: Ctx, t: Element, host: HTMLElement, editable: boolean): HTML
   if (jc === 'center') { el.style.marginLeft = 'auto'; el.style.marginRight = 'auto'; }
   else if (bidi) { el.style.marginLeft = 'auto'; el.style.marginRight = ind + 'px'; }
   else el.style.marginLeft = ind + 'px';
+  // Space between the cells (each cell boxed on its own, as the office's bundle rows are).
+  const spacing = tw(num(wv(prop('tblCellSpacing'), 'w')));
+  if (spacing) { el.style.borderCollapse = 'separate'; el.style.borderSpacing = spacing * 2 + 'px'; }
   const tb = prop('tblBorders'), border = (n: string) => parseBorder(kid(tb, n) || (n === 'start' ? kid(tb, 'left') : n === 'end' ? kid(tb, 'right') : undefined));
   const mar = prop('tblCellMar'), cellMar = (n: string, d: number) => tw(num(wv(kid(mar, n) || kid(mar, n === 'start' ? 'left' : n === 'end' ? 'right' : n), 'w'), d));
-  const cg = document.createElement('colgroup'); for (const g of grid) { const c = document.createElement('col'); c.style.width = g + 'px'; cg.append(c); } el.append(cg);
+  // The gaps between boxed cells come out of the columns, so the table keeps its width.
+  const less = spacing && grid.length ? spacing * 2 * (grid.length + 1) / grid.length : 0;
+  const cg = document.createElement('colgroup'); for (const g of grid.map(w => Math.max(4, w - less))) { const c = document.createElement('col'); c.style.width = g + 'px'; cg.append(c); } el.append(cg);
   const rows = kids(t, 'tr'), body = document.createElement('tbody'); el.append(body);
   const spans: { cell: HTMLTableCellElement; col: number }[] = [];
+  if (spacing) Object.assign(el.style, { borderTop: css(border('top')), borderBottom: css(border('bottom')), borderInlineStart: css(border('start')), borderInlineEnd: css(border('end')) });
   rows.forEach((tr, ri) => {
     const row = document.createElement('tr'); body.append(row);
     const trH = kid(kid(tr, 'trPr'), 'trHeight'); if (trH) row.style.height = tw(num(wv(trH))) + 'px';
@@ -356,7 +365,7 @@ function table(ctx: Ctx, t: Element, host: HTMLElement, editable: boolean): HTML
       if (vm && wv(vm) !== 'restart') { const above = spans.find(s => s.col === col); if (above) above.cell.rowSpan++; col += span; continue; }
       const cell = document.createElement('td'); cell.colSpan = span; row.append(cell);
       if (vm) spans.push({ cell, col }); else for (let i = spans.length - 1; i >= 0; i--) if (spans[i].col === col) spans.splice(i, 1);
-      const tcB = kid(tcPr, 'tcBorders'), side = (n: string, alt: string, outer: boolean) => parseBorder(kid(tcB, n) || kid(tcB, alt)) || border(outer ? n : (n === 'top' || n === 'bottom' ? 'insideH' : 'insideV'));
+      const tcB = kid(tcPr, 'tcBorders'), side = (n: string, alt: string, outer: boolean) => parseBorder(kid(tcB, n) || kid(tcB, alt)) || border(outer && !spacing ? n : (n === 'top' || n === 'bottom' ? 'insideH' : 'insideV'));
       const first = col === 0, last = col + span >= grid.length;
       Object.assign(cell.style, {
         borderTop: css(side('top', 'top', ri === 0)), borderBottom: css(side('bottom', 'bottom', ri === rows.length - 1)),

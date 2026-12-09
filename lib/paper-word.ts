@@ -27,13 +27,21 @@ function lines(t: string, o: RunOpt = {}, p: ParaOpt = {}, empty = 0): string {
   return parts.map(s => text(s, o, p)).join('');
 }
 const border = (val = 'single', sz = 8) => ['top', 'start', 'bottom', 'end'].map(s => `<w:${s} w:val="${val}" w:sz="${sz}" w:space="0" w:color="000000"/>`).join('');
-const NONE = ['top', 'start', 'bottom', 'end'].map(s => `<w:${s} w:val="nil"/>`).join('');
-type Cell = { w: number; body: string; box?: boolean; shade?: boolean; double?: boolean; span?: number; center?: boolean };
-function table(widths: number[], rows: Cell[][], o: { outer?: string; inner?: boolean; jc?: 'center' } = {}): string {
-  const total = widths.reduce((a, b) => a + b, 0);
-  const tb = o.outer ? `<w:tblBorders>${o.outer}${o.inner ? '<w:insideH w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:insideV w:val="single" w:sz="8" w:space="0" w:color="000000"/>' : ''}</w:tblBorders>` : `<w:tblBorders>${NONE}</w:tblBorders>`;
-  const tr = rows.map(cells => `<w:tr><w:trPr><w:cantSplit/></w:trPr>${cells.map(c => `<w:tc><w:tcPr><w:tcW w:w="${c.w}" w:type="dxa"/>${c.span && c.span > 1 ? `<w:gridSpan w:val="${c.span}"/>` : ''}${c.box ? `<w:tcBorders>${border(c.double ? 'double' : 'single', c.double ? 4 : 8)}</w:tcBorders>` : ''}${c.shade ? '<w:shd w:val="clear" w:color="auto" w:fill="D9D9D9"/>' : ''}${c.center ? '<w:vAlign w:val="center"/>' : ''}</w:tcPr>${c.body || para('')}</w:tc>`).join('')}</w:tr>`).join('');
-  return `<w:tbl><w:tblPr><w:bidiVisual/><w:tblW w:w="${total}" w:type="dxa"/>${o.jc ? '<w:jc w:val="center"/>' : ''}${tb}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:start w:w="100" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/><w:end w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${widths.map(w => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${tr}</w:tbl>`;
+// Word wants every table cell to end with a paragraph; after a table inside a cell, a hairline one.
+const TAIL = '<w:p><w:pPr><w:bidi/><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr></w:pPr></w:p>';
+const cellBody = (b: string) => !b ? para('') : b.endsWith('</w:tbl>') ? b + TAIL : b;
+type Side = 'top' | 'start' | 'bottom' | 'end';
+type Cell = { w: number; body: string; box?: boolean; shade?: boolean; double?: boolean; span?: number; center?: boolean; sides?: Partial<Record<Side, string>> };
+type TableOpt = { outer?: string; inner?: boolean; insideH?: boolean; jc?: 'center'; spacing?: number; cellMar?: number; shadow?: boolean };
+const sideXml = (sides: Partial<Record<Side, string>>) => (['top', 'start', 'bottom', 'end'] as Side[]).filter(k => sides[k])
+  .map(k => `<w:${k} w:val="${sides[k]}" w:sz="${sides[k] === 'double' ? 4 : 8}" w:space="0" w:color="000000"/>`).join('');
+function table(widths: number[], rows: Cell[][], o: TableOpt = {}): string {
+  const total = widths.reduce((a, b) => a + b, 0), H = '<w:insideH w:val="single" w:sz="8" w:space="0" w:color="000000"/>';
+  const outer = o.outer && o.shadow ? o.outer.replace(/(<w:(bottom|end)\b[^>]*?)\/>/g, '$1 w:shadow="1"/>') : o.outer;
+  const tb = outer ? `<w:tblBorders>${outer}${o.inner || o.insideH ? H : ''}${o.inner ? '<w:insideV w:val="single" w:sz="8" w:space="0" w:color="000000"/>' : ''}</w:tblBorders>` : '';
+  const mar = o.cellMar ?? 100;
+  const tr = rows.map(cells => `<w:tr><w:trPr><w:cantSplit/>${o.spacing ? `<w:tblCellSpacing w:w="${o.spacing}" w:type="dxa"/>` : ''}</w:trPr>${cells.map(c => `<w:tc><w:tcPr><w:tcW w:w="${c.w}" w:type="dxa"/>${c.span && c.span > 1 ? `<w:gridSpan w:val="${c.span}"/>` : ''}${c.box ? `<w:tcBorders>${border(c.double ? 'double' : 'single', c.double ? 4 : 8)}</w:tcBorders>` : c.sides ? `<w:tcBorders>${sideXml(c.sides)}</w:tcBorders>` : ''}${c.shade ? '<w:shd w:val="clear" w:color="auto" w:fill="D9D9D9"/>' : ''}${c.center ? '<w:vAlign w:val="center"/>' : ''}</w:tcPr>${cellBody(c.body)}</w:tc>`).join('')}</w:tr>`).join('');
+  return `<w:tbl><w:tblPr><w:bidiVisual/><w:tblW w:w="${total}" w:type="dxa"/>${o.jc ? '<w:jc w:val="center"/>' : ''}${o.spacing ? `<w:tblCellSpacing w:w="${o.spacing}" w:type="dxa"/>` : ''}${tb}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:start w:w="${mar}" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/><w:end w:w="${mar}" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${widths.map(w => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${tr}</w:tbl>`;
 }
 const gap = (after = 120) => para('', { after, line: 200 });
 const named = (ps: Party[]) => ps.filter(p => p.name.trim() || p.role.trim());
@@ -54,40 +62,64 @@ function partyRows(label: string, ps: Party[], widths = [1500, 5900, 2238]): Cel
     { w: widths[2], body: list.map(p => text(p.role || '')).join('') }]];
 }
 
+// The note as the office's scans have it (note of 19/1/2026 and 2/2/2026): one box for the parties, the label column
+// ruled off, each party on its line with its role at the far side; the subject and the last decision each in a full-width
+// box with the label inside; «الطلبات» boxed with its heading in a small box of its own; then the lines filled after the
+// sitting, label and text on one line, nothing printed where nothing was written.
 function noteBody(f: PaperFields): string {
-  const box = (label: string, value: string) => table([2700, WIDTH - 2700], [[{ w: 2700, body: text(label, { b: true, head: true, size: 30 }) }, { w: WIDTH - 2700, box: true, body: lines(value, {}, { after: 0 }, 1) }]]);
-  const writeIn = (label: string, value = '') => table([2700, WIDTH - 2700], [[{ w: 2700, body: text(label, { b: true }) }, { w: WIDTH - 2700, body: lines(value, {}, { after: 0 }, 1) }]]);
+  const LABEL = 1700, REST = WIDTH - LABEL;
+  const partyBlock = (label: string, ps: Party[]) => {
+    const list = named(ps).length ? named(ps) : [{ name: '', role: '' }];
+    const inner = table([REST - 2600, 2600], list.map(p => [
+      { w: REST - 2600, body: text(p.name || ' ', {}, { before: 40, after: 40 }) },
+      { w: 2600, body: text(p.role || ' ', {}, { after: 40 }) }]), { cellMar: 140 });
+    return [{ w: LABEL, sides: { end: 'single' }, body: text(label, { b: true, head: true, size: 30 }, { before: 40, after: 0 }) }, { w: REST, body: inner }];
+  };
+  const box = (label: string, value: string, below = false) => table([WIDTH], [[{ w: WIDTH, body: below
+    ? text(label, { b: true, head: true, size: 30 }, { after: 0 }) + lines(value, {}, { jc: 'center', after: 60 }, 1)
+    : table([2700, WIDTH - 2900], [[{ w: 2700, body: text(label, { b: true, head: true, size: 30 }, { before: 80, after: 80 }) },
+      { w: WIDTH - 2900, center: true, body: lines(value || ' ', {}, { jc: 'center', before: 80, after: 80 }) }]], { cellMar: 0 }) }]], { outer: border(), shadow: true });
+  const writeIn = (label: string, value = '') => {
+    const [first, ...rest] = String(value || '').split(/\r?\n/);
+    return para(run(label + ' ', { b: true, size: 30 }) + run(first.trim()), { after: 0, line: 360 })
+      + rest.filter(r => r.trim()).map(r => text(r, {}, { start: 2100, after: 0, line: 360 })).join('');
+  };
+  const heading = table([2600], [[{ w: 2600, body: text('الطلبــــات', { b: true, head: true, size: 40 }, { jc: 'center', after: 0 }) }]], { outer: border('single', 12), jc: 'center' });
   return [
-    text('نوتة حضور عن يوم ' + (paperDate(f.sittingDate) || '.........'), { b: true, size: 36, head: true }, { jc: 'center', after: 160 }),
-    table([1500, 5900, 2238], [...partyRows('الموكل', f.from), ...partyRows('الخصم', f.against)], { outer: border(), inner: true }),
-    gap(), box('موضوع الدعوى:', f.subject || ''), gap(), box('قرار آخر جلسة:', f.lastDecision || ''), gap(80),
-    text('الطلبات', { b: true, size: 40, head: true, u: 'double' }, { jc: 'center', after: 80 }),
-    table([WIDTH], [[{ w: WIDTH, box: true, body: lines(f.requests || '', {}, { jc: 'both', after: 0 }, 3) }]]), gap(160),
-    writeIn('ملاحظات الجلسة:', f.sessionNotes), writeIn('حضر من الخصوم:', f.opponentsPresent), writeIn('ملاحظات الإعلان:', f.noticeNotes),
-    writeIn('ما قدم منا:', f.ourSubmissions), writeIn('ما قدم من الخصوم:', f.theirSubmissions),
-    writeIn('القرار:', [f.decision, f.nextDate && 'الجلسة التالية: ' + paperDate(f.nextDate)].filter(Boolean).join(' — ')), gap(160),
-    text('شكراً للزميل الحاضر أ/ ' + (f.attendedBy || '....................'), { b: true, size: 32, head: true }),
+    text('نوتة حضور عن يوم ' + (paperDate(f.sittingDate) || '.........'), { b: true, size: 32, head: true }, { jc: 'center', after: 60 }),
+    table([LABEL, REST], [partyBlock('المـوكـــل', f.from), partyBlock('الخصـــم', f.against)], { outer: border(), insideH: true }),
+    gap(140), box('موضوع الدعوى:', f.subject || ''), gap(140), box('قرار آخر جلسة:', f.lastDecision || '', !!(f.lastDecision || '').trim() && (f.lastDecision || '').length > 40),
+    gap(140),
+    table([WIDTH], [[{ w: WIDTH, body: heading + lines(f.requests || '', {}, { jc: 'both', after: 0, line: 312 }, 0) + (f.requests?.trim() ? '' : para('') + para('')) }]], { outer: border() }),
+    gap(240),
+    writeIn('ملاحظات الجلسة:', f.sessionNotes), writeIn('حضر من الخصوم:', f.opponentsPresent), writeIn('ملاحظات الإعـــلان:', f.noticeNotes),
+    writeIn('ما قـــدم منـــا:', f.ourSubmissions), writeIn('ما قدم من الخصوم:', f.theirSubmissions),
+    writeIn('القــــــــرار:', [f.decision, f.nextDate && 'الجلسة التالية: ' + paperDate(f.nextDate)].filter(Boolean).join(' — ')), gap(240),
+    para(run('شكراً للزميل الحاضر أ/ ', { b: true, size: 32, head: true }) + (f.attendedBy ? run(' ' + f.attendedBy + ' ', { u: 'single' }) : run('_'.repeat(28)))),
   ].join('');
 }
 
+// The bundle as the office's scans have it (bundle of 14/4/2026): the parties and the case in one double box, then the
+// documents with every cell boxed on its own in double lines and the headings shaded.
 function bundleBody(f: PaperFields): string {
   const rows = (f.rows || []).filter(r => r.subject.trim() || r.date.trim() || r.pages.trim());
-  const head = (t: string) => ({ w: 0, shade: true, center: true, body: text(t, { b: true, size: 24 }, { jc: 'center', after: 0 }) });
-  const widths = [1350, 1650, 5288, 1350];
-  const inner = table([2000, 5200, 2238], [...partyRows('مقدمة من:', f.from, [2000, 5200, 2238]), ...partyRows('ضـــــد:', f.against, [2000, 5200, 2238])]);
+  const widths = [1150, 1700, 5638, 1150];
+  const cell = (w: number, body: string, o: Partial<Cell> = {}) => ({ w, body, sides: { top: 'double', start: 'double', bottom: 'double', end: 'double' }, ...o });
+  const head = (t: string, w: number) => cell(w, text(t, { b: true, head: true, size: 26 }, { jc: 'center', after: 0, line: 240 }), { shade: true, center: true });
+  const inner = table([2000, 5200, 2238], [...partyRows('مقـــدمة من:', f.from, [2000, 5200, 2238]), ...partyRows('ضـــــــد:', f.against, [2000, 5200, 2238])], { cellMar: 0 });
   return [
-    text(f.title || 'حافظة مستندات', { b: true, size: 40, head: true, u: 'single' }, { jc: 'center', after: 200 }),
-    table([WIDTH], [[{ w: WIDTH, box: true, double: true, body: inner + text(refLine(f), { b: true, head: true }, { jc: 'center', after: 0 })
-      + text('المحدد لنظرها جلسة ' + (paperDate(f.sittingDate) || '.........'), { b: true, head: true }, { jc: 'center', after: 40 }) }]]), gap(200),
+    text(f.title || 'حافظة مستندات', { b: true, size: 40, head: true, u: 'single' }, { jc: 'center', after: 160 }),
+    table([WIDTH], [[{ w: WIDTH, body: inner + text('مقدمة ' + refLine(f), { b: true, head: true }, { jc: 'center', after: 0 })
+      + text('المحدد لنظرها جلسة ' + (paperDate(f.sittingDate) || '.........'), { b: true, head: true }, { jc: 'center', after: 40 }) }]], { outer: border('thinThickSmallGap', 18) }), gap(160),
     table(widths, [
-      [head('رقم المستند'), head('تاريخ المستند'), head('موضوع المستند'), head('عدد الأوراق')].map((c, i) => ({ ...c, w: widths[i] })),
+      [head('رقم المستند', widths[0]), head('تاريخ المستند', widths[1]), head('موضوع المستند', widths[2]), head('عدد الأوراق', widths[3])],
       ...(rows.length ? rows : [{ date: '', subject: '', pages: '' }]).map((r, i) => [
-        { w: widths[0], center: true, body: text(String(i + 1), { b: true }, { jc: 'center', after: 0 }) },
-        { w: widths[1], center: true, body: text(r.date ? paperDate(r.date) : '--', { b: true }, { jc: 'center', after: 0 }) },
-        { w: widths[2], body: lines(r.subject, {}, { jc: 'both', after: 0 }) },
-        { w: widths[3], center: true, body: text(r.pages || '', { b: true }, { jc: 'center', after: 0 }) }]),
-    ], { outer: border('double', 4), inner: true }),
-    text(f.pagesLine || pagesLine(rows), { b: true }, { before: 60 }),
+        cell(widths[0], text(String(i + 1), { b: true }, { jc: 'center', after: 0 }), { center: true }),
+        cell(widths[1], text(r.date ? paperDate(r.date) : '--', { b: true }, { jc: 'center', after: 0 }), { center: true }),
+        cell(widths[2], lines(r.subject || ' ', {}, { jc: 'both', after: 0 })),
+        cell(widths[3], text(r.pages || '', { b: true }, { jc: 'center', after: 0 }), { center: true })]),
+    ], { outer: border('double', 4), spacing: 20 }),
+    text(f.pagesLine || pagesLine(rows), { b: true, head: true }, { before: 60 }),
     signature(f),
   ].join('');
 }
