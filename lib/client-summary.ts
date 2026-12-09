@@ -12,7 +12,7 @@ export const STATUS_COLUMNS = [
   ['follow', 'متابعة'], ['execution', 'تنفيذ'], ['stayed', 'موقوف / مشطوب'], ['closed', 'منتهي'], ['other', 'أخرى'],
 ] as const;
 export type StatusKey = typeof STATUS_COLUMNS[number][0];
-export const EXTRA_GROUPS = [['sessions', 'الجلسات القادمة'], ['judgments', 'الأحكام'], ['contracts', 'العقود والأتعاب'], ['lawyers', 'المحامون']] as const;
+export const EXTRA_GROUPS = [['files', 'الملفات والأحكام'], ['sessions', 'الجلسات القادمة'], ['judgments', 'الأحكام'], ['contracts', 'العقود والأتعاب'], ['lawyers', 'المحامون']] as const;
 export type ExtraGroup = typeof EXTRA_GROUPS[number][0];
 
 /** Where a case stands, from the old register's file status (or the app's own state when it has none). */
@@ -42,20 +42,34 @@ export function casesOnce(records: CaseRecord[]): CaseRecord[] {
 
 export type SummaryRow = {
   counts: Record<StatusKey, number>; total: number; open: number;
+  filed: number; judged: number; referred: number; direct: number;
   next7: number; next30: number; nextDate: string; won: number; lost: number; appealOpen: number;
   noContract: number; fees: number; lawyers: [string, number][];
 };
 /** What a number in the summary counts: a file status, the total or open cases, or one of the extra columns. */
-export type Metric = StatusKey | 'total' | 'open' | 'next7' | 'next30' | 'won' | 'lost' | 'appealOpen' | 'noContract' | 'fees';
+export type Metric = StatusKey | 'total' | 'open' | 'filed' | 'judged' | 'referred' | 'direct' | 'next7' | 'next30' | 'won' | 'lost' | 'appealOpen' | 'noContract' | 'fees';
 export const METRIC_LABELS: Record<Metric, string> = {
   ...Object.fromEntries(STATUS_COLUMNS) as Record<StatusKey, string>, total: 'كل القضايا', open: 'القضايا المفتوحة',
+  filed: 'الملفات المرفوعة', judged: 'الأحكام الصادرة', referred: 'أحكام الإحالة للخبراء', direct: 'أحكام مباشرة دون إحالة للخبراء',
   next7: 'جلسات خلال ٧ أيام', next30: 'جلسات خلال ٣٠ يوماً', won: 'أحكام لصالحنا', lost: 'أحكام ضدنا', appealOpen: 'ضمن مهلة الطعن',
   noContract: 'قضايا مفتوحة بلا عقد', fees: 'قضايا لها أتعاب متفق عليها',
 };
+/** Filed in court: past «تحت الرفع» and holding a court or automated number. */
+const filedOf = (c: CaseRecord) => statusOf(c) !== 'filing' && Boolean(String(c.caseNumber || '').trim() || String(c.autoNumber || '').trim());
+const EXPERTS = /خبير|خبراء/;
+/** Sent to the experts' department: an expert session, a referral decision, or a judgment or ruling naming the experts. */
+export function referredToExperts(c: CaseRecord) {
+  return EXPERTS.test(String(c.ruling || '')) || (c.procedures || []).some(p => p.kind === 'جلسة خبراء' || p.venue === 'إدارة الخبراء'
+    || p.decision === 'إحالة إلى إدارة الخبراء' || (String(p.kind || '').startsWith('حكم') && EXPERTS.test(String(p.text || ''))));
+}
 /** Which of the summary's numbers a case adds to: the one rule behind both the counts and the list behind each count. */
 function metricsOf(c: CaseRecord, rules: Rules, today: string): Set<Metric> {
   const k = statusOf(c), live = k !== 'closed', out = new Set<Metric>([k, 'total']);
   if (live) out.add('open');
+  if (filedOf(c)) out.add('filed');
+  const ref = referredToExperts(c);
+  if (ref) out.add('referred');
+  if (c.date) { out.add('judged'); if (!ref) out.add('direct'); }
   const next = nextSitting(c);
   if (live && next && next >= today) { const d = daysBetween(today, next) ?? 999; if (d <= 7) out.add('next7'); if (d <= 30) out.add('next30'); }
   if (c.date) {
@@ -78,12 +92,12 @@ export function casesFor(records: CaseRecord[], metric: Metric, rules: Rules, to
 
 export function summarize(records: CaseRecord[], rules: Rules, today = todayISO()): SummaryRow {
   const counts = Object.fromEntries(STATUS_COLUMNS.map(([k]) => [k, 0])) as Record<StatusKey, number>;
-  const row: SummaryRow = { counts, total: 0, open: 0, next7: 0, next30: 0, nextDate: '', won: 0, lost: 0, appealOpen: 0, noContract: 0, fees: 0, lawyers: [] };
+  const row: SummaryRow = { counts, total: 0, open: 0, filed: 0, judged: 0, referred: 0, direct: 0, next7: 0, next30: 0, nextDate: '', won: 0, lost: 0, appealOpen: 0, noContract: 0, fees: 0, lawyers: [] };
   const lawyers = new Map<string, number>();
   for (const c of casesOnce(records)) {
     const m = metricsOf(c, rules, today);
     counts[statusOf(c)]++; row.total++;
-    for (const k of ['open', 'next7', 'next30', 'won', 'lost', 'appealOpen', 'noContract'] as const) if (m.has(k)) row[k]++;
+    for (const k of ['open', 'filed', 'judged', 'referred', 'direct', 'next7', 'next30', 'won', 'lost', 'appealOpen', 'noContract'] as const) if (m.has(k)) row[k]++;
     const next = nextSitting(c);
     if (next && next >= today && m.has('open') && (!row.nextDate || next < row.nextDate)) row.nextDate = next;
     row.fees += feeOf(c);

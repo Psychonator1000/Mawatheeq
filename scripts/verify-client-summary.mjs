@@ -52,3 +52,14 @@ const clients = [
 const groups = personGroups(clients);
 assert.deepEqual(groups.map(g => [g.person, g.clients.map(c => c.id).sort()]), [['طلال محمد عبدالله المطيري', ['elec', 'qur', 'talal']]], 'One heading for the person behind several files; an owner of one file is no heading');
 console.log('Passed client summary: status buckets, one count per case, totals and extras, person groups.');
+
+// The owner's figures: filed, registered, judgments issued, referred to the experts and direct judgments.
+{
+ const r=summarize([
+  mk('f1',{code:'71',autoNumber:'1',legacyStatus:'منتهي',date:'2026-01-01',procedures:[{id:'x',kind:'جلسة خبراء',date:'2025-10-01'}]}),
+  mk('f2',{code:'72',caseNumber:'2026/5',legacyStatus:'منتهي',date:'2026-02-01'}),
+  mk('f3',{code:'73',legacyStatus:'تحت الرفع'}),
+  mk('f4',{code:'74',autoNumber:'4',legacyStatus:'متداول',procedures:[{id:'y',kind:'جلسة',date:'2026-10-01',decision:'إحالة إلى إدارة الخبراء'}]}),
+ ],DEFAULT_RULES,today);
+ assert.deepEqual([r.total,r.filed,r.judged,r.referred,r.direct],[4,3,2,2,1]);
+}

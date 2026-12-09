@@ -15,11 +15,13 @@ import {clientRollHtml} from '@/lib/client-roll';
 import {Empty} from './shared';
 import {arCompare} from '@/lib/domain';
 
-const EXTRAS_KEY='mawatheeq.clientSummary.extras';
-const readExtras=():ExtraGroup[]=>{try{const v=JSON.parse(localStorage.getItem(EXTRAS_KEY)||'null');return Array.isArray(v)?v.filter(x=>EXTRA_GROUPS.some(([k])=>k===x)):['sessions','judgments']}catch{return ['sessions','judgments']}};
+// v2 (9 December 2026): the owner's «الملفات والأحكام» shows for everyone once; later choices are kept.
+const EXTRAS_KEY='mawatheeq.clientSummary.extras.v2';
+const readExtras=():ExtraGroup[]=>{try{const v=JSON.parse(localStorage.getItem(EXTRAS_KEY)||'null');return Array.isArray(v)?v.filter(x=>EXTRA_GROUPS.some(([k])=>k===x)):['files','sessions','judgments']}catch{return ['files','sessions','judgments']}};
 // Each extra group: its columns, with a short label under the group's heading, a kind (number, date, text) and a value.
 type Col={label:string;kind:'num'|'date'|'text'|'money';get:(r:SummaryRow)=>string|number;metric?:Metric};
 const EXTRA_COLUMNS:Record<ExtraGroup,Col[]>={
+ files:[{label:'المرفوعة',kind:'num',get:r=>r.filed,metric:'filed'},{label:'المسجلة',kind:'num',get:r=>r.total,metric:'total'},{label:'الأحكام الصادرة',kind:'num',get:r=>r.judged,metric:'judged'},{label:'إحالة للخبراء',kind:'num',get:r=>r.referred,metric:'referred'},{label:'مباشرة دون إحالة',kind:'num',get:r=>r.direct,metric:'direct'}],
  sessions:[{label:'خلال ٧ أيام',kind:'num',get:r=>r.next7,metric:'next7'},{label:'خلال ٣٠ يوماً',kind:'num',get:r=>r.next30,metric:'next30'},{label:'أقرب جلسة',kind:'date',get:r=>r.nextDate?formatDate(r.nextDate):''}],
  judgments:[{label:'لصالحنا',kind:'num',get:r=>r.won,metric:'won'},{label:'ضدنا',kind:'num',get:r=>r.lost,metric:'lost'},{label:'ضمن مهلة الطعن',kind:'num',get:r=>r.appealOpen,metric:'appealOpen'}],
  contracts:[{label:'بلا عقد',kind:'num',get:r=>r.noContract,metric:'noContract'},{label:'الأتعاب (د.ك)',kind:'money',get:r=>r.fees?r.fees.toLocaleString('en-US',{maximumFractionDigits:3}):'',metric:'fees'}],
