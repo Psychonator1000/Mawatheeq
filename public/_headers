@@ -1,0 +1,6 @@
+# Response headers for the published site. The page's own content policy (a meta tag added at build) cannot say who
+# may frame the page, so these stop other sites from showing the app inside a frame and tricking clicks on it.
+/*
+  X-Frame-Options: SAMEORIGIN
+  Content-Security-Policy: frame-ancestors 'self'
+  Strict-Transport-Security: max-age=31536000
