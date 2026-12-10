@@ -15,9 +15,9 @@ function run(text: string, o: RunOpt = {}): string {
   const font = o.head ? HEAD : FONT, size = o.size || 30;
   return `<w:r><w:rPr><w:rFonts w:ascii="${FONT}" w:hAnsi="${FONT}" w:cs="${font}"/>${o.b ? '<w:b/><w:bCs/>' : ''}${o.u ? `<w:u w:val="${o.u}"/>` : ''}<w:sz w:val="${size}"/><w:szCs w:val="${size}"/><w:rtl/></w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r>`;
 }
-type ParaOpt = { jc?: 'center' | 'both' | 'right'; before?: number; after?: number; line?: number; end?: number; start?: number; keep?: boolean };
+type ParaOpt = { jc?: 'center' | 'both' | 'right'; before?: number; after?: number; line?: number; end?: number; start?: number; keep?: boolean; newPage?: boolean; rule?: boolean };
 function para(runs: string, o: ParaOpt = {}): string {
-  return `<w:p><w:pPr>${o.keep ? '<w:keepNext/>' : ''}<w:bidi/><w:spacing w:before="${o.before ?? 0}" w:after="${o.after ?? 60}" w:line="${o.line ?? 276}" w:lineRule="auto"/>${o.start || o.end ? `<w:ind w:start="${o.start || 0}" w:end="${o.end || 0}"/>` : ''}${o.jc ? `<w:jc w:val="${o.jc}"/>` : ''}</w:pPr>${runs}</w:p>`;
+  return `<w:p><w:pPr>${o.keep ? '<w:keepNext/>' : ''}${o.newPage ? '<w:pageBreakBefore/>' : ''}${o.rule ? '<w:pBdr><w:bottom w:val="single" w:sz="8" w:space="1" w:color="000000"/></w:pBdr>' : ''}<w:bidi/><w:spacing w:before="${o.before ?? 0}" w:after="${o.after ?? 60}" w:line="${o.line ?? 276}" w:lineRule="auto"/>${o.start || o.end ? `<w:ind w:start="${o.start || 0}" w:end="${o.end || 0}"/>` : ''}${o.jc ? `<w:jc w:val="${o.jc}"/>` : ''}</w:pPr>${runs}</w:p>`;
 }
 const text = (t: string, o: RunOpt = {}, p: ParaOpt = {}) => para(run(t, o), p);
 /** Several paragraphs from text typed with line breaks; an empty text leaves dotted lines to write on by hand. */
@@ -96,6 +96,34 @@ function noteBody(f: PaperFields): string {
     writeIn('ما قـــدم منـــا:', f.ourSubmissions), writeIn('ما قدم من الخصوم:', f.theirSubmissions),
     writeIn('القــــــــرار:', [f.decision, f.nextDate && 'الجلسة التالية: ' + paperDate(f.nextDate)].filter(Boolean).join(' — ')), gap(240),
     para(run('شكراً للزميل الحاضر أ/ ', { b: true, size: 32, head: true }) + (f.attendedBy ? run(' ' + f.attendedBy + ' ', { u: 'single' }) : run('_'.repeat(28)))),
+    noteBack(),
+  ].join('');
+}
+
+// The back of the note as the office's scans have it (notes of 13/9, 27/9 and 15/11/2023): the same checklist every time,
+// for the court clerk, the lawyer in charge of the file and the advisor in charge of it, each part ruled off from the next.
+function noteBack(): string {
+  const BOX = '\u2610', S = 28, dots = (n: number) => '.'.repeat(n);
+  const head = (t: string, o: ParaOpt = {}) => text(t, { b: true, size: S }, { before: 240, after: 120, ...o });
+  const item = (t: string, box = true, o: ParaOpt = {}) => para(run((box ? BOX + '  ' : '      ') + t, { size: S }), { start: 400, after: 40, line: 360, ...o });
+  const rule = para('', { rule: true, after: 120, line: 240, end: 0 });
+  return [
+    para('', { newPage: true, after: 0 }),
+    head('الزميل إداري المحكمة، فضلا التثبت من التالي:', { before: 600 }),
+    item('1- تعلية الملف بما تم في الجلسة.'), item('2- ترحيل العمل الإداري المطلوب.'), item('3- إحالة الملف إلى سكرتارية المكتب.'),
+    rule,
+    head('الأستاذ الزميل المحامي مسئول الملف، فضلا التثبت من التالي:'),
+    item('1. مراجعة النوتة الخاصة في الجلسة والتثبت من مطابقتها لما تم في الجلسة.'),
+    item('2. مراجعة تعلية إداري المحكمة في نهاية الملف.'),
+    item('3. التثبت من صحة قرار الجلسة حسب بوابة العدل وبرنامج المتابعة والمسجل على الملف.', false),
+    item('4- الأعمال الإدارية المطلوبة: ' + dots(45)),
+    item('5- التثبت من تسجيل الأعمال على البرنامج من قبل إداري المحكمة:'),
+    item(BOX + '  تم التسجيل        /        ' + BOX + '  لم يتم التسجيل ويحال للإداريين.', false, { start: 900 }),
+    rule,
+    head('الأستاذ المستشار مسئول الملف، فضلا الإفادة بالتالي:'),
+    para(run('يحال الملف إلى:   ', { size: S }) + run([BOX + ' الإداريين', BOX + ' الملفات', BOX + ' التنفيذ', BOX + ' الحفظ', BOX + ' آخر: ' + dots(10)].join('   '), { size: S }), { after: 40, line: 360 }),
+    text('وذلك لإجراء التالي: ' + dots(70), { size: S }, { after: 40, line: 360 }),
+    text(dots(95), { size: S }, { after: 40, line: 360 }), text(dots(95), { size: S }, { after: 40, line: 360 }),
   ].join('');
 }
 
