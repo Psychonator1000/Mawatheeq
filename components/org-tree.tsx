@@ -3,7 +3,7 @@ import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Building2,FolderTree,Maximize2,Minus,Monitor,Plus,Smartphone,UsersRound} from 'lucide-react';
 import type {Member} from '@/lib/office';
 import {WORKSPACE_LABELS,rolesLabel,type JobRole} from '@/lib/permissions';
-import {inferRoles,ROLE_ICONS} from './permission-editor';
+import {AREA_ICONS,inferRoles,ROLE_ICONS} from './permission-editor';
 import {normalizeSearch} from '@/lib/case-browse';
 import {isAway,isOnline,nodesBelow,parents,peopleBelow,peopleCount,type TeamArea,type TeamChart} from '@/lib/team';
 import {BOX_W,freeSpot,layoutBoard,obstacles,snap,type Flow} from '@/lib/org-layout';
@@ -138,7 +138,7 @@ export default function OrgTree({members,chart,search,selected,onPick,onPickArea
    <span className="org-meta">{where?.[m.id]&&<PresenceChip p={where[m.id]}/>}{roles.length?rolesLabel(roles):'بلا دور'}{!m.enabled&&' · موقوف'}</span>
    {team>0&&<span className="org-team">مسؤول عن {peopleCount(team)}</span>}{also.length>0&&<span className="org-also">أيضاً في: {also.join('، ')}</span>}
    {target&&<span className="org-drop-label">{drag!.key.startsWith('a:')?'تحته':'يتبعه'}</span>}</button>};
- const areaBox=(a:TeamArea)=>{const key='a:'+a.id,count=peopleBelow(parent,key).size,Icon=a.role==='branch'?Building2:a.role&&ROLE_ICONS[a.role as JobRole]||FolderTree,p=board.at.get(key),target=drag?.target===key;
+ const areaBox=(a:TeamArea)=>{const key='a:'+a.id,count=peopleBelow(parent,key).size,Icon=a.role==='branch'?Building2:a.role&&(ROLE_ICONS[a.role as JobRole]||AREA_ICONS[a.role])||FolderTree,p=board.at.get(key),target=drag?.target===key;
   return <button type="button" key={a.id} data-area={a.name} data-node={key} aria-pressed={selected===key} onPointerDown={e=>start(e,key,true,true)}
    onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onPickArea(a)}}}
    className={'org-box org-area'+(a.role==='branch'?' org-branch':'')+(holder(a)?' org-holder':'')+(selected===key?' on':'')+(target?' drop':'')+(moving.has(key)?' dragging':'')}

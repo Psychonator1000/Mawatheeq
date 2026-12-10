@@ -55,8 +55,12 @@ export const AREA_NAMES: Record<string, string> = {
   translator: 'الترجمة', secretary: 'السكرتارية', receptionist: 'الاستقبال', sessionsClerk: 'إداريو الجلسات', executionClerk: 'إداريو التنفيذ',
   collections: 'التحصيل', callCenter: 'الكول سنتر', accountant: 'المحاسبة', hr: 'الموارد البشرية', archivist: 'الأرشيف', dataEntry: 'إدخال البيانات',
   courier: 'الخارجيات', representative: 'المندوبون', driver: 'السائقون', officeAdmin: 'الشؤون الإدارية', officeBoy: 'الخدمات', developer: 'البرمجيات',
-  networkEngineer: 'الشبكات', itSupport: 'الدعم الفني', engineer: 'الهندسة',
+  networkEngineer: 'الشبكات', itSupport: 'الدعم الفني', engineer: 'الهندسة', development: 'التطوير',
 };
+/** Kinds of section that are no one's job title (owner, 10 December 2026: «add development (tatweer)»). */
+export const AREA_KINDS: { id: string; label: string; hint: string }[] = [
+  { id: 'development', label: 'تطوير', hint: 'قسم التطوير: تطوير العمل والأنظمة وتحسينها.' },
+];
 
 /** The workspace a person or section is in: that of the nearest section above it (itself included) standing for one. */
 export function workspaceOf(parent: Map<string, string>, areas: TeamArea[], key: string): Workspace | null {
