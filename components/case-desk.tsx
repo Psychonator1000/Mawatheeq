@@ -211,7 +211,7 @@ function Roll(p:Props){
   // A line to write on that fits the sitting: the judgment's words at a judgment sitting, the decision otherwise
   // (owner: «it should be already clear what to do»).
   writeIn:forJudgment(r.required)?['منطوق الحكم']:['قرار الجلسة']}))]),formatDate(todayISO()),p.printedBy,true,'جلسة');
- return <Panel title="مواعيد الجلسات (رول)" note="الجلسات القادمة حسب آخر ترحيل لكل قضية، مجمعة باليوم.">
+ return <Panel title="مواعيد الجلسات (سجل)" note="الجلسات القادمة حسب آخر ترحيل لكل قضية، مجمعة باليوم.">
   <div className="roll-top desk-roll-top"><div className="desk-toolbar"><DateField label="تاريخ الجلسة (من)" value={from} onChange={setFrom}/><DateField label="تاريخ الجلسة (إلى)" value={to} onChange={setTo}/>{law.select}<label className="field"><span>نوع الجلسات</span><SelectList aria-label="نوع الجلسات" value={only} onChange={e=>setOnly(e.target.value as SittingVenue)}><option value="">جلسات المحكمة والخبراء</option><option value="court">جلسات المحكمة فقط</option><option value="experts">جلسات الخبراء فقط</option></SelectList></label>{fields.button}{adv.button}</div>
    <div className="roll-count" role="status"><b>{rows.length}</b><span>جلسة ستُطبع</span></div></div>
   {fields.panel}{adv.panel}
@@ -331,7 +331,7 @@ function Judgments(p:Props){
  </Panel>;
 }
 /**
- * «رول الأعمال الإدارية» (owner, 8 December 2026: «add مؤجل - منجز - غير منجز as a filter and add a filter button in main
+ * «سجل الأعمال الإدارية» (owner, 8 December 2026: «add مؤجل - منجز - غير منجز as a filter and add a filter button in main
  * page for it to search for a range in dates»; «where is edary rolls???»): every administrative work of the period across
  * the cases, with its status changed in place, ready to print.
  */
@@ -354,7 +354,7 @@ function AdminRoll(p:Props){
  const line=({c,w}:typeof rows[number])=>[formatDate(w.date),ref(c),parties(c),w.text||'',String(w.lawyer||''),w.followup?formatDate(w.followup):'',statusOf(w)||'بلا حالة'];
  const tones:Record<string,string>={'منجز':'green','مؤجل':'amber','غير منجز':'red'};
  return <Panel title="الأعمال الإدارية" note="كل الأعمال الإدارية في الفترة عبر القضايا. غيّر حالة العمل من هنا مباشرة."
-  actions={p.canExport&&!!rows.length&&<button className="btn" onClick={()=>print(p.canExport,'رول الأعمال الإدارية',[`من ${formatDate(from)} إلى ${formatDate(to)}`,status&&(status==='-'?'بلا حالة':status),who].filter(Boolean).join(' · '),headers,rows.map(line),p.printedBy,[8,9,20,31,11,9,9])}><Printer size={15}/> طباعة</button>}>
+  actions={p.canExport&&!!rows.length&&<button className="btn" onClick={()=>print(p.canExport,'سجل الأعمال الإدارية',[`من ${formatDate(from)} إلى ${formatDate(to)}`,status&&(status==='-'?'بلا حالة':status),who].filter(Boolean).join(' · '),headers,rows.map(line),p.printedBy,[8,9,20,31,11,9,9])}><Printer size={15}/> طباعة</button>}>
   <div className="desk-toolbar"><DateField label="من" value={from} onChange={setFrom}/><DateField label="إلى" value={to} onChange={setTo}/>
    <OfficeSelect label="التاريخ حسب" value={by} onChange={v=>setBy(v as 'date'|'followup')} options={[['date','تاريخ العمل'],['followup','موعد المتابعة']]}/>
    <OfficeSelect label="الحالة" value={status} onChange={setStatus} options={[['',`كل الحالات (${ofWho.length})`],...ADMIN_STATUSES.map(s=>[s,`${s} (${count(s)})`] as [string,string]),['-',`بلا حالة (${count('-')})`]]}/>

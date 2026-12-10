@@ -6,7 +6,7 @@ Seven pages under «أعمال القضايا» in the cases workspace sidebar, 
 | --- | --- |
 | ترحيل الجلسات | Lists the cases whose next sitting falls on the chosen day. The clerk records the decision, plus the next date and time for adjournments, and the sitting is added to the case's sessions log. Posted cases leave the list. |
 | أخطاء الترحيل | Finds these problems automatically:<br>• a sitting date passed without a result<br>• an adjournment without a next date<br>• a next date on a Friday or Saturday, or before the sitting itself<br>• a judgment date that passed with no judgment recorded<br>Missed sittings can be posted from the page. The sidebar shows how many cases have an error. |
-| مواعيد الجلسات (رول) | Sittings in a date range, grouped by day and court, with the last decision and what the court asked for. Can be filtered by lawyer and printed. |
+| مواعيد الجلسات (سجل) | Sittings in a date range, grouped by day and court, with the last decision and what the court asked for. Can be filtered by lawyer and printed. |
 | متابعة الجلسات | The next 7, 14 or 30 days of sittings, showing:<br>• what is required at each one<br>• who is assigned to attend, taken from the hearings in «المهام والجلسات»<br>• how many days are left |
 | كشوف القضايا | A printable statement of the cases for one client, lawyer or court: last decision, next sitting and judgment. |
 | الاستشارات | Consultations linked to a client, with type, subject, requester, the dates they were received and are due, status, answer and fee. «تحويل إلى قضية» moves one to cases under study. |
