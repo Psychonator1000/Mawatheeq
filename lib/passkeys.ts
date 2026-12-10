@@ -4,7 +4,7 @@
 // still works. The «passkey» edge function checks the signature; the database keeps the public keys.
 import { loadBackend } from './supabase-client';
 import { sharedBackend } from './client-api';
-import { adoptSession, passkeyRequest, sessionToken, type LocalUser } from './local-auth';
+import { adoptSession, bindDevice, passkeyRequest, sessionToken, type LocalUser } from './local-auth';
 
 export type Passkey = { id: string; name: string; createdAt: string; lastUsed: string | null };
 type Described = { type: 'public-key'; id: string; transports?: AuthenticatorTransport[] };
@@ -90,6 +90,7 @@ export async function signInWithPasskey(): Promise<LocalUser> {
     credential: { id: cred.id, response: { clientDataJSON: b64url(r.clientDataJSON), authenticatorData: b64url(r.authenticatorData), signature: b64url(r.signature), userHandle: r.userHandle ? b64url(r.userHandle) : '' } } });
   if (!session?.token || !session.user) throw new Error('تعذر بدء الجلسة.');
   adoptSession(session.token);
+  await bindDevice();
   markUsedHere();
   return session.user;
 }

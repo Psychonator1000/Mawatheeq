@@ -2532,3 +2532,24 @@ button.explore-row{all:unset;box-sizing:border-box;width:100%;cursor:pointer;dis
 /* «جاهزة للطباعة» in the secretaries' workspace: one line a paper, its two actions side by side. */
 .ready-print-acts{display:flex;gap:6px;justify-content:flex-end;white-space:nowrap}
 .ready-print-table td small{color:var(--muted-foreground)}
+
+/* «المكاتب والأجهزة» and an employee's devices (owner, 10 December 2026). */
+.devices-dialog{max-width:820px}
+.devices-block{display:grid;gap:6px;padding:10px 0;border-bottom:1px solid var(--line)}
+.devices-block:last-child{border-bottom:0}
+.devices-block h3{display:flex;align-items:center;gap:6px;margin:0;font-size:15px}
+.devices-table td{vertical-align:middle}
+.devices-table td small{color:var(--muted)}
+.devices-acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.devices-chip{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;background:var(--soft,#eee)}
+.devices-chip.main{background:#d8f0dd;color:#185c2a}
+.devices-chip.retired{background:#eee;color:#777}
+.devices-asked{color:#8a5a00}
+.devices-form{display:grid;gap:8px;padding:8px;border:1px solid var(--line);border-radius:8px}
+.devices-picks{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.devices-picks .btn{min-height:26px;padding:1px 8px;font-size:12px}
+.devices-sections{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:4px 12px}
+/* Where a person works from now, in the office's tree: a computer or a phone, an office's network or outside. */
+.org-where{display:inline-flex;align-items:center;gap:3px;margin-inline-end:5px;padding:0 5px;border-radius:999px;font-size:10.5px;line-height:16px;vertical-align:middle}
+.org-where.in{background:rgb(47 158 91/.13);color:#257a47}.org-where.out{background:rgb(201 138 27/.15);color:#946410}
+.org-presence .org-where{margin-inline-start:6px}

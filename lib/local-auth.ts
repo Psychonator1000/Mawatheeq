@@ -14,6 +14,7 @@ let token = '';
 function announce() { window.dispatchEvent(new Event(sessionEvent)); }
 function saveToken(value: string) {
   token = value;
+  if (!value) { device = null; deviceNow = null; }
   if (value) localStorage.setItem(storageKey, value); else { localStorage.removeItem(storageKey); clearBoot(); }
   announce();
 }
@@ -72,10 +73,55 @@ export const ticketRequest = <T = unknown>(action: string, data: Record<string, 
 /** «تحضير الملفات»: a case's papers, their approval and review, the printers' list and the advisors' handovers. */
 export const paperRequest = <T = unknown>(action: string, data: Record<string, unknown> = {}) => sessionRequest<T>('mawatheeq_paper_request', action, data);
 export const mailRequest = <T = unknown>(action: string, data: Record<string, unknown> = {}) => sessionRequest<T>('mawatheeq_mail_request', action, data);
+/**
+ * Full access only from the office (owner, 10 December 2026): this browser's own key, made once and kept here, tells the
+ * server which device the session is on. An employee's first computer at the office becomes his main one; on any other
+ * device, or away from the office, his permissions for outside the office apply (the server decides, on every request).
+ */
+export type DeviceStatus = { status: 'main' | 'other' | 'retired' | 'none'; away: boolean; enforced: boolean; full: boolean; requested: boolean; office: string | null; mobile?: boolean };
+export const deviceEvent = 'mawatheeq-device-status';
+export const deviceRequest = <T = unknown>(action: string, data: Record<string, unknown> = {}) => sessionRequest<T>('mawatheeq_device_request', action, data);
+const deviceKeyName = 'mawatheeq.device.v1';
+let device: { token: string; at: number; status: Promise<DeviceStatus | null> } | null = null, deviceNow: DeviceStatus | null = null;
+function deviceKey(): string {
+  let key = localStorage.getItem(deviceKeyName) || '';
+  if (!/^[a-f0-9]{64}$/.test(key)) {
+    key = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('');
+    localStorage.setItem(deviceKeyName, key);
+  }
+  return key;
+}
+/** What the device shows in employee setup: its system and browser, read from the browser itself. */
+function deviceLabel(): { label: string; mobile: boolean } {
+  const ua = navigator.userAgent;
+  const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const system = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'iPad' : /Android/.test(ua) ? 'Android'
+    : /Windows/.test(ua) ? 'Windows' : /Macintosh/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'جهاز';
+  const browser = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
+  return { label: [system, browser].filter(Boolean).join(' · '), mobile };
+}
+function showDevice(status: DeviceStatus | null) { deviceNow = status; window.dispatchEvent(new Event(deviceEvent)); }
+export const deviceStatus = () => deviceNow;
+/** Ties the session to this browser's device, once a session. Never stops the sign-in: without it the session is limited. */
+export function bindDevice(): Promise<DeviceStatus | null> {
+  const current = token || localStorage.getItem(storageKey) || '';
+  if (!current || isSwitchedSession()) return Promise.resolve(null);
+  if (device?.token === current) {
+    // Seen again (every return to the page): where the device is now, at most once a minute.
+    if (Date.now() - device.at > 60000) { device.at = Date.now(); deviceRequest<DeviceStatus>('status').then(showDevice, () => undefined); }
+    return device.status;
+  }
+  const status = deviceRequest<DeviceStatus>('bind', { key: deviceKey(), ...deviceLabel() }).then(s => { showDevice(s); return s; }, () => { if (device?.token === current) device = null; return null; });
+  device = { token: current, at: Date.now(), status };
+  return status;
+}
+/** Asks an admin to make this device the employee's main one. */
+export async function requestMainDevice(): Promise<void> { showDevice(await deviceRequest<DeviceStatus>('request')); }
 export async function restoreSession(): Promise<LocalUser | null> {
   await checkConfig();
   token = localStorage.getItem(storageKey) || '';
   if (!token) return null;
+  await bindDevice();
   try { return await localRequest<LocalUser>('session'); }
   catch (error) { if (!token) return null; throw error; }
 }
@@ -88,6 +134,7 @@ export async function signIn(username: string, password: string): Promise<LocalU
   if (error || data?.error) throw new Error(data?.error || error?.message || 'تعذر تسجيل الدخول.');
   if (!data?.token || !data?.user) throw new Error('تعذر بدء الجلسة.');
   saveToken(data.token);
+  await bindDevice();
   return data.user as LocalUser;
 }
 export async function signOut(): Promise<void> {

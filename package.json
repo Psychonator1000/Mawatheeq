@@ -38,6 +38,7 @@
     "test:fixed-filter": "node scripts/verify-fixed-filter.mjs",
     "test:reception": "node scripts/verify-reception.mjs",
     "test:papers": "node scripts/verify-case-papers.mjs",
+    "test:devices": "node scripts/verify-device-access.mjs",
     "test:finance": "node --experimental-strip-types scripts/verify-finance.mjs && node scripts/verify-finance-db.mjs"
   },
   "dependencies": {

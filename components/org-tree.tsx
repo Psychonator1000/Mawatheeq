@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {Building2,FolderTree,Maximize2,Minus,Plus,UsersRound} from 'lucide-react';
+import {Building2,FolderTree,Maximize2,Minus,Monitor,Plus,Smartphone,UsersRound} from 'lucide-react';
 import type {Member} from '@/lib/office';
 import {WORKSPACE_LABELS,rolesLabel,type JobRole} from '@/lib/permissions';
 import {inferRoles,ROLE_ICONS} from './permission-editor';
@@ -9,6 +9,11 @@ import {isAway,isOnline,nodesBelow,parents,peopleBelow,peopleCount,type TeamArea
 import {BOX_W,freeSpot,layoutBoard,obstacles,snap,type Flow} from '@/lib/org-layout';
 
 const name=(m:Member)=>m.displayName||m.username;
+/** Where a person works from now (the device he used in the last half hour): a phone or a computer, at an office or not. */
+export type Presence={mobile:boolean;label:string;main:boolean;office:string|null;lastSeen:string};
+export function PresenceChip({p}:{p:Presence}){const Icon=p.mobile?Smartphone:Monitor;
+ return <span className={'org-where'+(p.office?' in':' out')} title={(p.mobile?'هاتف':'كمبيوتر')+(p.label?' ('+p.label+')':'')+(p.main?' · جهازه الرئيسي':'')+' · '+(p.office||'خارج شبكة المكتب')}>
+  <Icon size={11} aria-hidden/>{p.office||'خارج المكتب'}</span>}
 const ZOOM_KEY='mawatheeq.org-zoom.v1',MIN_ZOOM=0.3,MAX_ZOOM=1.5,MARGIN=60;
 const readZoom=()=>{try{const z=Number(localStorage.getItem(ZOOM_KEY));return z>=MIN_ZOOM&&z<=MAX_ZOOM?z:1}catch{return 1}};
 type Line={id:string;d:string;kind:'tree'|'area'|'boss';on:boolean};
@@ -28,7 +33,7 @@ type Drag={key:string;sx:number;sy:number;dx:number;dy:number;moved:boolean;targ
  * lines stand out. The wheel zooms around the pointer, dragging an empty spot moves the board, and a click on a box
  * opens what can be changed for it.
  */
-export default function OrgTree({members,chart,search,selected,onPick,onPickArea,onMove,onPlace,canMove}:{members:Member[];chart:TeamChart;search:string;selected:string;
+export default function OrgTree({members,chart,search,selected,onPick,onPickArea,onMove,onPlace,canMove,where}:{members:Member[];chart:TeamChart;search:string;selected:string;where?:Record<string,Presence>;
  onPick:(m:Member)=>void;onPickArea:(a:TeamArea)=>void;onMove:(node:string,target:string|null)=>void;
  onPlace:(positions:Record<string,[number,number]|null>)=>void;canMove:(m:Member)=>boolean}){
  // The owner account is the program's own administrator, not a person in the office: it stays off the board.
@@ -130,7 +135,7 @@ export default function OrgTree({members,chart,search,selected,onPick,onPickArea
    {team>0&&<UsersRound size={14} aria-hidden className="org-icon"/>}
    {isOnline(chart,m.id)&&(isAway(chart,m.id)?<span className="org-online away" title="البرنامج مفتوح لديه، لكنه بعيد عنه الآن" aria-label="متصل، بعيد"/>:<span className="org-online" title="يعمل على البرنامج الآن" aria-label="متصل الآن"/>)}
    <b>{name(m)}</b><small dir="ltr">{m.username}</small>
-   <span className="org-meta">{roles.length?rolesLabel(roles):'بلا دور'}{!m.enabled&&' · موقوف'}</span>
+   <span className="org-meta">{where?.[m.id]&&<PresenceChip p={where[m.id]}/>}{roles.length?rolesLabel(roles):'بلا دور'}{!m.enabled&&' · موقوف'}</span>
    {team>0&&<span className="org-team">مسؤول عن {peopleCount(team)}</span>}{also.length>0&&<span className="org-also">أيضاً في: {also.join('، ')}</span>}
    {target&&<span className="org-drop-label">{drag!.key.startsWith('a:')?'تحته':'يتبعه'}</span>}</button>};
  const areaBox=(a:TeamArea)=>{const key='a:'+a.id,count=peopleBelow(parent,key).size,Icon=a.role==='branch'?Building2:a.role&&ROLE_ICONS[a.role as JobRole]||FolderTree,p=board.at.get(key),target=drag?.target===key;
