@@ -13,6 +13,16 @@ A general review of the live database, the three server functions, the published
 - **The site could be shown inside another site's frame** (a way to trick clicks). The page's own content policy is a
   meta tag, which cannot set this. `public/_headers` now sends `X-Frame-Options: SAMEORIGIN`,
   `frame-ancestors 'self'` and a one-year HTTPS-only rule. The office server already sent `SAMEORIGIN`.
+- **The live mail function was an old copy** (deployed 17 November). It still trusted the deleted
+  `mawatheeq.pages.dev` address, which anyone could now take, and not `app.mawatheeq.net`. The other two functions had
+  been redeployed on 3 December; this one was missed. It is now redeployed from the repository (version 5) and checked:
+  the office address is answered, the old one refused.
+- **The mail function's server check** looked a name up and then connected by name again, so a name that changed its
+  answer in between could reach an address the check had refused. It now connects to the very address it checked
+  (the certificate is still checked against the server's name), and refuses a name with no IPv4 address.
+- **Old backup tables**: the 54 dated backups taken up to 8 December were dropped (owner's yes, 10 December). The 35
+  from 9 and 10 December, and `_court_map` (used by the app), were kept. The backup names given elsewhere in the docs
+  for those earlier dates no longer exist.
 - **Six dependency advisories in the published bundle's graph** (one high: memory exhaustion in a validation library).
   All came through three form packages that no code imports; they were removed. `pnpm audit --prod` reports none.
 
@@ -38,12 +48,9 @@ A general review of the live database, the three server functions, the published
 ## Open, for the owner to decide
 
 - **Device and office restriction is still off** (waiting for the offices' addresses).
-- **The mail function's server check** resolves only IPv4 addresses and connects by name afterwards, so a name that
-  changes its answer between the two could reach an address the check refused. Connecting to the checked address
-  would close this.
 - **The office-wide sign-in ceiling** (600 tries in 5 minutes) lets someone flooding the sign-in page hold everyone out
   for up to five minutes. A per-address limit needs the address, which the database does not see today.
-- **Old backup tables** (about 50, from November and December) can be dropped once no longer needed.
+- **The backups from 9 and 10 December** can be dropped once that week's imports are settled.
 - **Build and lint tools** still carry advisories (one critical in a process launcher used by the linter). They run
   only on developers' machines and in the build, with the repository's own files, never on the site. Upgrade when
   fixed versions pass the seven-day release age.

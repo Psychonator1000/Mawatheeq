@@ -38,8 +38,12 @@ async function connect(host: string, port: number, tls: boolean) {
   const h = host.toLowerCase();
   const refuse = () => { throw new Error('عنوان خادم البريد أو منفذه غير مسموح.'); };
   if (!PORTS.includes(port) || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h) || /\.(localhost|local|internal|lan|home|arpa)$/.test(h)) refuse();
-  if (/^[\d.]+$/.test(h) ? privateIp(h) : (await Deno.resolveDns(h, 'A').catch(() => [] as string[])).some(privateIp)) refuse();
-  return wrap(tls ? await Deno.connectTls({ hostname: host, port }) : await Deno.connect({ hostname: host, port }), host);
+  const found = /^[\d.]+$/.test(h) ? [h] : await Deno.resolveDns(h, 'A').catch(() => [] as string[]);
+  if (!found.length || found.some(privateIp)) refuse();
+  // The socket goes to the very address checked above, so a name that answers differently a moment later cannot lead
+  // it inside; the certificate is still checked against the server's name.
+  const socket = await Deno.connect({ hostname: found[0], port });
+  return wrap(tls ? await Deno.startTls(socket, { hostname: host }) : socket, host);
 }
 
 // JWT verification is disabled: like «local-files», every action is checked in Postgres against the app's session token.
