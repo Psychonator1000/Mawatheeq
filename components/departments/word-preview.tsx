@@ -6,7 +6,8 @@ import {saveBlob} from '../shared';
 import {collectWord,openWord,printWords,renderWord,resizeText,safeFileName,wordBlob,type WordDoc} from '@/lib/word-preview';
 import {zipFileName} from '@/lib/zip-names';
 
-export type WordItem={id:string;name:string;kind:'claim'|'bundle';blob:Blob};
+/** label: what the paper is, when it is neither the collections' claim nor bundle (a «تحضير الملفات» paper). */
+export type WordItem={id:string;name:string;kind:'claim'|'bundle';blob:Blob;label?:string};
 const KIND_LABEL={claim:'صحيفة الدعوى',bundle:'حافظة مستندات'};
 /** The word each paper's file name ends with, and the folder its batch downloads into (owner, 11 November 2026). */
 export const PAPER={bundle:'حافظة',claim:'صحيفة دعوى'} as const;
@@ -101,7 +102,7 @@ export default function WordPreview({items,onClose,onPrinted,onFinal,extra,folde
    <DialogDescription>{viewOnly||<>{many?`${items.length} مستندات. `:''}انقر على أي نص في الصفحة لتعديله، ثم اطبعه مباشرة أو نزّله نظيفاً كما تراه. الحقول الفارغة نقاط تُكتب باليد.</>}</DialogDescription></DialogHeader>
   <div className={'word-preview'+(many?' many':'')}>
    {many&&<ol className="word-preview-list" aria-label="المستندات">{items.map(it=><li key={it.id} className={it.id===item?.id?'on':''}>
-    <button type="button" onClick={()=>pick(it.id)} aria-current={it.id===item?.id}><b><bdi>{final[it.id]}</bdi></b><small>{KIND_LABEL[it.kind]}{edited.has(it.id)?' · معدّل':''}</small></button></li>)}</ol>}
+    <button type="button" onClick={()=>pick(it.id)} aria-current={it.id===item?.id}><b><bdi>{final[it.id]}</bdi></b><small>{it.label||KIND_LABEL[it.kind]}{edited.has(it.id)?' · معدّل':''}</small></button></li>)}</ol>}
    <div className="word-preview-main">
     <label className="field word-preview-name"><span>اسم ملف Word</span><span className="word-preview-name-row"><input aria-label="اسم ملف Word" value={names[item?.id]??''} maxLength={120} onChange={e=>{const v=e.target.value;setNames(n=>({...n,[item.id]:v}))}} placeholder="اسم الملف"/><em>.docx</em></span></label>
     <div className="word-preview-tools" role="toolbar" aria-label="حجم الخط">

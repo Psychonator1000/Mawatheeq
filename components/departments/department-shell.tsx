@@ -55,14 +55,14 @@ export default function DepartmentWorkspace({workspace,access}:{workspace:Depart
  const unread=counts?.byWorkspace[workspace]||0,[print,setPrint]=useState(false);
  // The secretaries print every paper of «تحضير الملفات» from «جاهزة للطباعة» (owner, 10 December 2026); the batch
  // print of collection files stays in «التحصيل».
- const {ready,refresh:refreshReady}=useReadyPapers(workspace==='secretary'),waiting=ready?.length||0;
+ const {ready,printed,refresh:refreshReady}=useReadyPapers(workspace==='secretary'),waiting=ready?.length||0;
  return <main className={'department-shell theme-'+workspace} dir="rtl"><header className="department-topbar"><div className="department-brand"><BrandLogo/><span>مواثيق <small>{meta.name}</small></span></div><div className="actions">{workspace!=='files'&&workspace!=='reception'&&<MailBell workspace={workspace}/>}<PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/><AccountMenu/></div></header>
  <div className={'department-content'+(DESKS.includes(workspace)&&!mail?' desk-page':'')}>{(mailOk||workspace==='secretary')&&<div className="department-tabs view-switch mail-switch" role="group" aria-label="صفحات المساحة"><button className={'btn '+(!mail&&!print?'primary':'')} aria-pressed={!mail&&!print} onClick={()=>{setMail(null);setPrint(false)}}>{meta.name}</button>
  {workspace==='secretary'&&<button className={'btn '+(print&&!mail?'primary':'')} aria-pressed={print&&!mail} onClick={()=>{setMail(null);setPrint(true)}}>جاهزة للطباعة{waiting>0&&<span className="nav-count alert" aria-label={waiting+' بانتظار الطباعة'}>{waiting}</span>}</button>}{mailOk&&<button className={'btn '+(mail?'primary':'')} aria-pressed={!!mail} onClick={()=>{setPrint(false);setMail({id:''})}}><Mail size={15}/> البريد{unread>0&&<span className="nav-count">{unread}</span>}</button>}</div>}
  {mail?<Suspense fallback={<StatusMessage loading error=""/>}><MailPage key={mail.id} workspace={workspace} focusId={mail.id}/></Suspense>:<><StatusMessage loading={loading} error={error}/>{!loading&&!error&&<Suspense fallback={<StatusMessage loading error=""/>}>
  {!access.canEdit&&<p className="notice">حسابك للقراءة فقط في هذه المساحة.</p>}
  {workspace==='secretary'&&context&&!print&&<Secretary items={work} context={context} records={cases} onChanged={refresh} onOpenCase={setSelected}/>}
- {workspace==='secretary'&&print&&<ReadyToPrint ready={ready} refresh={refreshReady}/>}
+ {workspace==='secretary'&&print&&<ReadyToPrint ready={ready} printed={printed} refresh={refreshReady}/>}
  {workspace==='collections'&&<Collections key={version} cases={cases} access={access}/>}
  {workspace==='accounting'&&<Accounting key={version} cases={cases} access={access}/>}
  {workspace==='hr'&&<HR key={version} access={access}/>}

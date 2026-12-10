@@ -23,6 +23,7 @@ for (const file of files) await db.exec(fs.readFileSync('supabase/migrations/' +
 // Run again: the migration is safe to repeat.
 await db.exec(fs.readFileSync('supabase/migrations/20270120000000_case_papers.sql', 'utf8'));
 await db.exec(fs.readFileSync('supabase/migrations/20270121000000_note_send_to_print.sql', 'utf8'));
+await db.exec(fs.readFileSync('supabase/migrations/20270123000000_printed_papers.sql', 'utf8'));
 await db.query("insert into mawatheeq_private.accounts(username,password_hash,must_change_password) values('admin',extensions.crypt($1,extensions.gen_salt('bf',4)),false)", ['Fixture-password-123']);
 await db.exec("insert into public.mawatheeq_members(user_id,role) select id,'owner' from mawatheeq_private.accounts;set role anon");
 const rpc = async (name, args) => (await db.query(`select public.${name}(${args.map((_, i) => '$' + (i + 1)).join(',')}) result`, args)).rows[0].result;
@@ -100,6 +101,15 @@ assert.deepEqual((await paper(advisorB.token, 'inbox')).ready, [], 'Not a printe
 b = await paper(clerk.token, 'printed', { id: b.id });
 assert.equal(b.status, 'printed'); assert.equal(b.printedBy, 'clerk');
 assert.deepEqual((await paper(clerk.token, 'inbox')).ready, []);
+{const done=(await paper(clerk.token, 'inbox')).printed;
+ assert.deepEqual(done.map(x => [x.id, x.kind]), [[b.id, b.kind], [note.id, 'note']], 'What was printed, newest first, with its kind');
+ assert.ok(done.every(x => x.printedAt && x.printedBy === 'clerk'), 'When and by whom');
+ assert.deepEqual((await paper(advisorB.token, 'inbox')).printed, [], 'Only those who print see the list');}
+{const found=await paper(clerk.token, 'printed_search', { q: '111222333' });
+ assert.deepEqual(found.map(x => x.id), [b.id, note.id], 'Searched by the case, every print of its papers');
+ assert.deepEqual((await paper(clerk.token, 'printed_search', { q: '111222333', kind: 'note' })).map(x => x.id), [note.id], 'Of one kind');
+ assert.deepEqual(await paper(clerk.token, 'printed_search', { q: 'لا يوجد' }), [], 'Nothing printed for it');
+ await assert.rejects(() => paper(advisorB.token, 'printed_search', { q: '111222333' }), e => e.code === '42501', 'Only those who print');}
 // Changed after printing by the case's people, it goes back to draft.
 b = await paper(advisorA.token, 'save', { paper: { id: b.id, revision: b.revision, fields: { rows: [] } } });
 assert.equal(b.status, 'draft'); assert.equal(b.log.at(-1).action, 'reopen');

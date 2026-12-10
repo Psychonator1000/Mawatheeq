@@ -44,7 +44,7 @@ function table(widths: number[], rows: Cell[][], o: TableOpt = {}): string {
   return `<w:tbl><w:tblPr><w:bidiVisual/><w:tblW w:w="${total}" w:type="dxa"/>${o.jc ? '<w:jc w:val="center"/>' : ''}${o.spacing ? `<w:tblCellSpacing w:w="${o.spacing}" w:type="dxa"/>` : ''}${tb}<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:start w:w="${mar}" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/><w:end w:w="${mar}" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${widths.map(w => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${tr}</w:tbl>`;
 }
 const gap = (after = 120) => para('', { after, line: 200 });
-const named = (ps: Party[]) => ps.filter(p => p.name.trim() || p.role.trim());
+const named = (ps: Party[]) => (ps || []).filter(p => p.name.trim() || p.role.trim());
 /** «السادة/» for a company or several people, «السيد/» otherwise, unless the name already says it. */
 function honorific(ps: Party[]): string {
   const names = named(ps).map(p => p.name.trim());

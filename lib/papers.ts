@@ -38,6 +38,8 @@ export type Paper = {
 };
 export type PaperInbox = {
   manager: boolean; printer: boolean; approve: Paper[]; review: Paper[]; returned: Paper[]; ready: Paper[]; waiting: Paper[];
+  /** For those who print: every print of the last 30 days, newest first (printedAt and printedBy are those of the print). */
+  printed?: Paper[];
   handovers: { id: number; from: string; starts: string; ends: string | null; note: string }[]; stamp: string | null;
 };
 export type Handover = { id: number; from: Person; to: Person; starts: string; ends: string | null; note: string; status: 'pending' | 'active' | 'declined' | 'ended'; live: boolean; createdAt: string };

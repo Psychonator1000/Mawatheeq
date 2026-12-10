@@ -28,7 +28,7 @@ export type PapersMeta={manager:boolean;canEdit:boolean;approver:Person|null;rev
 export async function paperWord(p:{id:string;kind:PaperKind;fields?:PaperFields;sittingDate?:string|null}):Promise<WordItem>{
  const PizZip=(await import('pizzip')).default,tpl=await getWordTemplate('bundle');
  const bytes=paperDocx(PizZip as never,tpl,p.kind,p.fields!);
- return {id:p.id,name:paperFileName(p),kind:'bundle',blob:new Blob([bytes as BlobPart],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'})};
+ return {id:p.id,name:paperFileName(p),kind:'bundle',label:KIND_LABEL[p.kind],blob:new Blob([bytes as BlobPart],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'})};
 }
 const when=(iso:string)=>{const d=new Date(iso);return Number.isNaN(+d)?'':new Intl.DateTimeFormat('ar-KW',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'}).format(d)};
 

@@ -66,9 +66,10 @@ export default function PapersInbox({userId}:{userId:string}){
    {group('جاهزة للطباعة',box.ready,p=><span className="prep-acts"><button type="button" className="btn" disabled={busy===p.id} onClick={()=>void show(p)}>{busy===p.id?<LoaderCircle className="spin" size={14}/>:<Eye size={14}/>} معاينة وطباعة</button>
     <button type="button" className="btn" onClick={()=>void printed(p)}><Printer size={14}/> تمت</button></span>)}
    {group('أرسلتها وتنتظر',box.waiting)}
-   <div className="mail-panel-foot"><button type="button" className="btn" onClick={()=>{setOpen(false);setDialog('handover')}}><Handshake size={15}/> تسليم العمل لزميل</button>
-    {box.manager&&<button type="button" className="btn" onClick={()=>{setOpen(false);setDialog('settings')}}><UserRoundCog size={15}/> المعتمد والمراجع</button>}</div>
+   {box.manager&&<div className="mail-panel-foot"><button type="button" className="btn" onClick={()=>{setOpen(false);setDialog('settings')}}><UserRoundCog size={15}/> المعتمد والمراجع</button></div>}
   </PopoverContent></Popover>,slot)}
+  {/* Handing work over stands on its own in the header (owner, 10 December 2026: «this button should be standalone»). */}
+  {createPortal(<button type="button" className="icon-btn notice-trigger handover-trigger" aria-label={box.handovers.length?`تسليم العمل لزميل: ${box.handovers.length} بانتظار تأكيدك`:'تسليم العمل لزميل'} title="تسليم العمل لزميل" onClick={()=>setDialog('handover')}><Handshake/>{box.handovers.length>0&&<span className="notice-count urgent" aria-hidden="true">{box.handovers.length}</span>}</button>,slot)}
   {preview&&<Suspense fallback={null}><WordPreview items={[preview.item]} onClose={()=>setPreview(null)} onPrinted={()=>{if(preview.paper.status==='ready')void printed(preview.paper)}}/></Suspense>}
   {dialog==='handover'&&<HandoverDialog userId={userId} onClose={()=>{setDialog(null);void refresh()}}/>}
   {dialog==='settings'&&<SettingsDialog onClose={()=>setDialog(null)}/>}</>;
@@ -83,6 +84,7 @@ function HandoverDialog({userId,onClose}:{userId:string;onClose:()=>void}){
  useEffect(()=>{void load()},[load]);
  async function send(){setBusy(true);try{await paperRequest('handover_create',form);toast.success('أُرسل التسليم. يبدأ حين يؤكده الزميل.');setForm(f=>({...f,to:'',note:''}));void load()}catch(e){toast.error((e as Error).message)}finally{setBusy(false)}}
  async function end(id:number){try{await paperRequest('handover_end',{id});void load()}catch(e){toast.error((e as Error).message)}}
+ async function answer(id:number,accept:boolean){try{await paperRequest('handover_answer',{id,accept});toast.success(accept?'استلمت العمل. تظهر لك قضاياه الآن؛ أعد فتح الصفحة لتراها في القوائم.':'اعتذرت عن الاستلام');void load()}catch(e){toast.error((e as Error).message)}}
  const others=(data?.people||[]).filter(p=>p.id!==form.from);
  return <Dialog open onOpenChange={o=>{if(!o)onClose()}}><DialogContent dir="rtl" className="office-dialog prep-dialog">
   <DialogHeader><DialogTitle><Handshake size={18}/> تسليم العمل لزميل</DialogTitle><DialogDescription>يرى الزميل قضاياك وأوراقها كأنها له طوال المدة، بعد أن يؤكد الاستلام. ينتهي التسليم في تاريخ العودة أو حين تنهيه.</DialogDescription></DialogHeader>
@@ -95,7 +97,8 @@ function HandoverDialog({userId,onClose}:{userId:string;onClose:()=>void}){
    <div className="actions"><button type="button" className="btn primary" disabled={busy||!form.to} onClick={()=>void send()}>{busy?<LoaderCircle className="spin" size={15}/>:<Handshake size={15}/>} إرسال للزميل ليؤكد</button>{!form.to&&<small className="muted">اختر الزميل المستلم.</small>}</div>
    {data.list.length>0&&<table className="office-table prep-table"><thead><tr><th>المُسلِّم</th><th>المستلم</th><th>المدة</th><th>الحالة</th><th><span className="sr-only">إنهاء</span></th></tr></thead><tbody>
     {data.list.map(h=><tr key={h.id}><td>{h.from.name}</td><td>{h.to.name}</td><td className="mono">{paperDate(h.starts)}{h.ends?' — '+paperDate(h.ends):''}</td><td>{h.live?'قائم الآن':STATUS[h.status]}</td>
-     <td>{(h.status==='pending'||h.status==='active')&&<button type="button" className="btn" onClick={()=>void end(h.id)}>إنهاء</button>}</td></tr>)}</tbody></table>}</>}
+     <td className="prep-acts">{h.status==='pending'&&h.to.id===userId&&<><button type="button" className="btn primary" onClick={()=>void answer(h.id,true)}><Check size={14}/> استلام</button><button type="button" className="btn" onClick={()=>void answer(h.id,false)}><X size={14}/> اعتذار</button></>}
+      {(h.status==='pending'||h.status==='active')&&h.to.id!==userId&&<button type="button" className="btn" onClick={()=>void end(h.id)}>إنهاء</button>}{h.status==='active'&&h.to.id===userId&&<button type="button" className="btn" onClick={()=>void end(h.id)}>إنهاء</button>}</td></tr>)}</tbody></table>}</>}
  </DialogContent></Dialog>;
 }
 
