@@ -2529,3 +2529,6 @@ button.explore-row{all:unset;box-sizing:border-box;width:100%;cursor:pointer;dis
  :root:root:root .nav-fill .nav-block .nav-button>svg{width:18px;height:18px}
  :root:root:root .nav-fill .nav-block>.nav-section{height:clamp(26px,calc(var(--nav-row) - 11px),33px);box-sizing:border-box;padding-top:calc(clamp(26px,calc(var(--nav-row) - 11px),33px) - 19px)!important;padding-bottom:0!important;font-size:12px}
 }
+/* «جاهزة للطباعة» in the secretaries' workspace: one line a paper, its two actions side by side. */
+.ready-print-acts{display:flex;gap:6px;justify-content:flex-end;white-space:nowrap}
+.ready-print-table td small{color:var(--muted-foreground)}

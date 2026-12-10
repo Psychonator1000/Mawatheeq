@@ -1,6 +1,6 @@
 import {Eye,EyeOff,Lock,MousePointerClick,UserRound,Briefcase,Scale,BookOpenCheck,LayoutDashboard,FileSearch,MessagesSquare,PauseCircle,FileX,ShieldCheck,Search,ClipboardCheck,TriangleAlert,
  Building2,ChartNoAxesCombined,BarChart3,Mail,FolderOpen,CalendarClock,CalendarCheck,CalendarDays,CheckCheck,ClipboardList,Landmark,FileText,MessageCircle,
- Gavel,Layers,History,Clock3,HandCoins,Wallet,Users,Tag,FileSignature,Copy} from 'lucide-react';
+ Gavel,Layers,History,Clock3,HandCoins,Wallet,Users,Tag,FileSignature,Copy,BriefcaseBusiness} from 'lucide-react';
 import BrandLogo from './brand-logo';
 import {ACCOUNT_KINDS,DEFAULT_TEMPLATE,VIEW_ITEMS,VIEW_TEMPLATES,itemGranted,itemMode,nextItemMode,viewMode,withItemMode,type AccountKind,type ViewItem,type ViewMode,type ViewSettings} from '@/lib/view-map';
 import type {Permissions} from '@/lib/permissions';
@@ -18,10 +18,10 @@ const cards=VIEW_ITEMS.filter(i=>i.kind==='card'),fieldsOf=(card:string)=>VIEW_I
 const ICONS:Record<string,typeof Eye>={'page:overview':LayoutDashboard,'page:cases':Scale,'page:study':FileSearch,'page:consultations':MessagesSquare,'page:stayed':PauseCircle,
  'page:noContract':FileX,'page:verification':ShieldCheck,'page:conflicts':Search,'page:daily':ClipboardCheck,'page:postingErrors':TriangleAlert,'page:clients':Building2,
  'page:summary':ChartNoAxesCombined,'page:analytics':BarChart3,'ws:mail':Mail,'page:paper':FolderOpen,'page:posting':CalendarClock,'page:followup':CalendarCheck,
- 'page:deadlines':CalendarDays,'page:work':CheckCheck,'page:roll':ClipboardList,'page:judgments':Landmark,'page:statements':FileText,'ws:chat':MessageCircle};
-const SIDE:[string,string[]][]=[['',['page:overview']],['القضايا',['page:cases','page:study','page:consultations','page:stayed','page:noContract','page:verification','page:conflicts']],
+ 'page:deadlines':CalendarDays,'page:work':CheckCheck,'page:roll':ClipboardList,'page:adminWork':BriefcaseBusiness,'page:judgments':Landmark,'page:statements':FileText,'ws:chat':MessageCircle};
+const SIDE:[string,string[]][]=[['',['page:overview']],['القضايا',['page:cases','page:roll','page:adminWork','page:study','page:consultations','page:stayed','page:noContract','page:verification','page:conflicts']],
  ['الجلسات والمواعيد',['page:daily','page:postingErrors']],['الموكلون والتقارير',['page:clients','page:summary','page:analytics']],['بريدي وملفاتي',['ws:mail','page:paper']]];
-const INSIDE:[string,string[]][]=[['من «مهام اليوم والتقرير»',['page:posting','page:followup','page:deadlines','page:work']],['من أزرار «سجل الأحكام»',['page:roll','page:judgments','page:statements']]];
+const INSIDE:[string,string[]][]=[['من «مهام اليوم والتقرير»',['page:posting','page:followup','page:deadlines','page:work']],['من أزرار «سجل الأحكام»',['page:judgments','page:statements']]];
 const byId=(id:string)=>VIEW_ITEMS.find(i=>i.id===id)!;
 // The case window's side list as it really is (components/case-detail.tsx), in its groups and with its icons, and the
 // icons of the cards of «بيانات القضية» (owner, 8 December 2026: «see this screen? add it in the permission section»).

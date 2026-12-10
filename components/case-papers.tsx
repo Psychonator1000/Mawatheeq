@@ -1,8 +1,9 @@
 'use client';
 // «تحضير الملفات» in the case window (owner, 9 December 2026): each kind of paper has its tab; a tab lists that kind's
-// papers of the case and opens one to write. A note is ready at once, and what happened at the sitting is written on
-// screen after it (in place of the blue handwriting) and saved into the case's sessions; the other papers go to be
-// approved and reviewed, then the secretaries print them.
+// papers of the case and opens one to write. A note, once written, is sent straight to the secretaries' «ready to
+// print» list (owner, 10 December 2026: «just like the hafza and mothakera but without their additional steps»), and
+// what happened at the sitting is written on screen after it (in place of the blue handwriting) and saved into the
+// case's sessions; the other papers go to be approved and reviewed, then the secretaries print them.
 import {lazy,Suspense,useEffect,useState} from 'react';
 import {ArrowDown,ArrowUp,CheckCheck,Eye,Gavel,LoaderCircle,Plus,Printer,RotateCcw,Save,Send,ShieldCheck,Trash2,X} from 'lucide-react';
 import {toast} from 'sonner';
@@ -63,7 +64,7 @@ export default function CasePapers({kind,c,papers,meta,userName,people,canSchedu
   try{const fields=newFields(kind,{...c,clientEntityName:c.clientEntityName},level,nextSitting());
    if(kind==='note')fields.attendedBy='';
    const p=await paperRequest<Paper>('save',{paper:{caseId:c.id,kind,title:fields.title,sittingDate:fields.sittingDate,fields}});
-   put(p);setOpenId(p.id);toast.success(kind==='note'?'أُنشئت النوتة وهي جاهزة للطباعة':'أُنشئت المسودة')}
+   put(p);setOpenId(p.id);toast.success(kind==='note'?'أُنشئت النوتة؛ أرسلها للطباعة حين تكتمل':'أُنشئت المسودة')}
   catch(e){toast.error((e as Error).message)}finally{setBusy('')}
  }
  const dirty=!!open&&!!draft&&(JSON.stringify(draft.fields)!==JSON.stringify(open.fields)||draft.title!==open.title||(draft.sittingDate||'')!==(open.sittingDate||''));
@@ -78,7 +79,7 @@ export default function CasePapers({kind,c,papers,meta,userName,people,canSchedu
   if(!open)return;const saved=await save(true);if(!saved)return;
   setBusy(action);
   try{const p=await paperRequest<Paper>(action,{id:saved.id,revision:saved.revision,note});put(p);
-   toast.success({send:'أُرسلت إلى '+(p.approver?.name||'المعتمد')+' لاعتمادها',approve:'اعتُمدت وأُرسلت إلى '+(p.reviewer?.name||'المراجع')+' لمراجعتها',review:'رُوجعت وأصبحت جاهزة للطباعة؛ تظهر للسكرتارية',return:'أُعيدت إلى كاتبها مع ملاحظتك',printed:'سُجلت طباعتها'}[action]);setReturning('')}
+   toast.success({send:p.kind==='note'?'أُرسلت للطباعة؛ تظهر للسكرتارية':'أُرسلت إلى '+(p.approver?.name||'المعتمد')+' لاعتمادها',approve:'اعتُمدت وأُرسلت إلى '+(p.reviewer?.name||'المراجع')+' لمراجعتها',review:'رُوجعت وأصبحت جاهزة للطباعة؛ تظهر للسكرتارية',return:'أُعيدت إلى كاتبها مع ملاحظتك',printed:'سُجلت طباعتها'}[action]);setReturning('')}
   catch(e){toast.error((e as Error).message)}finally{setBusy('')}
  }
  async function assign(k:'approver'|'reviewer',id:string){
@@ -121,9 +122,14 @@ export default function CasePapers({kind,c,papers,meta,userName,people,canSchedu
  const set=<K extends keyof PaperFields>(k:K,v:PaperFields[K])=>setDraft(d=>d&&{...d,fields:{...d.fields,[k]:v}});
  const f=draft?.fields;
  const status=open?.status;
+ // Every paper is printed by the secretaries (owner, 10 December 2026: «all here applies for the secretaire»): until it is
+ // ready to print, the case window only shows it.
+ const printable=status==='ready'||status==='printed';
  // Who may write now (the server checks the same): anyone on the case for a note; the case's people for a draft, the
  // approver or reviewer at their turn, the managers always. Writing after approval sends it back to be approved again.
  const canWrite=!!open&&(kind==='note'||meta.canEdit||meta.manager||(status==='approval'&&open.approver?.name===userName)||(status==='review'&&open.reviewer?.name===userName));
+ // Who approves and reviews: the writer chooses while it is a draft (owner, 10 December 2026), a manager at any time.
+ const canAssign=meta.manager||(status==='draft'&&canWrite&&people.length>0);
  const myTurn=(who:Person|null)=>meta.manager||who?.name===userName;
  const needs=f?paperNeeds(kind,f):[];
  const label=KIND_LABEL[kind];
@@ -133,23 +139,24 @@ export default function CasePapers({kind,c,papers,meta,userName,people,canSchedu
    {kind!=='note'&&!meta.canEdit&&<Needs items={['حسابك للقراءة فقط؛ إنشاء الأوراق لمن يعدّل القضايا']}/>}
    {mine.length?<ul>{mine.map(p=><li key={p.id}><button type="button" className={'paper-line'+(p.id===openId?' on':'')} aria-current={p.id===openId} onClick={()=>{if(dirty&&!confirm('لم تُحفظ تغييراتك. الانتقال دون حفظ؟'))return;setOpenId(p.id)}}>
     <b>{p.kind==='note'?'جلسة '+(p.sittingDate?paperDate(p.sittingDate):'بلا تاريخ'):p.title||label}</b>
-    <small>{p.createdBy.name} · {when(p.updatedAt)}</small>{p.kind!=='note'&&<span className={'tag '+STATUS_TONE[p.status]}>{STATUS_LABEL[p.status]}</span>}</button></li>)}</ul>
+    <small>{p.createdBy.name} · {when(p.updatedAt)}</small><span className={'tag '+STATUS_TONE[p.status]}>{STATUS_LABEL[p.status]}</span></button></li>)}</ul>
     :<p className="muted">لا توجد أوراق من هذا النوع بعد.</p>}
   </aside>
   {open&&f&&draft?<section className="paper-edit" aria-label={label}>
    <header className="paper-bar">
-    <div className="paper-state">{kind==='note'?<span className="tag green">جاهزة للطباعة</span>:<span className={'tag '+STATUS_TONE[open.status]}>{STATUS_LABEL[open.status]}</span>}
-     {kind!=='note'&&<span className="paper-who">المعتمد: {meta.manager?<select aria-label="المعتمد" value={open.approver?.id||''} disabled={!!busy} onChange={e=>void assign('approver',e.target.value)}><option value="">—</option>{people.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>:<b>{open.approver?.name||meta.approver?.name||'—'}</b>}
-      {' · '}المراجع: {meta.manager?<select aria-label="المراجع" value={open.reviewer?.id||''} disabled={!!busy} onChange={e=>void assign('reviewer',e.target.value)}><option value="">—</option>{people.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>:<b>{open.reviewer?.name||meta.reviewer?.name||'—'}</b>}</span>}
+    <div className="paper-state"><span className={'tag '+STATUS_TONE[open.status]}>{STATUS_LABEL[open.status]}</span>
+     {kind!=='note'&&<span className="paper-who">المعتمد: {canAssign?<select aria-label="المعتمد" value={open.approver?.id||''} disabled={!!busy} onChange={e=>void assign('approver',e.target.value)}><option value="">—</option>{people.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>:<b>{open.approver?.name||meta.approver?.name||'—'}</b>}
+      {' · '}المراجع: {canAssign?<select aria-label="المراجع" value={open.reviewer?.id||''} disabled={!!busy} onChange={e=>void assign('reviewer',e.target.value)}><option value="">—</option>{people.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>:<b>{open.reviewer?.name||meta.reviewer?.name||'—'}</b>}</span>}
      {open.lastNote?.action==='return'&&open.status==='draft'&&<span className="paper-returned" role="note">أعادها {open.lastNote.by}: {open.lastNote.note}</span>}</div>
     <div className="paper-actions">
      {canWrite&&<button type="button" className="btn" disabled={!dirty||!!busy} onClick={()=>void save()}>{busy==='save'?<LoaderCircle className="spin" size={15}/>:<Save size={15}/>} حفظ</button>}
-     <button type="button" className="btn" disabled={!!busy} onClick={()=>void showWord()} title="معاينة الورقة كما تُطبع، ثم الطباعة أو تنزيل Word">{busy==='word'?<LoaderCircle className="spin" size={15}/>:<Eye size={15}/>} معاينة وطباعة</button>
+     <button type="button" className="btn" disabled={!!busy} onClick={()=>void showWord()} title={printable?'معاينة الورقة كما تُطبع، ثم الطباعة أو تنزيل Word':'معاينة الورقة كما تُطبع؛ تطبعها السكرتارية حين تصبح جاهزة للطباعة'}>{busy==='word'?<LoaderCircle className="spin" size={15}/>:<Eye size={15}/>} {printable?'معاينة وطباعة':'معاينة'}</button>
+     {kind==='note'&&status==='draft'&&canWrite&&<button type="button" className="btn primary" disabled={!!busy} title="تظهر للسكرتارية في «جاهزة للطباعة»" onClick={()=>void step('send')}><Send size={15}/> إرسال للطباعة</button>}
      {kind!=='note'&&status==='draft'&&canWrite&&<button type="button" className="btn primary" disabled={!!busy||needs.length>0} onClick={()=>void step('send')}><Send size={15}/> إرسال للاعتماد</button>}
      {status==='approval'&&myTurn(open.approver)&&<button type="button" className="btn primary" disabled={!!busy} onClick={()=>void step('approve')}><ShieldCheck size={15}/> اعتماد</button>}
      {status==='review'&&myTurn(open.reviewer)&&<button type="button" className="btn primary" disabled={!!busy} onClick={()=>void step('review')}><CheckCheck size={15}/> تمت المراجعة</button>}
      {((status==='approval'&&myTurn(open.approver))||(status==='review'&&myTurn(open.reviewer)))&&<button type="button" className="btn" disabled={!!busy} onClick={()=>setAsking(true)}><RotateCcw size={15}/> إعادة للتعديل</button>}
-     {kind!=='note'&&status==='ready'&&<button type="button" className="btn" disabled={!!busy} onClick={()=>void step('printed')}><Printer size={15}/> تمت الطباعة</button>}
+     {status==='ready'&&<button type="button" className="btn" disabled={!!busy} onClick={()=>void step('printed')}><Printer size={15}/> تمت الطباعة</button>}
      {(meta.manager||(open.mine&&(status==='draft'||kind==='note')))&&<button type="button" className="icon-btn danger" aria-label="حذف الورقة" title="حذف الورقة" disabled={!!busy} onClick={()=>void remove()}><Trash2 size={15}/></button>}
     </div>
     {kind!=='note'&&status==='draft'&&<Needs items={needs.map(n=>'اكتب '+n)}/>}
@@ -186,7 +193,7 @@ export default function CasePapers({kind,c,papers,meta,userName,people,canSchedu
    </fieldset>
    {!!open.log?.length&&<details className="paper-log"><summary>سجل الورقة ({open.log.length})</summary><ol>{open.log.map((l,i)=><li key={i}><b>{l.by}</b> {ACTION_LABEL[l.action]||l.action} · {when(l.at)}{l.note?<q>{l.note}</q>:null}</li>)}</ol></details>}
   </section>:<p className="muted paper-empty">{mine.length?'اختر ورقة لعرضها.':'أنشئ '+label+' من الزر أعلاه؛ تُملأ بيانات القضية تلقائياً ويمكن تعديل كل شيء.'}</p>}
-  {preview&&<Suspense fallback={null}><WordPreview items={[preview]} onClose={()=>setPreview(null)} onPrinted={()=>{if(open&&open.kind!=='note'&&open.status==='ready')void step('printed')}}/></Suspense>}
+  {preview&&<Suspense fallback={null}><WordPreview items={[preview]} viewOnly={printable?undefined:'معاينة فقط: تُطبع الورقة لدى السكرتارية بعد إرسالها'+(kind==='note'?' للطباعة':' واعتمادها ومراجعتها')+'، حين تظهر لهم في «جاهزة للطباعة».'} onClose={()=>setPreview(null)} onPrinted={()=>{if(open&&open.status==='ready')void step('printed')}}/></Suspense>}
  </div>;
 }
 

@@ -22,6 +22,7 @@ const files = fs.readdirSync('supabase/migrations').filter(x => x.endsWith('.sql
 for (const file of files) await db.exec(fs.readFileSync('supabase/migrations/' + file, 'utf8'));
 // Run again: the migration is safe to repeat.
 await db.exec(fs.readFileSync('supabase/migrations/20270120000000_case_papers.sql', 'utf8'));
+await db.exec(fs.readFileSync('supabase/migrations/20270121000000_note_send_to_print.sql', 'utf8'));
 await db.query("insert into mawatheeq_private.accounts(username,password_hash,must_change_password) values('admin',extensions.crypt($1,extensions.gen_salt('bf',4)),false)", ['Fixture-password-123']);
 await db.exec("insert into public.mawatheeq_members(user_id,role) select id,'owner' from mawatheeq_private.accounts;set role anon");
 const rpc = async (name, args) => (await db.query(`select public.${name}(${args.map((_, i) => '$' + (i + 1)).join(',')}) result`, args)).rows[0].result;
@@ -52,14 +53,22 @@ await assert.rejects(() => paper(advisorA.token, 'save_settings', { approver: id
 await paper(admin.token, 'save_settings', { approver: id('chief'), reviewer: id('chief') });
 assert.equal((await paper(advisorA.token, 'settings')).reviewer.name, 'chief');
 
-// A note is ready at once and anyone who sees the case may fill it; others may not see it.
-const note = await paper(viewer.token, 'save', { paper: { caseId: 'paper-case', kind: 'note', title: 'نوتة حضور', sittingDate: '2026-12-10', fields: { requests: 'نطلب أجلاً' } } });
+// A note is a draft until it is sent; sent, it is ready to print at once (no approval or review). Anyone who sees the
+// case may fill it; others may not see it.
+const draftNote = await paper(viewer.token, 'save', { paper: { caseId: 'paper-case', kind: 'note', title: 'نوتة حضور', sittingDate: '2026-12-10', fields: { requests: 'نطلب أجلاً' } } });
+assert.equal(draftNote.status, 'draft', 'A new note waits to be sent');
+assert.deepEqual((await paper(clerk.token, 'inbox')).ready, [], 'The secretaries do not see an unsent note');
+const note = await paper(viewer.token, 'send', { id: draftNote.id, revision: draftNote.revision });
 assert.equal(note.status, 'ready', 'A note needs no approval');
+assert.deepEqual((await paper(clerk.token, 'inbox')).ready.map(x => x.id), [note.id], 'Sent, it is in the secretaries\' list');
 await assert.rejects(() => paper(advisorB.token, 'get', { id: note.id }), e => e.code === '42501', 'Not his case');
 await assert.rejects(() => paper(viewer.token, 'save', { paper: { caseId: 'paper-case', kind: 'bundle', fields: {} } }), e => e.code === '42501', 'Read-only accounts make notes only');
 const noteAfter = await paper(advisorA.token, 'save', { paper: { id: note.id, revision: note.revision, fields: { requests: 'نطلب أجلاً', decision: 'تأجيل' } } });
-assert.equal(noteAfter.status, 'ready');
-await assert.rejects(() => paper(advisorA.token, 'save', { paper: { id: note.id, revision: note.revision, fields: {} } }), e => e.code === 'PT409', 'A stale copy is refused');
+assert.equal(noteAfter.status, 'ready', 'Writing the result keeps it where it stands');
+const notePrinted = await paper(clerk.token, 'printed', { id: note.id });
+assert.equal(notePrinted.status, 'printed', 'Printing a note marks it printed');
+assert.deepEqual((await paper(clerk.token, 'inbox')).ready, [], 'And it leaves the list');
+await assert.rejects(() => paper(advisorA.token, 'save', { paper: { id: note.id, revision: noteAfter.revision, fields: {} } }), e => e.code === 'PT409', 'A stale copy is refused');
 
 // A bundle: draft → approval → review → ready → printed, with a return on the way.
 let b = await paper(advisorA.token, 'save', { paper: { caseId: 'paper-case', kind: 'bundle', title: 'حافظة مستندات', fields: { rows: [{ subject: 'صورة عقد', pages: '2' }] } } });
@@ -116,5 +125,16 @@ const bRow = (await office(admin.token, 'context')).members.find(m => m.username
 assert.deepEqual(bRow.permissions.lawyerNames, ['مستشار ثان'], 'The handover is not part of B\'s saved access');
 await paper(advisorA.token, 'handover_end', { id: h.id });
 assert.ok(!(await cases(advisorB)).includes('paper-case'), 'Ended: back to his own cases');
+// The writer chooses who approves and reviews while it is a draft (owner, 10 December 2026: the writer «wanted to make it
+// so that etemad is for him but he was surprised it switched to mohammed yehea»); once sent, only a manager changes them.
+{let m = await paper(advisorA.token, 'save', { paper: { caseId: 'paper-case', kind: 'memo', title: 'مذكرة', fields: {} } });
+ assert.equal(m.approver.name, 'chief', 'The office default first');
+ await assert.rejects(() => paper(viewer.token, 'assign', { id: m.id, approver: id('viewer') }), e => e.code === '42501', 'Not by a read-only account');
+ m = await paper(advisorA.token, 'assign', { id: m.id, approver: id('advisor_a') });
+ assert.equal(m.approver.name, 'advisor_a', 'The writer picks himself');
+ m = await paper(advisorA.token, 'send', { id: m.id });
+ assert.equal(m.status, 'approval'); assert.equal(m.approver.name, 'advisor_a', 'Sending keeps the choice');
+ await assert.rejects(() => paper(advisorA.token, 'assign', { id: m.id, approver: id('chief') }), e => e.code === '42501', 'Not after it is sent');
+ await paper(admin.token, 'delete', { id: m.id });}
 await db.close();
-console.log('Passed «تحضير الملفات»: notes ready at once for anyone on the case, papers approved, returned with a reason, reviewed, printed by the secretaries, reopened when changed after printing, re-assigned by the owner; advisors hand their work over only once the other confirms, and the staff page keeps each account\'s own access.');
+console.log('Passed «تحضير الملفات»: notes sent straight to the secretaries\' print list by anyone on the case, approver and reviewer chosen by the writer while a draft, papers approved, returned with a reason, reviewed, printed by the secretaries, reopened when changed after printing, re-assigned by the owner; advisors hand their work over only once the other confirms, and the staff page keeps each account\'s own access.');

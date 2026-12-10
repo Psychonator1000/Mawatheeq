@@ -29,7 +29,9 @@ export function fileNames(items:WordItem[],names:Record<string,string>){
 // saving asks or says, shown in this window.
 // `folders`: where `onFinal` saves them, said in this window, with a button to save there alone (owner, 25 November 2026:
 // «how do I know which button to press that will put them in their own folders inside the main folder?»).
-export default function WordPreview({items,onClose,onPrinted,onFinal,extra,folders}:{items:WordItem[];onClose:()=>void;onPrinted?:(list:WordItem[])=>void;onFinal?:(list:WordItem[])=>void;extra?:ReactNode;folders?:string}){
+/** `viewOnly`, when given, is why the paper may only be looked at here: no printing or download (a case paper not yet
+ * ready; the secretaries print it from «جاهزة للطباعة»). */
+export default function WordPreview({items,onClose,onPrinted,onFinal,extra,folders,viewOnly}:{items:WordItem[];onClose:()=>void;onPrinted?:(list:WordItem[])=>void;onFinal?:(list:WordItem[])=>void;extra?:ReactNode;folders?:string;viewOnly?:string}){
  const [current,setCurrent]=useState(items[0]?.id||''),[names,setNames]=useState<Record<string,string>>(()=>Object.fromEntries(items.map(i=>[i.id,i.name])));
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[edited,setEdited]=useState<Set<string>>(new Set());
  const docs=useRef(new Map<string,WordDoc>()),shown=useRef(''),area=useRef<HTMLDivElement>(null),body=useRef<HTMLDivElement>(null);
@@ -95,8 +97,8 @@ export default function WordPreview({items,onClose,onPrinted,onFinal,extra,folde
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  return <Dialog open onOpenChange={o=>{if(!o&&!busy)onClose()}}><DialogContent dir="rtl" className="office-dialog word-preview-dialog" onOpenAutoFocus={e=>e.preventDefault()}>
-  <DialogHeader><DialogTitle><FileText size={18} aria-hidden/> معاينة Word قبل التنزيل</DialogTitle>
-   <DialogDescription>{many?`${items.length} مستندات. `:''}انقر على أي نص في الصفحة لتعديله، ثم اطبعه مباشرة أو نزّله نظيفاً كما تراه. الحقول الفارغة نقاط تُكتب باليد.</DialogDescription></DialogHeader>
+  <DialogHeader><DialogTitle><FileText size={18} aria-hidden/> {viewOnly?'معاينة الورقة':'معاينة Word قبل التنزيل'}</DialogTitle>
+   <DialogDescription>{viewOnly||<>{many?`${items.length} مستندات. `:''}انقر على أي نص في الصفحة لتعديله، ثم اطبعه مباشرة أو نزّله نظيفاً كما تراه. الحقول الفارغة نقاط تُكتب باليد.</>}</DialogDescription></DialogHeader>
   <div className={'word-preview'+(many?' many':'')}>
    {many&&<ol className="word-preview-list" aria-label="المستندات">{items.map(it=><li key={it.id} className={it.id===item?.id?'on':''}>
     <button type="button" onClick={()=>pick(it.id)} aria-current={it.id===item?.id}><b><bdi>{final[it.id]}</bdi></b><small>{KIND_LABEL[it.kind]}{edited.has(it.id)?' · معدّل':''}</small></button></li>)}</ol>}
@@ -118,11 +120,13 @@ export default function WordPreview({items,onClose,onPrinted,onFinal,extra,folde
   {folders&&onFinal&&<p className="muted word-preview-folders">{folders}</p>}
   {extra}
   <div className="actions word-preview-actions">
+   {!viewOnly&&<>
    <button className="btn" disabled={busy||loading} onClick={()=>void print(many?items:[item])}><Printer size={16}/> {many?`طباعة الكل (${items.length})`:'طباعة'}</button>
    {many&&<button className="btn" disabled={busy||loading} onClick={()=>void print([item])}>طباعة هذا فقط</button>}
    {many?<><button className="btn primary" disabled={busy||loading} onClick={()=>void download(items)}><Download size={16}/> تنزيل الكل ({items.length})</button><button className="btn" disabled={busy||loading} onClick={()=>void download([item])}>تنزيل هذا الملف فقط</button></>
     :<button className="btn primary" disabled={busy||loading} onClick={()=>void download(items)}><Download size={16}/> تنزيل Word</button>}
    {folders&&onFinal&&<button className="btn" disabled={busy||loading} onClick={()=>{keep();onFinal(finalOf(many?items:[item]))}} title="يحفظ الأوراق في مجلد التسليم دون تنزيلها أو طباعتها"><FolderDown size={16}/> حفظ في مجلد التسليم فقط{many?` (${items.length})`:''}</button>}
+   </>}
    <button className="btn" disabled={busy} onClick={onClose}>إغلاق</button></div>
  </DialogContent></Dialog>;
 }

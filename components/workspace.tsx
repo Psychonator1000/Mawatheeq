@@ -43,7 +43,7 @@ import {ALL_POWERS,canOpen,canReadCases,readsAllReports,canManageStaff,canManage
 import {canSee,effectiveView,toolOff} from '@/lib/view-map';
 import {localRequest,commentRequest} from '@/lib/local-auth';
 import NotificationBell from './notification-bell';
-import {Mail as MailIcon,FolderOpen as PaperIcon,UserRoundSearch} from 'lucide-react';
+import {Mail as MailIcon,FolderOpen as PaperIcon,UserRoundSearch,BriefcaseBusiness} from 'lucide-react';
 import MailBell from './mail/mail-bell';
 import {OPEN_MAIL_EVENT,takePendingMail,useMailAvailable,useMailCounts} from '@/lib/mail';
 const MailPage=lazy(()=>import('./mail/mail-page'));
@@ -72,9 +72,11 @@ import {DESK_PAGES,postingErrors,workflowOf,type DeskPage} from '@/lib/case-desk
 import {listCases} from '@/lib/case-list';
 const CaseDesk=lazy(()=>import('./case-desk'));
 const DayDesk=lazy(()=>import('./day-desk'));
-const DESK_ICONS:Record<DeskPage,React.ElementType>={adminWork:ClipboardCheck,posting:CalendarClock,postingErrors:TriangleAlert,roll:ClipboardList,followup:CalendarCheck,statements:FileText,consultations:MessagesSquare,judgments:Landmark,noContract:FileX,study:FileSearch,stayed:PauseCircle,summary:ChartNoAxesCombined};
+const DESK_ICONS:Record<DeskPage,React.ElementType>={adminWork:BriefcaseBusiness,posting:CalendarClock,postingErrors:TriangleAlert,roll:ClipboardList,followup:CalendarCheck,statements:FileText,consultations:MessagesSquare,judgments:Landmark,noContract:FileX,study:FileSearch,stayed:PauseCircle,summary:ChartNoAxesCombined};
 /** Desk pages opened from the judgments register's own buttons rather than the sidebar. */
-const FROM_REGISTER:DeskPage[]=['roll','adminWork','judgments','statements'];
+// The sittings' roll and the administrative works sit in the sidebar under the register (owner, 10 December 2026: «add
+// here sittings and one for edary. so that it becomes organized»), and stay among the register's buttons too.
+const FROM_REGISTER:DeskPage[]=['judgments','statements'];
 const isDesk=(v:string):v is DeskPage=>DESK_PAGES.some(d=>d[0]===v);
 /** Pages opened from «مهام اليوم والتقرير» rather than the sidebar: they belong to it, and lead back to it. */
 const DAY_CHILDREN=['work','deadlines','posting','followup'];
@@ -94,7 +96,7 @@ function Nav({view,go,total,errors,access,owner,mail}:{view:string;go:(s:string)
  const pick=(ids:string[])=>ids.map(id=>page.get(id)).filter((x):x is Item=>!!x&&canSee(effectiveView(access),'page:'+x.id));
  const groups:{title:string;items:Item[]}[]=[
   {title:'',items:pick(['overview'])},
-  {title:'القضايا',items:pick(['cases','study','consultations','stayed','noContract','verification','conflicts'])},
+  {title:'القضايا',items:pick(['cases','roll','adminWork','study','consultations','stayed','noContract','verification','conflicts'])},
   // Online, the day's missions and report replace the separate hearing pages (still reachable from it and by search).
   {title:'الجلسات والمواعيد',items:pick(sharedBackend?['daily','postingErrors']:['posting','postingErrors','followup','deadlines'])},
   {title:'الموكلون والتقارير',items:pick(['clients','summary','analytics','activity'])},

@@ -95,7 +95,7 @@ export default function CaseDetail({records=[],caseLabel,canManageSessions=false
  const [papers,setPapers]=useState<Paper[]|null>(null),[papersMeta,setPapersMeta]=useState<PapersMeta>({manager:false,canEdit:false,approver:null,reviewer:null}),[paperPeople,setPaperPeople]=useState<Person[]>([]);
  useEffect(()=>{if(!sharedBackend||!record.revision)return;let live=true;
   paperRequest<{papers:Paper[];manager:boolean;canEdit:boolean;approver:Person|null;reviewer:Person|null}>('list',{caseId:record.id}).then(r=>{if(!live)return;setPapers(r.papers);setPapersMeta({manager:r.manager,canEdit:r.canEdit,approver:r.approver,reviewer:r.reviewer});
-   if(r.manager)void paperRequest<{people:Person[]}>('settings').then(x=>{if(live)setPaperPeople(x.people)}).catch(()=>undefined)}).catch(()=>undefined);
+   void paperRequest<{people:Person[]}>('settings').then(x=>{if(live)setPaperPeople(x.people)}).catch(()=>undefined)}).catch(()=>undefined);
   return()=>{live=false}},[record.id,record.revision]);
  async function recordSession(p:import('@/lib/domain').Procedure){return save(undefined,{...c,procedures:[...c.procedures,p]})}
  /** Change (or, with null, remove) a recorded session or procedure. Offered to holders of «تعديل وحذف الجلسات والإجراءات» only. */
