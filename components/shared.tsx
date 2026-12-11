@@ -4,6 +4,7 @@ import {ChevronDown,FileSearch} from 'lucide-react';
 import {useEffect,useId,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {requestData} from '@/lib/client-api';
+import {track} from '@/lib/activity-log';
 export function Choice({value,onChange,options,label,className='',empty}:{value:string;onChange:(s:string)=>void;options:string[];label?:string;className?:string;empty?:string}){return <FilterBox label={label||'اختيار'} value={value} onChange={onChange} className={className} empty={empty||'غير مسجل'} options={[...new Set(options.filter(Boolean))].map(s=>({value:s,label:s}))}/>}
 /** A text field. With `suggestions`, typing offers matching values already in use (the person can still type a new one). */
 export function Field({label,value,onChange,wide=false,multiline=false,placeholder='',type='text',suggestions}:{label:string;value:string;onChange:(s:string)=>void;wide?:boolean;multiline?:boolean;placeholder?:string;type?:string;suggestions?:string[]}){
@@ -34,4 +35,4 @@ export function Empty({title='لا توجد نتائج',text='جرّب تعدي�
 // eslint-disable-next-line react-hooks/set-state-in-effect -- the count animates up from zero
 export function Count({value}:{value:number}){const [v,setV]=useState(0);useEffect(()=>{if(matchMedia('(prefers-reduced-motion: reduce)').matches){setV(value);return}let frame:number;const start=performance.now();const step=(now:number)=>{const t=Math.min(1,(now-start)/650);setV(Math.round(value*(1-Math.pow(1-t,3))));if(t<1)frame=requestAnimationFrame(step)};frame=requestAnimationFrame(step);return()=>cancelAnimationFrame(frame)},[value]);return <>{v.toLocaleString('en-US')}</>}
 export const api=requestData;
-export function saveBlob(blob:Blob,name:string){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.rel='noopener';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000)}
+export function saveBlob(blob:Blob,name:string){track({kind:'export',title:name});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.rel='noopener';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000)}

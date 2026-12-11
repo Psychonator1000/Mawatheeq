@@ -2,6 +2,7 @@
 import CasePaperFileStrip from './case-paper-file';
 import CaseAuthors from './case-authors';
 import {Fragment,useEffect,useRef,useState} from 'react';
+import {track} from '@/lib/activity-log';
 import {createPortal} from 'react-dom';
 import CaseCollections from './departments/case-collections';
 import CasePapers,{type PapersMeta} from './case-papers';
@@ -58,6 +59,8 @@ export default function CaseDetail({records=[],caseLabel,canManageSessions=false
  // Paint first: the window, its header and facts show at once; the tabs, fields and side actions follow a frame later,
  // so a click on a case answers immediately even on a slow computer.
  const [ready,setReady]=useState(false);
+ // «سجل النشاط»: the case opened (a new one not saved yet is not found by the server and so not written).
+ useEffect(()=>{track({kind:'case',caseId:record.id})},[record.id]);
  useEffect(()=>{let f=requestAnimationFrame(()=>{f=requestAnimationFrame(()=>setReady(true))});return()=>cancelAnimationFrame(f)},[]);
  const [newClient,setNewClient]=useState<ClientEntity|null>(null),[codeEditing,setCodeEditing]=useState(false),[codeClash,setCodeClash]=useState<CaseRecord|null>(null),codeOk=useRef('');
  // A new case takes the next office code (one sequence for all cases, insurance included); it can still be changed.

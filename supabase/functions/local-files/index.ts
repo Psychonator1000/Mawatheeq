@@ -34,6 +34,11 @@ async function answer(req: Request): Promise<Response> {
     const key = secrets.default || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
     if (!key) return reply({ error: 'Storage is not configured' }, 503);
     const admin = createClient(Deno.env.get('SUPABASE_URL')!, key, { auth: { persistSession: false, autoRefreshToken: false } });
+    // «سجل النشاط»: each file allowed is written down with the person's address; a failure here never stops the file.
+    const ip = req.headers.get('cf-connecting-ip') || (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || null;
+    const log = (kind: 'download' | 'upload' | 'delete', area: string, name: unknown, caseId?: unknown) => admin.rpc('mawatheeq_activity_service', {
+      p_token: body.sessionToken, p_kind: kind, p_detail: { area, name: name ? String(name) : null, caseId: caseId ? String(caseId) : null }, p_ip: ip,
+    }).then(() => {}, () => {});
     // Chat attachments: the chat request checks membership, size and type, and returns the only path this session may use.
     if (body.action === 'chat_upload' || body.action === 'chat_download') {
       const upload = body.action === 'chat_upload';
@@ -43,6 +48,7 @@ async function answer(req: Request): Promise<Response> {
       });
       if (denied || !access?.path) return reply({ error: denied?.message || 'لا تملك صلاحية الوصول إلى الملف.' }, 403);
       const chat = admin.storage.from('mawatheeq-chat');
+      await log(upload ? 'upload' : 'download', 'chat', access.name || body.name);
       if (upload) {
         const { data, error } = await chat.createSignedUploadUrl(access.path, { upsert: false });
         if (error) throw error;
@@ -61,6 +67,7 @@ async function answer(req: Request): Promise<Response> {
       });
       if (denied || !access?.path) return reply({ error: denied?.message || 'لا تملك صلاحية الوصول إلى الملف.' }, 403);
       const tickets = admin.storage.from('mawatheeq-tickets');
+      await log(upload ? 'upload' : 'download', 'ticket', access.name || body.name);
       if (upload) {
         const { data, error } = await tickets.createSignedUploadUrl(access.path, { upsert: false });
         if (error) throw error;
@@ -79,6 +86,7 @@ async function answer(req: Request): Promise<Response> {
       });
       if (denied || !access?.path) return reply({ error: denied?.message || 'لا تملك صلاحية الوصول إلى الملف.' }, 403);
       const files = admin.storage.from('mawatheeq-finance');
+      await log(action === 'file_upload' ? 'upload' : action === 'file_download' ? 'download' : 'delete', 'finance', access.name || body.name);
       if (action === 'file_upload') {
         const { data, error } = await files.createSignedUploadUrl(access.path, { upsert: false });
         if (error) throw error;
@@ -101,6 +109,7 @@ async function answer(req: Request): Promise<Response> {
       });
       if (denied || !access?.path) return reply({ error: denied?.message || 'لا تملك صلاحية الوصول إلى الملف.' }, 403);
       const files = admin.storage.from('mawatheeq-case-files');
+      await log(action, 'case', access.name || body.name, access.caseId || body.caseId);
       if (action === 'upload') {
         const { data, error } = await files.createSignedUploadUrl(access.path, { upsert: false });
         if (error) throw error;
@@ -121,6 +130,7 @@ async function answer(req: Request): Promise<Response> {
     });
     if (denied || !access?.path) return reply({ error: denied?.message || 'لا تملك صلاحية الوصول إلى الملف.' }, 403);
     const bucket = admin.storage.from('mawatheeq-documents');
+    if (body.action !== 'cleanup') await log(body.action === 'upload' ? 'upload' : 'download', 'documents', access.name || String(access.path).split('/').pop());
     if (body.action === 'upload') {
       const { data, error } = await bucket.createSignedUploadUrl(access.path, { upsert: false });
       if (error) throw error;

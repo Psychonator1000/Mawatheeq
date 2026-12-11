@@ -1,10 +1,12 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { LoaderCircle, UserRound } from 'lucide-react';
 import { activityRequest } from '@/lib/local-auth';
 import { addDays, todayISO } from '@/lib/domain';
 import { DateField } from './shared';
 import { OfficeSelect, officeTime, fieldLabels } from './office-shared';
+
+const ActivityLogView = lazy(() => import('./activity-log-view'));
 
 type Person = { actorId: string | null; name: string; created: number; changed: number; cases: number; lastAt: string };
 type Row = { id: number; caseId: string; revision: number; created: boolean; actorId: string | null; actor: string; createdAt: string; code: string | null; autoNumber: string | null; client: string | null; opponent: string | null; archived: boolean; fields: string[] };
@@ -15,7 +17,17 @@ type Result = { people: Person[]; rows: Row[]; total: number };
  * anything inside each case and when»): per employee, the cases created and changed in the period; then every save, newest
  * first, with the case, what changed and when. A case opens from its line.
  */
-export default function StaffActivity({ onOpenCase }: { onOpenCase: (caseId: string) => void }) {
+export default function StaffActivity({ onOpenCase, owner = false }: { onOpenCase: (caseId: string) => void; owner?: boolean }) {
+  // «سجل النشاط» (sign-ins, sections, cases, files, prints) is a second tab for the owner accounts only.
+  const [tab, setTab] = useState<'cases' | 'log'>('cases');
+  const head = <div className="page-head"><div><h1>نشاط الموظفين</h1><p className="subtitle">{tab === 'log' ? 'كل دخول وخروج، وما فُتح من أقسام وقضايا، وما نُزّل وطُبع وصُدّر، ومن أين. الأوقات بتوقيت المكتب.' : 'ما أنشأه كل موظف من قضايا وما عدّله فيها، ومتى. الأوقات بتوقيت المكتب.'}</p></div>
+    {owner && <div className="seg" role="tablist" aria-label="عرض النشاط">{([['cases', 'التعديلات على القضايا'], ['log', 'سجل النشاط']] as const).map(([k, l]) =>
+      <button key={k} type="button" role="tab" aria-selected={tab === k} className={'seg-opt' + (tab === k ? ' on show' : '')} onClick={() => setTab(k)}>{l}</button>)}</div>}</div>;
+  if (tab === 'log') return <div className="list-desk staff-activity">{head}<Suspense fallback={<p role="status">جارٍ التحميل…</p>}><ActivityLogView onOpenCase={onOpenCase}/></Suspense></div>;
+  return <CaseChanges onOpenCase={onOpenCase} head={head}/>;
+}
+
+function CaseChanges({ onOpenCase, head }: { onOpenCase: (caseId: string) => void; head: React.ReactNode }) {
   const today = todayISO();
   const [from, setFrom] = useState(addDays(today, -6)), [to, setTo] = useState(today), [who, setWho] = useState('');
   const [data, setData] = useState<Result | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(true);
@@ -38,7 +50,7 @@ export default function StaffActivity({ onOpenCase }: { onOpenCase: (caseId: str
   }
   const label = (k: string) => fieldLabels[k] || k;
   return <div className="list-desk staff-activity">
-    <div className="page-head"><div><h1>نشاط الموظفين</h1><p className="subtitle">ما أنشأه كل موظف من قضايا وما عدّله فيها، ومتى. الأوقات بتوقيت المكتب.</p></div></div>
+    {head}
     <section className="panel activity-tools">
       <DateField label="من" value={from} onChange={v => v && change(from, setFrom)(v)}/>
       <DateField label="إلى" value={to} onChange={v => v && change(to, setTo)(v)}/>

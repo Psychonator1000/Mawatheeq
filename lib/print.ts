@@ -152,6 +152,8 @@ ${lines ? `<h2>تفاصيل الأيام</h2><table class="list"><tr><th>الت�
  * or cancels. `window.__mawatheeqPrint`, when set (browser tests), receives the page instead of the print dialog.
  */
 export function printHtml(html: string): boolean {
+  // Told to «سجل النشاط» (lib/activity-log.ts), which listens for it: this module also runs outside the browser.
+  window.dispatchEvent(new CustomEvent('mawatheeq:print', { detail: (html.match(/<title>([^<]*)<\/title>/)?.[1] || '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').slice(0, 200) }));
   const capture = (window as unknown as { __mawatheeqPrint?: (html: string) => void }).__mawatheeqPrint;
   if (typeof capture === 'function') { capture(html); return true; }
   document.querySelectorAll('iframe[data-print-frame]').forEach(f => f.remove());

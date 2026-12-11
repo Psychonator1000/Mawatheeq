@@ -21,7 +21,7 @@ type Drag={key:string;sx:number;sy:number;dx:number;dy:number;moved:boolean;targ
 
 /**
  * «فريق المكتب» as a board on a grid (as devices on a network map): the office's people (the program's own owner
- * account is left out) and sections, each head joined to the people and sections under him by lines.
+ * account is left out; a person who is also an owner stays) and sections, each head joined to the people and sections under him by lines.
  *
  * Every box can be put anywhere: dragged to an empty spot it stays there (on the grid), with everything under it.
  * Dropped in the middle of a person it goes under him; in the middle of a section, into it; on the tray of people not
@@ -36,8 +36,9 @@ type Drag={key:string;sx:number;sy:number;dx:number;dy:number;moved:boolean;targ
 export default function OrgTree({members,chart,search,selected,onPick,onPickArea,onMove,onPlace,canMove,where}:{members:Member[];chart:TeamChart;search:string;selected:string;where?:Record<string,Presence>;
  onPick:(m:Member)=>void;onPickArea:(a:TeamArea)=>void;onMove:(node:string,target:string|null)=>void;
  onPlace:(positions:Record<string,[number,number]|null>)=>void;canMove:(m:Member)=>boolean}){
- // The owner account is the program's own administrator, not a person in the office: it stays off the board.
- const staff=useMemo(()=>members.filter(m=>m.role!=='owner'),[members]);
+ // The program's own administrator account is not a person in the office: it stays off the board. A person made an
+ // owner (owner, 11 December 2026: «I can have mine act as owner») keeps the place they had in the tree, fixed there.
+ const staff=useMemo(()=>members.filter(m=>m.role!=='owner'||chart.lines.some(l=>l.userId===m.id)),[members,chart.lines]);
  const byKey=useMemo(()=>new Map<string,{member?:Member;area?:TeamArea}>([...staff.map(m=>['u:'+m.id,{member:m}] as const),...chart.areas.map(a=>['a:'+a.id,{area:a}] as const)]),[staff,chart.areas]);
  const parent=useMemo(()=>parents(chart),[chart]);
  // Children of each node, in the order arranged (then sections first, bigger teams first, by name); a node whose parent

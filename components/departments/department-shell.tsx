@@ -5,7 +5,8 @@ import {Mail} from 'lucide-react';
 import MailBell from '../mail/mail-bell';
 import {OPEN_MAIL_EVENT,takePendingMail,useMailAvailable,useMailCounts} from '@/lib/mail';
 import {departmentCases,WORKSPACES,type Department,type CaseSummary} from '@/lib/departments';
-import type {Permissions} from '@/lib/permissions';
+import {WORKSPACE_LABELS,type Permissions} from '@/lib/permissions';
+import {track} from '@/lib/activity-log';
 import {officeRequest} from '@/lib/local-auth';
 import {officePages} from '@/lib/office-api';
 import type {OfficeContext,WorkItem} from '@/lib/office';
@@ -32,6 +33,8 @@ export default function DepartmentWorkspace({workspace,access}:{workspace:Depart
  const kept=()=>{const c=peekSnapshot<CaseSummary[]>('dept-cases:'+workspace);if(!c)return null;if(workspace!=='secretary')return {c,ctx:null,w:[] as WorkItem[]};
   const ctx=peekSnapshot<OfficeContext>('dept-context:secretary'),w=peekSnapshot<WorkItem[]>('dept-work:secretary');return ctx&&w?{c,ctx,w}:null};
  const [cases,setCases]=useState<CaseSummary[]>(()=>kept()?.c||[]),[context,setContext]=useState<OfficeContext|null>(()=>kept()?.ctx||null),[work,setWork]=useState<WorkItem[]>(()=>kept()?.w||[]);
+ // «سجل النشاط»: the workspace opened.
+ useEffect(()=>{track({kind:'section',section:(WORKSPACE_LABELS as Record<string,string>)[workspace]||workspace})},[workspace]);
  const [version,setVersion]=useState(0),[loading,setLoading]=useState(()=>!kept()),[error,setError]=useState(''),[selected,setSelected]=useState<CaseSummary|null>(null);
  // eslint-disable-next-line react-hooks/set-state-in-effect -- the loader resets its state before fetching
  useEffect(()=>{let active=true;setLoading(!kept()&&workspace!=='hr');setError('');
