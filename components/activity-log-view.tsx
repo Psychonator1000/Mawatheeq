@@ -2,15 +2,17 @@
 import { useEffect, useState } from 'react';
 import { LoaderCircle, UserRound } from 'lucide-react';
 import { activityRequest } from '@/lib/local-auth';
-import { todayISO } from '@/lib/domain';
+import { formatDate, todayISO } from '@/lib/domain';
 import { DateField } from './shared';
 import { OfficeSelect, officeTime } from './office-shared';
 
-type Person = { userId: string | null; name: string; logins: number; failed: number; outside: number; cases: number; downloads: number; outs: number; lastAt: string };
+type Person = { userId: string | null; name: string; logins: number; failed: number; outside: number; cases: number; downloads: number; outs: number; lastAt: string; heavy?: Heavy[] };
+type Heavy = { day: string; cases: number; downloads: number; outs: number };
+type Limits = { cases: number; downloads: number; outs: number };
 type Detail = { section?: string; title?: string; caseId?: string; case?: string | null; area?: string; name?: string; username?: string; locked?: boolean };
 type Row = { id: number; at: string; kind: string; userId: string | null; name: string; by: string | null; detail: Detail; ip: string | null; office: string | null };
 type Online = { userId: string; name: string; lastSeen: string; away: boolean };
-type Result = { people: Person[]; rows: Row[]; online: Online[]; total: number };
+type Result = { people: Person[]; rows: Row[]; online: Online[]; total: number; limits?: Limits };
 
 const KINDS: [string, string][] = [['sign', 'الدخول والخروج'], ['browse', 'الأقسام والقضايا'], ['files', 'الملفات'], ['out', 'الطباعة والتصدير']];
 const AREAS: Record<string, string> = { case: 'مستندات القضية', documents: 'المستندات', chat: 'المحادثة', ticket: 'الطلبات', finance: 'المحاسبة' };
@@ -33,6 +35,11 @@ function what(r: Row): string {
     case 'delete': return `حذف ${quoted(d.name) || 'ملفاً'}${area ? ' من ' + area : ''}`;
   }
   return r.kind;
+}
+/** A day past the limits in words: only what went past them. */
+function heavyDay(h: Heavy, l: Limits): string {
+  const parts = [h.cases >= l.cases && `${h.cases} قضية`, h.downloads >= l.downloads && `${h.downloads} ملفاً`, h.outs >= l.outs && `${h.outs} طباعة وتصدير`].filter(Boolean);
+  return `${formatDate(h.day)}: ${parts.join('، ')}`;
 }
 const warn = (k: string) => k === 'login_failed' || k === 'delete';
 
@@ -61,6 +68,7 @@ export default function ActivityLogView({ onOpenCase }: { onOpenCase: (caseId: s
     try { const next = await activityRequest<Result>('log_read', { from, to, actorId: who, kind, offset: data.rows.length }); setData({ ...data, rows: [...data.rows, ...next.rows] }); }
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
+  const limits = data?.limits;
   const where = (r: Row) => r.office || (r.ip ? 'خارج المكاتب · ' + r.ip : '');
   return <>
     <section className="panel activity-tools">
@@ -76,12 +84,15 @@ export default function ActivityLogView({ onOpenCase }: { onOpenCase: (caseId: s
     {data && <>
       {!who && people.length > 0 && <section className="panel activity-people">
         <h2>حسب الشخص</h2>
-        <div className="table-wrap"><table className="office-table"><thead><tr><th>الشخص</th><th>دخول</th><th>محاولات فاشلة</th><th>دخول من خارج المكاتب</th><th>قضايا فتحها</th><th>ملفات نزّلها</th><th>طباعة وتصدير</th><th>آخر نشاط</th></tr></thead>
-          <tbody>{people.map(p => <tr key={p.userId || 'unknown'}>
+        <div className="table-wrap"><table className="office-table"><thead><tr><th>الشخص</th><th>دخول</th><th>محاولات فاشلة</th><th>دخول من خارج المكاتب</th><th>قضايا فتحها</th><th>ملفات نزّلها</th><th>طباعة وتصدير</th><th>أيام فوق المعتاد</th><th>آخر نشاط</th></tr></thead>
+          <tbody>{people.map(p => { const heavy = p.heavy || [], over = (k: keyof Limits) => limits && heavy.some(h => h[k] >= limits[k]) ? ' activity-alert' : ''; return <tr key={p.userId || 'unknown'}>
             <td>{p.userId ? <button type="button" className="text-link" onClick={() => change(who, setWho)(p.userId!)}><UserRound size={14} aria-hidden/> {p.name}</button> : p.name}</td>
             <td className="mono">{p.logins}</td><td className={'mono' + (p.failed ? ' activity-alert' : '')}>{p.failed}</td>
-            <td className={'mono' + (p.outside ? ' activity-alert' : '')}>{p.outside}</td><td className="mono">{p.cases}</td>
-            <td className="mono">{p.downloads}</td><td className="mono">{p.outs}</td><td>{officeTime(p.lastAt)}</td></tr>)}</tbody></table></div>
+            <td className={'mono' + (p.outside ? ' activity-alert' : '')}>{p.outside}</td><td className={'mono' + over('cases')}>{p.cases}</td>
+            <td className={'mono' + over('downloads')}>{p.downloads}</td><td className={'mono' + over('outs')}>{p.outs}</td>
+            <td className="activity-heavy">{limits && heavy.length ? <span className="activity-alert">{heavy.slice(0, 3).map(h => heavyDay(h, limits)).join(' · ')}{heavy.length > 3 && ` · و${heavy.length - 3} أيام أخرى`}</span> : <span className="muted">—</span>}</td>
+            <td>{officeTime(p.lastAt)}</td></tr>; })}</tbody></table></div>
+        {limits && <p className="muted activity-legend">بالأحمر: يوم فتح فيه الشخص {limits.cases} قضية أو أكثر، أو نزّل {limits.downloads} ملفاً أو أكثر، أو طبع وصدّر {limits.outs} مرة أو أكثر.</p>}
       </section>}
       <section className="panel activity-rows">
         <h2>{who ? `سجل ${people.find(p => p.userId === who)?.name || ''}` : 'كل ما حدث'} <small className="muted">{data.total} سطر</small></h2>

@@ -11,8 +11,9 @@ create schema storage;create table storage.buckets(id text primary key,name text
 create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text references storage.buckets(id),name text);
 alter table storage.objects enable row level security;grant usage on schema storage to anon,authenticated,service_role;grant select,insert,update,delete on storage.objects to anon,authenticated;`);
 for (const f of fs.readdirSync('supabase/migrations').filter(f => f.endsWith('.sql')).sort()) await db.exec(fs.readFileSync('supabase/migrations/' + f, 'utf8'));
-// Run again: the migration is safe to repeat.
+// Run again: the migrations are safe to repeat.
 await db.exec(fs.readFileSync('supabase/migrations/20270124000000_activity_log.sql', 'utf8'));
+await db.exec(fs.readFileSync('supabase/migrations/20270125000000_activity_heavy_days.sql', 'utf8'));
 await db.query("insert into mawatheeq_private.accounts(username,password_hash,must_change_password,display_name) values('log_owner',extensions.crypt('Fixture-password-123',extensions.gen_salt('bf',4)),false,'المالك')");
 await db.exec("insert into public.mawatheeq_members(user_id,role) select id,'owner' from mawatheeq_private.accounts");
 await db.exec("insert into mawatheeq_private.offices(name,ip) values('مكتب تجريبي','10.0.0.5');set role anon");
@@ -106,4 +107,12 @@ const second = await login('log_manager');
 assert.ok((await read(second.token)).rows.length, 'A second owner reads it');
 await assert.rejects(() => office(owner.token, 'set_member_access', { id: ids.log_manager, revision: 0, permissions: { ...base, sections: [] } }), /محفوظ/, 'An owner\'s access is never changed by anyone else');
 await assert.rejects(() => office(owner.token, 'switch_user', { id: ids.log_manager }), /الموظفين فقط/, 'Nor opened by switch');
-console.log('Passed activity log: sign-ins, failed tries, switches, sign-outs, sections, cases, prints, exports and files, with the office, for the owners only.');
+// A heavy day: 50 cases opened or 20 files taken in one day is named; an ordinary day is not.
+assert.deepEqual(all.limits, { cases: 50, downloads: 20, outs: 20 });
+assert.deepEqual(clerkLine.heavy, [], 'An ordinary day');
+await db.exec(`reset role;insert into mawatheeq_private.activity_log(user_id,kind,detail) select '${ids.log_clerk}','case',jsonb_build_object('caseId','bulk-'||i) from generate_series(1,49) i;
+insert into mawatheeq_private.activity_log(user_id,kind,detail) select '${ids.log_clerk}','download','{"area":"case"}' from generate_series(1,19);set role anon`);
+const heavy = (await read(owner.token)).people.find(p => p.userId === ids.log_clerk).heavy;
+assert.deepEqual(heavy.map(h => [h.day, h.cases, h.downloads]), [[today, 50, 20]], 'The day named with its counts: ' + JSON.stringify(heavy));
+assert.deepEqual((await read(owner.token)).people.find(p => p.userId === ids.log_manager).heavy, [], 'Not someone else');
+console.log('Passed activity log: sign-ins, failed tries, switches, sign-outs, sections, cases, prints, exports and files, with the office and the heavy days, for the owners only.');

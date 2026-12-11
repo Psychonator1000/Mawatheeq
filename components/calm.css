@@ -199,3 +199,5 @@
 .staff-activity .activity-online li{padding:3px 10px;border-radius:999px;background:color-mix(in oklab,var(--brand) 12%,transparent);font-weight:600;font-size:14px}
 .staff-activity .activity-online li.away{background:color-mix(in oklab,#d97706 16%,transparent)}
 :root:root:root .staff-activity .activity-what.alert,.staff-activity .activity-alert{color:#b42318;font-weight:700}
+:root:root:root .staff-activity .activity-heavy{font-size:12px;max-width:260px}
+:root:root:root .staff-activity .activity-legend{font-size:12px;margin:6px 0 0}
