@@ -211,7 +211,7 @@ function Roll(p:Props){
   // A line to write on that fits the sitting: the judgment's words at a judgment sitting, the decision otherwise
   // (owner: «it should be already clear what to do»).
   writeIn:forJudgment(r.required)?['منطوق الحكم']:['قرار الجلسة']}))]),formatDate(todayISO()),p.printedBy,true,'جلسة');
- return <Panel title="مواعيد الجلسات (سجل)" note="الجلسات القادمة حسب آخر ترحيل لكل قضية، مجمعة باليوم.">
+ return <Panel title="سجل الجلسات" note="الجلسات القادمة حسب آخر ترحيل لكل قضية، مجمعة باليوم.">
   <div className="roll-top desk-roll-top"><div className="desk-toolbar"><DateField label="تاريخ الجلسة (من)" value={from} onChange={setFrom}/><DateField label="تاريخ الجلسة (إلى)" value={to} onChange={setTo}/>{law.select}<label className="field"><span>نوع الجلسات</span><SelectList aria-label="نوع الجلسات" value={only} onChange={e=>setOnly(e.target.value as SittingVenue)}><option value="">جلسات المحكمة والخبراء</option><option value="court">جلسات المحكمة فقط</option><option value="experts">جلسات الخبراء فقط</option></SelectList></label>{fields.button}{adv.button}</div>
    <div className="roll-count" role="status"><b>{rows.length}</b><span>جلسة ستُطبع</span></div></div>
   {fields.panel}{adv.panel}

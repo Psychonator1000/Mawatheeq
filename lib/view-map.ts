@@ -35,7 +35,7 @@ export const VIEW_ITEMS: ViewItem[] = [
   page('postingErrors', 'أخطاء الترحيل', 'الجلسات والمواعيد', 'cases'),
   page('followup', 'متابعة الجلسات', 'الجلسات والمواعيد', 'cases'),
   page('deadlines', 'المواعيد والمتابعة', 'الجلسات والمواعيد', 'deadlines'),
-  page('roll', 'مواعيد الجلسات (سجل)', 'الجلسات والمواعيد', 'cases'),
+  page('roll', 'سجل الجلسات', 'الجلسات والمواعيد', 'cases'),
   page('judgments', 'الأحكام الصادرة', 'الجلسات والمواعيد', 'cases'),
   page('adminWork', 'سجل الأعمال الإدارية', 'الجلسات والمواعيد', 'cases'),
   page('statements', 'كشوف القضايا', 'الجلسات والمواعيد', 'cases'),
