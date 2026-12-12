@@ -33,7 +33,18 @@ export const workClosed = (status: string) => status === 'done' || status === 'n
 export const workNoteLabel = (status: string) => status === 'not_done' ? 'سبب عدم الإنجاز' : status === 'postponed' ? 'سبب التأجيل' : 'نتيجة المهمة / قرار الجلسة';
 export const workNoteNeeded = (status: string) => status === 'done' || status === 'not_done';
 export const WORK_BUCKETS = {overdue:'متأخرة',today:'اليوم',upcoming:'قادمة',closed:'مغلقة',undated:'بلا تاريخ'};
-export type WorkItem = {id:string;revision:number;caseId:string;title:string;kind:'task'|'hearing';dueDate:string;dueTime:string;assigneeId:string;priority:'normal'|'urgent';status:keyof typeof WORK_STATUSES;location:string;notes:string;completionNote:string;createdBy?:string;updatedBy?:string;createdAt?:string;updatedAt?:string;completedAt?:string|null};
+export type WorkItem = {id:string;revision:number;caseId:string;title:string;kind:'task'|'hearing';dueDate:string;dueTime:string;assigneeId:string;priority:'normal'|'urgent';status:keyof typeof WORK_STATUSES;location:string;notes:string;completionNote:string;createdBy?:string;updatedBy?:string;createdAt?:string;updatedAt?:string;completedAt?:string|null;
+ /** Days before the due date its person is reminded (1 when not set; 0: no reminder). */
+ remindDays?:number;
+ /** The steps of the task; the share ticked is its progress. */
+ checklist?:CheckItem[];
+ /** Its attachments, as the server lists them. */
+ files?:WorkFile[]};
+export type CheckItem={id:string;text:string;done:boolean};
+export type WorkFile={path:string;name:string;size:number;mime:string;createdAt:string;by?:string;uploaderId?:string};
+/** How far a task's checklist is ticked: done of total and the share in percent (null with no checklist). */
+export function checkProgress(w:Pick<WorkItem,'checklist'>){const list=w.checklist||[];if(!list.length)return null;const done=list.filter(i=>i.done).length;return {done,total:list.length,pct:Math.round(done/list.length*100)}}
+export const REMIND_OPTIONS:[string,string][]=[['0','بلا تذكير مسبق'],['1','قبل يوم'],['2','قبل يومين'],['3','قبل 3 أيام'],['7','قبل أسبوع'],['14','قبل أسبوعين']];
 export type OfficeData = {context:OfficeContext;reviews:Review[];work:WorkItem[];loadedAt:string};
 export function reviewStatus(record:Pick<CaseRecord,'id'|'revision'>,reviews:Review[],scope:ReviewScope):ReviewStatus {
  const latest=reviews.filter(r=>r.caseId===record.id&&r.scope===scope).reduce<Review|undefined>((a,b)=>!a||b.id>a.id?b:a,undefined);

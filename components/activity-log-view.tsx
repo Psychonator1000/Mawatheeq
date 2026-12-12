@@ -15,7 +15,7 @@ type Online = { userId: string; name: string; lastSeen: string; away: boolean };
 type Result = { people: Person[]; rows: Row[]; online: Online[]; total: number; limits?: Limits };
 
 const KINDS: [string, string][] = [['sign', 'الدخول والخروج'], ['browse', 'الأقسام والقضايا'], ['files', 'الملفات'], ['out', 'الطباعة والتصدير']];
-const AREAS: Record<string, string> = { case: 'مستندات القضية', documents: 'المستندات', chat: 'المحادثة', ticket: 'الطلبات', finance: 'المحاسبة' };
+const AREAS: Record<string, string> = { case: 'مستندات القضية', documents: 'المستندات', chat: 'المحادثة', ticket: 'الطلبات', finance: 'المحاسبة', work: 'المهام' };
 const quoted = (s?: string) => s ? `«${s}»` : '';
 
 /** One line of the log in words: what the person did. */

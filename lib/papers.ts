@@ -4,7 +4,7 @@
 // papers are approved («اعتماد») and reviewed («مراجعة») before the secretaries print them.
 // Pure functions: loaded by the browser and by the Node tests alike.
 
-export type PaperKind = 'note' | 'bundle' | 'memo' | 'claim' | 'appeal' | 'cassation';
+export type PaperKind = 'note' | 'bundle' | 'memo' | 'claim' | 'appeal' | 'cassation' | 'contract';
 export type PaperStatus = 'draft' | 'approval' | 'review' | 'ready' | 'printed';
 export type Party = { name: string; role: string };
 export type BundleRow = { date: string; subject: string; pages: string };
@@ -44,13 +44,13 @@ export type PaperInbox = {
 };
 export type Handover = { id: number; from: Person; to: Person; starts: string; ends: string | null; note: string; status: 'pending' | 'active' | 'declined' | 'ended'; live: boolean; createdAt: string };
 
-export const PAPER_KINDS: PaperKind[] = ['note', 'bundle', 'memo', 'claim', 'appeal', 'cassation'];
+export const PAPER_KINDS: PaperKind[] = ['note', 'bundle', 'memo', 'claim', 'appeal', 'cassation', 'contract'];
 export const KIND_LABEL: Record<PaperKind, string> = {
-  note: 'نوتة حضور جلسة', bundle: 'حافظة مستندات', memo: 'مذكرة', claim: 'صحيفة دعوى', appeal: 'صحيفة استئناف', cassation: 'صحيفة طعن بالتمييز',
+  note: 'نوتة حضور جلسة', bundle: 'حافظة مستندات', memo: 'مذكرة', claim: 'صحيفة دعوى', appeal: 'صحيفة استئناف', cassation: 'صحيفة طعن بالتمييز', contract: 'عقد',
 };
 /** The tab of each kind in the case window. */
 export const KIND_TAB: Record<PaperKind, string> = {
-  note: 'نوتة الجلسة', bundle: 'حافظة مستندات', memo: 'مذكرة', claim: 'صحيفة دعوى', appeal: 'صحيفة استئناف', cassation: 'صحيفة تمييز',
+  note: 'نوتة الجلسة', bundle: 'حافظة مستندات', memo: 'مذكرة', claim: 'صحيفة دعوى', appeal: 'صحيفة استئناف', cassation: 'صحيفة تمييز', contract: 'عقد',
 };
 export const STATUS_LABEL: Record<PaperStatus, string> = {
   draft: 'مسودة', approval: 'بانتظار الاعتماد', review: 'بانتظار المراجعة', ready: 'جاهزة للطباعة', printed: 'طُبعت',
@@ -126,6 +126,9 @@ export function newFields(kind: PaperKind, c: CaseLike, level: string, nextSitti
   if (kind === 'note') return { ...base, subject: String(c.subject || ''), lastDecision: last ? String(last.decision || last.text || '') : '', requests: '' };
   if (kind === 'bundle') return { ...base, rows: [{ date: '', subject: '', pages: '' }], pagesLine: '' };
   if (kind === 'memo') return { ...base, sections: [{ heading: 'الوقائع', text: '' }, { heading: 'الدفاع', text: '' }], closing: '' };
+  // A contract: the client as the first party, the second party to be written, an introduction and the clauses.
+  if (kind === 'contract') return { ...base, title: 'عقد', from: [{ name: client, role: '' }], against: [{ name: '', role: '' }], refKind: '', refNumber: '', refYear: '', refCourt: '', sittingDate: '',
+    sections: [{ heading: 'تمهيد', text: '' }, { heading: 'البند الأول', text: 'يعتبر التمهيد السابق جزءاً لا يتجزأ من هذا العقد.' }, { heading: 'البند الثاني', text: '' }], closing: '' };
   const firstLine = kind === 'appeal' ? 'استئناف الحكم الصادر في الدعوى رقم ' + [number, year && 'لسنة ' + year].filter(Boolean).join(' ') : kind === 'cassation' ? 'الطعن بالتمييز على الحكم الصادر في الاستئناف رقم ' + [number, year && 'لسنة ' + year].filter(Boolean).join(' ') : '';
   return { ...base, refNumber: '', refYear: '', subject: firstLine.trim(), fromDetails: '', againstDetails: '', hearingCourt: String(c.court || ''),
     sections: [{ heading: 'الموضوع', text: '' }], closing: '' };
@@ -165,9 +168,10 @@ export function paperDate(iso: string): string {
 export function paperNeeds(kind: PaperKind, f: PaperFields): string[] {
   const out: string[] = [];
   if (!f.from.some(p => p.name.trim())) out.push('اسم الموكل');
-  if (kind !== 'note' && !f.against.some(p => p.name.trim())) out.push('اسم الخصم');
+  if (kind !== 'note' && !f.against.some(p => p.name.trim())) out.push(kind === 'contract' ? 'اسم الطرف الثاني' : 'اسم الخصم');
   if (kind === 'bundle' && !(f.rows || []).some(r => r.subject.trim())) out.push('مستند واحد على الأقل في الحافظة');
   if ((kind === 'memo' || kind === 'claim' || kind === 'appeal' || kind === 'cassation') && !(f.sections || []).some(s => s.text.trim())) out.push('نص المذكرة أو الصحيفة');
+  if (kind === 'contract' && !(f.sections || []).some(s => s.text.trim())) out.push('بنود العقد');
   return out;
 }
 /** The file name of a paper: «حافظة مستندات - موكل ضد خصم - 2026-12-10». */

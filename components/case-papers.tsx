@@ -165,10 +165,10 @@ export default function CasePapers({kind,c,papers,meta,userName,people,canSchedu
    </header>
    <fieldset className="paper-form" disabled={!canWrite||!!busy}>
     {kind!=='note'&&<Text label="عنوان الورقة" rows={1} wide={false} value={draft.title} onChange={v=>{setDraft(d=>d&&{...d,title:v,fields:{...d.fields,title:v}})}}/>}
-    <DateField label={kind==='note'?'تاريخ الجلسة':'الجلسة المحددة لنظرها'} value={draft.sittingDate} onChange={v=>setDraft(d=>d&&{...d,sittingDate:v||''})}/>
-    <Parties label={kind==='note'?'الموكل':kind==='bundle'?'مقدمة من':kind==='memo'?'مقدمة من':'بناءً على طلب'} value={f.from} onChange={v=>set('from',v)} disabled={!canWrite}/>
-    <Parties label={kind==='note'?'الخصم':kind==='bundle'||kind==='memo'?'ضد':'المعلن إليهم'} value={f.against} onChange={v=>set('against',v)} disabled={!canWrite}/>
-    {kind!=='note'&&<div className="paper-ref"><label className="field"><span>في</span><select value={f.refKind} onChange={e=>set('refKind',e.target.value)}>{['الدعوى','الاستئناف','الاستئنافين','الطعن','التظلم'].map(x=><option key={x}>{x}</option>)}</select></label>
+    {kind!=='contract'&&<DateField label={kind==='note'?'تاريخ الجلسة':'الجلسة المحددة لنظرها'} value={draft.sittingDate} onChange={v=>setDraft(d=>d&&{...d,sittingDate:v||''})}/>}
+    <Parties label={kind==='note'?'الموكل':kind==='contract'?'الطرف الأول':kind==='bundle'?'مقدمة من':kind==='memo'?'مقدمة من':'بناءً على طلب'} value={f.from} onChange={v=>set('from',v)} disabled={!canWrite}/>
+    <Parties label={kind==='note'?'الخصم':kind==='contract'?'الطرف الثاني':kind==='bundle'||kind==='memo'?'ضد':'المعلن إليهم'} value={f.against} onChange={v=>set('against',v)} disabled={!canWrite}/>
+    {kind!=='note'&&kind!=='contract'&&<div className="paper-ref"><label className="field"><span>في</span><select value={f.refKind} onChange={e=>set('refKind',e.target.value)}>{['الدعوى','الاستئناف','الاستئنافين','الطعن','التظلم'].map(x=><option key={x}>{x}</option>)}</select></label>
      <Text label="رقم" rows={1} wide={false} value={f.refNumber} onChange={v=>set('refNumber',v)}/><Text label="لسنة" rows={1} wide={false} value={f.refYear} onChange={v=>set('refYear',v)}/><Text label="الدائرة" rows={1} wide={false} value={f.refCourt} onChange={v=>set('refCourt',v)}/></div>}
     {kind==='note'&&<><Text label="موضوع الدعوى" rows={1} value={f.subject||''} onChange={v=>set('subject',v)}/><Text label="قرار آخر جلسة" rows={1} value={f.lastDecision||''} onChange={v=>set('lastDecision',v)}/>
      <Text label="الطلبات" rows={3} value={f.requests||''} onChange={v=>set('requests',v)} placeholder="ما نطلبه في الجلسة"/>
@@ -188,7 +188,7 @@ export default function CasePapers({kind,c,papers,meta,userName,people,canSchedu
      <Text label="بيانات الطالب (العنوان، الرقم المدني…)" value={f.fromDetails||''} onChange={v=>set('fromDetails',v)}/><Text label="بيانات المعلن إليهم (العناوين…)" value={f.againstDetails||''} onChange={v=>set('againstDetails',v)}/>
      <Text label="المحكمة المكلف بالحضور أمامها" rows={1} value={f.hearingCourt||''} onChange={v=>set('hearingCourt',v)}/></>}
     {kind!=='note'&&kind!=='bundle'&&<Sections value={f.sections||[]} onChange={v=>set('sections',v)}/>}
-    {kind!=='note'&&kind!=='bundle'&&<Text label="بناءً عليه (الطلبات الختامية)" rows={3} value={f.closing||''} onChange={v=>set('closing',v)} placeholder={kind==='memo'?'نلتمس الحكم…':'تُكتب جملة الإعلان والتكليف بالحضور تلقائياً إن تُركت فارغة'}/>}
+    {kind!=='note'&&kind!=='bundle'&&<Text label={kind==='contract'?'أحكام ختامية (اختياري)':'بناءً عليه (الطلبات الختامية)'} rows={3} value={f.closing||''} onChange={v=>set('closing',v)} placeholder={kind==='memo'?'نلتمس الحكم…':'تُكتب جملة الإعلان والتكليف بالحضور تلقائياً إن تُركت فارغة'}/>}
     {kind!=='note'&&<div className="paper-sign"><Text label="التوقيع" rows={1} wide={false} value={f.signRole} onChange={v=>set('signRole',v)}/><Text label="الاسم" rows={1} wide={false} value={f.signer} onChange={v=>set('signer',v)}/></div>}
    </fieldset>
    {!!open.log?.length&&<details className="paper-log"><summary>سجل الورقة ({open.log.length})</summary><ol>{open.log.map((l,i)=><li key={i}><b>{l.by}</b> {ACTION_LABEL[l.action]||l.action} · {when(l.at)}{l.note?<q>{l.note}</q>:null}</li>)}</ol></details>}

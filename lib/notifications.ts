@@ -2,6 +2,7 @@ import type { CaseRecord, caseState } from './domain';
 import type { WorkItem } from './office';
 // Over: done, not done or cancelled (as «workClosed» in office.ts; kept here so this file loads on its own in tests).
 const workClosed = (status: string) => status === 'done' || status === 'not_done' || status === 'cancelled';
+const daysUntil = (from: string, to: string) => Math.round((Date.UTC(+to.slice(0, 4), +to.slice(5, 7) - 1, +to.slice(8, 10)) - Date.UTC(+from.slice(0, 4), +from.slice(5, 7) - 1, +from.slice(8, 10))) / 86400000);
 
 export type NoticeTone = 'danger' | 'warning' | 'info';
 export type Notice = { id: string; tone: NoticeTone; title: string; detail: string; view: string; caseId?: string; workId?: string; mentionId?: number };
@@ -25,7 +26,14 @@ export function buildNotices({ cases, stateOf, work, userId, today, showDeadline
   const active = cases.filter(c => !c.archived);
   if (showWork) {
     for (const w of work) {
-      if (w.assigneeId !== userId || workClosed(w.status) || !/^\d{4}-\d{2}-\d{2}$/.test(w.dueDate) || w.dueDate > today) continue;
+      if (w.assigneeId !== userId || workClosed(w.status) || !/^\d{4}-\d{2}-\d{2}$/.test(w.dueDate)) continue;
+      // Ahead of the day: a reminder the chosen number of days before (one day when the task does not say).
+      if (w.dueDate > today) {
+        const left = daysUntil(today, w.dueDate), ahead = w.remindDays ?? 1;
+        if (ahead > 0 && left <= ahead) notices.push({ id: 'remind-' + w.id, tone: 'info', view: 'work', workId: w.id, caseId: w.caseId || undefined,
+          title: (w.kind === 'hearing' ? 'جلسة' : 'مهمة') + (left === 1 ? ' غداً: ' : ' بعد ' + left + ' أيام: ') + w.title, detail: 'موعدها ' + w.dueDate + (w.dueTime ? ' · ' + w.dueTime : '') + (w.location ? ' · ' + w.location : '') });
+        continue;
+      }
       const overdue = w.dueDate < today;
       notices.push({
         id: 'work-' + w.id, tone: overdue || w.priority === 'urgent' ? 'danger' : 'warning', view: 'work', workId: w.id, caseId: w.caseId || undefined,

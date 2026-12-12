@@ -201,3 +201,20 @@
 :root:root:root .staff-activity .activity-what.alert,.staff-activity .activity-alert{color:#b42318;font-weight:700}
 :root:root:root .staff-activity .activity-heavy{font-size:12px;max-width:260px}
 :root:root:root .staff-activity .activity-legend{font-size:12px;margin:6px 0 0}
+/* A task's steps, progress and attachments in its window (owner, 12 December 2026). */
+.work-extra{border:1px solid var(--border);border-radius:12px;padding:10px 12px;display:grid;gap:8px}
+.work-extra-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.work-extra-head .btn{margin-inline-start:auto}
+.work-progress{display:inline-block;width:90px;height:6px;border-radius:999px;background:color-mix(in oklab,var(--brand) 14%,transparent);overflow:hidden;vertical-align:middle}
+.work-progress>i{display:block;height:100%;background:var(--brand);border-radius:inherit}
+.work-checklist,.work-files{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.work-checklist li,.work-files li{display:flex;align-items:center;gap:8px}
+.work-checklist label{display:flex;align-items:center;gap:8px;flex:1;cursor:pointer}
+.work-checklist li.done span{text-decoration:line-through;color:var(--muted-foreground)}
+.work-check-add{display:flex;gap:8px}
+.work-check-add input{flex:1;min-width:0;border:1px solid var(--border);border-radius:10px;padding:6px 10px;background:var(--background)}
+.work-files li .text-link{display:inline-flex;align-items:center;gap:6px}
+.work-files li .muted{font-size:12px}
+.work-files-empty{font-size:13px;margin:0}
+.work-row-progress{display:inline-flex;align-items:center;gap:6px;margin-inline-start:8px;font-size:12px;color:var(--muted-foreground)}
+.work-row-progress .work-progress{width:56px}

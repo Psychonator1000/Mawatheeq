@@ -36,6 +36,13 @@ assert.ok(ids.includes('deadline-soon'), 'Deadline within the warning window is 
 assert.ok(!ids.includes('deadline-archived'), 'Archived cases do not alert');
 assert.equal(notices.find(n => n.id === 'deadline-expired').title, '2 قضية انتهت مهلة الطعن فيها', 'Expired deadlines are summarized once');
 assert.ok(ids.includes('followup-follow-p1') && !ids.includes('followup-follow-p2'), 'Only follow-ups due today');
+// Reminders ahead of the day: one day before by default, as many days as the task says, none when it says 0.
+{
+  const ahead = buildNotices({ cases: [], stateOf, work: [work('tomorrow', { dueDate: '2026-10-12' }), work('in3', { dueDate: '2026-10-14', remindDays: 3 }), work('in3-default', { dueDate: '2026-10-14' }), work('off', { dueDate: '2026-10-12', remindDays: 0 }), work('closed', { dueDate: '2026-10-12', status: 'done' })], userId: 'me', today, showDeadlines: false, showWork: true });
+  assert.deepEqual(ahead.map(n => n.id).sort(), ['remind-in3', 'remind-tomorrow'], 'Reminders: ' + ahead.map(n => n.id));
+  assert.match(ahead.find(n => n.id === 'remind-tomorrow').title, /^مهمة غداً: /);
+  assert.match(ahead.find(n => n.id === 'remind-in3').title, /^مهمة بعد 3 أيام: /);
+}
 assert.deepEqual(notices.map(n => n.tone), [...notices.map(n => n.tone)].sort((a, b) => ['danger', 'warning', 'info'].indexOf(a) - ['danger', 'warning', 'info'].indexOf(b)), 'Most urgent first');
 
 assert.equal(buildNotices({ cases, stateOf, work: items, userId: 'me', today, showDeadlines: false, showWork: false }).length, 0, 'Hidden sections produce no alerts');
@@ -60,4 +67,4 @@ assert.deepEqual(mine.overdue.map(w => w.id), ['late']);
 assert.deepEqual(mine.today.map(w => w.id), ['urgent', 'today'], 'Untimed work sorts before timed work on the same day');
 assert.deepEqual(mine.upcoming.map(w => w.id), ['future'], 'Upcoming stops at the horizon');
 
-console.log('Passed: unread @mention alerts, personal work alerts, approaching and expired deadlines, today follow-ups, archived/section exclusions, urgency order and personal agenda grouping.');
+console.log('Passed: unread @mention alerts, personal work alerts, reminders days ahead, approaching and expired deadlines, today follow-ups, archived/section exclusions, urgency order and personal agenda grouping.');

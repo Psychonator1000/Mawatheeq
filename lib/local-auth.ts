@@ -70,6 +70,7 @@ export const filesRequest = <T = unknown>(action: string, data: Record<string, u
 export const appearanceRequest = <T = unknown>(action: string, data: Record<string, unknown> = {}) => sessionRequest<T>('mawatheeq_appearance_request', action, data);
 /** «الطلبات»: what anyone asks of the office's support, and the queue for those with the tickets power (owner, 17 November 2026). */
 export const ticketRequest = <T = unknown>(action: string, data: Record<string, unknown> = {}) => sessionRequest<T>('mawatheeq_ticket_request', action, data);
+export const workFileRequest = <T = unknown>(action: string, data: Record<string, unknown> = {}) => sessionRequest<T>('mawatheeq_work_file_request', action, data);
 /** «تحضير الملفات»: a case's papers, their approval and review, the printers' list and the advisors' handovers. */
 export const paperRequest = <T = unknown>(action: string, data: Record<string, unknown> = {}) => sessionRequest<T>('mawatheeq_paper_request', action, data);
 export const mailRequest = <T = unknown>(action: string, data: Record<string, unknown> = {}) => sessionRequest<T>('mawatheeq_mail_request', action, data);
@@ -173,7 +174,7 @@ export async function returnToOwner(): Promise<void> {
 export async function changePassword(currentPassword: string, newPassword: string): Promise<LocalUser> {
   return localRequest<LocalUser>('password', { currentPassword, newPassword });
 }
-export async function fileRequest(action: 'upload' | 'download' | 'cleanup' | 'chat_upload' | 'chat_download' | 'case_upload' | 'case_download' | 'case_delete' | 'ticket_upload' | 'ticket_download' | 'finance_upload' | 'finance_download' | 'finance_delete', data: Record<string, unknown>) {
+export async function fileRequest(action: 'upload' | 'download' | 'cleanup' | 'chat_upload' | 'chat_download' | 'case_upload' | 'case_download' | 'case_delete' | 'ticket_upload' | 'ticket_download' | 'finance_upload' | 'finance_download' | 'finance_delete' | 'work_upload' | 'work_download' | 'work_delete', data: Record<string, unknown>) {
   const current = token || localStorage.getItem(storageKey) || '';
   const { data: result, error } = await (await loadBackend()).functions.invoke('local-files', { body: { action, sessionToken: current, ...data } });
   if (error || result?.error) throw new Error(result?.error || 'تعذر الوصول إلى ملف PDF.');

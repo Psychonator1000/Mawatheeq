@@ -206,9 +206,27 @@ function statementBody(kind: PaperKind, f: PaperFields): string {
   ].join('');
 }
 
+// A contract: its title, the date line, the two parties each with what they are called in it, the clauses one under the
+// other, and the two signatures side by side.
+function contractBody(f: PaperFields): string {
+  const party = (n: string, ps: Party[], called: string) => named(ps).map((p, i) => text((i === 0 ? n + ': ' : '') + p.name + (p.role ? ' (' + p.role + ')' : ''), { b: true }, { after: 0 })).join('')
+    + text('ويُشار إليه في هذا العقد بـ«' + called + '»', {}, { after: 120 });
+  const sign = (t: string, ps: Party[]) => text(t, { b: true, head: true, u: 'single' }, { jc: 'center', after: 120 }) + text(named(ps).map(p => p.name).join('، ') || '..........................', { b: true }, { jc: 'center', after: 240 })
+    + text('التوقيع: ..........................', {}, { jc: 'center', after: 0 });
+  return [
+    text(f.title || 'عقد', { b: true, size: 44, head: true, u: 'single' }, { jc: 'center', after: 240 }),
+    text('إنه في يوم: ................ الموافق: ................ تحرر هذا العقد بين كل من:', { b: true }, { after: 160 }),
+    party('أولاً', f.from, 'الطرف الأول'), party('ثانياً', f.against, 'الطرف الثاني'),
+    sectionsBody(f),
+    f.closing?.trim() ? text('أحكام ختامية', { b: true, size: 32, head: true, u: 'single' }, { jc: 'center', before: 120, after: 80, keep: true }) + lines(f.closing, {}, { jc: 'both', line: 300 }) : '',
+    gap(360),
+    table([WIDTH / 2, WIDTH / 2], [[{ w: WIDTH / 2, body: sign('الطرف الأول', f.from) }, { w: WIDTH / 2, body: sign('الطرف الثاني', f.against) }]]),
+  ].join('');
+}
+
 /** The body of a paper's Word file. */
 export function paperBodyXml(kind: PaperKind, f: PaperFields): string {
-  return kind === 'note' ? noteBody(f) : kind === 'bundle' ? bundleBody(f) : kind === 'memo' ? memoBody(f) : statementBody(kind, f);
+  return kind === 'note' ? noteBody(f) : kind === 'bundle' ? bundleBody(f) : kind === 'memo' ? memoBody(f) : kind === 'contract' ? contractBody(f) : statementBody(kind, f);
 }
 
 /** The paper as a Word file, on the office template's page: its letterhead margins, header and footer. */

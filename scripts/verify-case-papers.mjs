@@ -24,6 +24,8 @@ for (const file of files) await db.exec(fs.readFileSync('supabase/migrations/' +
 await db.exec(fs.readFileSync('supabase/migrations/20270120000000_case_papers.sql', 'utf8'));
 await db.exec(fs.readFileSync('supabase/migrations/20270121000000_note_send_to_print.sql', 'utf8'));
 await db.exec(fs.readFileSync('supabase/migrations/20270123000000_printed_papers.sql', 'utf8'));
+await db.exec(fs.readFileSync('supabase/migrations/20270127000000_contract_papers.sql', 'utf8'));
+await db.exec(fs.readFileSync('supabase/migrations/20270127000000_contract_papers.sql', 'utf8'));
 await db.query("insert into mawatheeq_private.accounts(username,password_hash,must_change_password) values('admin',extensions.crypt($1,extensions.gen_salt('bf',4)),false)", ['Fixture-password-123']);
 await db.exec("insert into public.mawatheeq_members(user_id,role) select id,'owner' from mawatheeq_private.accounts;set role anon");
 const rpc = async (name, args) => (await db.query(`select public.${name}(${args.map((_, i) => '$' + (i + 1)).join(',')}) result`, args)).rows[0].result;
@@ -146,5 +148,12 @@ assert.ok(!(await cases(advisorB)).includes('paper-case'), 'Ended: back to his o
  assert.equal(m.status, 'approval'); assert.equal(m.approver.name, 'advisor_a', 'Sending keeps the choice');
  await assert.rejects(() => paper(advisorA.token, 'assign', { id: m.id, approver: id('chief') }), e => e.code === '42501', 'Not after it is sent');
  await paper(admin.token, 'delete', { id: m.id });}
+// A contract goes through the same approval and review (owner, 12 December 2026).
+{let k = await paper(advisorA.token, 'save', { paper: { caseId: 'paper-case', kind: 'contract', title: 'عقد', fields: {} } });
+ assert.equal(k.kind, 'contract');
+ k = await paper(advisorA.token, 'send', { id: k.id });
+ assert.equal(k.status, 'approval', 'Sent for approval like a memo');
+ await paper(admin.token, 'delete', { id: k.id });}
+await assert.rejects(() => paper(advisorA.token, 'save', { paper: { caseId: 'paper-case', kind: 'lease', fields: {} } }), /نوع/, 'Only the known kinds');
 await db.close();
 console.log('Passed «تحضير الملفات»: notes sent straight to the secretaries\' print list by anyone on the case, approver and reviewer chosen by the writer while a draft, papers approved, returned with a reason, reviewed, printed by the secretaries, reopened when changed after printing, re-assigned by the owner; advisors hand their work over only once the other confirms, and the staff page keeps each account\'s own access.');
