@@ -113,7 +113,7 @@ export function SittingsRegister(p: Props) {
   const toggle = (now: string, set: (v: string) => void, v: string) => () => { set(now === v ? '' : v); t.setPage(1); };
   const headers = ['التاريخ', 'القضية', 'الأطراف', 'المحكمة / الدائرة', 'الجلسة السابقة', 'المطلوب للجلسة', 'المحامي', 'الحضور'];
   const line = (s: typeof rows[number]) => [formatDate(s.date) + (s.time ? ' ' + s.time : ''), ref(s.c), `${clientName(s.c) || '—'} ضد ${s.c.opponent || '—'}`, [s.court, s.place].filter(Boolean).join(' · '), s.lastText, s.required, String(s.c.lawyer || ''), s.staff];
-  const printPicked = () => p.canExport && printTable('سجل الجلسات', `${t.picked.size} جلسة محددة`, headers, sorted.filter(s => t.picked.has(s.id)).map(line), p.printedBy, [10, 9, 18, 15, 14, 14, 10, 10]);
+  const printPicked = () => p.canExport && printTable('رول الجلسات', `${t.picked.size} جلسة محددة`, headers, sorted.filter(s => t.picked.has(s.id)).map(line), p.printedBy, [10, 9, 18, 15, 14, 14, 10, 10]);
   const allPicked = shown.length > 0 && shown.every(s => t.picked.has(s.id));
   return <>
     <Strip label="ملخص الجلسات" groups={[
@@ -184,7 +184,7 @@ export function AdminRegister(p: Props) {
   }
   const headers = ['التاريخ', 'القضية', 'الأطراف', 'العمل', 'المسؤول', 'موعد المتابعة', 'الحالة'];
   const line = ({ c, w }: typeof rows[number]) => [formatDate(String(w.date || '')), ref(c), `${clientName(c) || '—'} ضد ${c.opponent || '—'}`, String(w.text || ''), String(w.lawyer || ''), w.followup ? formatDate(w.followup) : '', statusOf(w) || 'بلا حالة'];
-  const doPrint = (list: typeof rows, sub: string) => p.canExport && printTable('سجل الأعمال الإدارية', sub, headers, list.map(line), p.printedBy, [10, 10, 20, 26, 12, 10, 10]);
+  const doPrint = (list: typeof rows, sub: string) => p.canExport && printTable('رول الأعمال الإدارية', sub, headers, list.map(line), p.printedBy, [10, 10, 20, 26, 12, 10, 10]);
   const allPicked = shown.length > 0 && shown.every(r => t.picked.has(r.id));
   const count = (s: string) => base.filter(({ w }) => s === '-' ? !statusOf(w) : statusOf(w) === s).length;
   return <>

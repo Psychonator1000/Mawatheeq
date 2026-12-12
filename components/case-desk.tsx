@@ -354,7 +354,7 @@ function AdminRoll(p:Props){
  const line=({c,w}:typeof rows[number])=>[formatDate(w.date),ref(c),parties(c),w.text||'',String(w.lawyer||''),w.followup?formatDate(w.followup):'',statusOf(w)||'بلا حالة'];
  const tones:Record<string,string>={'منجز':'green','مؤجل':'amber','غير منجز':'red'};
  return <Panel title="الأعمال الإدارية" note="كل الأعمال الإدارية في الفترة عبر القضايا. غيّر حالة العمل من هنا مباشرة."
-  actions={p.canExport&&!!rows.length&&<button className="btn" onClick={()=>print(p.canExport,'سجل الأعمال الإدارية',[`من ${formatDate(from)} إلى ${formatDate(to)}`,status&&(status==='-'?'بلا حالة':status),who].filter(Boolean).join(' · '),headers,rows.map(line),p.printedBy,[8,9,20,31,11,9,9])}><Printer size={15}/> طباعة</button>}>
+  actions={p.canExport&&!!rows.length&&<button className="btn" onClick={()=>print(p.canExport,'رول الأعمال الإدارية',[`من ${formatDate(from)} إلى ${formatDate(to)}`,status&&(status==='-'?'بلا حالة':status),who].filter(Boolean).join(' · '),headers,rows.map(line),p.printedBy,[8,9,20,31,11,9,9])}><Printer size={15}/> طباعة</button>}>
   <div className="desk-toolbar"><DateField label="من" value={from} onChange={setFrom}/><DateField label="إلى" value={to} onChange={setTo}/>
    <OfficeSelect label="التاريخ حسب" value={by} onChange={v=>setBy(v as 'date'|'followup')} options={[['date','تاريخ العمل'],['followup','موعد المتابعة']]}/>
    <OfficeSelect label="الحالة" value={status} onChange={setStatus} options={[['',`كل الحالات (${ofWho.length})`],...ADMIN_STATUSES.map(s=>[s,`${s} (${count(s)})`] as [string,string]),['-',`بلا حالة (${count('-')})`]]}/>
