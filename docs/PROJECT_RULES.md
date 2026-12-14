@@ -213,7 +213,7 @@ The owner requested on 25 September 2026 that Mawatheeq run through GitHub with 
 
 ## Working agreements (owner, October–November 2026)
 
-- Never name the office's previous case program anywhere: code, interface, documents or commit messages. Never mention AI anywhere in the app or the repository.
+- Never name the office's previous case program anywhere: code, interface, documents or commit messages. Never mention automated tools anywhere in the app or the repository.
 - Commits are authored as `Psychonator1000 <cephalonuyanra@gmail.com>` with no co-author or session lines. Push straight to `main` only after the full validation suite passes (TypeScript, lint with no errors, themes, every `test:*` script, the browser workflows, the UI audit and crawl, the production build); report the change live only after the GitHub Pages run succeeds.
 - Push to `main` after every passing full check without asking first (owner, 8 December 2026: «always push after a pass unless I say otherwise»). Hold a push only when the owner says so for that change.
 - Database changes: test the migration against the local database first, then apply it directly through the Supabase connection, verify it took effect, and tell the owner. The owner no longer copies SQL by hand. Anything that deletes or edits case data still needs the owner's explicit yes first, with a backup of every touched record taken beforehand.
