@@ -8,7 +8,7 @@ import path from 'node:path';
 import readline from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = '1.0.1';
+export const VERSION = '1.0.2';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const configPath = process.env.MAWATHEEQ_ASSISTANT_CONFIG || path.join(here, 'mawatheeq-assistant.json');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -68,7 +68,11 @@ export function createStation(config, fetchImpl = globalThis.fetch) {
   };
   const model = async () => {
     const headers = config.model?.key ? { Authorization: 'Bearer ' + config.model.key } : {};
-    const list = await (await fetchImpl(config.model.base.replace(/\/$/, '') + '/models', { headers })).json();
+    const res = await fetchImpl(config.model.base.replace(/\/$/, '') + '/models', { headers });
+    // A refused key said «no model is loaded» (owner, 14 December 2026: the model program had started asking for a key).
+    if (res.status === 401 || res.status === 403) throw new Error('The model program refused the key. Copy its API key, delete mawatheeq-assistant.json and run this again.');
+    if (!res.ok) throw new Error('The model program answered ' + res.status + ' at ' + config.model.base + '.');
+    const list = await res.json().catch(() => null);
     const id = list?.data?.[0]?.id;
     if (!id) throw new Error('No model is loaded or being served on this computer.');
     return id;

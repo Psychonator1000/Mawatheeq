@@ -108,5 +108,8 @@ const reader=createStation({url:'http://x',apikey:'k',key:'0'.repeat(64),model:{
  return new Response(JSON.stringify({choices:[{message:{content:'{"orderAuto":"123456789"}'}}]}))});
 assert.deepEqual(await reader.answer({kind:'read',images:['data:image/jpeg;base64,AAAA'],context:{fields:{orderAuto:'الرقم الآلي'}}}),{text:'',fields:{orderAuto:'123456789'}});
 assert.deepEqual(await st.answer({kind:'ask',question:'س',context:{},history:[]}),{text:'تم',open:{page:'cases',filters:{court:'الكلية'}}});
+// A key the model program refuses is said as such, not as «no model is loaded» (owner, 14 December 2026).
+const refused=createStation({url:'http://x',apikey:'k',key:'0'.repeat(64),model:{base:'http://127.0.0.1:1/v1'}},async()=>new Response(JSON.stringify({error:'Invalid API key'}),{status:401}));
+await assert.rejects(()=>refused.answer({kind:'ask',question:'س',context:{},history:[]}),/refused the key/);
 await db.close();
 console.log('Passed «المساعد»: station key, one question at a time, answer and conversation kept, context not kept, history sent, the facts sent, client and other accounts kept out, pages read, station stopped, the program\'s rules and answers.');
