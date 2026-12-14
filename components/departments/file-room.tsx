@@ -19,7 +19,7 @@ import {lastSitting} from '@/lib/case-desk';
 import {fullCase} from '@/lib/shared-backend';
 import {cachedUser} from '@/lib/boot-cache';
 import {assetUrl} from '@/lib/asset-url';
-import {HELPER_FILES,HELPER_INSTALL_FILES,ROOTS,ROOT_KEYS,allowed,autoDaily,dayParts,browserStore,canPick,dailyCounts,endsWithCode,fileToCase,fileToOrders,filesIn,folderSummaries,foldersIn,helperStatus,helperStore,loadPlaced,loadRoots,notePlaced,openFile,pickRoot,placesOf,readFile,remoteStore,remoteKept,REMOTE_SWITCH,dailyToCase,safeName,KEPT_DIR,keepScan,keptCopy,REMOTE_FRESH,loadKept,VIEW_FILE,saveFile,suggestName,typedName,saveRoots,setHelperBridge,setHelperRoots,
+import {runBatch,HELPER_FILES,HELPER_INSTALL_FILES,ROOTS,ROOT_KEYS,allowed,autoDaily,dayParts,browserStore,canPick,dailyCounts,endsWithCode,fileToCase,fileToOrders,filesIn,folderSummaries,foldersIn,helperStatus,helperStore,loadPlaced,loadRoots,notePlaced,openFile,pickRoot,placesOf,readFile,remoteStore,remoteKept,REMOTE_SWITCH,dailyToCase,safeName,KEPT_DIR,keepScan,keptCopy,REMOTE_FRESH,loadKept,VIEW_FILE,saveFile,suggestName,typedName,saveRoots,setHelperBridge,setHelperRoots,
  type Bridge,type Entry,type FileItem,type Viewing,type Folder,type HelperStatus,type Placed,type RootKey,type Roots,type Store} from '@/lib/file-room';
 import {filesRequest} from '@/lib/local-auth';
 import {backendAddress} from '@/lib/supabase-client';
@@ -303,11 +303,10 @@ function InboxTab({store,ready,cases,canEdit,canMove,onHold}:{store:Store;ready:
   const scans=(files||[]).filter(f=>/\.pdf$/i.test(f.name));
   if(!store.move||!scans.length)return;
   setMoving({done:0,total:scans.length});let moved=0;const failed:string[]=[],left:FileItem[]=files!.filter(f=>!scans.includes(f)),days=new Set<string>();
-  for(const f of scans){
-   const day=dayParts(f.modified)[0];
-   try{await store.move(f,day);moved++;days.add(day)}catch(e){failed.push(`${f.name}: ${(e as Error).message}`);left.push(f)}
-   setMoving(m=>m&&{...m,done:m.done+1});
-  }
+  // From afar, a hundred to the office computer in one question (owner, 14 December 2026).
+  const ops=scans.map(f=>({kind:'move' as const,item:f,day:dayParts(f.modified)[0]}));
+  const got=await runBatch(store,ops,(done,total)=>setMoving({done,total}));
+  got.forEach((r,i)=>{const {item:f,day}=ops[i];if(r.ok){moved++;days.add(day)}else{failed.push(`${f.name}: ${r.error}`);left.push(f)}});
   setMoving(null);setFiles(left);if(open&&!left.includes(open))setOpen(null);
   if(moved)toast.success(`نُقل ${moved===1?'ملف واحد':moved===2?'ملفان':moved%100>=3&&moved%100<=10?moved+' ملفات':moved+' ملفاً'} إلى المسح اليومي في ${days.size===1?'يوم واحد':days.size===2?'يومين':days.size+' أيام'}.`);
   if(failed.length)toast.error('تعذر نقل '+failed.length+': '+failed.slice(0,3).join(' · '),{duration:9000});
@@ -530,7 +529,10 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready,onHold}:{store:Stor
  // none; one already there with the same name and size is not copied again.
  async function toCases(){const list=kept.map(k=>({k,code:splitOfficeName(k.name)?.code||''})).filter(x=>x.code);if(!list.length||copying)return;
   setCopying({done:0,total:list.length});let copied=0,already=0;const failed:string[]=[];
-  for(const {k,code} of list){try{const r=await toCase(k,code);if(r.copied)copied++;else already++}catch(e){failed.push(`${k.name}: ${(e as Error).message}`)}setCopying(c=>c&&{...c,done:c.done+1})}
+  const got=await runBatch(store,list.map(({k,code})=>({kind:'copy' as const,item:k,folder:folderOf(code)})),(done,total)=>setCopying({done,total}));
+  const made=new Set<string>();
+  got.forEach((r,i)=>{const {k,code}=list[i];if(!r.ok){failed.push(`${k.name}: ${r.error}`);return}if(r.copied)copied++;else already++;if(!hasFolder(code))made.add(safeName(folderOf(code)))});
+  if(made.size)setFolderCodes(f=>[...f,...[...made].filter(x=>!f.includes(x))]);
   setCopying(null);
   if(copied)toast.success(`نُسخ ${filesAr(copied)} إلى ملفات القضايا${already?`، و${filesAr(already)} ${already===1?'كان':already===2?'كانا':'كانت'} فيها من قبل`:''}.`);
   else if(already)toast.success('كلها في ملفات القضايا من قبل.');
@@ -777,7 +779,8 @@ function CaseFolder({folder,also=[],store,canRename,onRenamed}:{folder:Folder;al
   if(to===x.name){setEditing(null);return}
   setBusy(x.name);try{const got=await store.rename!('cases',x.dir,x.name,to);onRenamed(x.name,got);setEditing(null);toast.success('أُعيدت تسمية الملف.')}catch(e){toast.error((e as Error).message)}finally{setBusy('')}}
  async function fixAll(){setBusy('*');let done=0;const failed:string[]=[];
-  for(const x of misnamed){const to=suggestName(x.name,folder.name);try{onRenamed(x.name,await store.rename!('cases',x.dir,x.name,to));done++}catch(e){failed.push(`${x.name}: ${(e as Error).message}`)}}
+  const got=await runBatch(store,misnamed.map(x=>({kind:'rename' as const,root:'cases' as const,dir:x.dir,from:x.name,to:suggestName(x.name,folder.name)})));
+  got.forEach((r,i)=>{const x=misnamed[i];if(r.ok&&r.name){onRenamed(x.name,r.name);done++}else failed.push(`${x.name}: ${r.error}`)});
   setBusy('');if(done)toast.success(done===1?'صُحح اسم ملف واحد.':done===2?'صُحح اسما ملفين.':`صُححت أسماء ${filesAr(done)}.`);if(failed.length)toast.error(failed.join(' · '))}
  async function downloadAll(){setBusy('zip');try{await zipDownload(store,files,folder.name,n=>setBusy(`zip:${n}`))}catch(e){toast.error('تعذر تنزيل المجلد: '+(e as Error).message)}finally{setBusy('')}}
  const open=(x:FileItem)=>{openFile(store,x).catch(e=>toast.error('تعذر فتح الملف: '+(e as Error).message))};

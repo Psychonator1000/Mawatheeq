@@ -10,7 +10,7 @@ import http from 'node:http';
 import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { createFilesServer, CHUNK } from '../public/helper/mawatheeq-files.mjs';
-import { remoteStore, filesIn, folderSummaries, dailyCounts, autoDaily, dayParts, findOrderPdfs, endsWithCode, keptCopy, keepsFromAfar } from '../lib/file-room.ts';
+import { remoteStore, filesIn, folderSummaries, dailyCounts, autoDaily, dayParts, findOrderPdfs, endsWithCode, keptCopy, keepsFromAfar, batchesFromAfar, runBatch } from '../lib/file-room.ts';
 
 // A scan's copy under Mawatheeq's name is told by its size, and by its time when two scans of the day are the same size.
 {const scan = (name, size, modified) => ({ name, size, modified, root: 'daily', dir: ['1-1-2027'] }), copy = (name, size, modified) => ({ ...scan(name, size, modified), dir: ['1-1-2027', 'مواثيق'] });
@@ -19,7 +19,8 @@ import { remoteStore, filesIn, folderSummaries, dailyCounts, autoDaily, dayParts
  assert.equal(keptCopy(day[1], kept, day), undefined, 'Two of the same size: the time tells, and this one has none kept');
  assert.equal(keptCopy(day[2], kept, day)?.name, 'م ج كود 3.pdf');
  assert.equal(keptCopy(scan('d.pdf', 30, 0), kept, day), undefined);
- assert.deepEqual(['1.4.1', '1.5.0', '2.0.0', 'browser', null, ''].map(keepsFromAfar), [false, true, true, true, false, false]);}
+ assert.deepEqual(['1.4.1', '1.5.0', '2.0.0', 'browser', null, ''].map(keepsFromAfar), [false, true, true, true, false, false]);
+ assert.deepEqual(['1.6.4', '1.7.0', '2.0.0', 'browser', 'browser-2', null].map(batchesFromAfar), [false, true, true, false, true, false], 'Lists at once from 1.7, and from an office browser that knows them');}
 
 const db = new PGlite({ extensions: { pgcrypto } });
 await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
@@ -168,6 +169,59 @@ try {
   {const older = remoteStore({ ...bridges[0], version: '1.4.1' }, (a, d) => files(egypt.token, a, d));
    assert.equal(older.keeps, false);
    await assert.rejects(older.copy(named, 'daily', ['14-11-2026', 'مواثيق'], ours), /الإصدار 1\.5/, 'An older files program: told to update');}
+  // Many at once (owner, 14 December 2026: «push an update for wafi file mover and renamer»): one question carries moves
+  // of the inbox into their days, copies into case folders, kept names and renames; each answers on its own line, and
+  // one that cannot be done leaves the others done.
+  {fs.writeFileSync(path.join(roots.inbox, 'scan-0002.pdf'), '%PDF-1.4 two');
+   fs.writeFileSync(path.join(roots.inbox, 'scan-0003.pdf'), '%PDF-1.4 three');
+   assert.equal(typeof store.batch, 'function', 'The files program 1.7 takes lists');
+   const asks = async () => { await db.exec('reset role'); const n = (await db.query("select count(*)::int n from mawatheeq_private.file_requests where kind='batch'")).rows[0].n; await db.exec('set role anon'); return n; };
+   const at = (name, dir = []) => ({ name, size: 12, modified: 0, root: 'inbox', dir });
+   const ops = [
+    { kind: 'move', item: at('scan-0002.pdf'), day: '20-11-2026' },
+    { kind: 'move', item: at('scan-0003.pdf'), day: '21-11-2026' },
+    { kind: 'copy', item: named, folder: 'و658' },
+    { kind: 'keep', item: named, name: 'م حكم 14-11-2026 كود و658.pdf' },
+    { kind: 'rename', root: 'cases', dir: ['WS-1'], from: 'حكم أول درجة WS-1.pdf', to: 'كبير WS-1.pdf' },
+    { kind: 'rename', root: 'cases', dir: ['WS-9'], from: named.name, to: 'نوتة جلسة كود و658.pdf' },
+   ];
+   const before = await asks(), steps = [];
+   const got = await runBatch(store, ops, (done, total) => steps.push([done, total]));
+   assert.equal(await asks() - before, 1, 'Six actions, one question');
+   assert.deepEqual(steps, [[6, 6]]);
+   assert.deepEqual(got.map(r => r.ok), [true, true, true, true, false, true]);
+   assert.match(got[4].error, /يوجد ملف بهذا الاسم/, 'A taken name is refused, the rest done');
+   assert.equal(fs.readFileSync(path.join(roots.daily, '20-11-2026', 'scan-0002.pdf'), 'utf8'), '%PDF-1.4 two');
+   assert.ok(fs.existsSync(path.join(roots.daily, '21-11-2026', 'scan-0003.pdf')));
+   assert.deepEqual(fs.readdirSync(roots.inbox).sort(), ['scan-0001.pdf'], 'Moved out of the inbox');
+   assert.ok(fs.existsSync(path.join(roots.cases, 'و658', named.name)), 'Into the Wafi folder');
+   assert.ok(fs.existsSync(path.join(roots.daily, '14-11-2026', 'مواثيق', 'م حكم 14-11-2026 كود و658.pdf')));
+   assert.ok(fs.existsSync(path.join(roots.cases, 'WS-9', 'نوتة جلسة كود و658.pdf')) && !fs.existsSync(path.join(roots.cases, 'WS-9', named.name)));
+   assert.ok(fs.existsSync(path.join(roots.cases, 'WS-1', 'حكم أول درجة WS-1.pdf')), 'The refused one left as it was');
+   assert.ok((await store.list('cases', ['و658'])).some(e => e.name === named.name), 'The listing shown follows');
+   // Done again: nothing twice, nothing lost.
+   const again = await runBatch(store, ops.slice(2, 4));
+   assert.deepEqual(again.map(r => [r.ok, r.copied]), [[true, false], [true, false]]);
+   // Only what may be done from afar, only by those who may change things, and at most a hundred at once.
+   const list = items => Buffer.from(JSON.stringify(items)).toString('base64');
+   const batch = (token, items, extra = {}) => files(token, 'ask', { bridgeId: made.id, kind: 'batch', root: 'daily', path: '', data: list(items), ...extra });
+   await refused(batch(egypt.token, [{ kind: 'move', root: 'daily', path: '14-11-2026/x.pdf', to: '1-1-2027' }]), /غير مسموح/);
+   await refused(batch(egypt.token, [{ kind: 'move', root: 'inbox', path: 'notes.docx', to: '1-1-2027' }]), /غير مسموح/, 'Scans only');
+   await refused(batch(egypt.token, [{ kind: 'rename', root: 'inbox', path: 'scan-0001.pdf', to: 'x.pdf' }]), /غير مسموح/);
+   await refused(batch(egypt.token, [{ kind: 'rename', root: 'cases', path: 'WS-1/x.pdf', to: '../x.pdf' }]), /غير مسموح/);
+   await refused(batch(egypt.token, [{ kind: 'read', root: 'cases', path: 'WS-1/x.pdf', to: 'x' }]), /غير مسموح/);
+   await refused(batch(egypt.token, [{ kind: 'copy', root: 'daily', path: '../outside/secret.pdf', to: 'WS-1' }]), /غير مسموح/);
+   await refused(batch(egypt.token, Array.from({ length: 101 }, (_, i) => ({ kind: 'rename', root: 'cases', path: `WS-1/${i}.pdf`, to: `${i}b.pdf` }))), /كبيرة جداً/);
+   await refused(batch(egypt.token, []), /كبيرة جداً|غير صالحة/);
+   await refused(files(egypt.token, 'ask', { bridgeId: made.id, kind: 'batch', root: 'daily', path: '', data: Buffer.from('not json').toString('base64') }), /غير صالحة/);
+   await refused(batch(egypt.token, [{ kind: 'rename', root: 'cases', path: 'WS-1/x.pdf', to: 'y.pdf' }], { path: 'WS-1' }), /غير صالحة/);
+   await refused(batch(viewer.token, [{ kind: 'rename', root: 'cases', path: 'WS-1/x.pdf', to: 'y.pdf' }]));
+   // An older files program: one at a time, as before, with the same answers.
+   const older = remoteStore({ ...bridges[0], version: '1.6.4' }, (a, d) => files(egypt.token, a, d), async () => { await helper.tick(); await new Promise(r => setTimeout(r, 5)); });
+   assert.equal(older.batch, undefined);
+   const one = await runBatch(older, [{ kind: 'rename', root: 'cases', dir: ['WS-9'], from: 'نوتة جلسة كود و658.pdf', to: named.name }]);
+   assert.deepEqual(one, [{ ok: true, name: named.name }]);
+   assert.equal(await asks() - before, 2, 'No list asked of an older one');}
   // The papers of a delivery of payment orders saved in its own folder from afar (owner, 24 November 2026), replacing
   // one of that name or leaving it, as the person chose.
   {const paper = name => new Blob([new TextEncoder().encode(name)]), folder = ['شركة الاختبار', 'حافظة'], at = path.join(roots.orders, ...folder);
@@ -324,4 +378,27 @@ try {
   release(); await loop.settled();
   assert.ok(asked.includes('done:q1'));
   console.log('Passed remote files: the office computer answers a file while a slow folder listing is still being read.');
+}
+
+// The office computer's browser takes lists too (owner, 14 December 2026), each answered on its own line.
+{
+  const { bridgeLoop, BROWSER_VERSION } = await import('../lib/file-bridge.ts');
+  assert.equal(BROWSER_VERSION, 'browser-2'); assert.equal(batchesFromAfar(BROWSER_VERSION), true);
+  const ops = [{ kind: 'rename', root: 'cases', path: 'WS-1/a.pdf', to: 'a WS-1.pdf' }, { kind: 'rename', root: 'cases', path: 'WS-1/b.pdf', to: 'taken.pdf' }, { kind: 'delete', root: 'cases', path: 'WS-1/c.pdf', to: 'x' }];
+  const sent = [], versions = new Set();
+  const fetchImpl = async (_url, init) => {
+    const { p_action, p_data } = JSON.parse(init.body); versions.add(p_data.version);
+    if (p_action === 'chunk') sent.push(p_data.data);
+    const body = p_action === 'next' ? { requests: [{ id: 'b1', kind: 'batch', root: 'daily', path: '', depth: 0 }] } : p_action === 'upload' ? { data: Buffer.from(JSON.stringify(ops)).toString('base64') } : p_action === 'hello' ? { name: 'x' } : {};
+    return new Response(JSON.stringify(body), { status: 200 });
+  };
+  const store = { label: k => k, list: async () => [], read: async () => new Blob([]),
+    rename: async (_root, _dir, from, to) => { if (to === 'taken.pdf') throw new Error('يوجد ملف بهذا الاسم في المجلد.'); return to; } };
+  const loop = bridgeLoop({ url: 'https://x', apikey: 'k', key: 'k' }, store, () => true, () => {}, fetchImpl);
+  await loop.tick(); await loop.settled();
+  assert.deepEqual([...versions], ['browser-2']);
+  const answer = JSON.parse(Buffer.from(sent.join(''), 'base64').toString('utf8'));
+  assert.deepEqual(answer.map(r => r.ok), [true, false, false]);
+  assert.equal(answer[0].name, 'a WS-1.pdf'); assert.match(answer[1].error, /يوجد ملف/); assert.match(answer[2].error, /طلب غير معروف/);
+  console.log('Passed remote files: many moves, copies and renames in one question, from the files program and the office browser.');
 }

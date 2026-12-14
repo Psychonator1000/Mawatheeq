@@ -8,11 +8,15 @@ import { steadySleep } from './steady.ts';
 
 export type BridgeConn = { url: string; apikey: string; key: string };
 export type BridgeState = { state: 'starting' | 'on' | 'error' | 'revoked'; error: string; name: string };
-type Question = { id: string; kind: 'list' | 'read' | 'rename' | 'copy' | 'keep' | 'write' | 'move'; root: RootKey; path: string; depth: number; to?: string | null };
+type Question = { id: string; kind: 'list' | 'read' | 'rename' | 'copy' | 'keep' | 'write' | 'move' | 'batch'; root: RootKey; path: string; depth: number; to?: string | null };
 /** A piece of an answer, and the largest file sent to another branch (as the program). */
 export const CHUNK = 768 * 1024, MAX_REMOTE_FILE = 50 * 1024 * 1024;
 /** How many entries one listing may hold, and how a compressed one is marked. */
 export const LISTING_LIMIT = 200000, LISTING_GZIP = 'application/json+gzip';
+/** How the office computer's browser names itself: «browser-2» also takes lists of moves, copies and renames at once. */
+export const BROWSER_VERSION = 'browser-2';
+/** The most moves, copies and renames one question from afar may carry (as the server allows). */
+export const MAX_BATCH = 100;
 /** How many answers the office computer works on at once. */
 const ANSWERING = 4;
 
@@ -43,7 +47,7 @@ export function bridgeLoop(conn: BridgeConn, store: Store, has: (k: RootKey) => 
   async function call<T>(action: string, data: Record<string, unknown> = {}): Promise<T> {
     const r = await fetchImpl(`${conn.url}/rest/v1/rpc/mawatheeq_files_bridge`, { method: 'POST',
       headers: { apikey: conn.apikey, Authorization: 'Bearer ' + conn.apikey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_key: conn.key, p_action: action, p_data: { version: 'browser', ...data } }) });
+      body: JSON.stringify({ p_key: conn.key, p_action: action, p_data: { version: BROWSER_VERSION, ...data } }) });
     const text = await r.text(); let body: { message?: string; code?: string } | null = null;
     try { body = text ? JSON.parse(text) : null; } catch { /* Not JSON. */ }
     if (!r.ok) throw Object.assign(new Error(body?.message || 'تعذر الاتصال بالخادم (' + r.status + ').'), { code: body?.code });
@@ -63,49 +67,71 @@ export function bridgeLoop(conn: BridgeConn, store: Store, has: (k: RootKey) => 
     if (typeof CompressionStream === 'undefined') return [new TextEncoder().encode(text), 'application/json'];
     return [new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()), LISTING_GZIP];
   }
+  const problem = (e: unknown) => { const err = e as Error; return err.name === 'NotFoundError' ? 'الملف أو المجلد غير موجود.' : err.name === 'NotAllowedError' ? 'يحتاج المتصفح على جهاز المكتب إذن الوصول إلى المجلدات.' : err.message; };
   async function send(id: string, bytes: Uint8Array, mime: string) {
     const chunks = Math.max(1, Math.ceil(bytes.length / CHUNK));
     for (let n = 0; n < chunks; n++) await call('chunk', { id, n, data: base64(bytes.subarray(n * CHUNK, (n + 1) * CHUNK)) });
     await call('done', { id, size: bytes.length, chunks, mime });
+  }
+  /** A move, copy, kept name or rename asked from afar, as from this computer: what it gave, or why not. */
+  async function perform(q: Pick<Question, 'kind' | 'root' | 'path' | 'to'>): Promise<object> {
+    if (!has(q.root)) throw new Error('هذا المجلد غير متاح على جهاز المكتب الآن.');
+    // A file renamed from afar (owner, 16 November 2026: «can't make me do it in egypt's side?»): in the day's scans or a
+    // case's folder only, within its own folder; the answer is the name it was given.
+    if (q.kind === 'rename') {
+      const p = parts(q.path), to = String(q.to || '').trim();
+      // The payment orders too (owner, 23 November 2026), each within its company's folder.
+      if ((q.root !== 'daily' && q.root !== 'cases' && q.root !== 'orders') || !p.length || !store.rename) throw new Error('إعادة التسمية عن بُعد غير متاحة هنا.');
+      if (!to || to.startsWith('.') || /[\\/:*?"<>|\u0000-\u001f]/.test(to)) throw new Error('اسم غير صالح.');
+      const name = q.root === 'daily' ? await renameDaily(store, p.slice(0, -1), p[p.length - 1], to) : await store.rename(q.root, p.slice(0, -1), p[p.length - 1], to);
+      return { name };
+    }
+    // A named scan of the day put in its case's folder too, under the same name (the folder made when it is not there).
+    if (q.kind === 'copy') {
+      const p = parts(q.path), code = String(q.to || '').trim();
+      if (q.root !== 'daily' || !p.length) throw new Error('النسخ عن بُعد من المسح اليومي إلى ملفات القضايا فقط.');
+      if (!code || code.startsWith('.') || /[\\/:*?"<>|\u0000-\u001f]/.test(code)) throw new Error('كود غير صالح.');
+      const r = await dailyToCase(store, { name: p[p.length - 1], size: 0, modified: 0, root: 'daily', dir: p.slice(0, -1) }, code);
+      return r;
+    }
+    // A scan of the day kept under Mawatheeq's name in that day's «مواثيق» folder; the scan itself stays as it is.
+    if (q.kind === 'keep') {
+      const p = parts(q.path), name = String(q.to || '').trim();
+      if (q.root !== 'daily' || p.length < 2) throw new Error('الحفظ باسم مواثيق في المسح اليومي فقط.');
+      if (!name || name.startsWith('.') || /[\\/:*?"<>|\u0000-\u001f]/.test(name)) throw new Error('اسم غير صالح.');
+      const r = await keepScan(store, { name: p[p.length - 1], size: 0, modified: 0, root: 'daily', dir: p.slice(0, -1) }, name);
+      return r;
+    }
+    // A scan of the inbox moved into its day of the daily scans, as from this computer.
+    if (q.kind === 'move') {
+      const p = parts(q.path), day = String(q.to || '').trim();
+      if (q.root !== 'inbox' || !p.length || !store.move) throw new Error('النقل عن بُعد من الوارد إلى المسح اليومي فقط.');
+      if (!/^\d{1,2}-\d{1,2}-\d{4}$/.test(day)) throw new Error('يوم غير صالح.');
+      const r = await store.move({ name: p[p.length - 1], size: 0, modified: 0, root: 'inbox', dir: p.slice(0, -1) }, day);
+      return r;
+    }
+    throw new Error('طلب غير معروف.');
   }
   async function answer(q: Question) {
     try {
       if (!has(q.root)) throw new Error('هذا المجلد غير متاح على جهاز المكتب الآن.');
       // The whole folder in one answer (a smaller limit left about 70 case folders to be asked for one by one each time).
       if (q.kind === 'list') return await send(q.id, ...await packed(JSON.stringify(await tree(q.root, parts(q.path), Math.min(4, Number(q.depth) || 0), { n: LISTING_LIMIT }))));
-      // A file renamed from afar (owner, 16 November 2026: «can't make me do it in egypt's side?»): in the day's scans or a
-      // case's folder only, within its own folder; the answer is the name it was given.
-      if (q.kind === 'rename') {
-        const p = parts(q.path), to = String(q.to || '').trim();
-        // The payment orders too (owner, 23 November 2026), each within its company's folder.
-        if ((q.root !== 'daily' && q.root !== 'cases' && q.root !== 'orders') || !p.length || !store.rename) throw new Error('إعادة التسمية عن بُعد غير متاحة هنا.');
-        if (!to || to.startsWith('.') || /[\\/:*?"<>|\u0000-\u001f]/.test(to)) throw new Error('اسم غير صالح.');
-        const name = q.root === 'daily' ? await renameDaily(store, p.slice(0, -1), p[p.length - 1], to) : await store.rename(q.root, p.slice(0, -1), p[p.length - 1], to);
-        return await send(q.id, new TextEncoder().encode(JSON.stringify({ name })), 'application/json');
-      }
-      // A named scan of the day put in its case's folder too, under the same name (the folder made when it is not there).
-      if (q.kind === 'copy') {
-        const p = parts(q.path), code = String(q.to || '').trim();
-        if (q.root !== 'daily' || !p.length) throw new Error('النسخ عن بُعد من المسح اليومي إلى ملفات القضايا فقط.');
-        if (!code || code.startsWith('.') || /[\\/:*?"<>|\u0000-\u001f]/.test(code)) throw new Error('كود غير صالح.');
-        const r = await dailyToCase(store, { name: p[p.length - 1], size: 0, modified: 0, root: 'daily', dir: p.slice(0, -1) }, code);
-        return await send(q.id, new TextEncoder().encode(JSON.stringify(r)), 'application/json');
-      }
-      // A scan of the day kept under Mawatheeq's name in that day's «مواثيق» folder; the scan itself stays as it is.
-      if (q.kind === 'keep') {
-        const p = parts(q.path), name = String(q.to || '').trim();
-        if (q.root !== 'daily' || p.length < 2) throw new Error('الحفظ باسم مواثيق في المسح اليومي فقط.');
-        if (!name || name.startsWith('.') || /[\\/:*?"<>|\u0000-\u001f]/.test(name)) throw new Error('اسم غير صالح.');
-        const r = await keepScan(store, { name: p[p.length - 1], size: 0, modified: 0, root: 'daily', dir: p.slice(0, -1) }, name);
-        return await send(q.id, new TextEncoder().encode(JSON.stringify(r)), 'application/json');
-      }
-      // A scan of the inbox moved into its day of the daily scans, as from this computer.
-      if (q.kind === 'move') {
-        const p = parts(q.path), day = String(q.to || '').trim();
-        if (q.root !== 'inbox' || !p.length || !store.move) throw new Error('النقل عن بُعد من الوارد إلى المسح اليومي فقط.');
-        if (!/^\d{1,2}-\d{1,2}-\d{4}$/.test(day)) throw new Error('يوم غير صالح.');
-        const r = await store.move({ name: p[p.length - 1], size: 0, modified: 0, root: 'inbox', dir: p.slice(0, -1) }, day);
-        return await send(q.id, new TextEncoder().encode(JSON.stringify(r)), 'application/json');
+      if (q.kind === 'rename' || q.kind === 'copy' || q.kind === 'keep' || q.kind === 'move') return await send(q.id, new TextEncoder().encode(JSON.stringify(await perform(q))), 'application/json');
+      // Many of those at once (owner, 14 December 2026): the list comes with the question, given once; each is done in
+      // turn and answered on its own line, so one that cannot be done leaves the others done.
+      if (q.kind === 'batch') {
+        const { data } = await call<{ data: string | null }>('upload', { id: q.id });
+        const ops = data ? JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(data), c => c.charCodeAt(0)))) as unknown : null;
+        if (!Array.isArray(ops) || !ops.length || ops.length > MAX_BATCH) throw new Error('القائمة غير صالحة.');
+        const out: object[] = [];
+        for (const op of ops as Partial<Question>[]) {
+          try {
+            if (!op || typeof op !== 'object' || !['rename', 'copy', 'keep', 'move'].includes(String(op.kind))) throw new Error('طلب غير معروف.');
+            out.push({ ok: true, ...await perform({ kind: op.kind!, root: op.root as RootKey, path: String(op.path || ''), to: op.to }) });
+          } catch (e) { out.push({ ok: false, error: problem(e) }); }
+        }
+        return await send(q.id, new TextEncoder().encode(JSON.stringify(out)), 'application/json');
       }
       // A Word paper from afar into a folder of the payment orders; the paper comes with the question, given once.
       if (q.kind === 'write') {
@@ -120,8 +146,7 @@ export function bridgeLoop(conn: BridgeConn, store: Store, has: (k: RootKey) => 
       if (blob.size > MAX_REMOTE_FILE) throw new Error('الملف أكبر من 50 ميغابايت؛ افتحه من جهاز المكتب.');
       await send(q.id, new Uint8Array(await blob.arrayBuffer()), blob.type || 'application/octet-stream');
     } catch (e) {
-      const err = e as Error & { name?: string };
-      await call('fail', { id: q.id, error: err.name === 'NotFoundError' ? 'الملف أو المجلد غير موجود.' : err.name === 'NotAllowedError' ? 'يحتاج المتصفح على جهاز المكتب إذن الوصول إلى المجلدات.' : err.message }).catch(() => {});
+      await call('fail', { id: q.id, error: problem(e) }).catch(() => {});
     }
   }
   async function tick(): Promise<number> {

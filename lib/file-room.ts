@@ -50,10 +50,55 @@ export interface Store {
   /** Moves a scan of «الوارد» into the day folder of «المسح اليومي» named (made if needed); one already there with the same
    *  name and size is kept and the inbox's taken out. */
   move?(item: FileItem, day: string): Promise<{ name: string; moved: boolean }>;
+  /** From afar, many moves, copies, kept names and renames done by the office computer in one question (`runBatch`). */
+  batch?(ops: BatchOp[]): Promise<BatchResult[]>;
+}
+/** One of many file actions done at once: a scan of the inbox into its day, a named scan of the day into its case's
+ *  folder, a scan of the day kept under Mawatheeq's name, or a file renamed in its folder. */
+export type BatchOp =
+  | { kind: 'move'; item: FileItem; day: string }
+  | { kind: 'copy'; item: FileItem; folder: string }
+  | { kind: 'keep'; item: FileItem; name: string }
+  | { kind: 'rename'; root: RootKey; dir: string[]; from: string; to: string };
+export type BatchResult = { ok: boolean; name?: string; copied?: boolean; moved?: boolean; error?: string };
+/** Files program 1.7 or later, or an office browser from 14 December 2026 («browser-2»): many file actions in one question. */
+export const batchesFromAfar = (version: string | null | undefined) => {
+  if (/^browser/.test(String(version || ''))) return version !== 'browser';
+  const [a, b] = String(version || '').split('.').map(Number);
+  return a > 1 || (a === 1 && b >= 7);
+};
+/** The most file actions one question from afar carries (as the server and the office computer allow). */
+export const BATCH_SIZE = 100;
+/**
+ * Many file actions, whichever way the folders are reached (owner, 14 December 2026: a big pile sorted from afar without a
+ * round trip per file): from afar to an office computer that takes lists, a hundred at a time; otherwise one by one, as
+ * before. Every action answers on its own line; one that cannot be done leaves the others done.
+ */
+export async function runBatch(store: Store, ops: BatchOp[], onStep?: (done: number, total: number) => void): Promise<BatchResult[]> {
+  const out: BatchResult[] = [];
+  if (store.batch) {
+    for (let i = 0; i < ops.length; i += BATCH_SIZE) {
+      const part = ops.slice(i, i + BATCH_SIZE);
+      try { out.push(...await store.batch(part)); }
+      catch (e) { out.push(...part.map(() => ({ ok: false, error: (e as Error).message }))); }
+      onStep?.(out.length, ops.length);
+    }
+    return out;
+  }
+  for (const op of ops) {
+    try {
+      if (op.kind === 'move') { if (!store.move) throw new Error('النقل غير متاح هنا.'); out.push({ ok: true, ...await store.move(op.item, op.day) }); }
+      else if (op.kind === 'copy') out.push({ ok: true, ...(store.kind === 'remote' ? await store.copy(op.item, 'cases', [safeName(op.folder)], op.item.name) : await dailyToCase(store, op.item, op.folder)) });
+      else if (op.kind === 'keep') out.push({ ok: true, ...await keepScan(store, op.item, op.name) });
+      else { if (!store.rename) throw new Error('إعادة التسمية غير متاحة هنا.'); out.push({ ok: true, name: op.root === 'daily' ? await renameDaily(store, op.dir, op.from, op.to) : await store.rename(op.root, op.dir, op.from, op.to) }); }
+    } catch (e) { out.push({ ok: false, error: (e as Error).message }); }
+    onStep?.(out.length, ops.length);
+  }
+  return out;
 }
 /** Files program 1.6 or later (or the browser itself): scans moved out of the inbox (owner, 25 November 2026). */
 export const movesFromAfar = (version: string | null | undefined) => {
-  if (version === 'browser') return true;
+  if (/^browser/.test(String(version || ''))) return true;
   const [a, b] = String(version || '').split('.').map(Number);
   return a > 1 || (a === 1 && b >= 6);
 };
@@ -288,7 +333,7 @@ function offlineError(b: Pick<Bridge, 'name' | 'lastSeen'>) {
  */
 export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause, opts: { offline?: boolean } = {}): Store {
   const listed = new Map<string, Entry[]>(), key = (root: RootKey, dir: string[]) => root + '\u0000' + dir.join('/');
-  async function ask(kind: 'list' | 'read' | 'rename' | 'copy' | 'keep' | 'write' | 'move', root: RootKey, path: string[], depth = 0, to?: string, data?: string): Promise<{ blob: Blob; mime: string }> {
+  async function ask(kind: 'list' | 'read' | 'rename' | 'copy' | 'keep' | 'write' | 'move' | 'batch', root: RootKey, path: string[], depth = 0, to?: string, data?: string): Promise<{ blob: Blob; mime: string }> {
     // Shown as away: looked again before refusing, since it may have come back since the page opened.
     if (opts.offline) {
       const now = (await (async () => call<{ bridges: Bridge[] }>('bridges'))().catch(() => null))?.bridges.find(x => x.id === bridge.id);
@@ -351,6 +396,27 @@ export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause, opts:
     }
     return false;
   }
+  // The listing shown, and the copy kept here, following what the office computer did.
+  async function renamed(root: RootKey, dir: string[], from: string, name: string) {
+    const k = key(root, dir), have = listed.get(k);
+    if (have) listed.set(k, have.map(e => e.name === from ? { ...e, name } : e));
+    const kept = await loadKept<{ at: number; text: string }>(remoteKept(bridge.id, root)).catch(() => null);
+    if (kept) {
+      const tree = JSON.parse(kept.text) as Tree[];
+      let level: Tree[] | undefined = tree;
+      for (const part of dir) level = level?.find(e => e.name === part)?.children;
+      const hit = level?.find(e => e.name === from);
+      if (hit) { hit.name = name; await saveKept(remoteKept(bridge.id, root), { at: kept.at, text: JSON.stringify(tree) }); }
+    }
+  }
+  function added(root: RootKey, dir: string[], item: FileItem, name: string) {
+    const k = key(root, dir), have = listed.get(k) || [];
+    if (!have.some(e => e.name === name)) listed.set(k, [...have, { name, kind: 'file', size: item.size, modified: item.modified }]);
+    // A case's folder made for it shows in the list of folders too.
+    const top = root === 'cases' && dir.length === 1 ? listed.get(key('cases', [])) : undefined;
+    if (top && !top.some(e => e.name === dir[0])) listed.set(key('cases', []), [...top, { name: dir[0], kind: 'dir', size: 0, modified: Date.now() }]);
+  }
+  function gone(item: FileItem) { const k = key(item.root, item.dir), have = listed.get(k); if (have) listed.set(k, have.filter(e => e.name !== item.name)); }
   return {
     kind: 'remote',
     label: root => bridge.roots[root]?.label || '',
@@ -376,16 +442,7 @@ export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause, opts:
     // kept here follow.
     rename: async (root, dir, from, to) => {
       const { name } = JSON.parse(await (await ask('rename', root, [...dir, from], 0, to)).blob.text()) as { name: string };
-      const k = key(root, dir), have = listed.get(k);
-      if (have) listed.set(k, have.map(e => e.name === from ? { ...e, name } : e));
-      const kept = await loadKept<{ at: number; text: string }>(remoteKept(bridge.id, root)).catch(() => null);
-      if (kept) {
-        const tree = JSON.parse(kept.text) as Tree[];
-        let level: Tree[] | undefined = tree;
-        for (const part of dir) level = level?.find(e => e.name === part)?.children;
-        const hit = level?.find(e => e.name === from);
-        if (hit) { hit.name = name; await saveKept(remoteKept(bridge.id, root), { at: kept.at, text: JSON.stringify(tree) }); }
-      }
+      await renamed(root, dir, from, name);
       return name;
     },
     keeps: keepsFromAfar(bridge.version), writes: keepsFromAfar(bridge.version), moves: movesFromAfar(bridge.version),
@@ -398,6 +455,27 @@ export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause, opts:
       if (have) listed.set(k, have.filter(e => e.name !== item.name));
       return r;
     },
+    // Many at once, done by the office computer in one question (owner, 14 December 2026).
+    ...(batchesFromAfar(bridge.version) ? { batch: async (ops: BatchOp[]) => {
+      if (!ops.length) return [];
+      if (ops.length > BATCH_SIZE) throw new Error('القائمة كبيرة جداً.');
+      const wire = ops.map(op => op.kind === 'move' ? { kind: 'move', root: 'inbox', path: [...op.item.dir, op.item.name].join('/'), to: op.day }
+        : op.kind === 'copy' ? { kind: 'copy', root: 'daily', path: [...op.item.dir, op.item.name].join('/'), to: safeName(op.folder) }
+        : op.kind === 'keep' ? { kind: 'keep', root: 'daily', path: [...op.item.dir, op.item.name].join('/'), to: op.name }
+        : { kind: 'rename', root: op.root, path: [...op.dir, op.from].join('/'), to: op.to });
+      const data = await toBase64(new Blob([JSON.stringify(wire)]));
+      const got = JSON.parse(await (await ask('batch', 'daily', [], 0, undefined, data)).blob.text()) as BatchResult[];
+      if (!Array.isArray(got) || got.length !== ops.length) throw new Error('لم يكتمل رد جهاز المكتب.');
+      for (const [i, r] of got.entries()) {
+        const op = ops[i];
+        if (!r.ok || !r.name) continue;
+        if (op.kind === 'move') gone(op.item);
+        else if (op.kind === 'copy') added('cases', [safeName(op.folder)], op.item, r.name);
+        else if (op.kind === 'keep') added('daily', [...op.item.dir, KEPT_DIR], op.item, r.name);
+        else await renamed(op.root, op.dir, op.from, r.name);
+      }
+      return got;
+    } } : {}),
     // A paper into a folder of the payment orders, written by the office computer.
     write: async (root, dir, name, blob, replace) => {
       if (root !== 'orders' || !dir.length) throw new Error('حفظ الأوراق عن بُعد في مجلدات أوامر الأداء فقط.');
@@ -540,7 +618,7 @@ export function keptCopy(item: FileItem, kept: FileItem[], day: FileItem[]): Fil
 }
 /** A files program from 1.5 (or the office computer's browser) keeps scans from afar. */
 export const keepsFromAfar = (version: string | null | undefined) => {
-  if (version === 'browser') return true;
+  if (/^browser/.test(String(version || ''))) return true;
   const [a, b] = String(version || '').split('.').map(Number);
   return a > 1 || (a === 1 && b >= 5);
 };
