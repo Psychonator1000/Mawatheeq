@@ -13,7 +13,7 @@ export const WORKSPACES = {
  reception:{name:'الاستقبال',description:'الحركة اليومية وحجز المواعيد مع المستشارين والمحامين'},
  files:{name:'الملفات',description:'ملفات الشبكة: الوارد من الماسح، المسح اليومي، ملفات القضايا وأوامر الأداء'},
 };
-export type CaseSummary = Pick<CaseRecord,'id'|'code'|'autoNumber'|'client'|'clientGroup'|'clientEntityName'|'opponent'|'revision'|'archived'> & { insurance?: boolean };
+export type CaseSummary = Pick<CaseRecord,'id'|'code'|'autoNumber'|'client'|'clientGroup'|'clientEntityName'|'opponent'|'revision'|'archived'> & { insurance?: boolean; code2?: string; code2Letter?: string };
 export type DepartmentRecord<P=Record<string,string>> = {
  id:string;workspace:Exclude<Department,'secretary'>;kind:'file'|'entry'|'employee'|'leave'|'statement'|'payment'|'location'|'movement'|'request';
  caseId:string;subjectId:string;payload:P;revision:number;archived:boolean;createdAt:string;updatedAt:string;createdBy:string;updatedBy:string;

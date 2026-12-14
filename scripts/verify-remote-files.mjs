@@ -291,6 +291,12 @@ try {
   // A short tag after the code still ends with it (owner, 15 November 2026: «كود 1654 م»); another number does not.
   for (const n of ['حكم 1654.pdf', 'كود 1654 م.pdf', 'م تقرير ادارة الخبراء كود 1654.pdf', 'صحيفة 1654 أب (2).pdf']) assert.equal(endsWithCode(n, '1654'), true, n);
   for (const n of ['حكم 16540.pdf', 'حكم 21654.pdf', 'حكم.pdf', '1654 صحيفة الدعوى.pdf']) assert.equal(endsWithCode(n, '1654'), false, n);
+  // Wafi codes (owner, 13 December 2026): «و658» is never Al Jasim 658, and in its case's Al Jasim folder it is in order.
+  for (const n of ['م حافظة كود و658.pdf', 'حكم و658.pdf', 'حكم 658 و.pdf']) assert.equal(endsWithCode(n, '658'), false, n);
+  for (const n of ['م حافظة منا 18-11-2026 كود و658.pdf', 'حكم و658.pdf']) assert.equal(endsWithCode(n, 'و658'), true, n);
+  assert.equal(endsWithCode('م حافظة كود و658.pdf', '913', ['و658']), true, 'The case\'s Wafi code in its Al Jasim folder');
+  assert.equal(endsWithCode('م حافظة كود و659.pdf', '913', ['و658']), false, 'Another case\'s Wafi code');
+  assert.equal(endsWithCode('م حافظة كود 913.pdf', '913', ['و658']), true);
   console.log('Passed remote files: an office computer allowed by the owner answers colleagues with «الملفات» elsewhere (others refused), whole tabs in one question, files in pieces put back whole and cleared from the server, read-only inside its four folders but for renames in the daily scans and case folders by those who may edit, a record of who opened what, unanswered questions closed, stopped keys refused.');
 } finally {
   helper.stop(); helper.server.close(); fs.rmSync(tmp, { recursive: true, force: true });

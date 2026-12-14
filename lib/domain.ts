@@ -85,3 +85,12 @@ export function code2Parts(c:{code2?:unknown;code2Letter?:unknown}):{letter:stri
  const num=m?m[2].trim():raw,letter=String(c.code2Letter??'').trim()||(m?m[1].trim():'');
  return {letter,num};
 }
+/**
+ * A case's Wafi code (owner, 13 December 2026: «the firm uses two codes at the same time … add wafi file reading and moving
+ * and sorting»): «ترقيم 2» with its letter joined to the number, «و658», the way file names carry it. Wafi numbers
+ * repeat Al Jasim codes (about 2,500 times), so the letter is never left out. Empty when the case has no «ترقيم 2».
+ */
+export const WAFI_LETTER='و';
+export function wafiCode(c:{code2?:unknown;code2Letter?:unknown}){const {letter,num}=code2Parts(c);return num?(letter||WAFI_LETTER)+num:''}
+/** The folder of «ملفات القضايا» a case's files go to: its Al Jasim code; its Wafi code only when it has no other. */
+export function caseFolderCode(c:{code?:unknown;insurance?:unknown;code2?:unknown;code2Letter?:unknown}){return caseCode(c)||wafiCode(c)}

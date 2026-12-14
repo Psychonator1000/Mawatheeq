@@ -26,7 +26,7 @@ const dept=(token,workspace,action,data={})=>rpc('mawatheeq_department_request',
 const login=(username,password='Synthetic-password-123')=>rpc('mawatheeq_local_login',[username,password]);
 const denied=fn=>assert.rejects(fn,e=>e.code==='42501');
 const owner=await login('owner');
-let visible=await local(owner.token,'save_case',{case:{id:'workspace-visible',code:'WS-1',autoNumber:'1001',client:'Synthetic Client',clientGroup:'Synthetic Client',opponent:'Synthetic Opponent',date:'2026-10-01',procedures:[],revision:0}});
+let visible=await local(owner.token,'save_case',{case:{id:'workspace-visible',code:'WS-1',code2:'658',code2Letter:'و',autoNumber:'1001',client:'Synthetic Client',clientGroup:'Synthetic Client',opponent:'Synthetic Opponent',date:'2026-10-01',procedures:[],revision:0}});
 const hidden=await local(owner.token,'save_case',{case:{...visible,id:'workspace-hidden',code:'WS-2',opponent:'Hidden Opponent',revision:0}});
 const grants=sections=>({sections,caseScope:'selected',caseIds:[visible.id],canEdit:true,canExport:true});
 // Synthetic account provisioning avoids repeatedly benchmarking bcrypt in WASM.
@@ -45,6 +45,7 @@ const legal=await member('legal_staff',grants(['cases','work']));
 const reader=await member('dept_reader',{...grants(['collections','accounting','hr','secretary']),canEdit:false,canExport:false});
 for(const [user,workspace] of [[secretary,'secretary'],[collector,'collections'],[accountant,'accounting']]){
  const cases=await dept(user.token,workspace,'cases_page');assert.equal(cases.length,1);assert.equal(cases[0].id,visible.id);assert.equal('ruling' in cases[0],false);assert.equal('notes' in cases[0],false);
+ assert.deepEqual([cases[0].code2,cases[0].code2Letter],['658','و'],'The Wafi number, for filing scans by it');
  await denied(()=>local(user.token,'cases_page'));await denied(()=>local(user.token,'documents_page'));
 }
 await denied(()=>dept(hr.token,'hr','cases_page'));

@@ -13,7 +13,7 @@ import WordPreview,{PAPER,type WordItem} from './word-preview';
 import {useFolderPapers} from './folder-papers';
 import {clientName,tidyName} from '@/lib/clients';
 import {normalizeSearch} from '@/lib/case-browse';
-import {formatDate,todayISO,caseCode,type CaseRecord} from '@/lib/domain';
+import {formatDate,todayISO,caseCode,wafiCode,caseFolderCode,type CaseRecord} from '@/lib/domain';
 import {DECISIONS,isSession,sessionProcedure} from '@/lib/sessions';
 import {lastSitting} from '@/lib/case-desk';
 import {fullCase} from '@/lib/shared-backend';
@@ -281,8 +281,10 @@ function InboxTab({store,ready,cases,canEdit,canMove,onHold}:{store:Store;ready:
   setPreview('');setPreviewError('');return}let url='',live=true;setPreviewError('');readFile(store,open).then(f=>{if(!live)return;url=URL.createObjectURL(f);setPreview(url)}).catch(e=>{if(live){setPreview('');setPreviewError((e as Error).message)}});return()=>{live=false;
   // Released a while after the preview closes: the PDF viewer may still be loading it.
   if(url){const u=url;setTimeout(()=>URL.revokeObjectURL(u),30000)}}},[store,open]);
- const caseOptions=useMemo(()=>cases.filter(c=>!c.archived&&caseCode(c)).map(c=>({value:caseCode(c),label:caseCode(c),hint:`${tidyName(clientName(c))} ضد ${tidyName(c.opponent||'—')}`})),[cases]);
- const theCase=cases.find(c=>caseCode(c)===code);
+ // Each case by its Al Jasim code, and by its Wafi code («و658») beside it.
+ const caseOptions=useMemo(()=>cases.filter(c=>!c.archived).flatMap(c=>{const hint=`${tidyName(clientName(c))} ضد ${tidyName(c.opponent||'—')}`,w=wafiCode(c);
+  return [...(caseCode(c)?[{value:caseCode(c),label:caseCode(c),hint}]:[]),...(w?[{value:w,label:w,hint:`وافي${caseCode(c)?' · ملف '+caseCode(c):''} · ${hint}`}]:[])]}),[cases]);
+ const theCase=cases.find(c=>caseCode(c)===code)||cases.find(c=>!!code&&wafiCode(c)===code);
  if(!files)return <p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ قراءة الوارد…</p>;
  const where=(f:FileItem)=>placesOf(placed,f),filed=(f:FileItem,w:'cases'|'orders')=>where(f).some(p=>p.where===w);
  const pending=files.filter(f=>!filed(f,'cases')&&!filed(f,'orders')),inCase=files.filter(f=>filed(f,'cases')),inOrders=files.filter(f=>filed(f,'orders'));
@@ -335,7 +337,7 @@ function InboxTab({store,ready,cases,canEdit,canMove,onHold}:{store:Store;ready:
       <div className="field"><span>كود القضية</span><FilterBox label="كود القضية" value={code} onChange={setCode} options={caseOptions} placeholder="اكتب الكود أو جزءاً منه"/></div>
       {theCase&&<p className="subtitle">{tidyName(clientName(theCase))} ضد {tidyName(theCase.opponent||'—')}</p>}
       {title.trim()&&code&&<p className="subtitle">ستُحفظ نسخة باسم: <bdi>{`${title.trim()} ${code}`}</bdi></p>}
-      <button type="button" className="btn primary" disabled={busy||!title.trim()||!code} onClick={()=>void file(`حُفظ في ملف القضية ${code}.`,'cases',f=>fileToCase(store,f,code,title.trim()),[code])}><ArrowLeftRight size={15}/> حفظ في ملف القضية</button></fieldset>}
+      <button type="button" className="btn primary" disabled={busy||!title.trim()||!code} onClick={()=>{const folder=theCase?caseFolderCode(theCase):code;void file(`حُفظ في ملف القضية ${folder}.`,'cases',f=>fileToCase(store,f,code,title.trim(),folder),[safeName(folder)])}}><ArrowLeftRight size={15}/> حفظ في ملف القضية</button></fieldset>}
      {ready('orders')&&<fieldset className="file-action"><legend><Building2 size={14} aria-hidden/> إلى أوامر الأداء</legend>
       <label className="field"><span>الشركة</span><input list="file-room-companies" value={company} onChange={e=>setCompany(e.target.value)} placeholder="اختر الشركة أو اكتب اسماً جديداً"/><datalist id="file-room-companies">{companies.map(c=><option key={c} value={c}/>)}</datalist></label>
       <button type="button" className="btn" disabled={busy||!company.trim()} onClick={()=>void file(`حُفظ في أوامر أداء ${company}.`,'orders',f=>fileToOrders(store,f,company.trim()),[company.trim()])}><Building2 size={15}/> حفظ في أوامر الأداء</button></fieldset>}
@@ -437,9 +439,13 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready,onHold}:{store:Stor
   // Copied into memory first: the scan is renamed while shown, and a preview still tied to the file on disk then fails.
   readFile(store,naming).then(async f=>new Blob([await f.arrayBuffer()],{type:f.type||'application/pdf'})).then(f=>{if(!live)return;url=URL.createObjectURL(f);setPreview(url)}).catch(()=>{if(live)setPreview('')});
   return()=>{live=false;if(url){const u=url;setTimeout(()=>URL.revokeObjectURL(u),30000)}}},[store,naming]);
- const codes=useMemo(()=>{const m=new Map<string,{code:string;hint:string;known:boolean}>();
-  for(const f of folderCodes)m.set(normalizeSearch(f),{code:f,hint:'مجلد موجود في ملفات القضايا',known:false});
-  for(const c of cases){const k=caseCode(c);if(k&&!c.archived)m.set(normalizeSearch(k),{code:k,hint:`${tidyName(clientName(c))} ضد ${tidyName(c.opponent||'—')}`,known:true})}
+ // Every code a scan may be named with: the folders there, each case's Al Jasim code and its Wafi code («و658»), each
+ // with the folder its files go to (a case's own folder, by its Al Jasim code when it has one).
+ const codes=useMemo(()=>{const m=new Map<string,{code:string;hint:string;known:boolean;folder:string}>();
+  for(const f of folderCodes)m.set(normalizeSearch(f),{code:f,hint:'مجلد موجود في ملفات القضايا',known:false,folder:f});
+  for(const c of cases){if(c.archived)continue;const k=caseCode(c),w=wafiCode(c),hint=`${tidyName(clientName(c))} ضد ${tidyName(c.opponent||'—')}`,folder=caseFolderCode(c);
+   if(k)m.set(normalizeSearch(k),{code:k,hint,known:true,folder});
+   if(w&&!m.get(normalizeSearch(w))?.known)m.set(normalizeSearch(w),{code:w,hint:`وافي${k?' · ملف '+k:''} · ${hint}`,known:true,folder})}
   return m},[cases,folderCodes]);
  const codeOptions=useMemo(()=>[...codes.values()].map(c=>({value:c.code,hint:c.hint})),[codes]);
  if(!days)return <p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ قراءة المسح اليومي…</p>;
@@ -455,11 +461,13 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready,onHold}:{store:Stor
  const proposed=(f:FileItem)=>{const p=proposal(f);return unnamed(f.name)?!!p.title:!!p.title&&!!p.code};
  const raw=files.filter(f=>!done(f)),suggested=raw.filter(proposed);
  const typed=code.trim(),found=typed?codes.get(normalizeSearch(typed)):undefined;
- const folderSet=new Set(folderCodes.map(f=>normalizeSearch(f))),hasFolder=(c:string)=>folderSet.has(normalizeSearch(safeName(c)));
+ // The folder a code's files go to: a Wafi code's case folder, else the code itself.
+ const folderOf=(c:string)=>codes.get(normalizeSearch(c))?.folder||c;
+ const folderSet=new Set(folderCodes.map(f=>normalizeSearch(f))),hasFolder=(c:string)=>folderSet.has(normalizeSearch(safeName(folderOf(c))));
  // A copy in the case's folder: by itself when the folder is there, only when chosen when it would be made.
  const willCopy=!!typed&&ready('cases')&&(copyChoice??hasFolder(typed));
  // A session note of a case in the register can record that session's decision in the case.
- const noteCase=canRecord&&isSessionNote(title)&&typed?cases.find(c=>!c.archived&&normalizeSearch(caseCode(c))===normalizeSearch(typed)):undefined;
+ const noteCase=canRecord&&isSessionNote(title)&&typed?cases.find(c=>!c.archived&&(normalizeSearch(caseCode(c))===normalizeSearch(typed)||normalizeSearch(wafiCode(c))===normalizeSearch(typed))):undefined;
  const recording=rec&&!!noteCase,recNeedsNext=!!recDecision&&DECISIONS.find(d=>d.label===recDecision)?.next!=='none';
  async function recordSession(){const kase=noteCase!;
   const row=await fullCase(kase.id),c={...row.payload,id:row.id,revision:row.revision,archived:row.archived} as CaseRecord,procs=c.procedures||[];
@@ -484,9 +492,9 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready,onHold}:{store:Stor
  }
  // The named scan put in its case's folder too, under the same name; the folder is made when it is new (the person
  // chose to, beside the code).
- async function toCase(item:FileItem,withCode:string){
-  const r=store.kind==='remote'?await store.copy(item,'cases',[safeName(withCode)],item.name):await dailyToCase(store,item,withCode);
-  if(!hasFolder(withCode))setFolderCodes(f=>[...f,safeName(withCode)]);
+ async function toCase(item:FileItem,withCode:string){const folder=folderOf(withCode);
+  const r=store.kind==='remote'?await store.copy(item,'cases',[safeName(folder)],item.name):await dailyToCase(store,item,folder);
+  if(!hasFolder(withCode))setFolderCodes(f=>[...f,safeName(folder)]);
   return r;
  }
  async function save(){const x=naming;if(!x||busy)return;
@@ -503,7 +511,7 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready,onHold}:{store:Stor
   // A note whose decision is recorded now is the office's «نوتة حضور + قرار جلسة».
   try{const r=await keepTo(x,recording?title.replace(/^نوتة حضور جلسة/,'نوتة حضور + قرار جلسة'):title,typed,kept);
    let note=recording?` · سُجل قرار الجلسة في ${typed}`:'';
-   if(willCopy)try{await toCase(r.copy,typed);note+=` · ونُسخ إلى مجلد ${typed}`}catch(e){toast.error(`حُفظ الاسم، لكن تعذر نسخه إلى مجلد ${typed}: `+(e as Error).message)}
+   if(willCopy)try{await toCase(r.copy,typed);note+=` · ونُسخ إلى مجلد ${folderOf(typed)}`}catch(e){toast.error(`حُفظ الاسم، لكن تعذر نسخه إلى مجلد ${folderOf(typed)}: `+(e as Error).message)}
    setKept(r.have);setLast(r.copy.name+note);start(nextAfter(x.name,files,[x.name]))}
   catch(e){toast.error('تعذر حفظ الاسم: '+(e as Error).message)}finally{setBusy(false)}}
  // A suggestion taken as it is, from its line, or every suggestion that names the document at once (owner, 16 November
@@ -591,11 +599,12 @@ function CasesTab({store,cases,canEdit}:{store:Store;cases:CaseSummary[];canEdit
   folderSummaries(store,'cases',(d,t,f)=>{if(!live)return;if(f){got.push(f);dirty=true}setProgress([d,t])},true)
    .then(()=>{dirty=true;flush(true)}).catch(e=>{if(live){setFolders(f=>f||[]);toast.error((e as Error).message)}}).finally(()=>clearInterval(timer));
   return()=>{live=false;clearInterval(timer)}},[store]);
- const byCode=useMemo(()=>new Map(cases.filter(c=>caseCode(c)).map(c=>[normalizeSearch(caseCode(c)),c])),[cases]);
- const rows=useMemo(()=>(folders||[]).map(f=>{const c=byCode.get(normalizeSearch(f.name)),bad=(f.files||[]).filter(x=>!endsWithCode(x.name,f.name)).length;return {f,c,bad}}),[folders,byCode]);
+ // A folder is its case's by the case's folder code (Al Jasim, or Wafi for a case with no other).
+ const byCode=useMemo(()=>new Map(cases.filter(c=>caseFolderCode(c)).map(c=>[normalizeSearch(caseFolderCode(c)),c])),[cases]);
+ const rows=useMemo(()=>(folders||[]).map(f=>{const c=byCode.get(normalizeSearch(f.name)),also=c?[wafiCode(c)]:[],bad=(f.files||[]).filter(x=>!endsWithCode(x.name,f.name,also)).length;return {f,c,bad}}),[folders,byCode]);
  const more=progress[1]>0&&progress[0]<progress[1];
  if(!folders)return <p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> {store.kind==='remote'?'جهاز المكتب يقرأ مجلدات القضايا…':'جارٍ قراءة مجلدات القضايا…'} {progress[1]?`${progress[0]} من ${progress[1]}`:''}</p>;
- const named=new Set(folders.map(f=>normalizeSearch(f.name))),active=cases.filter(c=>!c.archived&&caseCode(c)),noFolder=active.filter(c=>!named.has(normalizeSearch(caseCode(c)))).length;
+ const named=new Set(folders.map(f=>normalizeSearch(f.name))),active=cases.filter(c=>!c.archived&&caseFolderCode(c)),noFolder=active.filter(c=>!named.has(normalizeSearch(caseFolderCode(c)))).length;
  const total=rows.reduce((n,r)=>n+r.f.count,0),noCase=rows.filter(r=>!r.c).length,misnamed=rows.filter(r=>r.bad).length,empty=rows.filter(r=>!r.f.count).length;
  const t=normalizeSearch(q),found=rows.filter(r=>(!show||(show==='nocase'?!r.c:show==='misnamed'?r.bad>0:!r.f.count))&&(!t||normalizeSearch([r.f.name,r.c&&clientName(r.c),r.c?.opponent,...(r.f.files||[]).map(x=>x.name)].join(' ')).includes(t)));
  // A number searched: the codes from the smallest up, so the code typed comes first (owner, 16 November 2026: «make it
@@ -622,7 +631,7 @@ function CasesTab({store,cases,canEdit}:{store:Store;cases:CaseSummary[];canEdit
     <span className="story-num">{f.latest?formatDate(new Date(f.latest).toISOString().slice(0,10)):'—'}</span>
     <span className="line-story">{[filesAr(f.count),bad?`${bad===1?'اسم واحد':bad===2?'اسمان':bad+' أسماء'} لا ${bad===1?'ينتهي':'تنتهي'} بالكود`:'',!c?'تحقق من الكود':''].filter(Boolean).join(' · ')}</span>
     <span className="row-actions folder-tools-slot" data-slot={f.name}/></div>
-    {open===f.name&&<CaseFolder folder={f} store={store} canRename={canEdit&&!!store.rename} onRenamed={(from,to)=>setFolders(fs=>fs&&fs.map(g=>g.name!==f.name?g:{...g,files:(g.files||[]).map(y=>y.name===from?{...y,name:to}:y)}))}/>}</li>})}</ul>}
+    {open===f.name&&<CaseFolder folder={f} also={c?[wafiCode(c)]:[]} store={store} canRename={canEdit&&!!store.rename} onRenamed={(from,to)=>setFolders(fs=>fs&&fs.map(g=>g.name!==f.name?g:{...g,files:(g.files||[]).map(y=>y.name===from?{...y,name:to}:y)}))}/>}</li>})}</ul>}
   {rows.length>shown.length&&shown.length===300&&<p className="subtitle">تُعرض أول 300 مجلد؛ ابحث للوصول إلى غيرها.</p>}
  </>;
 }
@@ -756,13 +765,14 @@ async function zipDownload(store:Store,files:FileItem[],name:string,onStep:(n:nu
  * downloaded or renamed from there (owner, 15 November 2026: «make use of this space by adding useful functions»); the
  * names that do not end with the code put right at once, and the whole folder downloaded as one zip.
  */
-function CaseFolder({folder,store,canRename,onRenamed}:{folder:Folder;store:Store;canRename:boolean;onRenamed:(from:string,to:string)=>void}){
+function CaseFolder({folder,also=[],store,canRename,onRenamed}:{folder:Folder;also?:string[];store:Store;canRename:boolean;onRenamed:(from:string,to:string)=>void}){
  const [editing,setEditing]=useState<{name:string;value:string}|null>(null),[busy,setBusy]=useState(''),[slot,setSlot]=useState<Element|null>(null);
  // The folder's buttons sit at the end of its own line, above.
  useLayoutEffect(()=>{
   // eslint-disable-next-line react-hooks/set-state-in-effect -- the place on the page exists only once it is drawn
   setSlot(document.querySelector(`.folder-tools-slot[data-slot="${CSS.escape(folder.name)}"]`))},[folder.name]);
- const files=folder.files||[],misnamed=files.filter(x=>!endsWithCode(x.name,folder.name));
+ // A name ending with the case's Wafi code («و658») is in order in its Al Jasim folder.
+ const files=folder.files||[],misnamed=files.filter(x=>!endsWithCode(x.name,folder.name,also));
  async function rename(x:FileItem,value:string){const to=typedName(x.name,value);if(!to){toast.error('اكتب اسماً للملف.');return}
   if(to===x.name){setEditing(null);return}
   setBusy(x.name);try{const got=await store.rename!('cases',x.dir,x.name,to);onRenamed(x.name,got);setEditing(null);toast.success('أُعيدت تسمية الملف.')}catch(e){toast.error((e as Error).message)}finally{setBusy('')}}
@@ -776,7 +786,7 @@ function CaseFolder({folder,store,canRename,onRenamed}:{folder:Folder;store:Stor
    {canRename&&misnamed.length>0&&<button type="button" className="btn" disabled={!!busy} onClick={()=>void fixAll()} title="ينقل الكود إلى آخر كل اسم لا ينتهي به">{busy==='*'?<LoaderCircle className="spin" size={14}/>:<Wand2 size={14}/>} إصلاح الأسماء ({misnamed.length})</button>}
    {files.length>0&&<button type="button" className="btn" disabled={!!busy} onClick={()=>void downloadAll()}>{busy.startsWith('zip')?<LoaderCircle className="spin" size={14}/>:<FolderDown size={14}/>} {busy.startsWith('zip:')?`جارٍ التجهيز ${busy.slice(4)} من ${files.length}…`:`تنزيل المجلد (${files.length})`}</button>}
   </span>,slot)}
-  {!files.length?<p className="day-empty">لا ملفات في هذا المجلد.</p>:<ul className="story-list case-files" aria-label={'ملفات '+folder.name}>{files.map(x=>{const ok=endsWithCode(x.name,folder.name),edit=editing?.name===x.name;
+  {!files.length?<p className="day-empty">لا ملفات في هذا المجلد.</p>:<ul className="story-list case-files" aria-label={'ملفات '+folder.name}>{files.map(x=>{const ok=endsWithCode(x.name,folder.name,also),edit=editing?.name===x.name;
    return <li key={x.name}><div className={'story-row e-'+(ok?'green':'amber')}>
     <span className="story-name">{edit?<form className="case-file-rename" onSubmit={e=>{e.preventDefault();void rename(x,editing!.value)}}><input aria-label={'الاسم الجديد لـ '+x.name} value={editing!.value} onChange={e=>setEditing({name:x.name,value:e.target.value})} autoFocus disabled={busy===x.name}/>
       <button type="submit" className="icon-btn" aria-label="حفظ الاسم" title="حفظ الاسم" disabled={busy===x.name}>{busy===x.name?<LoaderCircle className="spin" size={14}/>:<Check size={15}/>}</button><button type="button" className="icon-btn" aria-label="إلغاء" title="إلغاء" onClick={()=>setEditing(null)}><X size={15}/></button></form>

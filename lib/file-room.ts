@@ -11,6 +11,7 @@
 // allowed to answer (remoteStore below): that passes through the server for a moment and is cleared.
 
 import { splitOfficeName } from './scan-names.ts';
+import { WAFI_LETTER } from './domain.ts';
 import { steadySleep } from './steady.ts';
 export type RootKey = 'inbox' | 'daily' | 'cases' | 'orders';
 export const ROOTS: Record<RootKey, { label: string; hint: string }> = {
@@ -500,7 +501,8 @@ export const caseFileName = (title: string, code: string, original: string) => `
 const kuwaitDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuwait', year: 'numeric', month: 'numeric', day: 'numeric' });
 export function dayParts(t: number) { const [y, m, d] = kuwaitDate.format(new Date(t)).split('-').map(Number); return [`${d}-${m}-${y}`]; }
 export const fileToDaily = (store: Store, item: FileItem) => store.copy(item, 'daily', dayParts(item.modified), item.name);
-export const fileToCase = (store: Store, item: FileItem, code: string, title: string) => store.copy(item, 'cases', [safeName(code)], caseFileName(title, code, item.name));
+/** A file put in its case's folder, named with the code chosen (Al Jasim or Wafi); the folder is the case's own (`folder`). */
+export const fileToCase = (store: Store, item: FileItem, code: string, title: string, folder = code) => store.copy(item, 'cases', [safeName(folder)], caseFileName(title, code, item.name));
 /**
  * A scan of the day renamed (owner, 16 November 2026), the inbox's note following it, so the day's copy is still known as
  * that scan's and can be filed into its case afterwards.
@@ -628,14 +630,18 @@ export function typedName(original: string, typed: string) {
  * own habit and still counts (owner, 15 November 2026: «كود 1654 م»): up to three letters, never a digit, so «16540»
  * is not the code 1654.
  */
-export function endsWithCode(name: string, code: string) {
+export function endsWithCode(name: string, code: string, also: string[] = []): boolean {
+  // The same case's other code (its Wafi code «و658» in its Al Jasim folder) counts as its code too.
+  if (also.some(a => a && a !== code && endsWithCode(name, a))) return true;
   // The office's own way («ت حكم أول درجة كود 845» for the insurance case ت-845): its code read from the name.
   const office = splitOfficeName(name);
   if (office && code && office.code === code.trim()) return true;
   const stem = name.replace(/(\s*\(\d+\))?\.[a-z0-9]{2,5}$/i, '').trim(), at = stem.lastIndexOf(code);
-  if (!code || at < 0 || /\d/.test(stem[at - 1] || '')) return false;
+  // Not the end of a longer number, nor of a Wafi code («و658» is never Al Jasim 658).
+  if (!code || at < 0 || /\d/.test(stem[at - 1] || '') || (/^\d/.test(code) && stem[at - 1] === WAFI_LETTER)) return false;
   const rest = stem.slice(at + code.length).replace(/[\s._-]+/g, '');
-  return rest === '' || (rest.length <= 3 && !/\d/.test(rest));
+  // «658 و» is a Wafi number written the wrong way round, not Al Jasim 658 with a tag.
+  return rest === '' || (rest.length <= 3 && !/\d/.test(rest) && rest !== WAFI_LETTER);
 }
 
 // ---- where each scan went ------------------------------------------------------------------------------------------
