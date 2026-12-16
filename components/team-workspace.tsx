@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react';
+import {Suspense,lazy,useEffect,useState} from 'react';
 import AccountMenu from './account-menu';
 import {AssistantSlot,ChatSlot,PaperSlot,PrepSlot,TicketSlot} from './chat-slot';
 import BrandLogo from './brand-logo';
@@ -6,13 +6,18 @@ import OfficeStaff from './office-staff';
 import {Toaster} from './ui/sonner';
 import {officeRequest} from '@/lib/local-auth';
 import {api} from './shared';
-import type {OfficeContext} from '@/lib/office';
+import type {OfficeContext,WorkItem} from '@/lib/office';
+import {officePages} from '@/lib/office-api';
+import {requestOpen} from '@/lib/open-record';
+import {useKeptState} from '@/lib/kept-state';
+const StaffActivity=lazy(()=>import('./staff-activity'));
 import type {CaseRecord} from '@/lib/domain';
 import {ALL_POWERS,powersOf,type Permissions} from '@/lib/permissions';
 
 /**
  * «فريق المكتب»: accounts, job roles, pages, cases and admin powers, on a page of its own for the owner and admins
  * holding the staff power. The case list is only used to pick cases and lawyer names, within the admin's own scope.
+ * «نشاط الموظفين» is its second tab (owner, 16 December 2026: «move this to employee setup»): the same people may open both.
  */
 export default function TeamWorkspace({access,owner}:{access:Permissions;owner:boolean}) {
  const [context,setContext]=useState<OfficeContext|null>(null),[records,setRecords]=useState<CaseRecord[]>([]);
@@ -25,11 +30,16 @@ export default function TeamWorkspace({access,owner}:{access:Permissions;owner:b
  },[version]);
  // Read again after a change to the staff (there is no «تحديث» button: owner, 24 November 2026).
  const refresh=()=>setVersion(v=>v+1);
+ const [tab,setTab]=useKeptState<'team'|'activity'>('team-tab','team'),[work,setWork]=useState<WorkItem[]|null>(null);
+ // The tasks, for the team's performance, once the activity tab is first opened.
+ useEffect(()=>{if(tab==='activity'&&!work)officePages<WorkItem>('work_page').then(setWork,()=>setWork([]))},[tab,work]);
  return <main className="department-shell theme-team" dir="rtl"><header className="department-topbar"><div className="department-brand"><BrandLogo/><span>مواثيق <small>فريق المكتب</small></span></div><div className="actions"><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/><AccountMenu/></div></header>
   <div className="department-content desk-page">
    {loading&&<p role="status">جارٍ تحميل فريق المكتب…</p>}{error&&<p className="notice" role="alert">{error}</p>}
    {context&&!context.canManage&&<p className="notice" role="status">{context.switchedBy?'أنت داخل هذا الحساب بالتبديل، وصلاحيات الإدارة لا تعمل في جلسات التبديل حمايةً للحسابات. لإدارة الفريق بصلاحيات هذا الحساب، عد إلى حسابك ثم سجّل الدخول باسم هذا الحساب وكلمة مروره.':'لا يملك هذا الحساب صلاحية إدارة الفريق. يمنحها مسؤول المكتب من «فريق المكتب».'}</p>}
-   {context&&<OfficeStaff context={context} records={records} powers={owner?ALL_POWERS:powersOf(access)} onChanged={refresh}/>}
+   <div className="department-tabs view-switch" role="group" aria-label="صفحات فريق المكتب"><button className={'btn '+(tab==='team'?'primary':'')} aria-pressed={tab==='team'} onClick={()=>setTab('team')}>فريق المكتب والصلاحيات</button><button className={'btn '+(tab==='activity'?'primary':'')} aria-pressed={tab==='activity'} onClick={()=>setTab('activity')}>نشاط الموظفين</button></div>
+   {context&&tab==='team'&&<OfficeStaff context={context} records={records} powers={owner?ALL_POWERS:powersOf(access)} onChanged={refresh}/>}
+   {context&&tab==='activity'&&<Suspense fallback={<p role="status">جارٍ التحميل…</p>}><StaffActivity owner={owner} work={work||[]} members={context.members} canPrint={access.canExport} printedBy={context.user.username} onOpenCase={id=>requestOpen({type:'case',id})}/></Suspense>}
   </div><footer className="department-footer">مواثيق · فريق المكتب والصلاحيات</footer>
   <Toaster position="bottom-left" dir="rtl" theme="light"/></main>;
 }

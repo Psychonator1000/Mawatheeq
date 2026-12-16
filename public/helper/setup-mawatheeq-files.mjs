@@ -57,6 +57,36 @@ export function taskXml({ user, launcher, home = HOME, admin = false }) {
 `;
 }
 
+/** The shortcut's name on the desktop and in the Start menu (owner, 16 December 2026: «an app with a ui»). */
+export const SHORTCUT = 'مواثيق - الملفات';
+/**
+ * Opening its window: starts the program if it is not running (a copy already running makes the new one stop at once),
+ * then opens its page as an app window in Edge, which every Windows 10 and 11 has; failing that, in the usual browser.
+ */
+export const openWindowVbs = (launcher, port = PORT) => [
+  'Set sh = CreateObject("WScript.Shell")',
+  `sh.Run "wscript.exe ""${launcher}""", 0, False`,
+  'WScript.Sleep 1500',
+  'On Error Resume Next',
+  `sh.Run "msedge --app=http://127.0.0.1:${port}/ --window-size=980,760", 1, False`,
+  `If Err.Number <> 0 Then Err.Clear : sh.Run "http://127.0.0.1:${port}/", 1, False`,
+  ''].join('\r\n');
+/** Makes the two shortcuts (or removes them); written as UTF-16 so Windows Script keeps the Arabic name. */
+export const shortcutsVbs = (opener, home = HOME, remove = false) => [
+  'Set sh = CreateObject("WScript.Shell")',
+  'Set fs = CreateObject("Scripting.FileSystemObject")',
+  'For Each place In Array(sh.SpecialFolders("Desktop"), sh.SpecialFolders("Programs"))',
+  ...(remove ? [`  If fs.FileExists(place & "\\${SHORTCUT}.lnk") Then fs.DeleteFile place & "\\${SHORTCUT}.lnk"`] : [
+    `  Set s = sh.CreateShortcut(place & "\\${SHORTCUT}.lnk")`,
+    '  s.TargetPath = sh.ExpandEnvironmentStrings("%WINDIR%\\System32\\wscript.exe")',
+    `  s.Arguments = """${opener}"""`,
+    `  s.WorkingDirectory = "${home}"`,
+    '  s.IconLocation = sh.ExpandEnvironmentStrings("%WINDIR%\\System32\\shell32.dll") & ",3"',
+    '  s.Description = "Mawatheeq Files"',
+    '  s.Save']),
+  'Next', ''].join('\r\n');
+const writeVbsUnicode = (file, text) => fs.writeFileSync(file, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]));
+
 /** The launcher: runs the runner with no window at all (0), and does not wait for it. */
 export const launcherVbs = (runner) => `CreateObject("WScript.Shell").Run """${runner}""", 0, False\r\n`;
 /** The runner: starts the program, and again after 5 seconds whenever it stops (code 3: another copy already runs). */
@@ -160,10 +190,18 @@ async function install() {
     fs.copyFileSync(src, path.join(HOME, 'mawatheeq-files.mjs'));
     // The set-up itself too, so «configure» and «uninstall» work from the program's own folder later.
     fs.copyFileSync(fileURLToPath(import.meta.url), path.join(HOME, 'setup-mawatheeq-files.mjs'));
+    // Its window (from 1.8), when it came with it.
+    if (fs.existsSync(path.join(here, 'mawatheeq-files-window.html'))) fs.copyFileSync(path.join(here, 'mawatheeq-files-window.html'), path.join(HOME, 'mawatheeq-files-window.html'));
   }
   const runner = path.join(HOME, 'run-mawatheeq-files.cmd'), launcher = path.join(HOME, 'start-hidden.vbs');
   fs.writeFileSync(runner, runnerCmd(process.execPath), 'ascii');
   fs.writeFileSync(launcher, launcherVbs(runner), 'ascii');
+  // Its window, from a shortcut on the desktop and in the Start menu.
+  const opener = path.join(HOME, 'open-window.vbs'), maker = path.join(HOME, 'shortcuts.vbs');
+  fs.writeFileSync(opener, openWindowVbs(launcher), 'ascii');
+  writeVbsUnicode(maker, shortcutsVbs(opener));
+  const made = run('wscript.exe', ['//B', '//Nologo', maker]).status === 0;
+  fs.rmSync(maker, { force: true });
 
   // The account signed in now: the one that opens the office folders. Nothing to type.
   const user = process.env.USERDOMAIN && process.env.USERNAME ? process.env.USERDOMAIN + '\\' + process.env.USERNAME : process.env.USERNAME || '';
@@ -188,6 +226,9 @@ async function install() {
   console.log('');
   if (!s) { console.log('Installed, but the program has not answered yet. Look at ' + HOME + '\\mawatheeq-files.log, or sign out and in again, then run configure-mawatheeq-files.bat.'); return 1; }
   console.log(`Done. Mawatheeq Files ${s.version} now starts by itself, with no window, whenever ${user} signs in to this PC${how === 'startup' ? ' (from the Startup folder)' : ''}, and starts again if it stops.\n`);
+  if (made) console.log(`Its window opens from the shortcut "${SHORTCUT}" on the desktop and in the Start menu.\n`);
+  // From the one-file setup: the folders and the link are set in its window, which opens now.
+  if (process.argv.includes('--window')) { spawn('wscript.exe', [opener], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); console.log('Its window is opening now. This black window can be closed.'); return 0; }
   // Straight on to the folders the first time; later, configure-mawatheeq-files.bat changes them.
   if (Object.values(s.roots || {}).some(x => x?.path)) { console.log('Its folders are kept as they were. To change them, double-click configure-mawatheeq-files.bat.'); return 0; }
   return configure();
@@ -235,6 +276,10 @@ async function uninstall() {
   const had = taskExists() || fs.existsSync(startupFile());
   if (taskExists()) { run('schtasks', ['/end', '/tn', TASK]); run('schtasks', ['/delete', '/tn', TASK, '/f']); }
   fs.rmSync(startupFile(), { force: true });
+  // Its shortcuts too.
+  const maker = path.join(HOME, 'shortcuts-remove.vbs');
+  try { writeVbsUnicode(maker, shortcutsVbs('', HOME, true)); run('wscript.exe', ['//B', '//Nologo', maker]); } catch { /* Not there. */ }
+  fs.rmSync(maker, { force: true });
   await sleep(1500);
   const pid = listener(); if (pid) run('taskkill', ['/pid', pid, '/f', '/t']);
   console.log(had ? 'Mawatheeq Files no longer starts with Windows.' : 'Mawatheeq Files was not set to start with Windows.');

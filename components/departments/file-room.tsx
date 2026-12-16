@@ -19,7 +19,7 @@ import {lastSitting} from '@/lib/case-desk';
 import {fullCase} from '@/lib/shared-backend';
 import {cachedUser} from '@/lib/boot-cache';
 import {assetUrl} from '@/lib/asset-url';
-import {runBatch,HELPER_FILES,HELPER_INSTALL_FILES,ROOTS,ROOT_KEYS,allowed,autoDaily,dayParts,browserStore,canPick,dailyCounts,endsWithCode,fileToCase,fileToOrders,filesIn,folderSummaries,foldersIn,helperStatus,helperStore,loadPlaced,loadRoots,notePlaced,openFile,pickRoot,placesOf,readFile,remoteStore,remoteKept,REMOTE_SWITCH,dailyToCase,safeName,KEPT_DIR,keepScan,keptCopy,REMOTE_FRESH,loadKept,VIEW_FILE,saveFile,suggestName,typedName,saveRoots,setHelperBridge,setHelperRoots,
+import {runBatch,HELPER_SETUP,HELPER_FILES,HELPER_INSTALL_FILES,ROOTS,ROOT_KEYS,allowed,autoDaily,dayParts,browserStore,canPick,dailyCounts,endsWithCode,fileToCase,fileToOrders,filesIn,folderSummaries,foldersIn,helperStatus,helperStore,loadPlaced,loadRoots,notePlaced,openFile,pickRoot,placesOf,readFile,remoteStore,remoteKept,REMOTE_SWITCH,dailyToCase,safeName,KEPT_DIR,keepScan,keptCopy,REMOTE_FRESH,loadKept,VIEW_FILE,saveFile,suggestName,typedName,saveRoots,setHelperBridge,setHelperRoots,
  type Bridge,type Entry,type FileItem,type Viewing,type Folder,type HelperStatus,type Placed,type RootKey,type Roots,type Store} from '@/lib/file-room';
 import {filesRequest} from '@/lib/local-auth';
 import {backendAddress} from '@/lib/supabase-client';
@@ -125,6 +125,14 @@ function NeedRoot({k,onSetup}:{k:RootKey;onSetup:()=>void}){return <div classNam
 function HelperGuide({compact=false}:{compact?:boolean}){
  return <div className="file-helper-guide">
   {!compact&&<p className="notice"><MonitorCog size={16} aria-hidden/> <span>لتعمل هذه الصفحة في أي متصفح (مثل Zen أو Firefox)، شغّل «برنامج الملفات» على جهاز المكتب الذي يرى مجلدات الشبكة. لا يحذف البرنامج أي ملف، ولا يرسل شيئاً خارج الجهاز إلا إن سمحت بالوصول من الفروع.</span></p>}
+  <h3 className="file-helper-title">تثبيت برنامج الملفات (ملف واحد)</h3>
+  <ol className="file-helper-steps">
+   <li>على جهاز المكتب الذي يرى مجلدات الشبكة، ومن حساب Windows الذي يفتحها: <a className="btn primary" href={assetUrl('/'+HELPER_SETUP)} download="Mawatheeq-Files-Setup.cmd"><Download size={14}/> تنزيل برنامج الملفات</a></li>
+   <li>افتح الملف المنزَّل بنقرة مزدوجة. إن ظهرت رسالة Windows الزرقاء فاضغط «More info» ثم «Run anyway». ينزّل ما يحتاجه وحده (نحو 40 ميغابايت)، ولا يطلب كلمة مرور ولا صلاحية مسؤول.</li>
+   <li>تفتح نافذة البرنامج: اكتب مسار كل مجلد، ثم اضغط هنا «إنشاء رمز ربط» والصق الرمز في النافذة واضغط «ربط»: <LinkCode/></li>
+  </ol>
+  <p className="subtitle">يبدأ البرنامج وحده كلما دخل هذا الحساب إلى Windows، وتُفتح نافذته من اختصار «مواثيق - الملفات» على سطح المكتب وفي قائمة ابدأ؛ ومنها يُحدَّث ويُعاد تشغيله. لا يحذف أي ملف. لإصلاحه أو تحديثه شغّل الملف نفسه مرة أخرى.</p>
+  <details className="file-helper-manual"><summary>الطريقة اليدوية (للأجهزة التي ثُبّت عليها البرنامج من قبل)</summary>
   <ol className="file-helper-steps">
    <li>ثبّت <b>Node.js</b> مرة واحدة على الجهاز (الإصدار LTS، مجاني) من <bdi>nodejs.org</bdi>.</li>
    <li>نزّل الملفين وضعهما معاً في مجلد على الجهاز، مثل <bdi dir="ltr">C:\Mawatheeq\Files</bdi>: {HELPER_FILES.map(f=><a key={f} className="btn" href={assetUrl("/"+f)} download aria-label={"تنزيل "+f.split("/").pop()}><Download size={14}/> <bdi>{f.split('/').pop()}</bdi></a>)}</li>
@@ -139,7 +147,8 @@ function HelperGuide({compact=false}:{compact?:boolean}){
    <li>شغّل <bdi>install-mawatheeq-files.bat</bdi> بنقرة مزدوجة، من حساب Windows الذي يفتح مجلدات الشبكة. لا يطلب اسم مستخدم ولا كلمة مرور ولا صلاحية مسؤول. يثبّت البرنامج ثم يسأل في نافذته السوداء عن مسار كل مجلد بصيغة الشبكة (مثل <bdi dir="ltr">\\server\share</bdi>؛ ويحوّل حرف القرص المربوط إليها)، ثم الصق الرمز بزر الفأرة الأيمن. يكتب في النهاية <bdi dir="ltr">Link to the other branches: on</bdi> حين يتصل. لا يحتاج PowerShell.</li>
    <li>بعدها أوقف الوصول من الفروع المفعّل من Chrome على هذا الجهاز إن كان مفعّلاً؛ يكفي البرنامج وحده.</li>
   </ol>
-  <p className="subtitle">لتغيير المجلدات لاحقاً: <bdi>configure-mawatheeq-files.bat</bdi>. لإلغائه: <bdi>uninstall-mawatheeq-files.bat</bdi>.</p></div>;
+  <p className="subtitle">لتغيير المجلدات لاحقاً: <bdi>configure-mawatheeq-files.bat</bdi>. لإلغائه: <bdi>uninstall-mawatheeq-files.bat</bdi>.</p>  </details>
+</div>;
 }
 
 /**

@@ -1,0 +1,105 @@
+<!doctype html>
+<!-- برنامج الملفات لمواثيق: its own window (owner, 16 December 2026: «turn it into an app with a ui»), served by the program
+     at http://127.0.0.1:47821/ and opened from its shortcut. It only talks to the program on this computer. -->
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مواثيق – برنامج الملفات</title>
+<style>
+:root{--ink:#2a1d1f;--muted:#7a6a6c;--line:#e6dcd6;--bg:#f7f2ee;--card:#fffdfb;--brand:#6e1f2e;--ok:#1f7a4d;--bad:#b42318;--warn:#a85d00}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{font:14px/1.5 "Segoe UI",Tahoma,Arial,sans-serif;color:var(--ink);background:var(--bg);display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:12px;padding:12px 18px;background:var(--brand);color:#fff}
+header h1{font-size:17px;margin:0;font-weight:600}header .ver{opacity:.8;font-size:12.5px}
+header .state{margin-inline-start:auto;display:flex;align-items:center;gap:6px;font-size:13px}
+.dot{width:10px;height:10px;border-radius:50%;background:#bbb;display:inline-block}.dot.on{background:#4ade80}.dot.off{background:#f87171}.dot.wait{background:#fbbf24}
+main{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px 18px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-height:0}
+section h2{font-size:14.5px;margin:0;display:flex;align-items:center;gap:8px}
+.log{grid-column:1/-1}
+.row{display:grid;grid-template-columns:118px 1fr auto;gap:8px;align-items:center}
+.row label{font-weight:600}.row input{width:100%}
+input{font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:#fff;direction:ltr;text-align:left}
+button{font:inherit;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;white-space:nowrap}
+button.primary{background:var(--brand);color:#fff;border-color:var(--brand)}button:disabled{opacity:.5;cursor:default}
+button.danger{color:var(--bad)}
+.mark{font-size:12.5px;white-space:nowrap}.mark.ok{color:var(--ok)}.mark.bad{color:var(--bad)}
+.muted{color:var(--muted);font-size:12.5px}
+code{direction:ltr;unicode-bidi:isolate;font:12.5px Consolas,monospace;background:#f1ebe7;padding:0 4px;border-radius:4px;white-space:nowrap}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#lines{flex:1;min-height:120px;overflow:auto;margin:0;padding:6px 8px;background:#fbf8f6;border:1px solid var(--line);border-radius:8px;font-size:12.5px;list-style:none}
+#lines li{display:flex;gap:10px;padding:1px 0}#lines time{color:var(--muted);direction:ltr;flex-shrink:0}
+#msg{min-height:20px;font-size:13px}#msg.bad{color:var(--bad)}#msg.ok{color:var(--ok)}
+@media(max-width:760px){main{grid-template-columns:1fr}.row{grid-template-columns:1fr auto}.row label{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<header><h1>مواثيق – برنامج الملفات</h1><span class="ver" id="ver"></span><span class="state"><span class="dot wait" id="dot"></span><span id="state">جارٍ الفحص…</span></span></header>
+<main>
+ <section aria-labelledby="h-folders">
+  <h2 id="h-folders">المجلدات</h2>
+  <p class="muted">اكتب مسار كل مجلد من مجلدات الشبكة كما يظهر في مستكشف الملفات، مثل <code>\\SERVER\Share\Scans</code>. يُحوَّل حرف القرص المربوط (مثل <code>Z:</code>) إلى مسار الشبكة.</p>
+  <div id="folders"></div>
+ </section>
+ <section aria-labelledby="h-link">
+  <h2 id="h-link">الوصول من الفروع</h2>
+  <p id="link-state" class="muted"></p>
+  <p class="muted">في مواثيق: «الملفات» ← «إنشاء رمز ربط»، ثم انسخ الرمز والصقه هنا.</p>
+  <div class="actions"><input id="code" placeholder="رمز الربط" aria-label="رمز الربط" style="flex:1;min-width:200px"><button class="primary" id="link">ربط</button></div>
+  <div class="actions"><button id="unlink" class="danger">إيقاف الوصول من الفروع</button></div>
+  <h2>البرنامج</h2>
+  <p class="muted" id="about"></p>
+  <div class="actions"><button id="update">البحث عن تحديث</button><button id="restart">إعادة التشغيل</button><button id="stop" class="danger">إيقاف البرنامج</button></div>
+  <p id="msg" role="status"></p>
+ </section>
+ <section class="log" aria-labelledby="h-log"><h2 id="h-log">آخر ما فعله البرنامج</h2><ul id="lines"></ul></section>
+</main>
+<script>
+const LABELS={inbox:'الوارد',daily:'المسح اليومي',cases:'ملفات القضايا',orders:'أوامر الأداء'};
+const $=id=>document.getElementById(id);
+const say=(text,tone='')=>{const m=$('msg');m.textContent=text;m.className=tone};
+async function call(method,path,body){
+ const r=await fetch(path,{method,headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,cache:'no-store'});
+ const out=await r.json().catch(()=>({}));if(!r.ok)throw new Error(out.error||('تعذر ('+r.status+')'));return out;
+}
+let drawn=false,last=0;
+function drawFolders(s){
+ const box=$('folders');
+ if(!drawn){drawn=true;for(const k of Object.keys(LABELS)){const row=document.createElement('div');row.className='row';
+  row.innerHTML=`<label for="p-${k}">${LABELS[k]}</label><input id="p-${k}" placeholder="\\\\SERVER\\Share\\..."><span><button data-k="${k}">حفظ</button> <span class="mark" id="m-${k}"></span></span>`;box.append(row);
+  row.querySelector('button').onclick=async e=>{const k=e.target.dataset.k,v=$('p-'+k).value.trim();if(!v){say('اكتب المسار أولاً.','bad');return}
+   try{const s=await call('PUT','/roots',{[k]:v,typed:true});say(s.roots[k].ok?'حُفظ مجلد «'+LABELS[k]+'».':'حُفظ، لكن هذا الجهاز لا يصل إليه الآن.',s.roots[k].ok?'ok':'bad');show(s)}catch(err){say(err.message,'bad')}}}}
+ for(const k of Object.keys(LABELS)){const r=s.roots?.[k]||{},input=$('p-'+k);if(document.activeElement!==input&&input.value!==r.path)input.value=r.path||'';
+  const m=$('m-'+k);m.textContent=!r.path?'غير محدد':r.ok?'✓ متاح':'✗ لا يصل إليه';m.className='mark '+(r.path&&r.ok?'ok':'bad')}
+}
+function show(s){
+ $('ver').textContent='الإصدار '+s.version;
+ const b=s.bridge||{},on=b.state==='on';
+ // Green while it runs; the link to the other branches is said beside it.
+ $('dot').className='dot on';
+ $('state').textContent='يعمل'+(on?' · متصل بالفروع':b.on?' · '+(b.state==='revoked'?'رمز الربط أُوقف':'يحاول الاتصال بالفروع'):' · الفروع غير مربوطة');
+ $('link-state').textContent=on?'متصل باسم «'+(b.name||'جهاز المكتب')+'»: يفتح زملاء الفروع هذه المجلدات.':b.on?(b.error||'يحاول الاتصال…'):'غير مفعّل: لا يصل أحد من الفروع إلى هذا الجهاز.';
+ $('unlink').disabled=!b.on;
+ const where=document.createElement('code');where.textContent=s.home||'';
+ $('about').replaceChildren('مجلده: ',where,s.started?' · يعمل منذ '+new Date(s.started).toLocaleString('ar-KW'):'');
+ drawFolders(s);
+}
+async function tick(){
+ try{show(await call('GET','/status'));const lines=await call('GET','/log');
+  if(lines.length&&lines[lines.length-1].at!==last){last=lines[lines.length-1].at;const ul=$('lines');ul.replaceChildren(...lines.slice().reverse().map(l=>{const li=document.createElement('li'),t=document.createElement('time'),s=document.createElement('span');
+   t.textContent=new Date(l.at).toLocaleTimeString('en-GB');s.textContent=l.text;li.append(t,s);return li}))}}
+ catch{$('dot').className='dot off';$('state').textContent='متوقف';}
+}
+$('link').onclick=async()=>{try{say('جارٍ الربط…');const s=await call('POST','/link',{code:$('code').value});$('code').value='';show(s);say('رُبط. يتصل خلال ثوانٍ.','ok')}catch(e){say(e.message,'bad')}};
+$('unlink').onclick=async()=>{if(!confirm('إيقاف وصول الفروع إلى مجلدات هذا الجهاز؟'))return;try{show(await call('PUT','/bridge',{key:''}));say('أُوقف الوصول من الفروع.','ok')}catch(e){say(e.message,'bad')}};
+$('update').onclick=async()=>{try{say('جارٍ البحث…');const u=await call('GET','/update');
+ if(!u.newer){say('البرنامج محدّث (الإصدار '+u.current+').','ok');return}
+ if(!confirm('يوجد إصدار أحدث ('+u.latest+'). تحديث الآن؟ يتوقف البرنامج ثوانٍ ثم يعود.'))return;
+ await call('POST','/update');say('حُدّث. يعود البرنامج خلال ثوانٍ…','ok');setTimeout(()=>location.reload(),8000)}catch(e){say(e.message,'bad')}};
+$('restart').onclick=async()=>{try{await call('POST','/restart');say('يعود البرنامج خلال ثوانٍ…','ok');setTimeout(()=>location.reload(),7000)}catch(e){say(e.message,'bad')}};
+$('stop').onclick=async()=>{if(!confirm('إيقاف البرنامج؟ لن تصل الفروع إلى الملفات حتى تفتحه من جديد من اختصاره.'))return;try{await call('POST','/stop');say('أُوقف. افتحه من جديد من اختصار «مواثيق - الملفات».','ok')}catch(e){say(e.message,'bad')}};
+tick();setInterval(tick,3000);
+</script>
+</body>
+</html>

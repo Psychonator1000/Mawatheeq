@@ -35,7 +35,7 @@
     "test:tools": "node scripts/build-themes.mjs --check && node --experimental-strip-types scripts/verify-notifications.mjs && node --experimental-strip-types scripts/verify-print.mjs && node --experimental-strip-types scripts/verify-contact-links.mjs && node --experimental-strip-types scripts/verify-leave.mjs && node --experimental-strip-types scripts/verify-word-merge.mjs",
     "test:announcements": "node --experimental-strip-types scripts/verify-announcements.mjs",
     "test:history": "node scripts/verify-history.mjs",
-    "test:files": "node scripts/verify-files-helper.mjs && node scripts/verify-files-setup.mjs && node --experimental-strip-types scripts/verify-remote-files.mjs",
+    "test:files": "node scripts/verify-files-helper.mjs && node scripts/verify-files-setup.mjs && node --experimental-strip-types scripts/verify-files-window.mjs && node --experimental-strip-types scripts/verify-remote-files.mjs",
     "test:books": "node --experimental-strip-types scripts/verify-books.mjs && node --experimental-strip-types scripts/verify-bank-import.mjs && node scripts/verify-books-db.mjs && node scripts/verify-books-invoicing-db.mjs && node scripts/verify-books-bank-db.mjs && node scripts/verify-books-reports-db.mjs && node scripts/verify-books-advanced-db.mjs && node scripts/verify-books-links-db.mjs && node scripts/verify-books-controls-db.mjs",
     "test:fixed-filter": "node scripts/verify-fixed-filter.mjs",
     "test:reception": "node scripts/verify-reception.mjs",

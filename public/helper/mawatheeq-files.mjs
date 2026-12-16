@@ -24,7 +24,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = '1.7.0';
+export const VERSION = '1.8.0';
 /** A piece of an answer sent to the server, and the largest file sent to another branch. */
 export const CHUNK = 768 * 1024, MAX_REMOTE_FILE = 50 * 1024 * 1024;
 /** The most moves, copies and renames one question from afar may carry (as the server allows). */
@@ -33,6 +33,10 @@ export const ROOT_KEYS = ['inbox', 'daily', 'cases', 'orders'];
 /** The day's folder of Mawatheeq's names (the app's KEPT_DIR). */
 const KEPT_DIR = 'مواثيق';
 const DEFAULT_PORT = 47821;
+/** Mawatheeq's own site: its settings, and the program's newer versions for «تحديث». */
+const DEFAULT_SITE = 'https://app.mawatheeq.net';
+/** The program's files, all kept in its own folder and brought up to date together. */
+export const PROGRAM_FILES = ['mawatheeq-files.mjs', 'setup-mawatheeq-files.mjs', 'mawatheeq-files-window.html'];
 // The office's site on Cloudflare (owner, 17 November 2026) and, until it is retired, its first address on GitHub.
 // The office's own address (its Cloudflare account, 1 December 2026) beside the first.
 const DEFAULT_ORIGINS = ['https://mawatheeq-office.pages.dev', 'https://app.mawatheeq.net', 'http://localhost:8080', 'http://127.0.0.1:8080', 'http://localhost:4175', 'http://127.0.0.1:4175'];
@@ -47,7 +51,11 @@ export function safePart(p) {
 /** «a/b/c» → ['a','b','c'], each part checked. */
 export const parts = p => String(p || '').split('/').filter(x => x !== '').map(safePart);
 
-export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = DEFAULT_ORIGINS, log = () => {}, fetchImpl = globalThis.fetch, bridgeLoop = true } = {}) {
+export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = DEFAULT_ORIGINS, log: say = () => {}, fetchImpl = globalThis.fetch, bridgeLoop = true,
+  site = DEFAULT_SITE, home = path.dirname(fileURLToPath(import.meta.url)), exit = code => process.exit(code) } = {}) {
+  // What it did lately, for its own window (owner, 16 December 2026: «turn it into an app with a ui»).
+  const recent = [], started = Date.now();
+  const log = m => { recent.push({ at: Date.now(), text: String(m) }); if (recent.length > 300) recent.shift(); say(m); };
   let config = { roots: {} };
   try { config = { roots: {}, ...JSON.parse(fs.readFileSync(configPath, 'utf8')) }; } catch { /* First run: no folders yet. */ }
   const allowed = new Set([...origins, ...(config.origins || [])]);
@@ -74,7 +82,7 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
       const p = config.roots[k];
       roots[k] = { path: p || '', ok: !!p && await fsp.stat(p).then(s => s.isDirectory(), () => false) };
     }
-    return { app: 'mawatheeq-files', version: VERSION, roots, bridge: { on: !!config.bridge?.key, id: config.bridge?.id || '', state: bridge.state, error: bridge.error, name: bridge.name } };
+    return { app: 'mawatheeq-files', version: VERSION, home, started, roots, bridge: { on: !!config.bridge?.key, id: config.bridge?.id || '', state: bridge.state, error: bridge.error, name: bridge.name } };
   }
   async function list(key, rel) {
     const dir = await inside(key, rel), out = [];
@@ -174,6 +182,13 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
     return { ok: true };
   }
   async function setRoots(body) {
+    // Typed in its own window: a mapped drive («Z:\Scans») becomes the network path the program sees when it starts by itself.
+    if (body?.typed && process.platform === 'win32') {
+      const { mappedDrives, cleanPath } = await import(new URL('./setup-mawatheeq-files.mjs', import.meta.url).href);
+      const { spawnSync } = await import('node:child_process'), run = (c, a) => spawnSync(c, a, { encoding: 'utf8', windowsHide: true }).stdout || '';
+      const drives = mappedDrives(run('net', ['use']), run('reg', ['query', 'HKCU\\Network', '/s', '/v', 'RemotePath']));
+      for (const k of ROOT_KEYS) if (typeof body[k] === 'string' && body[k].trim()) body[k] = cleanPath(body[k], drives);
+    }
     const next = { ...config.roots };
     for (const k of ROOT_KEYS) if (typeof body?.[k] === 'string') {
       const p = body[k].trim();
@@ -325,6 +340,41 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
     return status();
   }
 
+  /** Linked from its own window with the code made in Mawatheeq (Files > «إنشاء رمز ربط»): the server's address is read from the site. */
+  async function linkWithCode(body) {
+    const m = String(body?.code || '').replace(/\s+/g, '').match(/^([0-9a-f-]{36})\.([a-f0-9]{64})$/);
+    if (!m) throw Object.assign(new Error('هذا ليس رمز ربط. انسخه من جديد من مواثيق.'), { status: 400 });
+    const res = await fetchImpl(site + '/app-config.json'); if (!res.ok) throw new Error('تعذرت قراءة إعدادات مواثيق.');
+    const app = await res.json();
+    return setBridge({ url: app.supabaseUrl, apikey: app.supabasePublishableKey, id: m[1], key: m[2] });
+  }
+  /** The newest version on Mawatheeq's site, read from its program file. */
+  async function newest() {
+    const res = await fetchImpl(site + '/helper/mawatheeq-files.mjs', { cache: 'no-store' });
+    if (!res.ok) throw new Error('تعذر الوصول إلى موقع مواثيق.');
+    const text = await res.text(), v = text.match(/export const VERSION = '(\d+\.\d+\.\d+)'/)?.[1];
+    if (!v || !/createFilesServer/.test(text)) throw new Error('ملف البرنامج على الموقع غير مكتمل.');
+    return { version: v, text };
+  }
+  const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+  /** «تحديث»: the program's files from the site, each written beside its old copy then put in its place; then it starts again. */
+  async function update() {
+    const { version, text } = await newest();
+    if (!newer(version, VERSION)) return { version: VERSION, updated: false };
+    const files = { 'mawatheeq-files.mjs': text };
+    for (const f of PROGRAM_FILES.slice(1)) {
+      const res = await fetchImpl(site + '/helper/' + f, { cache: 'no-store' });
+      if (!res.ok) throw new Error('تعذر تنزيل ' + f + '.');
+      files[f] = await res.text();
+    }
+    for (const [f, t] of Object.entries(files)) { const dest = path.join(home, f); await fsp.writeFile(dest + '.new', t); }
+    for (const f of Object.keys(files)) { const dest = path.join(home, f); await fsp.rename(dest + '.new', dest); }
+    log('حُدّث البرنامج إلى ' + version + '؛ يبدأ من جديد الآن.');
+    setTimeout(() => exit(0), 400).unref?.();
+    return { version, updated: true };
+  }
+  const later = code => { setTimeout(() => exit(code), 400).unref?.(); return { ok: true }; };
+
   const readBody = req => new Promise((resolve, reject) => {
     let n = 0; const chunks = [];
     req.on('data', c => { n += c.length; if (n > 6_000_000) { reject(Object.assign(new Error('الطلب كبير جداً.'), { status: 413 })); req.destroy(); } else chunks.push(c); });
@@ -337,16 +387,37 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
     // Only this computer's own address (no other name pointing here), and only Mawatheeq's pages.
     if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)) { res.writeHead(421).end(); return; }
     const cors = origin && allowed.has(origin) ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin', 'Access-Control-Allow-Private-Network': 'true' } : {};
+    // Its own window (owner, 16 December 2026: «an app with a ui»), served from this address: the window's own requests,
+    // and the window itself opened from its shortcut. Another site's page can neither send these nor read the answers.
+    const own = origin === 'http://' + host, site_ = req.headers['sec-fetch-site'];
+    const ownRead = !origin && req.method === 'GET' && (site_ === 'same-origin' || site_ === 'none');
     if (req.method === 'OPTIONS') {
       if (!cors['Access-Control-Allow-Origin']) { res.writeHead(403).end(); return; }
       res.writeHead(204, { ...cors, 'Access-Control-Allow-Methods': 'GET, POST, PUT', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600' }).end(); return;
     }
     const url = new URL(req.url, 'http://127.0.0.1');
     // A page of another site gets nothing; opening the status in the address bar (no origin) shows that it runs.
-    if (origin ? !cors['Access-Control-Allow-Origin'] : !(req.method === 'GET' && url.pathname === '/status')) { res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }).end('مرفوض'); return; }
+    // The browser asks for an icon with the window; there is none.
+    if (req.method === 'GET' && url.pathname === '/favicon.ico') { res.writeHead(204).end(); return; }
+    if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/window') && (ownRead || (!origin && !site_))) {
+      const page = await fsp.readFile(path.join(home, 'mawatheeq-files-window.html'), 'utf8').catch(() => '<!doctype html><meta charset="utf-8"><p dir="rtl">برنامج الملفات ' + VERSION + ' يعمل. نافذته غير موجودة في مجلده؛ ثبّته من جديد من صفحة «الملفات» في مواثيق.</p>');
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer',
+        'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" });
+      res.end(page); return;
+    }
+    if (origin ? !(cors['Access-Control-Allow-Origin'] || own) : !(req.method === 'GET' && (url.pathname === '/status' || (ownRead && (url.pathname === '/log' || url.pathname === '/update'))))) { res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }).end('مرفوض'); return; }
+    // Updating, restarting and stopping: from its own window only.
+    if (['/update', '/restart', '/stop', '/link'].includes(url.pathname) && req.method === 'POST' && !own) { res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }).end('مرفوض'); return; }
     const json = (code, data) => { res.writeHead(code, { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(data)); };
     try {
       if (req.method === 'GET' && url.pathname === '/status') return json(200, await status());
+      if (req.method === 'GET' && url.pathname === '/log') return json(200, recent);
+      if (req.method === 'GET' && url.pathname === '/update') { const n = await newest(); return json(200, { current: VERSION, latest: n.version, newer: newer(n.version, VERSION) }); }
+      if (req.method === 'POST' && url.pathname === '/update') return json(200, await update());
+      if (req.method === 'POST' && url.pathname === '/link') return json(200, await linkWithCode(await readBody(req)));
+      if (req.method === 'POST' && url.pathname === '/restart') { log('يبدأ البرنامج من جديد.'); return json(200, later(0)); }
+      // Code 3 ends the loop that starts it again; the shortcut starts it next time.
+      if (req.method === 'POST' && url.pathname === '/stop') { log('أُوقف البرنامج من نافذته.'); return json(200, later(3)); }
       if (req.method === 'PUT' && url.pathname === '/roots') return json(200, await setRoots(await readBody(req)));
       if (req.method === 'PUT' && url.pathname === '/bridge') return json(200, await setBridge(await readBody(req)));
       if (req.method === 'GET' && url.pathname === '/list') return json(200, await list(url.searchParams.get('root'), parts(url.searchParams.get('path'))));

@@ -102,7 +102,8 @@ function Nav({view,go,total,errors,access,owner,mail}:{view:string;go:(s:string)
   {title:'القضايا',items:pick(['cases','roll','adminWork','study','consultations','stayed','noContract','verification','conflicts'])},
   // Online, the day's missions and report replace the separate hearing pages (still reachable from it and by search).
   {title:'الجلسات والمواعيد',items:pick(sharedBackend?['daily','postingErrors']:['posting','postingErrors','followup','deadlines'])},
-  {title:'الموكلون والتقارير',items:pick(['clients','summary','analytics','activity'])},
+  // «نشاط الموظفين» lives in «فريق المكتب» (owner, 16 December 2026: «move this to employee setup»).
+  {title:'الموكلون والتقارير',items:pick(['clients','summary','analytics'])},
   {title:'بريدي وملفاتي',items:pick(['mail','paper'])},
   {title:'',items:pick(['settings'])}];
  const term=normalizeSearch(q.trim()),hits=term?groups.flatMap(g=>g.items).filter(n=>normalizeSearch(n.label).includes(term)):[];
