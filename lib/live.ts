@@ -7,8 +7,8 @@ import { loadBackend } from './supabase-client';
  * hears it refreshes that part at once, fetching through its own permissions; the ping carries only which part
  * changed, never the content. The timed checks stay as the fallback when the channel is unavailable.
  */
-export type LiveTopic = 'chat' | 'paper' | 'comments' | 'cases' | 'office' | 'tickets' | 'collections';
-export const LIVE_EVENT: Record<LiveTopic, string> = { chat: 'mawatheeq-live-chat', paper: 'mawatheeq-paper-files', comments: 'mawatheeq-live-comments', cases: 'mawatheeq-live-cases', office: 'mawatheeq-live-office', tickets: 'mawatheeq-tickets', collections: 'mawatheeq-live-collections' };
+export type LiveTopic = 'chat' | 'paper' | 'comments' | 'cases' | 'office' | 'tickets' | 'collections' | 'announcements';
+export const LIVE_EVENT: Record<LiveTopic, string> = { chat: 'mawatheeq-live-chat', paper: 'mawatheeq-paper-files', comments: 'mawatheeq-live-comments', cases: 'mawatheeq-live-cases', office: 'mawatheeq-live-office', tickets: 'mawatheeq-tickets', collections: 'mawatheeq-live-collections', announcements: 'mawatheeq-live-announcements' };
 
 let channel: RealtimeChannel | null = null, ready = false;
 const queued = new Set<LiveTopic>();

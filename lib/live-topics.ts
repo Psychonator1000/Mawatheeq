@@ -14,6 +14,8 @@ export function liveTopicOf(endpoint: string, action: string, data: Record<strin
   if (endpoint === 'mawatheeq_office_request') return OFFICE_READS.includes(action) || /_page$|_history$|^export/.test(action) ? null : 'office';
   if (endpoint === 'mawatheeq_chat_request') return READS[endpoint].includes(action) ? null : 'chat';
   if (endpoint === 'mawatheeq_comment_request') return READS[endpoint].includes(action) || action === 'mark_mentions_read' ? null : 'comments';
+  // An announcement written, changed or removed shows on everyone's strip at once.
+  if (endpoint === 'mawatheeq_announcement_request') return ['save', 'remove'].includes(action) ? 'announcements' : null;
   if (endpoint === 'mawatheeq_ticket_request') return ['create', 'note', 'status'].includes(action) ? 'tickets' : null;
   if (endpoint === 'mawatheeq_department_request' && data.workspace === 'archive')
     return ['records_page', 'people', 'cases_page', 'check_export', 'history', 'desk_mine', 'desk_case', 'desk_journeys', 'log_clears'].includes(action) ? null : 'paper';

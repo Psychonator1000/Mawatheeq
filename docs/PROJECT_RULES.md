@@ -212,6 +212,13 @@ The owner requested on 25 September 2026 that Mawatheeq run through GitHub with 
 - Automation and smart features from the boss's list wait for the owner to discuss them; do not build them.
 - «تسليم العمل لزميل»: an advisor on holiday hands their cases and files to another advisor for a period; it takes effect only after the other advisor accepts. Staff permission pages never save handed-over access. Its button stands on its own in the header (owner, 10 December 2026: «this button should be standalone»), with a count while one waits for this person's confirmation; the confirmation is also in the dialog.
 
+## Announcements (owner's boss, 16 December 2026)
+- The boss wants announcements «in a strip line»; «announcement makers are admins only» (the owner, or staff with the settings power). The owner chose the strip with «اطلعت», end dates and a read list over a plain strip.
+- One line across the top of every page shows the newest announcement this person has not read, with «+n» for the others. «اطلعت» hides it for that person only; an urgent one («عاجل») stays on the strip for its first day even once read. «تنبيه» and «إعلان» are the other two levels.
+- An optional end date takes it off by itself after that day (Kuwait time). Changing the text shows it again to everyone; changing only its level or end date keeps who read it.
+- The whole list, read ones included, opens from «كل الإعلانات» on the strip and from «الإعلانات» in the account menu, in every workspace. There admins write, change and remove them, see on each how many have read it («اطلع 3 من 12»), and open who has read it (with when) and who has not (owner, 16 December 2026).
+- Client accounts see none. The compact pages subtract the strip's height (`--ann-h`), so it never makes a page scroll; the side menu starts below it.
+
 ## Working agreements (owner, October–November 2026)
 
 - Never name the office's previous case program anywhere: code, interface, documents or commit messages. Never mention automated tools anywhere in the app or the repository.

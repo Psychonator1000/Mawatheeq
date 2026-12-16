@@ -80,7 +80,7 @@ async function wireFixture(ctx){
    try{const r=await rpc('mawatheeq_chat_request',[body.sessionToken,upload?'file_upload':'file_download',JSON.stringify(upload?{conversationId:body.conversationId,name:body.name,size:body.size,mime:body.mime}:{path:body.path})]);
     return route.fulfill({json:upload?{path:r.path,token:'synthetic'}:{path:r.path,url:'https://office-fixture.supabase.co/storage/v1/object/sign/mawatheeq-chat/'+r.path+'?token=synthetic'}})}
    catch(e){return route.fulfill({json:{error:e.message}})}}
-  if(!['mawatheeq_local_login','mawatheeq_appearance_request','mawatheeq_ticket_request','mawatheeq_passkey_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_department_request','mawatheeq_finance_request','mawatheeq_comment_request','mawatheeq_chat_request','mawatheeq_case_file_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
+  if(!['mawatheeq_local_login','mawatheeq_appearance_request','mawatheeq_ticket_request','mawatheeq_passkey_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_department_request','mawatheeq_finance_request','mawatheeq_comment_request','mawatheeq_chat_request','mawatheeq_case_file_request','mawatheeq_announcement_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
   const args=name==='mawatheeq_local_login'?[body.p_username,body.p_password]:[body.p_token,body.p_action,JSON.stringify(body.p_data||{})];
   try{await route.fulfill({json:await rpc(name,args)})}catch(e){await route.fulfill({status:400,json:{message:e.message,code:e.code||'P0001'}})}
  });
@@ -698,6 +698,35 @@ await lively.close();
   await bare.goto(local);await bare.getByRole('button',{name:'فتح مساحة العمل',exact:true}).waitFor();await bare.waitForTimeout(800);
   assert.equal(await bare.getByRole('button',{name:'الدخول بمفتاح المرور'}).count(),0,'Nothing that could only ask for a USB security key');await bare.close();}
  await pctx.close();}
+// Announcements (owner, 16 December 2026: «in a strip line»): a line across the top of the page, «اطلعت» hides it for
+// this person, an urgent one stays its first day; the whole list opens from the account menu, where admins write them.
+{const ann=(action,data)=>rpc('mawatheeq_announcement_request',[login.token,action,JSON.stringify(data)]);
+ await ann('save',{level:'notice',body:'تحديث النظام مساء اليوم'});
+ await page.evaluate(()=>dispatchEvent(new Event('focus')));
+ const strip=page.locator('.ann-strip');await strip.getByText('تحديث النظام مساء اليوم').waitFor();
+ const fit=await page.evaluate(()=>({h:getComputedStyle(document.documentElement).getPropertyValue('--ann-h'),top:document.querySelector('.ann-strip').getBoundingClientRect().top,side:document.querySelector('[data-slot=sidebar-container]')?.getBoundingClientRect().top??null}));
+ assert.ok(parseFloat(fit.h)>=30,'The pages give the strip its height: '+fit.h);assert.equal(fit.top,0,'At the top of the page');
+ if(fit.side!=null)assert.ok(fit.side>=parseFloat(fit.h)-1,'The side menu starts below the strip');
+ await page.screenshot({path:artifacts+'/announcement-strip.png'});
+ await strip.getByRole('button',{name:'اطلعت'}).click();await strip.waitFor({state:'detached'});
+ assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--ann-h')),'','No room kept once read');
+ await ann('save',{level:'urgent',body:'اجتماع عاجل الساعة الواحدة'});await ann('save',{level:'warning',body:'المكتب مغلق يوم الخميس'});
+ await page.evaluate(()=>dispatchEvent(new Event('focus')));
+ await strip.getByText('اجتماع عاجل الساعة الواحدة').waitFor();assert.equal(await strip.locator('.ann-more').innerText(),'+1','One more waiting');
+ await strip.getByRole('button',{name:'اطلعت'}).click();await strip.locator('.ann-done').waitFor();
+ assert.ok(await strip.getByText('اجتماع عاجل الساعة الواحدة').isVisible(),'An urgent one stays its first day');
+ await page.getByRole('button',{name:'حساب tools_owner'}).click();await page.locator('.account-menu-item').filter({hasText:'الإعلانات'}).click();
+ const dlg=page.getByRole('dialog',{name:'الإعلانات'});await dlg.getByText('المكتب مغلق يوم الخميس').waitFor();
+ assert.equal(await dlg.locator('.ann-list li').count(),3,'Read ones are listed too');
+ await dlg.getByRole('button',{name:'إعلان جديد'}).click();await dlg.getByLabel('نص الإعلان').fill('إعلان من النافذة');await dlg.getByRole('button',{name:'نشر للجميع'}).click();
+ await dlg.getByText('إعلان من النافذة').waitFor();
+ const fresh=dlg.locator('.ann-list li').filter({hasText:'إعلان من النافذة'});assert.match(await fresh.locator('.ann-count').innerText(),/^اطلع 0 من \d+$/,'The count on each');
+ await dlg.locator('.ann-list > li').filter({hasText:'اجتماع عاجل الساعة الواحدة'}).getByRole('button',{name:'من قرأه'}).click();await dlg.locator('.ann-read-list li').filter({hasText:'tools_owner'}).waitFor();
+ await fresh.getByRole('button',{name:'من قرأه'}).click();await dlg.getByText(/لم يطلع بعد/).waitFor();
+ await page.screenshot({path:artifacts+'/announcements-dialog.png'});
+ await page.keyboard.press('Escape');await dlg.waitFor({state:'detached'});
+ for(const x of (await ann('active',{})).items)await ann('remove',{id:x.id});
+ await page.evaluate(()=>dispatchEvent(new Event('focus')));await strip.waitFor({state:'detached'});}
 // Signing out deletes the stored account and every stored copy of its records from this browser.
 await page.getByRole('button',{name:'حساب tools_owner'}).click();await page.getByRole('menuitem',{name:/خروج/}).or(page.getByRole('button',{name:/^خروج/})).first().click();
 await page.getByRole('button',{name:'فتح مساحة العمل',exact:true}).waitFor();await page.waitForTimeout(300);

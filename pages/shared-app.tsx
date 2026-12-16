@@ -16,6 +16,7 @@ const Assistant = lazy(() => import('@/components/assistant'));
 const MotionLayer = lazy(() => import('@/components/motion-layer'));
 import ConnectionStatus from '@/components/connection-status';
 import DeviceBanner from '@/components/device-banner';
+import AnnouncementStrip from '@/components/announcement-strip';
 import {workspaceStorageKey} from '@/lib/departments';
 import { signInWithPasskey, addPasskey, passkeyReady, passkeyUsedHere } from '@/lib/passkeys';
 import { restoreSession, signIn, signOut, changePassword, localRequest, dailyRequest, sessionEvent, isSwitchedSession, returnToOwner, type LocalUser } from '@/lib/local-auth';
@@ -166,6 +167,7 @@ export default function SharedApp() {
     <ConnectionStatus />
     <DeviceBanner />
     {user.role !== 'owner' && isSwitchedSession() && <div className="switch-banner" role="status"><span>أنت الآن داخل حساب <b dir="ltr">{user.username}</b> بصلاحياته فقط.</span><button className="btn" disabled={busy} onClick={() => { setBusy(true); backToStaffList(); void returnToOwner().finally(() => setBusy(false)); }}>العودة إلى حسابي</button></div>}
+    {cachedAccess()?.accountKind!=='client'&&<AnnouncementStrip key={'ann-'+user.id} />}
     <AuthorizedWorkspace key={user.id} owner={user.role==='owner'} />
     {error && <div className="auth-message error" role="alert">{error}</div>}
   </AccountContext.Provider>;
