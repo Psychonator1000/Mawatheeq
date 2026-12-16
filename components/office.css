@@ -90,7 +90,12 @@
 .switch-banner .btn{background:#fff;color:var(--brand);border-color:transparent}
 .ann-strip{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:8px;min-height:36px;padding:5px 14px;color:#fff;font-size:13.5px;line-height:1.4;box-shadow:0 2px 10px #0002}
 .ann-strip.lvl-urgent{background:#b42318}.ann-strip.lvl-warning{background:#a85d00}.ann-strip.lvl-notice{background:#1d4f9c}
-.ann-strip .ann-level{font-weight:700;white-space:nowrap}.ann-strip .ann-body{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ann-strip .ann-level{font-weight:700;white-space:nowrap}.ann-strip .ann-body{flex:1;min-width:0;position:relative;align-self:stretch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ann-strip .ann-track{position:absolute;inset-block:0;right:0;display:flex;align-items:center;white-space:nowrap;animation:ann-ticker var(--ann-dur,20s) linear infinite;will-change:transform}
+@keyframes ann-ticker{from{transform:translateX(var(--tw,100%))}to{transform:translateX(calc(-1 * var(--cw,100vw)))}}
+.ann-strip:hover .ann-track{animation-play-state:paused}
+:root[data-motion=off] .ann-strip .ann-track,:root[data-perf=lite] .ann-strip .ann-track{position:static;animation:none;display:inline}
+@media(prefers-reduced-motion:reduce){.ann-strip .ann-track{position:static;animation:none;display:inline}}
 .ann-strip .ann-more{background:#fff3;color:#fff;border:0;border-radius:999px;padding:1px 9px;font-size:12px;cursor:pointer}
 .ann-strip .ann-actions{display:flex;gap:6px;align-items:center;flex-shrink:0}
 .ann-strip .btn{min-height:26px;padding:1px 10px;font-size:12.5px;background:#fff;color:#1d1d1f;border-color:transparent}.ann-strip .btn.ghost{background:transparent;color:#fff;border-color:#fff8}

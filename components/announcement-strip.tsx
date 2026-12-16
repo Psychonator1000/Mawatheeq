@@ -35,6 +35,14 @@ export default function AnnouncementStrip(){
   const fit=()=>root.style.setProperty('--ann-h',el.offsetHeight+'px');fit();
   const ro=new ResizeObserver(fit);ro.observe(el);return()=>{ro.disconnect();root.style.removeProperty('--ann-h')};
  },[hasTop]);
+ // A news ticker (owner, 16 December 2026: «like a tv newscast where it moves from right to left then reappear»): the text
+ // comes in from the right edge, leaves by the left, and comes in again, at the same speed whatever its length. Still
+ // when motion is off («المظهر والحركة», or the computer's own setting); paused under the mouse.
+ const tickBox=useRef<HTMLSpanElement>(null),tickText=useRef<HTMLSpanElement>(null),topBody=top?.body;
+ useLayoutEffect(()=>{const box=tickBox.current,text=tickText.current;if(!box||!text)return;
+  const fit=()=>{const cw=box.clientWidth,tw=text.scrollWidth;box.style.setProperty('--cw',cw+'px');box.style.setProperty('--tw',tw+'px');box.style.setProperty('--ann-dur',Math.max(8,(cw+tw)/70)+'s')};
+  fit();const ro=new ResizeObserver(fit);ro.observe(box);ro.observe(text);return()=>ro.disconnect();
+ },[topBody]);
  async function read(a:Announcement){
   setFeed(f=>f&&{...f,items:f.items.map(x=>x.id===a.id?{...x,readAt:new Date().toISOString()}:x)});
   try{await announcementRequest('read',{id:a.id})}catch(e){toast.error((e as Error).message);void load()}
@@ -43,7 +51,7 @@ export default function AnnouncementStrip(){
  return <>
   {top&&<div ref={ref} className={'ann-strip lvl-'+top.level} role={top.level==='urgent'?'alert':'status'}>
    <Icon size={16} aria-hidden/><b className="ann-level">{LEVELS[top.level].label}</b>
-   <span className="ann-body" title={top.body}>{top.body}</span>
+   <span className="ann-body" ref={tickBox} title={top.body}><span className="ann-track" ref={tickText}>{top.body}</span></span>
    {shown.length>1&&<button type="button" className="ann-more" onClick={()=>setOpen(true)} aria-label={`${shown.length-1} إعلانات أخرى`}>+{shown.length-1}</button>}
    <span className="ann-actions">
     {readTop?<span className="ann-done"><Check size={14} aria-hidden/> اطلعت</span>:<button type="button" className="btn" onClick={()=>void read(top)}><Check size={14}/> اطلعت</button>}

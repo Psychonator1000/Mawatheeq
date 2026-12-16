@@ -27,10 +27,18 @@ export default function StaffActivity({ onOpenCase, owner = false, work = [], me
       <button key={k} type="button" role="tab" aria-selected={tab === k} className={'seg-opt' + (tab === k ? ' on show' : '')} onClick={() => setTab(k)}>{l}</button>)}</div>}</div>;
   if (tab === 'team') return <div className="list-desk staff-activity">{head}<Suspense fallback={<p role="status">جارٍ التحميل…</p>}><TeamPerformance work={work} members={members} canPrint={canPrint} printedBy={printedBy}/></Suspense></div>;
   if (tab === 'log') return <div className="list-desk staff-activity">{head}<Suspense fallback={<p role="status">جارٍ التحميل…</p>}><ActivityLogView onOpenCase={onOpenCase}/></Suspense></div>;
-  return <CaseChanges onOpenCase={onOpenCase} head={head}/>;
+  return <CaseChanges onOpenCase={onOpenCase} head={head} members={members}/>;
 }
 
-function CaseChanges({ onOpenCase, head }: { onOpenCase: (caseId: string) => void; head: React.ReactNode }) {
+/** The employees to choose from: everyone in the office (active accounts first by name), and anyone else who acted. */
+function staffOptions(people: Person[], members: Member[]): [string, string][] {
+  const out = new Map<string, string>();
+  for (const m of [...members].filter(m => m.enabled).sort((a, b) => (a.displayName || a.username).localeCompare(b.displayName || b.username, 'ar'))) out.set(m.id, m.displayName || m.username);
+  for (const p of people) if (p.actorId && !out.has(p.actorId)) out.set(p.actorId, p.name);
+  return [...out];
+}
+
+function CaseChanges({ onOpenCase, head, members = [] }: { onOpenCase: (caseId: string) => void; head: React.ReactNode; members?: Member[] }) {
   const today = todayISO();
   const [from, setFrom] = useState(addDays(today, -6)), [to, setTo] = useState(today), [who, setWho] = useState('');
   const [data, setData] = useState<Result | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(true);
@@ -57,7 +65,9 @@ function CaseChanges({ onOpenCase, head }: { onOpenCase: (caseId: string) => voi
     <section className="panel activity-tools">
       <DateField label="من" value={from} onChange={v => v && change(from, setFrom)(v)}/>
       <DateField label="إلى" value={to} onChange={v => v && change(to, setTo)(v)}/>
-      <OfficeSelect label="الموظف" value={who} onChange={change(who, setWho)} empty="كل الموظفين" options={people.filter(p => p.actorId).map(p => [p.actorId!, p.name])}/>
+      {/* Every employee, not only those who did something in the period (owner, 16 December 2026: the list offered only
+          «كل الموظفين» when only the automatic data update had changed cases). */}
+      <OfficeSelect label="الموظف" value={who} onChange={change(who, setWho)} empty="كل الموظفين" options={staffOptions(people, members)}/>
       {busy && <span className="muted" role="status"><LoaderCircle className="spin" size={14}/> جارٍ التحميل…</span>}
     </section>
     {error && <p className="notice" role="alert">{error}</p>}
