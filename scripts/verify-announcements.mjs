@@ -18,7 +18,7 @@ alter table storage.objects enable row level security; grant usage on schema sto
 grant select,insert,update,delete on storage.objects to anon,authenticated;`);
 for (const file of fs.readdirSync('supabase/migrations').filter(x => x.endsWith('.sql')).sort()) await db.exec(fs.readFileSync('supabase/migrations/' + file, 'utf8'));
 // Run again: nothing changes.
-await db.exec(fs.readFileSync('supabase/migrations/20270131000000_announcements.sql', 'utf8'));
+for (const f of ['20270131000000_announcements.sql', '20270201000000_announcement_people.sql']) await db.exec(fs.readFileSync('supabase/migrations/' + f, 'utf8'));
 const PW = 'Synthetic-password-123';
 await db.query("insert into mawatheeq_private.accounts(username,password_hash,must_change_password) values('owner',extensions.crypt($1,extensions.gen_salt('bf',4)),false)", [PW]);
 await db.exec("insert into public.mawatheeq_members(user_id,role) select id,'owner' from mawatheeq_private.accounts; set role anon");
@@ -83,27 +83,53 @@ try {
   await ann(admin, 'save', { id: note, level: 'warning', body: 'تحديث النظام مساء الغد' });
   assert.equal((await ann(lawyer, 'active')).items.find(x => x.id === note).readAt, null);
 
+  // For chosen people only (owner, 16 December 2026: «which specific person I want to see»): only they see it; admins
+  // still see it to manage it, with its count and «لم يطلع بعد» out of the chosen.
+  const people = await ann(admin, 'people');
+  assert.deepEqual(people.map(p => p.name).sort(), ['owner', 'محامٍ', 'مدير', 'موظف'].sort(), 'Everyone it can go to, not client accounts');
+  await denied(ann(lawyer, 'people'));
+  const { id: chosen } = await ann(admin, 'save', { level: 'warning', body: 'اجتماع المحامين', people: [lawyer.id, lawyer.id] });
+  assert.ok((await ann(lawyer, 'active')).items.some(x => x.id === chosen && x.forMe));
+  assert.ok(!(await ann(staffer, 'active')).items.some(x => x.id === chosen), 'Not shown to the others');
+  await assert.rejects(ann(staffer, 'read', { id: chosen }), /غير موجود/);
+  const mine = (await ann(admin, 'active')).items.find(x => x.id === chosen);
+  assert.deepEqual([mine.forMe, mine.readCount, mine.audience, mine.people.map(p => p.name)], [false, 0, 1, ['محامٍ']], 'The admin sees it, for one person');
+  await ann(lawyer, 'read', { id: chosen });
+  who = await ann(admin, 'readers', { id: chosen });
+  assert.deepEqual([who.read.map(x => x.name), who.unread], [['محامٍ'], []]);
+  for (const bad of [[client.id], ['not-a-uuid'], ['00000000-0000-4000-8000-000000000000']]) await assert.rejects(ann(admin, 'save', { level: 'notice', body: 'x', people: bad }), /من القائمة/);
+  // Back to everyone: the others see it too.
+  await ann(admin, 'save', { id: chosen, level: 'warning', body: 'اجتماع المحامين', people: [] });
+  assert.ok((await ann(staffer, 'active')).items.some(x => x.id === chosen && x.forMe));
+  await ann(admin, 'remove', { id: chosen });
   // Ended (its date passed) or removed: gone from the strip; only admins remove.
   await db.exec(`reset role; update mawatheeq_private.announcements set ends_on=current_date-2 where id='${closed}'; set role anon`);
+  // Changed and removed only by the one who posted it (owner, 16 December 2026: «particularly the person who announced
+  // it»), or by the office's owner; another admin cannot.
   await denied(ann(lawyer, 'remove', { id: urgent }));
-  await ann(admin, 'remove', { id: urgent });
-  await assert.rejects(ann(admin, 'remove', { id: urgent }), /غير موجود/);
+  const flags = Object.fromEntries((await ann(admin, 'active')).items.map(x => [x.id, x.canChange]));
+  assert.deepEqual([flags[urgent], flags[note]], [false, true], 'Another admin cannot change the owner\'s; the poster can');
+  assert.ok((await ann(owner, 'active')).items.every(x => x.canChange), 'The office\'s owner can change any');
+  await assert.rejects(ann(admin, 'remove', { id: urgent }), /من نشره/);
+  await assert.rejects(ann(admin, 'save', { id: urgent, level: 'urgent', body: 'تغيير' }), /من نشره/);
+  await ann(owner, 'remove', { id: urgent });
+  await assert.rejects(ann(owner, 'remove', { id: urgent }), /غير موجود/);
   await assert.rejects(ann(lawyer, 'read', { id: urgent }), /غير موجود/);
   assert.deepEqual((await ann(lawyer, 'active')).items.map(x => x.id), [note]);
   await db.exec('reset role');
   const audit = (await db.query("select action from public.mawatheeq_audit where action like 'announcement%'")).rows.map(r => r.action).sort();
   await db.exec('set role anon');
-  assert.deepEqual(audit, ['announcement_removed', 'announcement_saved', 'announcement_saved', 'announcement_saved', 'announcement_saved', 'announcement_saved'], 'Each write recorded');
+  assert.deepEqual(audit, [...Array(2).fill('announcement_removed'), ...Array(7).fill('announcement_saved')], 'Each write recorded');
   await db.exec('reset role');
   const wrapper = (await db.query("select prosecdef from pg_proc where proname='mawatheeq_announcement_request'")).rows[0];
   await db.exec('set role anon');
   assert.equal(wrapper.prosecdef, false, 'The public door runs as the caller');
 } finally { await db.close(); }
 
-// What the strip shows: unread ones, and an urgent one through its first day even when read; urgent first.
-{const now = Date.parse('2026-12-16T10:00:00Z'), item = (id, level, read, pinned) => ({ id, level, body: id, endsOn: null, createdAt: '', updatedAt: '', by: '', readAt: read ? '2026-12-16T09:00:00Z' : null, pinnedUntil: pinned || null });
- const list = [item('u-new', 'urgent', true, '2026-12-17T08:00:00Z'), item('u-old', 'urgent', true, '2026-12-16T08:00:00Z'), item('w', 'warning', false), item('n', 'notice', true)];
- assert.deepEqual(stripItems(list, now).map(x => x.id), ['u-new', 'w']);
- assert.deepEqual(stripItems([], now), []);
+// What the strip shows: every running one meant for this person, read or not (owner, 16 December 2026: «don't remove the
+// notification until the admin does»), those not read yet first.
+{const item = (id, level, read, forMe = true) => ({ id, level, body: id, endsOn: null, createdAt: '', updatedAt: '', by: '', readAt: read ? '2026-12-16T09:00:00Z' : null, pinnedUntil: null, forMe });
+ assert.deepEqual(stripItems([item('u', 'urgent', true), item('w', 'warning', false), item('n', 'notice', true), item('x', 'notice', false, false)]).map(x => x.id), ['w', 'u', 'n'], 'Read ones stay; not read first; not ones sent to others');
+ assert.deepEqual(stripItems([]), []);
  assert.deepEqual(Object.keys(LEVELS), ['urgent', 'warning', 'notice']);}
-console.log('Passed announcements: admins only write, change and remove them; everyone in the office (not client accounts) sees the running ones urgent first and hides each with «اطلعت»; an urgent one stays its first day; a new text is read again; admins see who read each; ended and removed ones leave the strip.');
+console.log('Passed announcements: admins only write, change and remove them; everyone in the office (not client accounts) sees the running ones urgent first, marks each with «اطلعت», and it stays until the one who posted it (or the owner) removes it; it can go to chosen people only; a new text is read again; admins see who read each; ended and removed ones leave the strip.');

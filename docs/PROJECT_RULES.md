@@ -214,9 +214,10 @@ The owner requested on 25 September 2026 that Mawatheeq run through GitHub with 
 
 ## Announcements (owner's boss, 16 December 2026)
 - The boss wants announcements «in a strip line»; «announcement makers are admins only» (the owner, or staff with the settings power). The owner chose the strip with «اطلعت», end dates and a read list over a plain strip.
-- One line across the top of every page shows the newest announcement this person has not read, with «+n» for the others. «اطلعت» hides it for that person only; an urgent one («عاجل») stays on the strip for its first day even once read. «تنبيه» and «إعلان» are the other two levels.
-- An optional end date takes it off by itself after that day (Kuwait time). Changing the text shows it again to everyone; changing only its level or end date keeps who read it.
-- The whole list, read ones included, opens from «كل الإعلانات» on the strip and from «الإعلانات» in the account menu, in every workspace. There admins write, change and remove them, see on each how many have read it («اطلع 3 من 12»), and open who has read it (with when) and who has not (owner, 16 December 2026).
+- One line across the top of every page shows the announcements meant for this person, those not read yet first, with «+n» for the others. Three levels: «عاجل», «تنبيه», «إعلان».
+- «اطلعت» only records that the person saw it; the announcement stays on the strip until the one who posted it removes it, or its end date passes (Kuwait time) (owner: «even if I say I seen it, don't remove the notification until the admin does … particularly the person who announced it»). Only its poster changes or removes it; the office's owner can too, should the poster leave. Changing the text clears who read it; changing only its level, end date or people keeps it.
+- An announcement goes to everyone in the office or to chosen people only (owner: «which specific person I want to see»); only they see it, and its count and «لم يطلع بعد» are out of them. Admins see every one in the list.
+- The whole list opens from «كل الإعلانات» on the strip and from «الإعلانات» in the account menu, in every workspace. Admins write them there, see on each how many have read it («اطلع 3 من 12»), and open who has read it (with when) and who has not.
 - Client accounts see none. The compact pages subtract the strip's height (`--ann-h`), so it never makes a page scroll; the side menu starts below it.
 
 ## Working agreements (owner, October–November 2026)

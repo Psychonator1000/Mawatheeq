@@ -933,6 +933,7 @@
 :root[data-mode=dark] .announcements-dialog .ann-form{border:1px solid var(--border)}
 :root[data-mode=dark] .announcements-dialog .ann-level-pick.on{background:var(--ann-c);color:#131313;border-color:var(--ann-c)}
 :root[data-mode=dark] .announcements-dialog .ann-count{border:1px solid var(--border);background:var(--muted);color:var(--foreground)}
+:root[data-mode=dark] .announcements-dialog .ann-people ul{border:1px solid var(--border)}
 :root[data-mode=dark] .device-banner{background:#f3dbad;color:#131313}
 :root[data-mode=dark] .device-banner .btn{background:#131313;color:#f3dbad;border-color:transparent}
 :root[data-mode=dark] .device-banner .btn.ghost{background:transparent;color:#131313;border-color:#13131388}

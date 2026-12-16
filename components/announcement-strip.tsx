@@ -9,15 +9,15 @@ import {toast} from 'sonner';
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from './ui/dialog';
 import {announcementRequest} from '@/lib/local-auth';
 import {LIVE_EVENT,pollEvery,userIdle} from '@/lib/live';
-import {LEVELS,OPEN_ANNOUNCEMENTS,stripItems,type Announcement,type AnnouncementFeed,type AnnouncementLevel,type Readers} from '@/lib/announcements';
+import DatePicker from './date-picker';
+import {LEVELS,OPEN_ANNOUNCEMENTS,stripItems,type Person,type Announcement,type AnnouncementFeed,type AnnouncementLevel,type Readers} from '@/lib/announcements';
 import {officeTime} from './office-shared';
 
 const ICON:Record<AnnouncementLevel,typeof Info>={urgent:AlertTriangle,warning:Megaphone,notice:Info};
-const kuwaitToday=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kuwait'}).format(new Date());
 
 export default function AnnouncementStrip(){
- const [feed,setFeed]=useState<AnnouncementFeed|null>(null),[open,setOpen]=useState(false),[now,setNow]=useState(()=>Date.now());
- const load=useCallback(async()=>{try{setFeed(await announcementRequest<AnnouncementFeed>('active'));setNow(Date.now())}catch{/* A client account, or offline: no strip. */}},[]);
+ const [feed,setFeed]=useState<AnnouncementFeed|null>(null),[open,setOpen]=useState(false);
+ const load=useCallback(async()=>{try{setFeed(await announcementRequest<AnnouncementFeed>('active'))}catch{/* A client account, or offline: no strip. */}},[]);
  useEffect(()=>{
   // eslint-disable-next-line react-hooks/set-state-in-effect -- the first look at the server, then on news and on a timer
   void load();
@@ -27,7 +27,7 @@ export default function AnnouncementStrip(){
   addEventListener(LIVE_EVENT.announcements,load);addEventListener('focus',load);addEventListener(OPEN_ANNOUNCEMENTS,show);
   return()=>{clearTimeout(timer);removeEventListener(LIVE_EVENT.announcements,load);removeEventListener('focus',load);removeEventListener(OPEN_ANNOUNCEMENTS,show)};
  },[load]);
- const shown=stripItems(feed?.items||[],now),top=shown[0],hasTop=!!top;
+ const shown=stripItems(feed?.items||[]),top=shown[0],hasTop=!!top;
  // The compact pages give the strip its height (compact.css «--ann-h»), so nothing scrolls because of it.
  const ref=useRef<HTMLDivElement>(null);
  useLayoutEffect(()=>{const root=document.documentElement,el=ref.current;
@@ -55,32 +55,41 @@ export default function AnnouncementStrip(){
 }
 
 function AnnouncementsDialog({feed,onRead,onChanged,onClose}:{feed:AnnouncementFeed;onRead:(a:Announcement)=>Promise<void>;onChanged:()=>Promise<void>;onClose:()=>void}){
- const blank={id:'',level:'notice' as AnnouncementLevel,body:'',endsOn:''};
+ const blank={id:'',level:'notice' as AnnouncementLevel,body:'',endsOn:'',people:null as string[]|null};
+ // Everyone it can be sent to, once the form opens, to choose from (owner, 16 December 2026: «which specific person»).
+ const [everyone,setEveryone]=useState<Person[]|null>(null),[find,setFind]=useState('');
  const [form,setForm]=useState<typeof blank|null>(null),[busy,setBusy]=useState(false),[readers,setReaders]=useState<{id:string;r:Readers}|null>(null);
- async function save(){if(!form)return;setBusy(true);
-  try{await announcementRequest('save',{...form,body:form.body.trim()});toast.success(form.id?'حُفظ الإعلان.':'نُشر الإعلان للجميع.');setForm(null);await onChanged()}
+ useEffect(()=>{if(form&&!everyone)announcementRequest<Person[]>('people').then(setEveryone,e=>toast.error((e as Error).message))},[form,everyone]);
+ async function save(){if(!form)return;if(form.people&&!form.people.length){toast.error('اختر شخصاً واحداً على الأقل، أو «الجميع».');return}setBusy(true);
+  try{await announcementRequest('save',{...form,body:form.body.trim()});toast.success(form.id?'حُفظ الإعلان.':form.people?'نُشر الإعلان لمن اخترتهم.':'نُشر الإعلان للجميع.');setForm(null);await onChanged()}
   catch(e){toast.error((e as Error).message)}finally{setBusy(false)}}
  async function remove(a:Announcement){if(!confirm('إزالة هذا الإعلان من عند الجميع؟'))return;setBusy(true);
   try{await announcementRequest('remove',{id:a.id});toast.success('أُزيل الإعلان.');await onChanged()}catch(e){toast.error((e as Error).message)}finally{setBusy(false)}}
  async function who(a:Announcement){if(readers?.id===a.id){setReaders(null);return}
   try{setReaders({id:a.id,r:await announcementRequest<Readers>('readers',{id:a.id})})}catch(e){toast.error((e as Error).message)}}
  return <Dialog open onOpenChange={v=>{if(!v&&!busy)onClose()}}><DialogContent dir="rtl" className="office-dialog announcements-dialog">
-  <DialogHeader><DialogTitle>الإعلانات</DialogTitle><DialogDescription>{feed.canManage?'ما يظهر للجميع في الشريط أعلى الصفحة حتى يضغط كل شخص «اطلعت». يكتبها المسؤولون فقط.':'إعلانات المكتب الجارية. اضغط «اطلعت» بعد قراءة كل إعلان.'}</DialogDescription></DialogHeader>
+  <DialogHeader><DialogTitle>الإعلانات</DialogTitle><DialogDescription>{feed.canManage?'تبقى في الشريط أعلى الصفحة حتى يزيلها من نشرها أو ينتهي تاريخها؛ «اطلعت» تسجل من رآها. يكتبها المسؤولون فقط، ويعدّل كل إعلان ويزيله من نشره.':'إعلانات المكتب الجارية. اضغط «اطلعت» بعد قراءة كل إعلان.'}</DialogDescription></DialogHeader>
   {feed.canManage&&(form?<form className="ann-form" onSubmit={e=>{e.preventDefault();void save()}}>
    <div className="ann-levels" role="radiogroup" aria-label="درجة الإعلان">{(Object.keys(LEVELS) as AnnouncementLevel[]).map(l=>
     <button key={l} type="button" role="radio" aria-checked={form.level===l} title={LEVELS[l].hint} className={'btn ann-level-pick lvl-'+l+(form.level===l?' on':'')} onClick={()=>setForm({...form,level:l})}>{LEVELS[l].label}</button>)}</div>
    <label>نص الإعلان<textarea value={form.body} maxLength={300} rows={2} autoFocus onChange={e=>setForm({...form,body:e.target.value})} placeholder="مثال: المكتب مغلق يوم الخميس بمناسبة العطلة الرسمية"/></label>
-   <label>ينتهي في (اختياري)<input type="date" value={form.endsOn} min={kuwaitToday()} onChange={e=>setForm({...form,endsOn:e.target.value})}/></label>
+   <DatePicker label="ينتهي في (اختياري)" value={form.endsOn} onChange={v=>setForm({...form,endsOn:v})}/>
+   <div className="ann-to"><span>إلى</span><div className="view-switch" role="radiogroup" aria-label="إلى">
+    <button type="button" role="radio" aria-checked={!form.people} className={'btn'+(!form.people?' primary':'')} onClick={()=>setForm({...form,people:null})}>الجميع</button>
+    <button type="button" role="radio" aria-checked={!!form.people} className={'btn'+(form.people?' primary':'')} onClick={()=>setForm({...form,people:form.people||[]})}>أشخاص محددون{form.people?.length?` (${form.people.length})`:''}</button></div></div>
+   {form.people&&<div className="ann-people"><input type="search" placeholder="ابحث بالاسم" aria-label="ابحث عن شخص" value={find} onChange={e=>setFind(e.target.value)}/>
+    {!everyone?<small className="muted">جارٍ التحميل…</small>:<ul>{everyone.filter(p=>!find.trim()||p.name.includes(find.trim())).map(p=>{const on=form.people!.includes(p.id);return <li key={p.id}><label>
+     <input type="checkbox" checked={on} onChange={()=>setForm({...form,people:on?form.people!.filter(x=>x!==p.id):[...form.people!,p.id]})}/> {p.name}</label></li>})}</ul>}</div>}
    <small className="muted">{form.body.trim().length}/300{form.id?' · تعديل النص يُظهره من جديد للجميع.':''}</small>
-   <div className="ann-form-actions"><button type="submit" className="btn primary" disabled={busy||!form.body.trim()}>{form.id?'حفظ':'نشر للجميع'}</button><button type="button" className="btn" disabled={busy} onClick={()=>setForm(null)}>إلغاء</button></div>
+   <div className="ann-form-actions"><button type="submit" className="btn primary" disabled={busy||!form.body.trim()}>{form.id?'حفظ':form.people?'نشر لمن اخترتهم':'نشر للجميع'}</button><button type="button" className="btn" disabled={busy} onClick={()=>setForm(null)}>إلغاء</button></div>
   </form>:<button type="button" className="btn primary ann-new" onClick={()=>setForm(blank)}><Plus size={15}/> إعلان جديد</button>)}
   {!feed.items.length?<p className="muted ann-empty">لا إعلانات جارية.</p>:<ul className="ann-list">{feed.items.map(a=>{const Icon=ICON[a.level];return <li key={a.id} className={'lvl-'+a.level}>
    <div className="ann-row"><Icon size={15} aria-hidden/><b className="ann-level">{LEVELS[a.level].label}</b><span className="ann-text">{a.body}</span></div>
-   <div className="ann-meta"><small className="muted">{a.by} · {officeTime(a.updatedAt)}{a.endsOn?' · حتى '+a.endsOn:''}</small>
-    <span className="ann-row-actions">{feed.canManage&&a.audience!=null&&<button type="button" className="ann-count" title="من قرأه" onClick={()=>void who(a)}>اطلع {a.readCount} من {a.audience}</button>}{a.readAt?<span className="ann-done"><Check size={13} aria-hidden/> اطلعت</span>:<button type="button" className="btn" disabled={busy} onClick={()=>void onRead(a)}><Check size={13}/> اطلعت</button>}
+   <div className="ann-meta"><small className="muted">{a.by} · {officeTime(a.updatedAt)}{a.endsOn?' · حتى '+a.endsOn:''}{feed.canManage&&a.people?' · إلى: '+a.people.map(p=>p.name).join('، '):''}</small>
+    <span className="ann-row-actions">{feed.canManage&&a.audience!=null&&<button type="button" className="ann-count" title="من قرأه" onClick={()=>void who(a)}>اطلع {a.readCount} من {a.audience}</button>}{a.forMe===false?null:a.readAt?<span className="ann-done"><Check size={13} aria-hidden/> اطلعت</span>:<button type="button" className="btn" disabled={busy} onClick={()=>void onRead(a)}><Check size={13}/> اطلعت</button>}
      {feed.canManage&&<><button type="button" className="icon-btn" title="من قرأه" aria-label="من قرأه" onClick={()=>void who(a)}><Users size={15}/></button>
-      <button type="button" className="icon-btn" title="تعديل" aria-label="تعديل" disabled={busy} onClick={()=>setForm({id:a.id,level:a.level,body:a.body,endsOn:a.endsOn||''})}><Pencil size={15}/></button>
-      <button type="button" className="icon-btn" title="إزالة" aria-label="إزالة" disabled={busy} onClick={()=>void remove(a)}><Trash2 size={15}/></button></>}</span></div>
+      {a.canChange&&<><button type="button" className="icon-btn" title="تعديل" aria-label="تعديل" disabled={busy} onClick={()=>setForm({id:a.id,level:a.level,body:a.body,endsOn:a.endsOn||'',people:a.people?a.people.map(p=>p.id):null})}><Pencil size={15}/></button>
+      <button type="button" className="icon-btn" title="إزالة" aria-label="إزالة" disabled={busy} onClick={()=>void remove(a)}><Trash2 size={15}/></button></>}</>}</span></div>
    {readers?.id===a.id&&<div className="ann-readers"><button type="button" className="icon-btn" aria-label="إغلاق" onClick={()=>setReaders(null)}><X size={14}/></button>
     <p><b>اطلع ({readers.r.read.length}):</b>{readers.r.read.length?'':' لا أحد بعد'}</p>{readers.r.read.length>0&&<ul className="ann-read-list">{readers.r.read.map(x=><li key={x.name+x.at}><span>{x.name}</span><small className="muted">{officeTime(x.at)}</small></li>)}</ul>}
     <p><b>لم يطلع بعد ({readers.r.unread.length}):</b> {readers.r.unread.join('، ')||'الجميع اطلع'}</p></div>}

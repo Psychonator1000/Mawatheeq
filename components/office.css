@@ -108,6 +108,9 @@
 .announcements-dialog .ann-levels{display:flex;gap:6px}.announcements-dialog .ann-level-pick.on{background:var(--ann-c);color:#fff;border-color:var(--ann-c)}.announcements-dialog .ann-form-actions{display:flex;gap:6px}
 .announcements-dialog .ann-count{border:1px solid var(--border);background:var(--muted);color:var(--foreground);border-radius:999px;padding:1px 9px;font-size:12px;cursor:pointer;white-space:nowrap}
 .announcements-dialog .ann-read-list{list-style:none;margin:2px 0 6px;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:2px 12px}.announcements-dialog .ann-read-list li{display:flex;justify-content:space-between;gap:8px;border:0;padding:0}
+.announcements-dialog .ann-to{display:flex;align-items:center;gap:8px;font-size:13px}.announcements-dialog .ann-to .btn{min-height:30px}
+.announcements-dialog .ann-people{display:grid;gap:6px}.announcements-dialog .ann-people ul{list-style:none;margin:0;padding:6px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:2px 10px;max-height:150px;overflow:auto;border:1px solid var(--border);border-radius:8px}
+.announcements-dialog .ann-people label{display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer}
 .announcements-dialog .ann-new{justify-self:start}.announcements-dialog .ann-empty{margin:6px 0}
 .device-banner{position:fixed;inset-inline:0;bottom:0;z-index:119;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;padding:7px 14px;background:#8a5a00;color:#fff;font-size:13px;box-shadow:0 -6px 24px #0003}
 .device-banner .btn{background:#fff;color:#8a5a00;border-color:transparent;min-height:28px;padding:2px 10px}

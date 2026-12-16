@@ -698,8 +698,8 @@ await lively.close();
   await bare.goto(local);await bare.getByRole('button',{name:'فتح مساحة العمل',exact:true}).waitFor();await bare.waitForTimeout(800);
   assert.equal(await bare.getByRole('button',{name:'الدخول بمفتاح المرور'}).count(),0,'Nothing that could only ask for a USB security key');await bare.close();}
  await pctx.close();}
-// Announcements (owner, 16 December 2026: «in a strip line»): a line across the top of the page, «اطلعت» hides it for
-// this person, an urgent one stays its first day; the whole list opens from the account menu, where admins write them.
+// Announcements (owner, 16 December 2026: «in a strip line»): a line across the top of the page; «اطلعت» records that
+// this person saw it and it stays until its poster removes it; the whole list opens from the account menu.
 {const ann=(action,data)=>rpc('mawatheeq_announcement_request',[login.token,action,JSON.stringify(data)]);
  await ann('save',{level:'notice',body:'تحديث النظام مساء اليوم'});
  await page.evaluate(()=>dispatchEvent(new Event('focus')));
@@ -708,13 +708,13 @@ await lively.close();
  assert.ok(parseFloat(fit.h)>=30,'The pages give the strip its height: '+fit.h);assert.equal(fit.top,0,'At the top of the page');
  if(fit.side!=null)assert.ok(fit.side>=parseFloat(fit.h)-1,'The side menu starts below the strip');
  await page.screenshot({path:artifacts+'/announcement-strip.png'});
- await strip.getByRole('button',{name:'اطلعت'}).click();await strip.waitFor({state:'detached'});
- assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--ann-h')),'','No room kept once read');
+ await strip.getByRole('button',{name:'اطلعت'}).click();await strip.locator('.ann-done').waitFor();
+ assert.ok(await strip.getByText('تحديث النظام مساء اليوم').isVisible(),'Seen, and still on the strip until its poster removes it');
  await ann('save',{level:'urgent',body:'اجتماع عاجل الساعة الواحدة'});await ann('save',{level:'warning',body:'المكتب مغلق يوم الخميس'});
  await page.evaluate(()=>dispatchEvent(new Event('focus')));
- await strip.getByText('اجتماع عاجل الساعة الواحدة').waitFor();assert.equal(await strip.locator('.ann-more').innerText(),'+1','One more waiting');
- await strip.getByRole('button',{name:'اطلعت'}).click();await strip.locator('.ann-done').waitFor();
- assert.ok(await strip.getByText('اجتماع عاجل الساعة الواحدة').isVisible(),'An urgent one stays its first day');
+ await strip.getByText('اجتماع عاجل الساعة الواحدة').waitFor();assert.equal(await strip.locator('.ann-more').innerText(),'+2','Two more, the read one too');
+ await strip.getByRole('button',{name:'اطلعت'}).click();await strip.getByText('المكتب مغلق يوم الخميس').waitFor();
+ assert.equal(await strip.locator('.ann-more').innerText(),'+2','The next not read comes first; the read ones stay');
  await page.getByRole('button',{name:'حساب tools_owner'}).click();await page.locator('.account-menu-item').filter({hasText:'الإعلانات'}).click();
  const dlg=page.getByRole('dialog',{name:'الإعلانات'});await dlg.getByText('المكتب مغلق يوم الخميس').waitFor();
  assert.equal(await dlg.locator('.ann-list li').count(),3,'Read ones are listed too');
@@ -724,6 +724,14 @@ await lively.close();
  await dlg.locator('.ann-list > li').filter({hasText:'اجتماع عاجل الساعة الواحدة'}).getByRole('button',{name:'من قرأه'}).click();await dlg.locator('.ann-read-list li').filter({hasText:'tools_owner'}).waitFor();
  await fresh.getByRole('button',{name:'من قرأه'}).click();await dlg.getByText(/لم يطلع بعد/).waitFor();
  await page.screenshot({path:artifacts+'/announcements-dialog.png'});
+ // For chosen people only: the form lists everyone, the row says who it is for, and it is not on this admin's own strip.
+ await dlg.getByRole('button',{name:'إعلان جديد'}).click();await dlg.getByLabel('نص الإعلان').fill('للموظف وحده');
+ await dlg.getByRole('radio',{name:/أشخاص محددون/}).click();await dlg.getByRole('checkbox',{name:'tools_clerk'}).check();
+ await dlg.getByRole('button',{name:'نشر لمن اخترتهم'}).click();
+ const only=dlg.locator('.ann-list > li').filter({hasText:'للموظف وحده'});await only.getByText(/إلى: tools_clerk/).waitFor();
+ assert.match(await only.locator('.ann-count').innerText(),/^اطلع 0 من 1$/,'Counted out of the one chosen');
+ await page.screenshot({path:artifacts+'/announcement-people.png'});
+ assert.equal(await page.locator('.ann-strip').getByText('للموظف وحده').count(),0,'Not on the strip of someone it was not sent to');
  await page.keyboard.press('Escape');await dlg.waitFor({state:'detached'});
  for(const x of (await ann('active',{})).items)await ann('remove',{id:x.id});
  await page.evaluate(()=>dispatchEvent(new Event('focus')));await strip.waitFor({state:'detached'});}
