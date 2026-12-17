@@ -36,8 +36,9 @@ export default function AnnouncementStrip(){
   const ro=new ResizeObserver(fit);ro.observe(el);return()=>{ro.disconnect();root.style.removeProperty('--ann-h')};
  },[hasTop]);
  // A news ticker (owner, 16 December 2026: «like a tv newscast …»; 17 December: «flip the scroll»): the text comes in
- // from the left edge, leaves by the right, and comes in again, at the same speed whatever its length. Still
- // when motion is off («المظهر والحركة», or the computer's own setting); paused under the mouse.
+ // from the left edge, leaves by the right, and comes in again, at the same speed whatever its length. It runs on
+ // slow computers too (owner, 17 December 2026: «doesn't move»: the light mode had stopped it); still only when the
+ // person turns motion off in «المظهر والحركة»; paused under the mouse.
  const tickBox=useRef<HTMLSpanElement>(null),tickText=useRef<HTMLSpanElement>(null),topBody=top?.body;
  useLayoutEffect(()=>{const box=tickBox.current,text=tickText.current;if(!box||!text)return;
   const fit=()=>{const cw=box.clientWidth,tw=text.scrollWidth;box.style.setProperty('--cw',cw+'px');box.style.setProperty('--tw',tw+'px');box.style.setProperty('--ann-dur',Math.max(8,(cw+tw)/70)+'s')};
