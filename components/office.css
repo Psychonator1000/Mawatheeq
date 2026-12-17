@@ -92,7 +92,7 @@
 .ann-strip.lvl-urgent{background:#b42318}.ann-strip.lvl-warning{background:#a85d00}.ann-strip.lvl-notice{background:#1d4f9c}
 .ann-strip .ann-level{font-weight:700;white-space:nowrap}.ann-strip .ann-body{flex:1;min-width:0;position:relative;align-self:stretch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ann-strip .ann-track{position:absolute;inset-block:0;right:0;display:flex;align-items:center;white-space:nowrap;animation:ann-ticker var(--ann-dur,20s) linear infinite;will-change:transform}
-@keyframes ann-ticker{from{transform:translateX(var(--tw,100%))}to{transform:translateX(calc(-1 * var(--cw,100vw)))}}
+@keyframes ann-ticker{from{transform:translateX(calc(-1 * var(--cw,100vw)))}to{transform:translateX(var(--tw,100%))}}
 .ann-strip:hover .ann-track{animation-play-state:paused}
 :root[data-motion=off] .ann-strip .ann-track,:root[data-perf=lite] .ann-strip .ann-track{position:static;animation:none;display:inline}
 @media(prefers-reduced-motion:reduce){.ann-strip .ann-track{position:static;animation:none;display:inline}}
