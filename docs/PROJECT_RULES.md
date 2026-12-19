@@ -204,6 +204,12 @@ The owner requested on 25 September 2026 that Mawatheeq run through GitHub with 
 - Secretaries see papers ready to print in the header's «تحضير الملفات» list and mark them printed.
 - «عقد» is a paper kind too (owner's boss, 12 December 2026: memos and contracts reviewed and approved in one place). It goes through the same «مسودة» → «اعتماد» → «مراجعة» → «جاهزة للطباعة». Its parties are «الطرف الأول» (the client) and «الطرف الثاني»; it has no court reference or sitting date; its Word page has the date line, both parties, the clauses and two signatures side by side.
 
+## Fee contracts and their numbers (owner, 19 December 2026)
+- Accounting is the source: a fee contract in «المحاسبة» (side «income») covers one case at most, and a case has one such contract (not cancelled). Its number, start date and amount fill the case's «عقد الأتعاب» card (`contractSource: 'accounting'`, `contractId`), read-only there while linked; the case's own save keeps those values. Cancelled, or moved to another case, the card is cleared. Database triggers on `fin_contracts` do this, so it holds however a contract is saved (`20270202000000_contract_numbers.sql`).
+- With no contract in accounting, the card is still typed in the case (owner: «that doesn't mean that you take away the ability to type it here»).
+- Every contract number is used once, across the cases and accounting (owner: «don't make two cases take the same number»): a taken number is refused with the case that has it and the next free number; a blank one takes the next (the highest whole number in use, plus one), offered on the card as «استخدام N» and in accounting as «تلقائياً: N». Expense (supplier) contracts are not fee contracts and keep their own numbering.
+- On 19 December 2026 two cases (407478 and 2962) both had contract number «1» from a test; they were left for the owner to correct.
+
 ## Task tools (owner's boss, 12 December 2026)
 
 - A task can be reminded days before its due date («التذكير قبل الموعد», default one day, «بدون» turns it off); it shows in the notices as «مهمة غداً» or «مهمة بعد N أيام».

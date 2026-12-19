@@ -41,7 +41,7 @@
     "test:reception": "node scripts/verify-reception.mjs",
     "test:papers": "node scripts/verify-case-papers.mjs",
     "test:devices": "node scripts/verify-device-access.mjs",
-    "test:finance": "node --experimental-strip-types scripts/verify-finance.mjs && node scripts/verify-finance-db.mjs"
+    "test:finance": "node --experimental-strip-types scripts/verify-finance.mjs && node scripts/verify-finance-db.mjs && node scripts/verify-contract-numbers.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",

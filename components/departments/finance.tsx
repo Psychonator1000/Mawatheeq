@@ -2,7 +2,7 @@ import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
 import {useKeptState} from '@/lib/kept-state';
 import {Plus,Printer,Paperclip,Download,Trash2,Send,CheckCircle2,Clock3,RotateCcw,FileText} from 'lucide-react';
 import {toast} from 'sonner';
-import {financeRequest,fileRequest} from '@/lib/local-auth';
+import {contractRequest,financeRequest,fileRequest} from '@/lib/local-auth';
 import {loadBackend} from '@/lib/supabase-client';
 import {formatDate} from '@/lib/domain';
 import type {CaseSummary} from '@/lib/departments';
@@ -232,6 +232,9 @@ export function ContractWindow({ctx,initial,onClose,onSaved,onOpenInstalment,nav
  const {data,setup,cases,reload}=ctx,isNew=!initial.id,existing=data.instalments.filter(i=>i.contractId===initial.id).sort((a,b)=>a.seq-b.seq);
  const [d,setD]=useState(initial),[rows,setRows]=useState<Row[]>(()=>isNew?buildSchedule(initial.startDate,initial.endDate,initial.frequency,initial.amount||'0').map(r=>({...r,id:'',status:'pending' as const})):existing.map(i=>({id:i.id,dueDate:i.dueDate,amount:plain(fils(i.amount)),status:i.status})));
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[schedDirty,setSchedDirty]=useState(isNew),[addCase,setAddCase]=useState(''),[confirmRepeat,setConfirmRepeat]=useState(false);
+ // A fee contract covers one case, under a number no other case has; left blank it takes the next (owner, 19 December 2026).
+ const fee=d.side==='income',[nextNumber,setNextNumber]=useState('');
+ useEffect(()=>{if(!fee||d.number.trim())return;let live=true;contractRequest<{next:string}>('next').then(r=>{if(live)setNextNumber(r.next)},()=>{});return()=>{live=false}},[fee,d.number]);
  const set=<K extends keyof Contract>(k:K,v:Contract[K])=>setD(x=>({...x,[k]:v}));
  const pickClient=(name:string)=>{const c=data.clients.find(x=>x.name===name);setD(x=>({...x,party:name,...(c?{clientEntityId:c.id,phone:x.phone||c.phones[0]||'',email:x.email||c.email,partyKind:c.kind==='individual'?'individual':x.partyKind}:{clientEntityId:''})}))};
  const regen=()=>{const kept=rows.filter(r=>r.status!=='pending');const fresh=buildSchedule(d.startDate,d.endDate,d.frequency,plain(Math.max(0,fils(d.amount)-kept.reduce((n,r)=>n+fils(r.amount),0)))).filter(r=>!kept.some(k=>k.dueDate===r.dueDate));
@@ -263,7 +266,7 @@ export function ContractWindow({ctx,initial,onClose,onSaved,onOpenInstalment,nav
    <OfficeSelect label="الطرف" value={d.partyKind} onChange={v=>set('partyKind',(v||'company') as PartyKind)} options={[['company','شركة'],['individual','فرد']]}/>
    <Field label={d.side==='income'?'الموكل':'الجهة المستفيدة'} value={d.party} onChange={pickClient} suggestions={data.clients.map(c=>c.name)}/>
    <PickOrType label="موضوع العقد" value={d.title} onChange={v=>set('title',v)} options={CONTRACT_TITLES}/>
-   <Field label="رقم العقد" value={d.number} onChange={v=>set('number',v)}/><Field label="الهاتف" value={d.phone} onChange={v=>set('phone',v)}/><Field label="البريد الإلكتروني" value={d.email} onChange={v=>set('email',v)}/>
+   <Field label="رقم العقد" value={d.number} onChange={v=>set('number',v)} placeholder={fee&&nextNumber?'تلقائياً: '+nextNumber:undefined}/><Field label="الهاتف" value={d.phone} onChange={v=>set('phone',v)}/><Field label="البريد الإلكتروني" value={d.email} onChange={v=>set('email',v)}/>
    <DateField label="بداية العقد" value={d.startDate} onChange={v=>set('startDate',v)}/><DateField label="نهاية العقد" value={d.endDate||''} onChange={v=>set('endDate',v||null)}/>
    <Field label="قيمة العقد (د.ك)" value={d.amount} onChange={v=>set('amount',v)} placeholder="0.000"/>
    <OfficeSelect label="الدورية" value={d.frequency} onChange={v=>set('frequency',(v||'monthly') as Frequency)} options={Object.entries(FREQUENCIES)}/>
@@ -274,9 +277,9 @@ export function ContractWindow({ctx,initial,onClose,onSaved,onOpenInstalment,nav
    <OfficeSelect label="حالة العقد" value={d.status} onChange={v=>set('status',(v||'active') as Contract['status'])} options={Object.entries(CONTRACT_STATES)}/>
    <Field label="نطاق العمل" value={d.scope} onChange={v=>set('scope',v)} multiline wide/><Field label="ملاحظات" value={d.notes} onChange={v=>set('notes',v)} multiline wide/>
   </fieldset>
-  <section className="fin-cases"><h3>القضايا المرتبطة <small className="muted">(اختياري: إقرار الدين مثلاً لا قضية له)</small></h3>
+  <section className="fin-cases"><h3>{fee?'القضية المرتبطة':'القضايا المرتبطة'} <small className="muted">{fee?'(قضية واحدة لكل عقد أتعاب؛ يظهر العقد في بطاقة «عقد الأتعاب» للقضية. اختياري: إقرار الدين مثلاً لا قضية له)':'(اختياري)'}</small></h3>
    {d.caseIds.length>0&&<ul className="chip-list">{d.caseIds.map(id=><li key={id} className="tag">{caseLabel(id)}{data.canEdit&&<button type="button" className="icon-btn" aria-label="إزالة القضية" onClick={()=>set('caseIds',d.caseIds.filter(x=>x!==id))}>×</button>}</li>)}</ul>}
-   {data.canEdit&&<FilterSelect label="ربط قضية" value={addCase} onChange={v=>{if(v&&!d.caseIds.includes(v))set('caseIds',[...d.caseIds,v]);setAddCase('')}} empty="اختر قضية" options={cases.filter(c=>!c.archived&&!d.caseIds.includes(c.id)).map(c=>({value:c.id,label:caseLabel(c.id)}))}/>}</section>
+   {data.canEdit&&<FilterSelect label={fee?(d.caseIds.length?'تغيير القضية':'ربط قضية'):'ربط قضية'} value={addCase} onChange={v=>{if(v&&!d.caseIds.includes(v))set('caseIds',fee?[v]:[...d.caseIds,v]);setAddCase('')}} empty="اختر قضية" options={cases.filter(c=>!c.archived&&!d.caseIds.includes(c.id)).map(c=>({value:c.id,label:caseLabel(c.id)}))}/>}</section>
   <section className="fin-schedule"><div className="department-toolbar"><h3>جدول الدفعات <small className="muted">{rows.length} دفعة · المجموع <bdi dir="ltr">{kd(sched)}</bdi></small></h3>
    {data.canEdit&&<button type="button" className="btn" onClick={regen}><RotateCcw size={14}/> توزيع الدفعات من القيمة والدورية</button>}</div>
    {rows.length?<table className="office-table fin-table"><thead><tr><th>#</th><th>الاستحقاق</th><th>المبلغ</th><th>الحالة</th><th/></tr></thead><tbody>{rows.map((r,k)=>{const ins=existing.find(i=>i.id===r.id),locked=r.status!=='pending';return <tr key={r.id||'n'+k}>
