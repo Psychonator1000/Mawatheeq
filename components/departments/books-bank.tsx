@@ -8,6 +8,7 @@ import {readStatement,type StatementParse} from '@/lib/bank-import';
 import {todayISO,formatDate} from '@/lib/domain';
 import {listHtml,printHtml} from '@/lib/print';
 import {Field,DateField,Empty} from '../shared';
+import {CompactDate} from '../date-picker';
 import {OfficeSelect} from '../office-shared';
 import FilterSelect from '../filter-select';
 import Needs from '../needs';
@@ -76,7 +77,7 @@ function StatementEditor({setup,initial,onClose,onSaved}:{setup:BankSetup;initia
    <label className="field"><span>رصيد البداية</span><input dir="ltr" inputMode="decimal" value={s.balanceStart} onChange={e=>setS({...s,balanceStart:e.target.value})}/></label>
    <label className="field"><span>رصيد النهاية في الكشف</span><input dir="ltr" inputMode="decimal" value={s.balanceEnd} onChange={e=>setS({...s,balanceEnd:e.target.value})}/></label></div>
   <div className="table-wrap"><table className="office-table books-lines"><thead><tr><th>التاريخ</th><th>البيان</th><th>الطرف</th><th>المرجع</th><th>المبلغ</th><th></th></tr></thead><tbody>
-   {lines.map((l,i)=><tr key={i}><td><input aria-label={`تاريخ الحركة ${i+1}`} type="date" value={l.date} onChange={e=>line(i,{date:e.target.value})}/></td><td><input aria-label={`بيان الحركة ${i+1}`} value={l.label} onChange={e=>line(i,{label:e.target.value})}/></td>
+   {lines.map((l,i)=><tr key={i}><td><CompactDate label={`تاريخ الحركة ${i+1}`} value={l.date} onChange={v=>v&&line(i,{date:v})}/></td><td><input aria-label={`بيان الحركة ${i+1}`} value={l.label} onChange={e=>line(i,{label:e.target.value})}/></td>
     <td><input aria-label={`طرف الحركة ${i+1}`} value={l.partnerName} onChange={e=>line(i,{partnerName:e.target.value})} list="books-partner-names"/></td><td><input aria-label={`مرجع الحركة ${i+1}`} value={l.ref} onChange={e=>line(i,{ref:e.target.value})}/></td>
     <td><input aria-label={`مبلغ الحركة ${i+1}`} dir="ltr" inputMode="decimal" value={l.amount} onChange={e=>line(i,{amount:e.target.value})}/></td>
     <td><button type="button" className="btn icon" aria-label={`حذف الحركة ${i+1}`} onClick={()=>setLines(x=>x.filter((_,k)=>k!==i))}><Trash2 size={14}/></button></td></tr>)}</tbody></table></div>

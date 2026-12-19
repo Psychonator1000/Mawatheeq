@@ -160,7 +160,9 @@ export function OfficeReports({kind,data,setup,version,canExport}:{kind:ReportKi
     {key:'status',label:'الحالة',width:'max-content'},{key:'due',label:'موعد التنفيذ',width:'max-content'},{key:'fees',label:'الأتعاب',width:'max-content'},{key:'paid',label:'المحصل',width:'max-content'}]}/>;
  }
  if(kind==='statement'){
-  const parties=[...new Set([...data.contracts.map(c=>c.party),...data.cheques.map(c=>c.payee),...data.expenses.map(e=>e.employeeName||e.paidTo).filter(Boolean),...facts.moves.map(m=>m.partner).filter(Boolean)])].sort();
+  // Everyone it can be asked for, records or not (owner, 19 December 2026: the list was empty before anything was entered):
+  // the clients and the staff, and every name the records hold.
+  const parties=[...new Set([...data.clients.map(c=>c.name),...data.people.map(p=>p.name),...data.contracts.map(c=>c.party),...data.cheques.map(c=>c.payee),...data.expenses.map(e=>e.employeeName||e.paidTo),...facts.moves.map(m=>m.partner)].map(x=>String(x||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar'));
   const inR=(d:string)=>d>=from&&d<=to;
   const lines:{date:string;text:string;due:number;paid:number}[]=[];
   if(party){

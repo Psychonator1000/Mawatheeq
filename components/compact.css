@@ -2363,9 +2363,9 @@ button.explore-row{all:unset;box-sizing:border-box;width:100%;cursor:pointer;dis
 .my-booking{display:grid;grid-template-columns:max-content minmax(0,1fr) minmax(0,1fr) max-content;gap:10px;align-items:center;font-size:13px}
 .my-booking.s-arrived .tag{background:color-mix(in srgb,#c58a1b 18%,transparent)}
 /* The accountant's additions (owner, 1 December 2026): contracts and payments, staff affairs, cheques, trees, reports. */
-.books-head-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}.books-head-row .books-page-head{flex:1;min-width:220px}
+.books-head-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.books-head-row .books-page-head{flex:1;min-width:220px}
 .fin-workday{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border:1px solid var(--border);border-radius:8px;font-size:12px;background:var(--card);white-space:nowrap}
-.fin-workday input{border:0;background:none;font:inherit;padding:0;color:inherit}.fin-workday.away{border-color:#c98a1a;background:color-mix(in srgb,#c98a1a 10%,var(--card))}.fin-workday.away span{font-weight:700;color:#94650f}
+.fin-workday .compact-date{border:0;background:none;padding:0;min-height:0;font-size:12px}.fin-workday.away{border-color:#c98a1a;background:color-mix(in srgb,#c98a1a 10%,var(--card))}.fin-workday.away span{font-weight:700;color:#94650f}
 .fin-bar{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:8px 0 6px}.fin-bar>.field{min-width:120px;max-width:160px}
 .fin-bar .actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .fin-filters{align-items:flex-end}.fin-filters .field{min-width:130px}
@@ -2557,3 +2557,7 @@ button.explore-row{all:unset;box-sizing:border-box;width:100%;cursor:pointer;dis
 .org-where{display:inline-flex;align-items:center;gap:3px;margin-inline-end:5px;padding:0 5px;border-radius:999px;font-size:10.5px;line-height:16px;vertical-align:middle}
 .org-where.in{background:rgb(47 158 91/.13);color:#257a47}.org-where.out{background:rgb(201 138 27/.15);color:#946410}
 .org-presence .org-where{margin-inline-start:6px}
+
+/* The accounting page clear of the line under its tabs (owner, 19 December 2026: «glued»). */
+.work-desk-body.books-body{padding-top:12px}
+.compact-date{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:3px 9px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:inherit;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}.compact-date:disabled{cursor:default;opacity:.7}

@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useMemo,useState,type ReactNode} from 'react';
-import {Plus,Printer,Download,FileSpreadsheet,Scale,RotateCcw,Undo2,Ban,Trash2,Check,History,Landmark,Banknote,Receipt,ShoppingCart,NotebookPen,Lock,LayoutDashboard,BarChart3,ShieldCheck,Settings,Copy,CalendarClock,Users,PieChart,CalendarDays} from 'lucide-react';
+import {Plus,Printer,Download,FileSpreadsheet,Scale,RotateCcw,Undo2,Ban,Trash2,Check,History,Landmark,Banknote,Receipt,ShoppingCart,NotebookPen,Lock,LayoutDashboard,BarChart3,ShieldCheck,Settings,Copy,CalendarClock,Users,PieChart} from 'lucide-react';
 import {toast} from 'sonner';
 import {BOOKS_NOTICE,booksRequest,type BooksNotice} from '@/lib/local-auth';
 import {ACCOUNT_TYPES,DOC_KINDS,GROUP_LABELS,docKindOf,type Doc,type DocKind,JOURNAL_TYPES,MOVE_STATES,PARTNER_KINDS,balanceSheet,balancingLine,fiscalYearStart,money,moveTotals,nextAccountCode,profitAndLoss,runningLedger,toFils,
@@ -10,6 +10,7 @@ import {todayISO,formatDate} from '@/lib/domain';
 import {clientName} from '@/lib/clients';
 import {listHtml,printHtml} from '@/lib/print';
 import {Field,DateField,Empty} from '../shared';
+import {CompactDate} from '../date-picker';
 import {OfficeSelect,officeTime} from '../office-shared';
 import FilterSelect,{FilterBox,type FilterOption} from '../filter-select';
 import PageNavigation from '../page-navigation';
@@ -99,8 +100,8 @@ export default function Books({cases,access,views}:{cases:CaseSummary[];access:P
   {setup&&<div className="books-shell">
    <BooksNav groups={groups} page={current} onPage={go} actions={actions} onOpenHit={onHit}/>
    <div className="books-main"><div className="books-head-row"><PageHeader group={here?.g} item={here?.i}/>
-    <label className={'fin-workday'+(wd!==today?' away':'')} title="التاريخ الذي تأخذه العقود والدفعات والمصروفات والسندات الجديدة اليوم"><CalendarDays size={14} aria-hidden/><span>يوم العمل</span>
-     <input type="date" value={wd} onChange={e=>setWorkDate(e.target.value,today)} aria-label="يوم العمل"/>{wd!==today&&<button type="button" className="link" onClick={()=>setWorkDate(today,today)}>اليوم</button>}</label></div>
+    <label className={'fin-workday'+(wd!==today?' away':'')} title="التاريخ الذي تأخذه العقود والدفعات والمصروفات والسندات الجديدة اليوم"><span>يوم العمل</span>
+     <CompactDate label="يوم العمل" value={wd} onChange={v=>v&&setWorkDate(v,today)}/>{wd!==today&&<button type="button" className="link" onClick={()=>setWorkDate(today,today)}>اليوم</button>}</label></div>
    <div className="att-section books">
    {fin.error&&section!=='dashboard'&&['year','staff','oreports'].includes(section)&&<p className="notice" role="alert">{fin.error}</p>}
    {fin.data&&<FinancePages page={current} data={fin.data} setup={setup} cases={cases} reload={fin.reload} version={fin.version} go={go} canExport={access.canExport}/>}

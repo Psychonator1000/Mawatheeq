@@ -3,6 +3,7 @@ import {useKeptState} from '@/lib/kept-state';
 import {Plus,Printer,Paperclip,Download,Trash2,Send,CheckCircle2,Clock3,RotateCcw,FileText} from 'lucide-react';
 import {toast} from 'sonner';
 import {contractRequest,financeRequest,fileRequest} from '@/lib/local-auth';
+import {CompactDate} from '../date-picker';
 import {loadBackend} from '@/lib/supabase-client';
 import {formatDate} from '@/lib/domain';
 import type {CaseSummary} from '@/lib/departments';
@@ -283,7 +284,7 @@ export function ContractWindow({ctx,initial,onClose,onSaved,onOpenInstalment,nav
   <section className="fin-schedule"><div className="department-toolbar"><h3>جدول الدفعات <small className="muted">{rows.length} دفعة · المجموع <bdi dir="ltr">{kd(sched)}</bdi></small></h3>
    {data.canEdit&&<button type="button" className="btn" onClick={regen}><RotateCcw size={14}/> توزيع الدفعات من القيمة والدورية</button>}</div>
    {rows.length?<table className="office-table fin-table"><thead><tr><th>#</th><th>الاستحقاق</th><th>المبلغ</th><th>الحالة</th><th/></tr></thead><tbody>{rows.map((r,k)=>{const ins=existing.find(i=>i.id===r.id),locked=r.status!=='pending';return <tr key={r.id||'n'+k}>
-    <td>{k+1}</td><td>{locked?formatDate(r.dueDate):<input type="date" aria-label={'تاريخ الدفعة '+(k+1)} value={r.dueDate} disabled={!data.canEdit} onChange={e=>{setRows(rows.map((x,j)=>j===k?{...x,dueDate:e.target.value}:x));setSchedDirty(true)}}/>}</td>
+    <td>{k+1}</td><td>{locked?formatDate(r.dueDate):<CompactDate label={'تاريخ الدفعة '+(k+1)} value={r.dueDate} disabled={!data.canEdit} onChange={v=>{if(!v)return;setRows(rows.map((x,j)=>j===k?{...x,dueDate:v}:x));setSchedDirty(true)}}/>}</td>
     <td>{locked?<Money f={fils(r.amount)}/>:<input inputMode="decimal" dir="ltr" aria-label={'مبلغ الدفعة '+(k+1)} value={r.amount} disabled={!data.canEdit} onChange={e=>{setRows(rows.map((x,j)=>j===k?{...x,amount:e.target.value}:x));setSchedDirty(true)}}/>}</td>
     <td><span className={'tag fin-'+STATUS_TONES[r.status]}>{STATUSES[r.status]}</span></td>
     <td className="actions">{ins&&<button type="button" className="btn" onClick={()=>onOpenInstalment(ins)}>فتح</button>}{!locked&&data.canEdit&&<button type="button" className="icon-btn" aria-label={'حذف الدفعة '+(k+1)} onClick={()=>{setRows(rows.filter((_,j)=>j!==k));setSchedDirty(true)}}><Trash2 size={13}/></button>}</td></tr>})}</tbody></table>:<p className="muted">لا دفعات: أدخل القيمة والدورية ثم «توزيع الدفعات».</p>}
