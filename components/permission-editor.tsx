@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useMemo,useState,type ReactNode} from 'react';
-import {Rocket,ShieldCheck,Scale,CalendarClock,HandCoins,Calculator,Users,Archive,BookOpenCheck,Gavel,ClipboardList,Headset,Car,Building2,SlidersHorizontal,GraduationCap,Library,Briefcase,Languages,ConciergeBell,Keyboard,Truck,Coffee,Code,Network,Monitor,Wrench,type LucideIcon} from 'lucide-react';
+import {Rocket,ShieldCheck,Scale,CalendarClock,HandCoins,Calculator,Users,BookOpenCheck,Gavel,ClipboardList,Headset,Car,Building2,SlidersHorizontal,GraduationCap,Library,Briefcase,Languages,DoorOpen,Keyboard,Truck,Coffee,Code,Network,Monitor,Wrench,type LucideIcon} from 'lucide-react';
+import {ArchiveDrawer} from './archive-drawer-icon';
 import {WORKSPACE_LABELS,JOB_ROLES,ADMIN_POWERS,GRANTABLE_POWERS,workspacesOf,rolesOf,combinedPreset,fixedFilters,FIXED_FILTER_KEYS,type AdminPower,type FixedFilterKey,type JobRole,type Permissions,type Section} from '@/lib/permissions';
 import {type CaseRecord,DEFAULT_RULES} from '@/lib/domain';
 import {clientName} from '@/lib/clients';
@@ -16,7 +17,7 @@ import {KeyRound,PanelsTopLeft,PanelRight,AppWindow,FolderSearch,Settings2,Histo
 
 /** Icons of the section kinds that are no job title (lib/team.ts AREA_KINDS). */
 export const AREA_ICONS:Record<string,LucideIcon>={development:Rocket};
-export const ROLE_ICONS:Record<JobRole,LucideIcon>={manager:ShieldCheck,lawyer:Scale,traineeLawyer:GraduationCap,counsel:BookOpenCheck,legalResearcher:Library,translator:Languages,sessionsClerk:Gavel,executionClerk:ClipboardList,callCenter:Headset,courier:Car,representative:Briefcase,driver:Truck,officeAdmin:Building2,officeBoy:Coffee,secretary:CalendarClock,receptionist:ConciergeBell,collections:HandCoins,accountant:Calculator,hr:Users,archivist:Archive,dataEntry:Keyboard,developer:Code,networkEngineer:Network,itSupport:Monitor,engineer:Wrench,custom:SlidersHorizontal};
+export const ROLE_ICONS:Record<JobRole,LucideIcon>={manager:ShieldCheck,lawyer:Scale,traineeLawyer:GraduationCap,counsel:BookOpenCheck,legalResearcher:Library,translator:Languages,sessionsClerk:Gavel,executionClerk:ClipboardList,callCenter:Headset,courier:Car,representative:Briefcase,driver:Truck,officeAdmin:Building2,officeBoy:Coffee,secretary:CalendarClock,receptionist:DoorOpen,collections:HandCoins,accountant:Calculator,hr:Users,archivist:ArchiveDrawer,dataEntry:Keyboard,developer:Code,networkEngineer:Network,itSupport:Monitor,engineer:Wrench,custom:SlidersHorizontal};
 const same=(a:Section[],b:Section[])=>a.length===b.length&&a.every(s=>b.includes(s));
 /** The account's jobs; accounts saved before roles existed get the role their settings match exactly. */
 export function inferRoles(v:Permissions):JobRole[]{

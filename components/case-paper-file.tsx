@@ -1,6 +1,7 @@
 'use client';
 import {useCallback,useEffect,useState} from 'react';
-import {Archive,CheckCircle2,Inbox,Undo2,X} from 'lucide-react';
+import {CheckCircle2,Inbox,Undo2,X} from 'lucide-react';
+import {ArchiveDrawer} from './archive-drawer-icon';
 import {toast} from 'sonner';
 import {departmentRequest} from '@/lib/local-auth';
 import {PAPER_FILES_EVENT,PURPOSES,REQUEST_STATUSES,type CasePaperFile} from '@/lib/archive';
@@ -23,7 +24,7 @@ export default function CasePaperFileStrip({caseId}:{caseId:string}){
  return <section className="case-paper" aria-label="الملف الورقي">{files.map(f=>{
   const where=f.state==='in'?'في الأرشيف':f.mine?(f.receipt==='pending'?'أُرسل إليك':'معك'):f.state==='staff'?'مع '+(f.holder||'موظف'):f.state==='court'?'لدى '+(f.holder||'جهة خارجية'):'سُلّم للموكل';
   return <div key={f.fileId} className="case-paper-row">
-   <p className="case-paper-line"><Archive size={15} aria-hidden/><span>الملف الورقي <b dir="ltr">{f.number}</b>{f.volume?' · مجلد '+f.volume:''}: <b>{where}</b>{f.state!=='in'&&f.dueDate?' · الإعادة '+formatDate(f.dueDate):''}</span>
+   <p className="case-paper-line"><ArchiveDrawer size={15} aria-hidden/><span>الملف الورقي <b dir="ltr">{f.number}</b>{f.volume?' · مجلد '+f.volume:''}: <b>{where}</b>{f.state!=='in'&&f.dueDate?' · الإعادة '+formatDate(f.dueDate):''}</span>
     {f.mine&&f.receipt==='pending'&&f.movementId&&<button type="button" className="btn primary" disabled={busy} onClick={()=>void act(()=>desk('desk_receive',{movementId:f.movementId}),'أكدت استلام '+f.number)}><CheckCircle2 size={15}/> استلمت</button>}
     {f.mine&&f.receipt!=='pending'&&f.movementId&&(f.returnClaimedAt?<span className="tag amber">بانتظار تأكيد الأرشيف</span>
      :<button type="button" className="btn" disabled={busy} onClick={()=>void act(()=>desk('desk_return',{movementId:f.movementId}),'أبلغت الأرشيف بإرجاع '+f.number)}><Undo2 size={15}/> أرجعت الملف</button>)}
