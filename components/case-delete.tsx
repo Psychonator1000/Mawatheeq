@@ -40,14 +40,15 @@ function DeleteDialog({caseId,code,onClose,onDeleted}:{caseId:string;code:string
  </DialogContent></Dialog>;
 }
 
-/** «القضايا المحذوفة»: what was deleted, why, by whom and when; restored within 30 days. Owners only. */
+/** «القضايا المحذوفة» (a page of the cases workspace, owners only): what was deleted, why, by whom and when; restored within
+ *  30 days. */
 export function DeletedCases(){
  const [rows,setRows]=useState<Deleted[]|null>(null),[busy,setBusy]=useState('');
  const load=()=>caseDeleteRequest<Deleted[]>('list').then(setRows,e=>{setRows([]);toast.error((e as Error).message)});
  useEffect(()=>{void load()},[]);
  async function restore(d:Deleted){if(!confirm(`استعادة القضية ${d.code} وكل ما حُذف معها؟`))return;setBusy(d.id);
   try{await caseDeleteRequest('restore',{id:d.id});toast.success(`استُعيدت القضية ${d.code}.`);await load()}catch(e){toast.error((e as Error).message)}finally{setBusy('')}}
- return <section className="panel deleted-cases"><h2>القضايا المحذوفة</h2><p className="panel-note">ما حُذف نهائياً وسببه ووقته ومن حذفه. تُستعاد القضية خلال 30 يوماً من حذفها.</p>
+ return <section className="panel deleted-cases">
   {!rows?<p role="status">جارٍ التحميل…</p>:!rows.length?<p className="muted">لم تُحذف أي قضية.</p>:<div className="table-wrap"><table className="office-table"><thead><tr><th>القضية</th><th>الموكل / الخصم</th><th>السبب</th><th>حذفها</th><th>الوقت</th><th/></tr></thead><tbody>
    {rows.map(d=><tr key={d.id}><td><b dir="ltr">{d.code}</b></td><td>{d.client}{d.opponent?' ضد '+d.opponent:''}</td><td>{d.reason}</td><td>{d.by}</td><td>{officeTime(d.at)}</td>
     <td>{d.restoredAt?<small className="muted">استُعيدت {officeTime(d.restoredAt)}{d.restoredBy?' · '+d.restoredBy:''}</small>:d.canRestore?<button type="button" className="btn" disabled={!!busy} onClick={()=>void restore(d)} title={d.until?'حتى '+officeTime(d.until):undefined}>{busy===d.id?<LoaderCircle className="spin" size={14}/>:<RotateCcw size={14}/>} استعادة</button>:<small className="muted">مضت 30 يوماً</small>}</td></tr>)}

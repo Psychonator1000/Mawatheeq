@@ -231,7 +231,7 @@ The owner requested on 25 September 2026 that Mawatheeq run through GitHub with 
 - «add a delete option for a case to permanently delete it but add a reason behind deleting it and when». The owner chose: owners only (not admins), a whole copy kept 30 days so a mistake can be restored, and no deleting while money is recorded against the case.
 - «حذف القضية نهائياً» in the case window (owners only) asks for the reason and the case's code typed to confirm. It is refused while the case has an accounting fee contract, ledger entries or schedules, outside money, accounting movements or collection files; the message says which.
 - The case goes with what is its alone: tasks and hearings (with their history, files and comments), papers and their log, shared files, reviews, evidence, comments, history and the client's copy history. Its paper file stays in the archive, unlinked (other court levels may share it), and is linked again on a restore. Shared files stay in storage, so a restore brings them back; after 30 days their rows are gone and the stored files are left.
-- «القضايا المحذوفة» in «الإعدادات والبيانات» (owners only) lists, for good, each deleted case's code, client and opponent, the reason, who and when; «استعادة» within 30 days puts everything back as it was (`20270203000000_case_delete.sql`).
+- «القضايا المحذوفة», its own page in the cases workspace menu under «القضايا» (owners only; owner, 20 December 2026: «add it as a section only for admins here»), lists for good each deleted case's code, client and opponent, the reason, who and when; «استعادة» within 30 days puts everything back as it was (`20270203000000_case_delete.sql`).
 
 ## Working agreements (owner, October–November 2026)
 
