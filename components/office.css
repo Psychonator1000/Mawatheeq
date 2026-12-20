@@ -657,3 +657,10 @@ label.chat-row{grid-template-columns:auto minmax(0,1fr)}.chat-row:hover,.chat-ro
 /* «ترقيم 2»: a small letter box before the number (owner, 9 December 2026); the letter is shown, never copied. */
 .code2-pair{display:flex;gap:6px}.code2-pair input{min-width:0;flex:1 1 auto}.code2-pair input.code2-letter{flex:0 0 46px;text-align:center}
 .copy-chip-prefix{user-select:none;margin-inline-end:1px}
+
+/* Deleting a case for good (owner's boss, 20 December 2026). */
+.detail-actions .btn.danger,.case-delete-dialog .btn.danger{background:var(--card);color:#a32e38;border-color:color-mix(in srgb,#a32e38 45%,var(--border))}
+.detail-actions .btn.danger:hover{background:color-mix(in srgb,#a32e38 10%,var(--card))}
+.btn.danger-solid{background:#a32e38;color:#fff;border-color:#a32e38}.btn.danger-solid:disabled{opacity:.5}
+.case-delete-form{display:grid;gap:10px}.case-delete-form textarea,.case-delete-form input{width:100%}.case-delete-form .actions{display:flex;gap:8px}
+.deleted-cases td{vertical-align:top}.deleted-cases td:nth-child(3){max-width:340px}

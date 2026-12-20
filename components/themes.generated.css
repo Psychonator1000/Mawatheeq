@@ -306,6 +306,9 @@
 :root[data-theme=noir] .btn.primary.danger{background:#d2a5a9;border-color:#d2a5a9;color:#11100e}
 :root[data-theme=noir] .chat-scrim{background:#e6e3db40}
 :root[data-theme=noir] .chat-window .chat-send:not(:disabled){color:#11100e}
+:root[data-theme=noir] .detail-actions .btn.danger,:root[data-theme=noir] .case-delete-dialog .btn.danger{color:#d2a5a9;border-color:color-mix(in srgb,#d2a5a9 45%,var(--border))}
+:root[data-theme=noir] .detail-actions .btn.danger:hover{background:color-mix(in srgb,#d2a5a9 10%,var(--card))}
+:root[data-theme=noir] .btn.danger-solid{background:#d2a5a9;color:#11100e;border-color:#d2a5a9}
 :root[data-theme=noir] .workspace-chooser header p{color:#c5bdac}
 :root[data-theme=noir] .workspace-option{border:1px solid #2d2a24;background:#141310;color:#d8d2c7}
 :root[data-theme=noir] .workspace-option p{color:#c4bbaa}
@@ -621,6 +624,7 @@
 :root[data-theme=ivory] .journey-short input{border:1px solid var(--input,#d5d2cd)}
 :root[data-theme=ivory] .btn.primary.danger{color:#ffffff}
 :root[data-theme=ivory] .chat-window .chat-send:not(:disabled){color:#ffffff}
+:root[data-theme=ivory] .btn.danger-solid{color:#ffffff}
 :root[data-theme=ivory] .workspace-option{border:1px solid #dedbd8;background:#fefdfd}
 :root[data-theme=ivory] .department-topbar{background:#fefefed9}
 :root[data-theme=ivory] .department-brand .brand-mark{color:#faf9f8}
@@ -1217,6 +1221,9 @@
 :root[data-mode=dark] .chat-latest .chat-avatar{background:color-mix(in srgb,var(--brand) 18%,var(--card))}
 :root[data-mode=dark] .choice-pv{border:1px solid color-mix(in srgb,var(--foreground) 12%,transparent);background:var(--pv-paper);color:var(--foreground)}
 :root[data-mode=dark] .choice-pv .pv-text{color:var(--brand)}
+:root[data-mode=dark] .detail-actions .btn.danger,:root[data-mode=dark] .case-delete-dialog .btn.danger{background:var(--card);color:#dba7ac;border-color:color-mix(in srgb,#dba7ac 45%,var(--border))}
+:root[data-mode=dark] .detail-actions .btn.danger:hover{background:color-mix(in srgb,#dba7ac 10%,var(--card))}
+:root[data-mode=dark] .btn.danger-solid{background:#dba7ac;color:#131313;border-color:#dba7ac}
 :root[data-mode=dark] .workspace-chooser header p{color:#c4beb9}
 :root[data-mode=dark] .workspace-option{border:1px solid #2c2722;background:#181613;color:#d9d3cf}
 :root[data-mode=dark] .workspace-option:hover{border-color:var(--dept)}
