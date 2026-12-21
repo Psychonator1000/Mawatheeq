@@ -83,7 +83,7 @@ try {
   mcp.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1); answers.set(m.id, m); } });
   const ask = (id, method, params) => { mcp.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n'); return new Promise(res => { const t = setInterval(() => { if (answers.has(id)) { clearInterval(t); res(answers.get(id)); } }, 50); }); };
   assert.equal((await ask(1, 'initialize', {})).result.serverInfo.name, 'mawatheeq-connector');
-  assert.deepEqual((await ask(2, 'tools/list', {})).result.tools.map(t => t.name), ['whoami', 'list_folder', 'read_file', 'collection_files', 'save_order_file']);
+  assert.deepEqual((await ask(2, 'tools/list', {})).result.tools.map(t => t.name), ['whoami', 'list_folder', 'read_file', 'collection_files', 'save_order_file', 'make_papers']);
   const listed = await ask(3, 'tools/call', { name: 'list_folder', arguments: { root: 'orders', folder: 'زين' } });
   assert.equal(JSON.parse(listed.result.content[0].text).length, 2);
   const pdf = await ask(4, 'tools/call', { name: 'read_file', arguments: { root: 'orders', path: 'زين/251234568.pdf' } });
@@ -96,7 +96,7 @@ try {
   r = await run('whoami'); assert.equal(r.code, 1); assert.match(r.err, /أُوقف/);
   // Built with the site into one file that needs nothing but Node.js.
   const built = path.join(tmp, 'mawatheeq-connector.mjs');
-  const b = spawnSync('node_modules/.bin/esbuild', ['scripts/connector/mawatheeq-connector.ts', '--bundle', '--platform=node', '--format=esm', '--target=node18', '--outfile=' + built, '--log-level=error']);
+  const b = spawnSync('node_modules/.bin/esbuild', ['scripts/connector/mawatheeq-connector.ts', '--bundle', '--platform=node', '--format=esm', '--target=node18', '--define:process.env.NEXT_PUBLIC_DATA_BACKEND="supabase"', '--outfile=' + built, '--log-level=error']);
   assert.equal(b.status, 0, String(b.stderr)); assert.ok(!/from ['"]\.\.?\//.test(fs.readFileSync(built, 'utf8')), 'No files of its own to bring');
 } finally { clearInterval(ticking); helper.stop(); helper.server.close(); server.close(); fs.rmSync(tmp, { recursive: true, force: true }); await db.close(); }
 console.log('Passed connector: with a connection key, it lists an office folder and fetches a PDF through the office computer, makes a collection file from an order with the app\'s rules (amount in words, the bundle\'s documents, who asked) and never twice, does the same as tools (MCP), stops when the key is switched off, and builds into one file.');

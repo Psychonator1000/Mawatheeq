@@ -23,6 +23,7 @@ node mawatheeq-connector.mjs list orders "<folder>"          # files and folders
 node mawatheeq-connector.mjs read orders "<folder>/<file>.pdf" order.pdf
 node mawatheeq-connector.mjs files                           # existing collection files (to check against)
 node mawatheeq-connector.mjs save order.json                 # make or complete a file from an order
+node mawatheeq-connector.mjs papers "<folder>"               # its bundle and claim into «حافظة» and «صحيفة دعوى»
 node mawatheeq-connector.mjs serve                           # the same as tools (MCP) over standard input and output
 ```
 
@@ -44,3 +45,10 @@ to any tool that speaks MCP, including programs running on the office's own comp
 `public.mawatheeq_connect(p_action, p_data)` reads the key from the `x-mawatheeq-key` header (or `p_key`) and runs each request
 as the key's account through the app's own checks (`supabase/migrations/20270204000000_connection_keys.sql`).
 Tests: `scripts/verify-connection-keys.mjs`, `scripts/verify-connector.mjs`.
+
+## The papers
+`papers "<folder>"` makes the documents bundle and the claim of every order in a delivery folder whose collection file is
+ready, as «الحافظة والصحيفة» in the files page does, and saves them in that folder's «حافظة» and «صحيفة دعوى» folders
+through the office computer (a paper of the same name already there is kept). A file not ready is listed with what it
+lacks. The key writes nothing else: only a Word paper into one of those two folders under the payment orders. Give
+`save` the order's folder as `"delivery"` so its file belongs to that delivery.

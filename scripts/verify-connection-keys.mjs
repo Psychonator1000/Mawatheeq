@@ -16,7 +16,7 @@ create table storage.objects(id uuid primary key default gen_random_uuid(),bucke
 alter table storage.objects enable row level security; grant usage on schema storage to anon,authenticated,service_role;
 grant select,insert,update,delete on storage.objects to anon,authenticated;`);
 for (const file of fs.readdirSync('supabase/migrations').filter(x => x.endsWith('.sql')).sort()) await db.exec(fs.readFileSync('supabase/migrations/' + file, 'utf8'));
-await db.exec(fs.readFileSync('supabase/migrations/20270204000000_connection_keys.sql', 'utf8'));
+for (const again of ['20270204000000_connection_keys.sql', '20270206000000_connector_papers.sql']) await db.exec(fs.readFileSync('supabase/migrations/' + again, 'utf8'));
 const PW = 'Synthetic-password-123';
 await db.query("insert into mawatheeq_private.accounts(username,password_hash,must_change_password,display_name) values('owner',extensions.crypt($1,extensions.gen_salt('bf',4)),false,'المالك')", [PW]);
 await db.exec("insert into public.mawatheeq_members(user_id,role) select id,'owner' from mawatheeq_private.accounts; set role anon");
@@ -51,7 +51,7 @@ try {
   const only = await keys('create', { name: 'قراءة فقط', scopes: ['files.read'] });
   // Its own limited account, shown in the staff list under its name.
   const acct = (await direct("select a.display_name, a.enabled, m.role, ma.permissions from mawatheeq_private.connection_keys k join mawatheeq_private.accounts a on a.id=k.account_id join public.mawatheeq_members m on m.user_id=a.id join mawatheeq_private.member_access ma on ma.user_id=a.id where k.id=$1", [made.id]))[0];
-  assert.deepEqual([acct.display_name, acct.enabled, acct.role, acct.permissions.sections, acct.permissions.canEdit, acct.permissions.canExport], ['مساعد المكتب (مفتاح ربط)', true, 'editor', ['files', 'collections'], true, false]);
+  assert.deepEqual([acct.display_name, acct.enabled, acct.role, acct.permissions.sections, acct.permissions.canEdit, acct.permissions.canExport], ['مساعد المكتب (مفتاح ربط)', true, 'editor', ['files', 'collections'], true, true], 'Papers are an export');
   // The key: who it is, from the request or from the header.
   assert.deepEqual(await connect(made.key, 'whoami'), { name: 'مساعد المكتب', scopes: ['collections.write', 'files.read'], for: 'المالك' });
   await db.exec(`set request.headers = '${JSON.stringify({ 'x-mawatheeq-key': only.key })}'`);
@@ -63,6 +63,12 @@ try {
   assert.deepEqual((await connect(made.key, 'files', { call: 'bridges' })).bridges, []);
   await refused(connect(made.key, 'files', { call: 'ask', data: { kind: 'rename', root: 'daily', path: 'x.pdf', to: 'y.pdf' } }), /يقرأ فقط/);
   await refused(connect(made.key, 'files', { call: 'create_bridge', data: { name: 'x' } }), /طلب غير صالح/);
+  // Papers only: a Word file into a delivery's «حافظة» or «صحيفة دعوى» folder (the office computer then asked; none here).
+  const paper = (path, key = made.key, root = 'orders') => connect(key, 'files', { call: 'ask', data: { bridgeId: '44444444-4444-4444-8444-444444444444', kind: 'write', root, path, to: 'skip', data: 'UEsDBA==' } });
+  for (const bad of ['تسليم/x.docx', 'تسليم/حافظة/x.pdf', 'تسليم/أخرى/x.docx', 'حافظة/x.docx']) await refused(paper(bad), /في مجلداتهما فقط/);
+  await refused(paper('تسليم/حافظة/x.docx', made.key, 'cases'), /في مجلداتهما فقط/);
+  await refused(paper('تسليم/حافظة/x.docx', only.key), /في مجلداتهما فقط/);
+  await refused(paper('تسليم 1/تسليم زين/صحيفة دعوى/مدين - 251234567 - صحيفة دعوى.docx'), /جهاز المكتب غير موجود/);
   // Collection files: create one (saying who asked for it), then complete it; a key without the permission cannot.
   const id = '33333333-3333-4333-8333-333333333333';
   await connect(made.key, 'collections.save', { record: { id, revision: 0, payload: { company: 'شركة الاتصالات', defendant: 'مدين تجريبي', orderAuto: '251234567', amount: '120.500' } } });
@@ -70,11 +76,17 @@ try {
   const mine = list.files.find(f => f.id === id);
   assert.equal(mine.payload.orderAuto, '251234567'); assert.match(mine.payload.notes, /أُنشئ بمفتاح الربط «مساعد المكتب» بطلب من المالك/);
   assert.ok(Array.isArray(list.clients));
-  await connect(made.key, 'collections.save', { record: { id, revision: mine.revision, payload: { ...mine.payload, civilId: '290010112345' } } });
+  await connect(made.key, 'collections.save', { record: { id, revision: mine.revision, payload: { ...mine.payload, civilId: '290010112345', nationality: 'كويتي', address: 'الأحمدي - ق 8', amountWords: 'مائة وعشرون ديناراً', account: '1918745', orderNumber: '521340/2026', demandDate: '2026-03-31' } }, delivery: 'تسليم 1/تسليم زين' });
+  assert.equal((await direct('select delivery from mawatheeq_private.collection_deliveries where record_id=$1', [id]))[0].delivery, 'تسليم 1/تسليم زين', 'Its delivery folder');
   list = await connect(made.key, 'collections.files');
   assert.equal(list.files.find(f => f.id === id).payload.civilId, '290010112345');
   await refused(connect(only.key, 'collections.save', { record: { revision: 0, payload: { defendant: 'x' } } }), /لا يملك المفتاح ملفات التحصيل/);
   await refused(connect(only.key, 'collections.files'), /لا يملك المفتاح/);
+  // A paper's data, as the files page asks for it.
+  const fresh = (await connect(made.key, 'collections.files')).files.find(f => f.id === id);
+  const out = await connect(made.key, 'collections.generate', { id, revision: fresh.revision, kind: 'claim' });
+  assert.equal(out.templateVersion, 'office-word-v1'); assert.equal(out.data.defendant, 'مدين تجريبي');
+  await refused(connect(only.key, 'collections.generate', { id, revision: fresh.revision, kind: 'claim' }), /لا يملك المفتاح/);
   const by = (await direct("select a.display_name from mawatheeq_private.department_records r join mawatheeq_private.accounts a on a.id=r.created_by where r.id=$1", [id]))[0].display_name;
   assert.equal(by, 'مساعد المكتب (مفتاح ربط)', 'Recorded under the key\'s own name');
   assert.equal((await direct('select count(*)::int n from mawatheeq_private.sessions s join mawatheeq_private.connection_keys k on k.account_id=s.user_id'))[0].n, 0, 'No session outlives its request');
