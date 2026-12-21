@@ -11,9 +11,10 @@
 //   node mawatheeq-connector.mjs save <order.json>       a collection file from an order read by the tool:
 //                                                        {"source":"<the PDF's name>","client":"<client id, optional>",
 //                                                         "read":{"orderAuto":"…","orderNumber":"…","company":"…", …}}
-//   node mawatheeq-connector.mjs papers <folder>          the documents bundle and the claim of each order in a delivery
+//   node mawatheeq-connector.mjs papers <folder> [--replace]  the documents bundle and the claim of each order in a delivery
 //                                                        folder (under the payment orders) whose collection file is ready,
-//                                                        saved in its «حافظة» and «صحيفة دعوى» folders (ones there kept)
+//                                                        saved in its «حافظة» and «صحيفة دعوى» folders (ones there kept,
+//                                                        or made again over them with --replace)
 //   node mawatheeq-connector.mjs serve                   the same as tools over standard input and output (MCP)
 //
 // The key comes from MAWATHEEQ_KEY, sent in the «x-mawatheeq-key» header (a tool that adds the header itself may leave it
@@ -98,7 +99,7 @@ async function save(order: { source: string; client?: string; delivery?: string;
  * file is ready for that paper, the bundle and the claim, named «المدين - الرقم الآلي - حافظة», into the folder's «حافظة» and
  * «صحيفة دعوى» folders. A paper of that name already there is kept; a file not ready is said, with what it lacks.
  */
-async function papers(folder: string) {
+async function papers(folder: string, replace = false) {
   // The papers are filled as the browser fills them: its XML reader and writer, here from a small library, with the
   // «remove()» its nodes lack. Loaded only here (the built file carries them all).
   const { DOMParser: XmlParser, XMLSerializer: XmlWriter } = await import('@xmldom/xmldom');
@@ -126,7 +127,7 @@ async function papers(folder: string) {
       const blob = await generateWord(kind, made.data as never);
       const base = safeFileName([who, number, PAPER[kind]].filter(Boolean).join(' - ')), n = (used.get(base) || 0) + 1; used.set(base, n);
       const name = (n > 1 ? `${base} (${n})` : base) + '.docx';
-      const r = JSON.parse((await ask('write', 'orders', `${folder}/${PAPER[kind]}/${name}`, 0, { to: 'skip', data: Buffer.from(await blob.arrayBuffer()).toString('base64') })).bytes.toString('utf8')) as { written: boolean };
+      const r = JSON.parse((await ask('write', 'orders', `${folder}/${PAPER[kind]}/${name}`, 0, { to: replace ? 'replace' : 'skip', data: Buffer.from(await blob.arrayBuffer()).toString('base64') })).bytes.toString('utf8')) as { written: boolean };
       if (r.written) out.saved++; else out.kept++;
     } catch (e) { out.failed.push({ file: number || who, paper: PAPER[kind], reason: (e as Error).message }); }
   }
@@ -141,7 +142,7 @@ const TOOLS = [
   { name: 'read_file', description: 'An office file (a PDF or an image), given back to read.', inputSchema: { type: 'object', properties: { root: { type: 'string' }, path: { type: 'string' } }, required: ['root', 'path'] } },
   { name: 'collection_files', description: 'The collection files already made: their numbers, the payment orders\' automatic numbers, debtor and creditor.', inputSchema: { type: 'object', properties: {} } },
   { name: 'save_order_file', description: 'Makes a collection file from a payment order read from its PDF, or completes the existing one; never doubles a file. read: orderAuto, orderNumber, company, defendant, civilId, address, amount, account, demandDate, statementDate, receiptNumber, receiptFee, receiptDate, court (dates as YYYY-MM-DD). delivery: the order\'s folder under the payment orders.', inputSchema: { type: 'object', properties: { source: { type: 'string' }, client: { type: 'string' }, delivery: { type: 'string' }, read: { type: 'object' } }, required: ['source', 'read'] } },
-  { name: 'make_papers', description: 'The documents bundle and the claim of every order in a delivery folder (under the payment orders) whose collection file is ready, saved in its «حافظة» and «صحيفة دعوى» folders; papers already there are kept.', inputSchema: { type: 'object', properties: { folder: { type: 'string' } }, required: ['folder'] } },
+  { name: 'make_papers', description: 'The documents bundle and the claim of every order in a delivery folder (under the payment orders) whose collection file is ready, saved in its «حافظة» and «صحيفة دعوى» folders; papers already there are kept.', inputSchema: { type: 'object', properties: { folder: { type: 'string' }, replace: { type: 'boolean', description: 'make again over papers already there' } }, required: ['folder'] } },
 ];
 async function tool(name: string, a: Record<string, unknown>) {
   if (name === 'whoami') return [{ type: 'text', text: JSON.stringify(await call('whoami')) }];
@@ -154,7 +155,7 @@ async function tool(name: string, a: Record<string, unknown>) {
   }
   if (name === 'collection_files') return [{ type: 'text', text: JSON.stringify((await collectionFiles()).files.map(summary)) }];
   if (name === 'save_order_file') return [{ type: 'text', text: JSON.stringify(await save(a as { source: string; client?: string; delivery?: string; read: Partial<DocumentData> })) }];
-  if (name === 'make_papers') return [{ type: 'text', text: JSON.stringify(await papers(String(a.folder || ''))) }];
+  if (name === 'make_papers') return [{ type: 'text', text: JSON.stringify(await papers(String(a.folder || ''), a.replace === true)) }];
   throw new Error('أداة غير معروفة.');
 }
 function serve() {
@@ -185,8 +186,8 @@ const main: Record<string, () => Promise<unknown>> = {
   read: async () => { const b = await read(args[0], args[1]); writeFileSync(args[2], b); print({ saved: args[2], size: b.length }); },
   files: async () => print((await collectionFiles()).files.map(summary)),
   save: async () => print(await save(JSON.parse(readFileSync(args[0], 'utf8')))),
-  papers: async () => print(await papers(args[0] || '')),
+  papers: async () => print(await papers(args.find(a => !a.startsWith('--')) || '', args.includes('--replace'))),
   serve: async () => serve(),
 };
 if (cmd && main[cmd]) main[cmd]().catch(e => { console.error((e as Error).message); process.exit(1); });
-else if (cmd !== undefined || process.argv[1]?.includes('mawatheeq-connector')) { console.error('Use: whoami | list <root> [folder] | read <root> <path> <to> | files | save <order.json> | papers <folder> | serve'); if (cmd) process.exit(1); }
+else if (cmd !== undefined || process.argv[1]?.includes('mawatheeq-connector')) { console.error('Use: whoami | list <root> [folder] | read <root> <path> <to> | files | save <order.json> | papers <folder> [--replace] | serve'); if (cmd) process.exit(1); }

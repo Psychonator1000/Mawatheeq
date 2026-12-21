@@ -2276,14 +2276,52 @@ button.explore-row{all:unset;box-sizing:border-box;width:100%;cursor:pointer;dis
 .word-preview-folders{margin:4px 0 0;font-size:12.5px;line-height:1.5}
 
 /* «المساعد»: a panel at the side of any workspace. */
-.assistant-panel{position:fixed;inset-block:72px 16px;inset-inline-start:16px;width:min(420px,calc(100vw - 32px));z-index:60;display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:16px;background:var(--card,#fff);box-shadow:0 18px 50px #0003;border:1px solid #0001}
-.assistant-panel>header{display:flex;align-items:center;gap:8px}.assistant-panel>header b{flex:1;font-size:16px}
-.assistant-messages{flex:1;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:4px}
-.assistant-msg{max-width:88%;padding:7px 10px;border-radius:12px;white-space:pre-wrap;line-height:1.6}.assistant-msg p{margin:0}
-.assistant-msg.user{align-self:flex-start;background:#7a2b3a14}.assistant-msg.assistant{align-self:flex-end;background:#2f7d5712}.assistant-msg .btn{margin-top:6px}
-.assistant-presets{display:flex;flex-wrap:wrap;gap:4px}.assistant-presets .chip{font-size:12px;padding:3px 8px;border-radius:999px;border:1px dashed #7a2b3a55;background:none;cursor:pointer}
-.assistant-input{display:flex;gap:6px;align-items:flex-end}.assistant-input textarea{flex:1;resize:none}
-.assistant-stations{font-size:12.5px}.assistant-stations p{margin:4px 0}
+/* «المساعد» as a page of its own (owner, 21 December 2026: «I reaaallly like how clean it looks»): the office's colour down
+   the side with the question, the steps as they happen and the box to ask in; the answer on a quiet page beside it, with
+   the figures it rests on as big numbers. Two colours, one type, room around everything. */
+.asst{position:fixed;inset:0;z-index:60;display:grid;grid-template-columns:minmax(280px,340px) minmax(0,1fr);background:var(--background);animation:slide-up .3s cubic-bezier(.2,.65,.2,1) both}
+.asst-side{background:var(--brand-deep);color:#f6ead9;display:flex;flex-direction:column;gap:14px;padding:18px 16px;min-height:0;overflow:auto}
+.asst-side header{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#e6cfc0}.asst-side header b{font-size:15px;color:#fff6ea;font-weight:650;margin-inline-end:2px}
+.asst-side header span{flex:1}
+.asst-icon{width:32px;height:32px;display:grid;place-items:center;border-radius:8px;background:none;border:0;color:#ecd8c8}.asst-icon:hover{background:#ffffff14}
+.asst-dot{width:7px;height:7px;border-radius:50%;background:#ffffff55;display:inline-block}.asst-dot.on{background:#9fdcb3;box-shadow:0 0 0 3px #9fdcb326}
+.asst-ask{background:#ffffff12;border:1px solid #ffffff1c;border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.85;font-weight:550;color:#fff8ee;white-space:pre-wrap}
+.asst-steps{font-size:12.5px}.asst-steps-head{display:flex;align-items:center;gap:8px;color:#fff3e4;margin-bottom:6px}
+.asst-steps-head i{width:13px;height:13px;border-radius:50%;border:1.5px solid #f3dfcd;display:grid;place-items:center}.asst-steps-head i:after{content:'';width:5px;height:5px;border-radius:50%;background:#f3dfcd}
+.asst-steps-head i.now:after{animation:asst-pulse 1s ease-in-out infinite}
+.asst-steps ol{list-style:none;margin:0;padding:0 7px;border-inline-start:1px solid #ffffff22;display:grid;gap:4px}
+.asst-steps li{position:relative;padding-inline-start:12px;color:#d9c0b2;line-height:1.7}.asst-steps li:before{content:'';position:absolute;inset-inline-start:-3px;top:.7em;width:5px;height:5px;border-radius:50%;background:#d9c0b2}
+.asst-steps li.now{color:#f4cf9c}.asst-steps li.now:before{background:#f4cf9c}
+.asst-steps li{animation:slide-up .35s both}
+.asst-presets{margin-top:auto;font-size:12px;color:#e2cbbd}.asst-presets summary{cursor:pointer;margin-bottom:6px}
+.asst-presets button{display:block;width:100%;font-size:12.5px;padding:6px 10px;margin-top:4px;border-radius:9px;border:1px solid #ffffff22;background:none;color:#ecd8c8;text-align:start}.asst-presets button:hover:not(:disabled){background:#ffffff14;color:#fff}
+.asst:not(.asked) .asst-input{margin-top:auto}
+.asst-starters{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;max-width:900px;margin-top:10px}
+.asst-starters button{background:var(--card);border:0;border-radius:12px;padding:14px 16px;text-align:start;font-size:14px;color:var(--foreground);box-shadow:0 1px 2px #0000000a,0 6px 18px #00000009}.asst-starters button:hover:not(:disabled){box-shadow:0 0 0 1.5px var(--brand),0 6px 18px #0000000f;color:var(--brand)}
+.asst-input{display:flex;align-items:flex-end;gap:6px;background:#00000026;border:1px solid #ffffff1f;border-radius:12px;padding:6px 6px 6px 10px}
+.asst-input textarea{flex:1;resize:none;background:none;border:0;outline:0;color:#fff8ee;font-size:14px;line-height:1.7;padding:4px 6px;min-height:44px}.asst-input textarea::placeholder{color:#d7bcae}
+.asst-input button{width:34px;height:34px;display:grid;place-items:center;border-radius:9px;border:0;background:#f6ead9;color:var(--brand-deep)}
+.asst-stations{font-size:12px;color:#e2cbbd}.asst-stations summary{cursor:pointer}.asst-stations p{margin:6px 0;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.asst-stations button{background:none;border:1px solid #ffffff2e;color:#f6ead9;border-radius:7px;padding:3px 8px;display:inline-flex;gap:5px;align-items:center;font-size:12px}.asst-stations a{color:#f4cf9c}
+.asst-canvas{overflow:auto;padding:clamp(24px,5vw,64px) clamp(20px,6vw,88px);display:flex;flex-direction:column;gap:22px;min-width:0}
+.asst-eyebrow{font-size:12px;color:var(--brand);font-weight:650}
+.asst-title,.asst-empty h2{font-size:clamp(20px,2.4vw,28px);line-height:1.6;font-weight:700;color:var(--foreground);max-width:900px;margin-top:-14px}
+.asst-title em,.asst-empty h2 em{font-style:normal;color:var(--brand)}
+.asst-empty{margin:auto 0;display:grid;gap:14px}.asst-empty h2{margin-top:0}.asst-note{color:var(--muted-foreground);font-size:14px;line-height:1.9;max-width:640px}
+.asst-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;max-width:900px}
+.asst-tile{background:var(--card);border-radius:14px;padding:14px 16px;box-shadow:0 1px 2px #0000000a,0 6px 20px #0000000a;animation:slide-up .4s both}
+.asst-tile small{display:block;font-size:11.5px;color:var(--muted-foreground);line-height:1.6}.asst-tile b{font-size:32px;font-weight:650;color:var(--foreground);font-variant-numeric:tabular-nums;line-height:1.4}
+.asst-answer{background:var(--card);border-radius:16px;padding:22px 24px;box-shadow:0 1px 2px #0000000a,0 10px 30px #0000000d;max-width:900px;font-size:15px;line-height:2.05;white-space:pre-line;animation:slide-up .45s both}.asst-answer p+p{margin-top:12px}
+.asst-answer.waiting{display:flex;gap:6px;padding:26px 24px}.asst-answer.waiting i{width:7px;height:7px;border-radius:50%;background:var(--brand);opacity:.25;animation:asst-pulse 1.2s ease-in-out infinite}
+.asst-answer.waiting i:nth-child(2){animation-delay:.2s}.asst-answer.waiting i:nth-child(3){animation-delay:.4s}
+.asst-open{margin-top:14px;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--brand);color:var(--brand);background:none;border-radius:999px;padding:5px 14px;font-size:13px;font-weight:600}.asst-open:hover{background:var(--brand);color:#fff8ee}
+.asst-earlier{max-width:900px;font-size:13px;color:var(--muted-foreground)}.asst-earlier summary{cursor:pointer;margin-bottom:8px}
+.asst-old{padding:10px 14px;border-inline-start:2px solid var(--border);margin:6px 0;white-space:pre-wrap;line-height:1.9}.asst-old.user{border-color:var(--brand);color:var(--foreground);font-weight:550}
+html:has(.asst),body:has(.asst){overflow:hidden}
+@keyframes asst-pulse{0%,100%{opacity:.25}50%{opacity:1}}
+@media(max-width:760px){.asst{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}.asst-side{display:contents}.asst-side>header{order:1;background:var(--brand-deep);padding:10px 14px}
+ .asst-canvas{order:2;padding:22px 18px}.asst-side>:not(header):not(.asst-input){display:none}
+ .asst-input{order:3;margin:0;border-radius:0;border:0;background:var(--brand-deep);padding:10px 12px}}
 /* Employee setup in sections (owner, 30 November 2026: «each have their own section. try to mimic how the actual work
    space looks like»): a side list like the app's own on the right, one section at a time beside it, each fitting the
    dialog without its own scrolling where it can. */

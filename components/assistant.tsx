@@ -1,7 +1,7 @@
 'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {Lightbulb,LoaderCircle,Send,Trash2,X,ArrowUpLeft,Copy,KeyRound} from 'lucide-react';
+import {Lightbulb,Send,Trash2,X,ArrowUpLeft,Copy,KeyRound} from 'lucide-react';
 import {toast} from 'sonner';
 import {assistantRequest} from '@/lib/local-auth';
 import {copyText} from '@/lib/polyfills';
@@ -95,6 +95,23 @@ async function gatherFacts(question:string,today:string){
  return out;
 }
 
+type Step={label:string;done:boolean};
+/** The figures an answer rests on, as tiles (owner, 21 December 2026: «I reaaallly like how clean it looks»). */
+function tilesOf(facts:Record<string,unknown>):{label:string;value:number}[]{
+ const out:{label:string;value:number}[]=[];
+ for(const [k,v] of Object.entries(facts)){
+  if(!v||typeof v!=='object'||Array.isArray(v))continue;const o=v as {total?:number;lacking?:number};
+  if(k==='ملفات التحصيل'){if(typeof o.total==='number')out.push({label:'ملفات تحصيل مفتوحة',value:o.total});if(typeof o.lacking==='number')out.push({label:'ينقصها شيء للدعوى',value:o.lacking});continue}
+  if(typeof o.total==='number')out.push({label:k,value:o.total});
+ }
+ return out.slice(0,4);
+}
+/** The question as a heading: its first part plain, the rest in the office's colour. */
+function headline(q:string){
+ const words=q.trim().split(/\s+/);if(words.length<4)return <>{q}</>;
+ const cut=Math.ceil(words.length/2);return <>{words.slice(0,cut).join(' ')} <em>{words.slice(cut).join(' ')}</em></>;
+}
+
 /**
  * «المساعد» (owner, 30 November 2026): questions about the office's cases and files and about the app, summaries, and
  * pages opened with their filters. It reads only what the person asking may see, sent with each question, and changes
@@ -103,29 +120,39 @@ async function gatherFacts(question:string,today:string){
 export default function Assistant(){
  const slot=useAssistantSlot();
  const [open,setOpen]=useState(false),[state,setState]=useState<State|null>(null),[text,setText]=useState(''),[busy,setBusy]=useState(false),[made,setMade]=useState<{name:string;code:string}|null>(null);
+ const [steps,setSteps]=useState<Step[]>([]),[tiles,setTiles]=useState<{label:string;value:number}[]>([]);
  const list=useRef<HTMLDivElement>(null);
  const load=useCallback(async()=>{try{setState(await assistantRequest<State>('state'))}catch{/* not installed yet */}},[]);
  useEffect(()=>{if(!open)return;const t=setInterval(()=>{if(!document.hidden&&!busy)void load()},20000);return()=>clearInterval(t)},[open,busy,load]);
  useEffect(()=>{list.current?.scrollTo({top:list.current.scrollHeight})},[state?.messages.length,busy]);
  async function ask(q:string){
   const question=q.trim();if(!question||busy)return;
-  setBusy(true);setText('');
+  setBusy(true);setText('');setTiles([]);
+  // The work shown as it goes (owner, 21 December 2026): each step, then what was gathered, then the writing.
+  const step=(label:string)=>setSteps(l=>[...l.map(x=>({...x,done:true})),{label,done:false}]);
+  setSteps([{label:'قراءة السؤال',done:false}]);
   setState(s=>s&&{...s,messages:[...s.messages,{role:'user',text:question}]});
   try{
    // The facts: the cases this person may see that match the numbers or words asked about (at most three searches).
+   step('جمع ما يخص سؤالك مما يحق لك رؤيته');
    const today=todayISO(),facts=await gatherFacts(question,today);
+   const found=Object.keys(facts).filter(k=>k!=='دليل التطبيق');
+   for(const k of found)step(k);
+   setTiles(tilesOf(facts));
+   step('إرسال السؤال إلى جهاز المساعد');
    const context={today,note:'total هو عدد كل القضايا المطابقة، وcases ما أُرسل منها فقط. إن كان total أكبر فاذكر العدد واقترح فتح الصفحة. withExperts=true تعني أن القضية كانت لدى الخبراء. اذكر القضايا بأكوادها وتواريخها مما في facts.',
     page:location.hash||'',pages:myPages(),filters:FILTERS,facts};
    const {id}=await assistantRequest<{id:string}>('ask',{question,context});
+   step('كتابة الإجابة');
    for(let i=0;i<150;i++){
     await new Promise(r=>setTimeout(r,i<10?1200:2000));
     const r=await assistantRequest<{status:string;answer?:{text:string;open?:Open|null};error?:string}>('poll',{id});
     if(r.status==='done'){await load();break}
     if(r.status==='failed'){toast.error(r.error||'تعذرت الإجابة.');await load();break}
    }
-  }catch(e){toast.error((e as Error).message);await load()}finally{setBusy(false)}
+  }catch(e){toast.error((e as Error).message);await load()}finally{setBusy(false);setSteps(l=>l.map(x=>({...x,done:true})))}
  }
- async function clear(){if(!window.confirm('بدء محادثة جديدة؟ تُمحى المحادثة الحالية.'))return;await assistantRequest('clear');await load()}
+ async function clear(){if(!window.confirm('بدء محادثة جديدة؟ تُمحى المحادثة الحالية.'))return;await assistantRequest('clear');setSteps([]);setTiles([]);await load()}
  async function makeStation(){
   const name=window.prompt('اسم الجهاز الذي يعمل عليه المساعد:','جهازي');if(!name)return;
   try{const r=await assistantRequest<{key:string}>('create_station',{name});
@@ -135,29 +162,51 @@ export default function Assistant(){
  }
  async function revoke(s:Station){if(!window.confirm(`إيقاف «${s.name}»؟`))return;await assistantRequest('revoke_station',{id:s.id});await load()}
  const button=<button type="button" className={'icon-btn assistant-btn'+(open?' on':'')} aria-label="المساعد" title="المساعد" onClick={()=>{if(!open)void load();setOpen(!open)}}><Lightbulb size={18}/></button>;
+ const messages=state?.messages||[];
+ // The last question and its answer fill the page; the ones before it wait below, smaller.
+ const lastUser=[...messages.keys()].filter(i=>messages[i].role==='user').pop();
+ const question=lastUser===undefined?'':messages[lastUser].text;
+ const answer=lastUser===undefined?undefined:messages.slice(lastUser+1).find(m=>m.role==='assistant');
+ const earlier=lastUser===undefined?[]:messages.slice(0,lastUser);
+ const pageOf=(o:Open)=>PAGES.find(p=>p.page===String(o.page).replace(/^page:/,''))?.label||'الصفحة';
+ const presets=PRESETS.map(p=><button key={p} type="button" disabled={busy||!state?.online} onClick={()=>p.includes('…')?setText(p.replace('…','')):void ask(p)}>{p}</button>);
+ const openBtn=(o:Open)=><button type="button" className="asst-open" onClick={()=>{if(!openTarget(o))toast.error('لا يمكن فتح هذه الصفحة.')}}><ArrowUpLeft size={14}/> فتح {pageOf(o)}</button>;
  return <>{slot&&createPortal(button,slot)}
-  {open&&<aside className="assistant-panel" dir="rtl" role="dialog" aria-label="المساعد">
-   <header><b>المساعد</b><span className={'tag '+(state?.online?'green':'')}>{state?state.online?'متاح':'غير متاح الآن':'…'}</span>
-    <button type="button" className="icon-btn" aria-label="محادثة جديدة" title="محادثة جديدة" onClick={()=>void clear()}><Trash2 size={15}/></button>
-    <button type="button" className="icon-btn" aria-label="إغلاق" onClick={()=>setOpen(false)}><X size={16}/></button></header>
-   <div className="assistant-messages" ref={list}>
-    {!state?.messages.length&&<p className="muted">اسأل عن قضاياك وملفاتك وجلساتك، أو اطلب ملخصاً، أو اطلب فتح صفحة بتصفية معينة. يجيب مما يحق لك رؤيته فقط، ولا يغيّر شيئاً.</p>}
-    {state?.messages.map((m,i)=><div key={i} className={'assistant-msg '+m.role}><p>{m.text}</p>
-     {m.open&&<button type="button" className="btn" onClick={()=>{if(!openTarget(m.open!))toast.error('لا يمكن فتح هذه الصفحة.')}}><ArrowUpLeft size={14}/> فتح {PAGES.find(p=>p.page===String(m.open!.page).replace(/^page:/,''))?.label||'الصفحة'}</button>}</div>)}
-    {busy&&<p className="assistant-msg assistant" role="status"><LoaderCircle className="spin" size={14}/> يكتب…</p>}
-   </div>
-   <div className="assistant-presets">{PRESETS.map(p=><button key={p} type="button" className="chip" disabled={busy||!state?.online} onClick={()=>p.includes('…')?setText(p.replace('…','')):void ask(p)}>{p}</button>)}</div>
-   <form className="assistant-input" onSubmit={e=>{e.preventDefault();void ask(text)}}>
-    <textarea value={text} rows={2} placeholder={state?.online?'اكتب سؤالك…':'المساعد غير متاح الآن'} disabled={!state?.online} onChange={e=>setText(e.target.value)}
-     onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void ask(text)}}}/>
-    <button className="btn primary" disabled={busy||!text.trim()||!state?.online} aria-label="إرسال"><Send size={15}/></button></form>
-   {state?.canManage&&<details className="assistant-stations"><summary>جهاز المساعد</summary>
-    {state.stations.map(s=><p key={s.id}><span className={'tag '+(s.online?'green':'')}>{s.online?'متصل':'غير متصل'}</span> {s.name}{s.version?` · ${s.version}`:''} <button type="button" className="text-link" onClick={()=>void revoke(s)}>إيقاف</button></p>)}
-    {made?<div className="notice"><p>رمز الربط لـ«{made.name}» (يظهر مرة واحدة). شغّل برنامج المساعد على ذلك الجهاز والصقه عند السؤال:</p>
-      <button type="button" className="btn" onClick={()=>void copyText(made.code).then(()=>toast.success('نُسخ رمز الربط'))}><Copy size={14}/> نسخ رمز الربط</button></div>
-     :<button type="button" className="btn" onClick={()=>void makeStation()}><KeyRound size={14}/> ربط جهاز</button>}
-    <p className="muted"><a href={new URL('helper/mawatheeq-assistant.mjs',document.baseURI).href} download>تنزيل برنامج المساعد</a> · <a href={new URL('helper/start-mawatheeq-assistant.bat',document.baseURI).href} download>ملف التشغيل</a></p>
-   </details>}
-  </aside>}
+  {open&&<div className={"asst"+(question?" asked":"")+(busy?" busy":"")} dir="rtl" role="dialog" aria-label="المساعد">
+   <aside className="asst-side">
+    <header><b>المساعد</b><i className={'asst-dot'+(state?.online?' on':'')} title={state?state.online?'متاح':'غير متاح الآن':'…'}/><span>{state?state.online?'متاح':'غير متاح الآن':'…'}</span>
+     <button type="button" className="asst-icon" aria-label="محادثة جديدة" title="محادثة جديدة" onClick={()=>void clear()}><Trash2 size={15}/></button>
+     <button type="button" className="asst-icon" aria-label="إغلاق" onClick={()=>setOpen(false)}><X size={16}/></button></header>
+    {question&&<p className="asst-ask">{question}</p>}
+    {steps.length>0&&<div className="asst-steps" role="status">
+     <p className="asst-steps-head"><i className={busy?'now':''}/>{busy?(steps.at(-1)?.label||'')+'…':`${steps.length} خطوات`}</p>
+     <ol>{steps.map((st,i)=><li key={i} className={st.done?'done':'now'}>{st.label}{st.done?'':'…'}</li>)}</ol></div>}
+    {question&&<details className="asst-presets"><summary>طلبات جاهزة</summary>{presets}</details>}
+    <form className="asst-input" onSubmit={e=>{e.preventDefault();void ask(text)}}>
+     <textarea value={text} rows={2} aria-label="سؤالك" placeholder={state?.online?'اسأل عن قضاياك وملفاتك…':'المساعد غير متاح الآن'} disabled={!state?.online} onChange={e=>setText(e.target.value)}
+      onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void ask(text)}}}/>
+     <button disabled={busy||!text.trim()||!state?.online} aria-label="إرسال"><Send size={15}/></button></form>
+    {state?.canManage&&<details className="asst-stations"><summary>جهاز المساعد</summary>
+     {state.stations.map(s=><p key={s.id}><i className={'asst-dot'+(s.online?' on':'')}/> {s.name}{s.version?` · ${s.version}`:''} <button type="button" onClick={()=>void revoke(s)}>إيقاف</button></p>)}
+     {made?<div><p>رمز الربط لـ«{made.name}» (يظهر مرة واحدة). شغّل برنامج المساعد على ذلك الجهاز والصقه عند السؤال:</p>
+       <button type="button" onClick={()=>void copyText(made.code).then(()=>toast.success('نُسخ رمز الربط'))}><Copy size={14}/> نسخ رمز الربط</button></div>
+      :<button type="button" onClick={()=>void makeStation()}><KeyRound size={14}/> ربط جهاز</button>}
+     <p><a href={new URL('helper/mawatheeq-assistant.mjs',document.baseURI).href} download>تنزيل برنامج المساعد</a> · <a href={new URL('helper/start-mawatheeq-assistant.bat',document.baseURI).href} download>ملف التشغيل</a></p>
+    </details>}
+   </aside>
+   <main className="asst-canvas" ref={list}>
+    {!question?<div className="asst-empty"><p className="asst-eyebrow">المساعد</p><h2>اسأل عن قضاياك وملفاتك. <em>يجيب مما يحق لك رؤيته فقط.</em></h2>
+      <p className="asst-note">ملخص قضية، جلسات يوم، مهل الطعن، ما ينقص ملفات التحصيل، أو فتح صفحة بتصفية معينة. لا يغيّر شيئاً.</p>
+      <div className="asst-starters">{presets}</div></div>
+     :<>
+      <p className="asst-eyebrow">{busy?'يعمل على سؤالك':'الإجابة'}</p>
+      <h2 className="asst-title">{headline(question)}</h2>
+      {tiles.length>0&&<div className="asst-tiles">{tiles.map(t=><div key={t.label} className="asst-tile"><small>{t.label}</small><b>{t.value}</b></div>)}</div>}
+      <article className={'asst-answer'+(busy?' waiting':'')}>{busy?<><i/><i/><i/></>:answer?<>{answer.text.split(/\n\s*\n/).map((t,i)=><p key={i}>{t}</p>)}{answer.open&&openBtn(answer.open)}</>:<p className="asst-note">لا إجابة بعد.</p>}</article>
+      {earlier.length>0&&<details className="asst-earlier"><summary>ما سبق في المحادثة ({Math.ceil(earlier.length/2)})</summary>
+       {earlier.map((m,i)=><div key={i} className={'asst-old '+m.role}><p>{m.text}</p>{m.open&&openBtn(m.open)}</div>)}</details>}
+     </>}
+   </main>
+  </div>}
  </>;
 }
