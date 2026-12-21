@@ -233,6 +233,13 @@ The owner requested on 25 September 2026 that Mawatheeq run through GitHub with 
 - The case goes with what is its alone: tasks and hearings (with their history, files and comments), papers and their log, shared files, reviews, evidence, comments, history and the client's copy history. Its paper file stays in the archive, unlinked (other court levels may share it), and is linked again on a restore. Shared files stay in storage, so a restore brings them back; after 30 days their rows are gone and the stored files are left.
 - «القضايا المحذوفة», its own page in the cases workspace menu under «القضايا» (owners only; owner, 20 December 2026: «add it as a section only for admins here»), lists for good each deleted case's code, client and opponent, the reason, who and when; «استعادة» within 30 days puts everything back as it was (`20270203000000_case_delete.sql`).
 
+## Connection keys and the office connector (owner, 21 December 2026)
+- «when I ask … to check the files and make the required files without you signing in or me having to be on my pc … also works with any local [assistant] as well»: nobody signs in as anyone else and no password goes into a chat; a tool works with a **connection key** instead.
+- One account alone makes and switches off keys (owner: «make it so only I see this … no one else … it's for security purposes»): the owner named in the settings as `connection_keys_owner` (set on the live database, never in the repository; none named, nobody). It does so in «فريق المكتب» ‹ «مفاتيح الربط», ticking only what a key may do (first: «قراءة مجلدات الملفات», «إنشاء ملفات التحصيل وإكمالها»). The key is shown once and kept only as a fingerprint; «إيقاف» stops it at once and disables its account.
+- Each key acts as its own limited account («<name> (مفتاح ربط)»), through the app's own checks, recorded under that name; a collection file it makes notes «أُنشئ بمفتاح الربط «…» بطلب من <who made the key>».
+- `public.mawatheeq_connect` takes the key from the `x-mawatheeq-key` header (a cloud session saves it as a network secret, so it never appears in the conversation). Folders are read only (listing and files, through the office computer); collection files are made or completed, never archived or deleted.
+- The connector (`scripts/connector/mawatheeq-connector.ts`, built with the site to `helper/mawatheeq-connector.mjs`) makes files with `lib/order-import.ts`, as the app does, and offers the same as MCP tools for any tool that speaks it. Guide: `docs/CONNECTOR.md`.
+
 ## Working agreements (owner, October–November 2026)
 
 - Never name the office's previous case program anywhere: code, interface, documents or commit messages. Never mention automated tools anywhere in the app or the repository.

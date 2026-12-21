@@ -664,3 +664,11 @@ label.chat-row{grid-template-columns:auto minmax(0,1fr)}.chat-row:hover,.chat-ro
 .btn.danger-solid{background:#a32e38;color:#fff;border-color:#a32e38}.btn.danger-solid:disabled{opacity:.5}
 .case-delete-form{display:grid;gap:10px}.case-delete-form textarea,.case-delete-form input{width:100%}.case-delete-form .actions{display:flex;gap:8px}
 .deleted-cases td{vertical-align:top}.deleted-cases td:nth-child(3){max-width:340px}
+
+/* «مفاتيح الربط» (owner, 21 December 2026). */
+.connection-keys{display:grid;gap:12px}.connection-keys .panel{padding:14px 18px}
+.connection-keys .key-form{display:grid;gap:10px;max-width:620px}.connection-keys .key-scopes{border:0;padding:0;margin:0;display:grid;gap:6px}
+.connection-keys .key-scopes .checkbox-line span{display:grid}.connection-keys .key-form .btn.primary{justify-self:start}
+.connection-keys .key-fresh{margin-top:12px;border:1px solid #c98a1a;background:color-mix(in srgb,#c98a1a 8%,var(--card));border-radius:10px;padding:10px 12px;display:grid;gap:8px}
+.connection-keys .key-value{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.connection-keys .key-value code{font-size:12px;word-break:break-all;background:var(--card);padding:4px 8px;border-radius:6px;border:1px solid var(--border)}
+.connection-keys .panel-head h2{display:flex;align-items:center;gap:8px}.connection-keys .key-fresh>.btn{justify-self:start}
