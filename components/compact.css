@@ -2557,6 +2557,7 @@ button.explore-row{all:unset;box-sizing:border-box;width:100%;cursor:pointer;dis
 .org-where{display:inline-flex;align-items:center;gap:3px;margin-inline-end:5px;padding:0 5px;border-radius:999px;font-size:10.5px;line-height:16px;vertical-align:middle}
 .org-where.in{background:rgb(47 158 91/.13);color:#257a47}.org-where.out{background:rgb(201 138 27/.15);color:#946410}
 .org-presence .org-where{margin-inline-start:6px}
+.org-where .org-device{font-weight:600;padding-inline-end:4px;margin-inline-end:1px;border-inline-end:1px solid currentColor;border-color:rgb(0 0 0/.15)}
 
 /* The accounting page clear of the line under its tabs (owner, 19 December 2026: «glued»). */
 .work-desk-body.books-body{padding-top:12px}

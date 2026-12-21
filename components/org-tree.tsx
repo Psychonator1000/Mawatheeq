@@ -13,7 +13,7 @@ const name=(m:Member)=>m.displayName||m.username;
 export type Presence={mobile:boolean;label:string;main:boolean;office:string|null;lastSeen:string};
 export function PresenceChip({p}:{p:Presence}){const Icon=p.mobile?Smartphone:Monitor;
  return <span className={'org-where'+(p.office?' in':' out')} title={(p.mobile?'هاتف':'كمبيوتر')+(p.label?' ('+p.label+')':'')+(p.main?' · جهازه الرئيسي':'')+' · '+(p.office||'خارج شبكة المكتب')}>
-  <Icon size={11} aria-hidden/>{p.office||'خارج المكتب'}</span>}
+  <Icon size={11} aria-hidden/>{p.label&&<b className="org-device" dir="ltr">{p.label.split(' · ')[0]}</b>}{p.office||'خارج المكتب'}</span>}
 const ZOOM_KEY='mawatheeq.org-zoom.v1',MIN_ZOOM=0.3,MAX_ZOOM=1.5,MARGIN=60;
 const readZoom=()=>{try{const z=Number(localStorage.getItem(ZOOM_KEY));return z>=MIN_ZOOM&&z<=MAX_ZOOM?z:1}catch{return 1}};
 type Line={id:string;d:string;kind:'tree'|'area'|'boss';on:boolean};

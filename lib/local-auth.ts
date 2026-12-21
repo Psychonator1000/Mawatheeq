@@ -97,13 +97,39 @@ function deviceKey(): string {
   return key;
 }
 /** What the device shows in employee setup: its system and browser, read from the browser itself. */
-function deviceLabel(): { label: string; mobile: boolean } {
+/** A phone's make from its model code, as Android browsers give it («SM-S918B» → Samsung). */
+export function phoneMake(model: string): string {
+  const m = model.trim();
+  if (!m || /^K$/i.test(m)) return '';
+  const makes: [RegExp, string][] = [[/^(SM-|GT-|SAMSUNG|Galaxy)/i, 'Samsung'], [/^Pixel/i, 'Google'], [/^(Redmi|POCO|Mi |MI |M2\d|2\d{3}[A-Z0-9]{4,})/, 'Xiaomi'],
+    [/^(CPH|OPPO)/i, 'OPPO'], [/^RMX/i, 'realme'], [/^(HUAWEI|ELS-|ANA-|NOH-|VOG-|LYA-)/i, 'Huawei'], [/^(HONOR|Honor)/, 'Honor'],
+    [/^(V2\d{3}|vivo)/i, 'vivo'], [/^(moto|Moto|XT\d)/, 'Motorola'], [/^(LM-|LG)/, 'LG'], [/^(Nokia|TA-)/i, 'Nokia'], [/^(ONEPLUS|OnePlus|[A-Z]{2}\d{4}$)/, 'OnePlus'],
+    [/^(Infinix|X6\d{2})/i, 'Infinix'], [/^(TECNO)/i, 'Tecno']];
+  const make = makes.find(([re]) => re.test(m))?.[1] || '';
+  return make && !m.toLowerCase().startsWith(make.toLowerCase()) ? `${make} ${m}` : m;
+}
+/** What this device is, as its browser can tell: the phone's make and model on Android (asked of the browser where it
+ * answers, at most a second), «iPhone» or «iPad» on Apple's (they never give the model), the system on a computer. */
+async function deviceLabel(): Promise<{ label: string; mobile: boolean }> {
   const ua = navigator.userAgent;
   const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-  const system = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'iPad' : /Android/.test(ua) ? 'Android'
-    : /Windows/.test(ua) ? 'Windows' : /Macintosh/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'جهاز';
-  const browser = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
-  return { label: [system, browser].filter(Boolean).join(' · '), mobile };
+  let system = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'iPad' : /Android/.test(ua) ? 'Android'
+    : /Windows/.test(ua) ? 'Windows' : /Macintosh/.test(ua) ? 'Mac' : /CrOS/.test(ua) ? 'ChromeOS' : /Linux/.test(ua) ? 'Linux' : 'جهاز';
+  if (system === 'Android') {
+    let model = /Android[^;)]*;\s*([^;)]+?)(?:\s+Build\/[^;)]*)?\)/.exec(ua)?.[1] || '';
+    const hints = (navigator as Navigator & { userAgentData?: { getHighEntropyValues?: (h: string[]) => Promise<{ model?: string }> } }).userAgentData;
+    if (hints?.getHighEntropyValues) {
+      try {
+        const v = await Promise.race([hints.getHighEntropyValues(['model']), new Promise<null>(r => setTimeout(() => r(null), 1000))]);
+        if (v?.model) model = v.model;
+      } catch { /* the browser keeps it to itself */ }
+    }
+    const named = phoneMake(model);
+    if (named) system = named;
+  }
+  const browser = /SamsungBrowser\//.test(ua) ? 'Samsung Internet' : /Edg[A]?\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\/|FxiOS/.test(ua) ? 'Firefox'
+    : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
+  return { label: [system, browser].filter(Boolean).join(' · ').slice(0, 120), mobile };
 }
 function showDevice(status: DeviceStatus | null) { deviceNow = status; window.dispatchEvent(new Event(deviceEvent)); }
 export const deviceStatus = () => deviceNow;
@@ -116,7 +142,7 @@ export function bindDevice(): Promise<DeviceStatus | null> {
     if (Date.now() - device.at > 60000) { device.at = Date.now(); deviceRequest<DeviceStatus>('status').then(showDevice, () => undefined); }
     return device.status;
   }
-  const status = deviceRequest<DeviceStatus>('bind', { key: deviceKey(), ...deviceLabel() }).then(s => { showDevice(s); return s; }, () => { if (device?.token === current) device = null; return null; });
+  const status = deviceLabel().then(about => deviceRequest<DeviceStatus>('bind', { key: deviceKey(), ...about })).then(s => { showDevice(s); return s; }, () => { if (device?.token === current) device = null; return null; });
   device = { token: current, at: Date.now(), status };
   return status;
 }
