@@ -2,6 +2,7 @@ import {Suspense,lazy,useContext,useEffect,useState} from 'react';
 import {EMPTY_WORKSPACE_EVENT,OPEN_EVENT,OPEN_MAIL_EVENT,OPEN_WORKSPACE_EVENT,pendingOpen} from '@/lib/open-record';
 import {flushSync} from 'react-dom';
 import AccountMenu,{AccountContext} from './account-menu';
+import MailBell from './mail/mail-bell';
 import {AssistantSlot,ChatSlot,PaperSlot,PrepSlot,TicketSlot} from './chat-slot';
 import {withViewTransition} from '@/lib/appearance';
 import {type Permissions} from '@/lib/permissions';
@@ -37,7 +38,7 @@ export default function WorkspaceHub({access,owner}:{access:Permissions;owner:bo
  const account=useContext(AccountContext);
  const current=selected&&allowed.includes(selected)?selected:only;
  if(current)return <AccountContext.Provider value={account&&{...account,onSwitchWorkspace:only?undefined:()=>choose(null)}}><Suspense fallback={<p className="page-loading" role="status">جارٍ تحميل مساحة العمل…</p>}>{current==='legal'?<Workspace access={access} owner={owner}/>:current==='team'?<TeamWorkspace access={access} owner={owner}/>:<DepartmentWorkspace key={current} workspace={current} access={access}/>}</Suspense></AccountContext.Provider>;
- return <main className="workspace-chooser" dir="rtl"><div className="chooser-account"><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/><AccountMenu/></div><header><BrandLogo full/><span className="eyebrow">مواثيق / مكتب واحد</span><h1>اختر مساحة عملك</h1><p>كل فريق يعمل بأدواته، وجميع السجلات مترابطة.</p></header>
+ return <main className="workspace-chooser" dir="rtl"><div className="chooser-account"><MailBell/><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/><AccountMenu/></div><header><BrandLogo full/><span className="eyebrow">مواثيق / مكتب واحد</span><h1>اختر مساحة عملك</h1><p>كل فريق يعمل بأدواته، وجميع السجلات مترابطة.</p></header>
  <WorkspaceCards ids={allowed} onChoose={choose}/>
  {!allowed.length&&<section className="panel"><h2>لم تُحدد مساحة عمل لحسابك بعد</h2><p>اطلب من مسؤول المكتب تحديد المساحات والقضايا المسموحة لك.</p></section>}
  <p className="workspace-footnote">تظهر المساحات التي أتاحها مسؤول المكتب لحسابك. صلاحيات القضايا والتعديل والتصدير محفوظة في كل مساحة.</p></main>;

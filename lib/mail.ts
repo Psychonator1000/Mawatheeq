@@ -70,6 +70,10 @@ export function openMail(workspace: MailWorkspace, id = '') {
   try { sessionStorage.setItem(pendingKey, JSON.stringify({ workspace, id })); } catch { /* the event still carries it */ }
   window.dispatchEvent(new CustomEvent(OPEN_MAIL_EVENT, { detail: { workspace, id } }));
 }
+/** Read without removing it: a page still being prepared may be drawn more than once before it shows. */
+export function peekPendingMail(workspace: MailWorkspace): { id: string } | null {
+  try { const p = JSON.parse(sessionStorage.getItem(pendingKey) || 'null'); return p?.workspace === workspace ? { id: p.id || '' } : null; } catch { return null; }
+}
 export function takePendingMail(workspace: MailWorkspace): { id: string } | null {
   try {
     const p = JSON.parse(sessionStorage.getItem(pendingKey) || 'null');

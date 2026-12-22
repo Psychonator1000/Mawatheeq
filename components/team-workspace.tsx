@@ -1,5 +1,6 @@
 import {Suspense,lazy,useEffect,useState} from 'react';
 import AccountMenu from './account-menu';
+import MailBell from './mail/mail-bell';
 import {AssistantSlot,ChatSlot,PaperSlot,PrepSlot,TicketSlot} from './chat-slot';
 import BrandLogo from './brand-logo';
 import OfficeStaff from './office-staff';
@@ -38,7 +39,7 @@ export default function TeamWorkspace({access,owner}:{access:Permissions;owner:b
  useEffect(()=>{if(owner)connectionRequest<boolean>('allowed').then(v=>setKeysOk(v===true),()=>setKeysOk(false))},[owner]);
  // The tasks, for the team's performance, once the activity tab is first opened.
  useEffect(()=>{if(tab==='activity'&&!work)officePages<WorkItem>('work_page').then(setWork,()=>setWork([]))},[tab,work]);
- return <main className="department-shell theme-team" dir="rtl"><header className="department-topbar"><div className="department-brand"><BrandLogo/><span>مواثيق <small>فريق المكتب</small></span></div><div className="actions"><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/><AccountMenu/></div></header>
+ return <main className="department-shell theme-team" dir="rtl"><header className="department-topbar"><div className="department-brand"><BrandLogo/><span>مواثيق <small>فريق المكتب</small></span></div><div className="actions"><MailBell/><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/><AccountMenu/></div></header>
   <div className="department-content desk-page">
    {loading&&<p role="status">جارٍ تحميل فريق المكتب…</p>}{error&&<p className="notice" role="alert">{error}</p>}
    {context&&!context.canManage&&<p className="notice" role="status">{context.switchedBy?'أنت داخل هذا الحساب بالتبديل، وصلاحيات الإدارة لا تعمل في جلسات التبديل حمايةً للحسابات. لإدارة الفريق بصلاحيات هذا الحساب، عد إلى حسابك ثم سجّل الدخول باسم هذا الحساب وكلمة مروره.':'لا يملك هذا الحساب صلاحية إدارة الفريق. يمنحها مسؤول المكتب من «فريق المكتب».'}</p>}

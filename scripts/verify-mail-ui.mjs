@@ -70,6 +70,8 @@ const screen=(page,name)=>page.screenshot({path:artifacts+'/'+name+'.png',fullPa
 try{
  // The administrator connects the secretary's own mailbox to the secretary section.
  const {page}=await open('ui_owner');
+ // The mail icon is in the workspace chooser too (owner, 23 December 2026).
+ await page.locator('.chooser-account').getByRole('button',{name:'البريد',exact:true}).waitFor();await screen(page,'mail-chooser');
  await click(page,'فتح السكرتارية');
  await page.getByRole('button',{name:/^البريد/}).first().waitFor();await page.getByRole('group',{name:'صفحات المساحة'}).getByRole('button',{name:/البريد/}).click();
  await page.getByRole('heading',{name:'لا يوجد بريد مرتبط بهذا القسم'}).waitFor();
@@ -103,6 +105,7 @@ try{
  await click(page,'جلب البريد');
  await page.getByRole('button',{name:'البريد: 1 غير مقروءة',exact:true}).waitFor();
  await page.locator('.mail-row.unread').filter({hasText:'استفسار عن القضية'}).waitFor();await screen(page,'mail-list');
+ await click(page,'إغلاق البريد');await page.locator('.mailroom').waitFor({state:'detached'});
  await page.getByRole('button',{name:'البريد: 1 غير مقروءة',exact:true}).click();
  await page.locator('.mail-panel').getByRole('button',{name:/استفسار عن القضية/}).click();
  const reader=page.locator('.mail-message');await reader.getByRole('heading',{name:'استفسار عن القضية'}).waitFor();
@@ -110,7 +113,7 @@ try{
  await reader.getByRole('button',{name:'عرض الصور الخارجية',exact:true}).click();
  assert.match(await reader.locator('iframe.mail-frame').getAttribute('srcdoc'),/img-src data: https:/);
  await page.getByLabel('البريد',{exact:true}).waitFor();
- await reader.getByText(/قرأها: المسؤول/).waitFor();
+ await reader.getByText(/قرأها: المسؤول/).waitFor();await screen(page,'mail-reading');
  // Reply from the secretary's address.
  await reader.getByRole('button',{name:'رد',exact:true}).click();
  {const d=page.getByRole('dialog',{name:'رد'});assert.equal(await d.getByLabel('إلى',{exact:true}).inputValue(),'client@example.test');
@@ -145,12 +148,17 @@ try{
  await temp.getByText('لا توجد رسائل').waitFor();
  await screen(temp,'mail-stand-in');
  // Phone width: list then message, no sideways scrolling.
- await page.setViewportSize({width:390,height:844});await page.getByRole('group',{name:'المجلد'}).getByRole('button',{name:'الوارد',exact:true}).click();
+ await page.setViewportSize({width:390,height:844});
  // An open message takes the whole width on a phone; closing it shows the list again.
  if(await page.locator('.mail-message').count())await page.getByRole('button',{name:'إغلاق الرسالة',exact:true}).click();
+ await page.getByRole('group',{name:'المجلد'}).getByRole('button',{name:'الوارد',exact:true}).click();
  await screen(page,'mail-mobile-list');await page.locator('.mail-row').first().click();await page.locator('.mail-message').waitFor();await screen(page,'mail-mobile');
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true,'Mail fits a phone');
  await tempCtx.close();
+ // From the chooser, the icon opens the section that has the mail.
+ await page.setViewportSize({width:1440,height:1000});await page.evaluate(k=>sessionStorage.removeItem(k),'mawatheeq.workspace.v1');await page.reload();
+ if(await page.locator('.chooser-account').count()===0)await page.locator('.chooser-account').waitFor();
+ await page.locator('.chooser-account').getByRole('button',{name:/^البريد/}).click();await page.locator('.mail-panel').getByRole('button',{name:/بريد السكرتارية/}).click();await page.locator('.mailroom .mail-row').first().waitFor();
  assert.deepEqual(errors,[]);
  console.log('Passed mail UI: connecting a mailbox with a connection test (wrong password and blocked port explained), first fetch as read, new mail on the mail icon and in the list, outside pictures blocked until asked, opened mail marked read on the server, reply from the section address recorded as answered, stand-in sees the secretary\'s mail only once allowed (incoming but not outgoing), phone layout, no runtime errors.');
 }finally{await browser.close();fake.close()}

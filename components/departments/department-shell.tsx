@@ -3,7 +3,7 @@ import AccountMenu from '../account-menu';
 import {AssistantSlot,ChatSlot,PaperSlot,PrepSlot,TicketSlot} from '../chat-slot';
 import {Mail} from 'lucide-react';
 import MailBell from '../mail/mail-bell';
-import {OPEN_MAIL_EVENT,takePendingMail,useMailAvailable,useMailCounts} from '@/lib/mail';
+import {OPEN_MAIL_EVENT,peekPendingMail,takePendingMail,useMailAvailable,useMailCounts} from '@/lib/mail';
 import {departmentCases,WORKSPACES,type Department,type CaseSummary} from '@/lib/departments';
 import {WORKSPACE_LABELS,type Permissions} from '@/lib/permissions';
 import {track} from '@/lib/activity-log';
@@ -53,16 +53,16 @@ export default function DepartmentWorkspace({workspace,access}:{workspace:Depart
  const refresh=()=>setVersion(v=>v+1),meta=WORKSPACES[workspace];
  // «البريد» is a page of every workspace, opened from its tab or from the mail icon.
  // «الملفات» has no mailbox of its own.
- const mailOk=useMailAvailable()&&workspace!=='files'&&workspace!=='reception',counts=useMailCounts(mailOk),[mail,setMail]=useState<{id:string}|null>(()=>takePendingMail(workspace));
- useEffect(()=>{const on=()=>{const p=takePendingMail(workspace);if(p)setMail(p)};addEventListener(OPEN_MAIL_EVENT,on);return()=>removeEventListener(OPEN_MAIL_EVENT,on)},[workspace]);
+ const mailOk=useMailAvailable()&&workspace!=='files'&&workspace!=='reception',counts=useMailCounts(mailOk),[mail,setMail]=useState<{id:string}|null>(()=>peekPendingMail(workspace));
+ useEffect(()=>{const on=()=>{const p=takePendingMail(workspace);if(p)setMail(p)};on();addEventListener(OPEN_MAIL_EVENT,on);return()=>removeEventListener(OPEN_MAIL_EVENT,on)},[workspace]);
  const unread=counts?.byWorkspace[workspace]||0,[print,setPrint]=useState(false);
  // The secretaries print every paper of «تحضير الملفات» from «جاهزة للطباعة» (owner, 10 December 2026); the batch
  // print of collection files stays in «التحصيل».
  const {ready,printed,refresh:refreshReady}=useReadyPapers(workspace==='secretary'),waiting=ready?.length||0;
- return <main className={'department-shell theme-'+workspace} dir="rtl"><header className="department-topbar"><div className="department-brand"><BrandLogo/><span>مواثيق <small>{meta.name}</small></span></div><div className="actions">{workspace!=='files'&&workspace!=='reception'&&<MailBell workspace={workspace}/>}<PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/><AccountMenu/></div></header>
+ return <main className={'department-shell theme-'+workspace} dir="rtl"><header className="department-topbar"><div className="department-brand"><BrandLogo/><span>مواثيق <small>{meta.name}</small></span></div><div className="actions"><MailBell workspace={workspace==='files'||workspace==='reception'?undefined:workspace}/><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/><AccountMenu/></div></header>
  <div className={'department-content'+(DESKS.includes(workspace)&&!mail?' desk-page':'')}>{(mailOk||workspace==='secretary')&&<div className="department-tabs view-switch mail-switch" role="group" aria-label="صفحات المساحة"><button className={'btn '+(!mail&&!print?'primary':'')} aria-pressed={!mail&&!print} onClick={()=>{setMail(null);setPrint(false)}}>{meta.name}</button>
  {workspace==='secretary'&&<button className={'btn '+(print&&!mail?'primary':'')} aria-pressed={print&&!mail} onClick={()=>{setMail(null);setPrint(true)}}>جاهزة للطباعة{waiting>0&&<span className="nav-count alert" aria-label={waiting+' بانتظار الطباعة'}>{waiting}</span>}</button>}{mailOk&&<button className={'btn '+(mail?'primary':'')} aria-pressed={!!mail} onClick={()=>{setPrint(false);setMail({id:''})}}><Mail size={15}/> البريد{unread>0&&<span className="nav-count">{unread}</span>}</button>}</div>}
- {mail?<Suspense fallback={<StatusMessage loading error=""/>}><MailPage key={mail.id} workspace={workspace} focusId={mail.id}/></Suspense>:<><StatusMessage loading={loading} error={error}/>{!loading&&!error&&<Suspense fallback={<StatusMessage loading error=""/>}>
+ {mail?<Suspense fallback={<StatusMessage loading error=""/>}><MailPage key={mail.id} workspace={workspace} focusId={mail.id} onClose={()=>setMail(null)}/></Suspense>:<><StatusMessage loading={loading} error={error}/>{!loading&&!error&&<Suspense fallback={<StatusMessage loading error=""/>}>
  {!access.canEdit&&<p className="notice">حسابك للقراءة فقط في هذه المساحة.</p>}
  {workspace==='secretary'&&context&&!print&&<Secretary items={work} context={context} records={cases} onChanged={refresh} onOpenCase={setSelected}/>}
  {workspace==='secretary'&&print&&<ReadyToPrint ready={ready} printed={printed} refresh={refreshReady}/>}
