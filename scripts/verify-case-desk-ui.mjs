@@ -109,7 +109,9 @@ try{
  await page.getByText('رُحّلت جلسة DESK-STUDY').waitFor();await page.waitForFunction(()=>document.querySelector('.mission:has(.mission-main b)')&&[...document.querySelectorAll('.mission')].some(m=>m.textContent.includes('DESK-STUDY')&&m.classList.contains('done')));
  assert.equal((await caseOf('desk-study')).procedures.at(-1).decision,'شطب الدعوى','Posted into the case');
  await page.getByLabel('تقرير من').selectOption('me');const mine=page.getByRole('region',{name:'تقريري اليومي'});await mine.getByText('لم يُحفظ بعد').waitFor();
- await mine.getByRole('button',{name:'إضافة سطر: الأعمال الإدارية داخل المحاكم'}).click();await mine.getByLabel('العمل المنجز ورقم الملف',{exact:true}).fill('قيد صحيفة دعوى');await mine.getByLabel('النتيجة أو الإجراء المتخذ',{exact:true}).fill('تم القيد');
+ await mine.getByRole('button',{name:'إضافة سطر: الأعمال الإدارية داخل المحاكم'}).click();await mine.getByLabel('العمل المنجز',{exact:true}).fill('قيد صحيفة دعوى');
+ {const own=mine.locator('[data-part="admin"]').getByRole('combobox',{name:'القضية',exact:true});await own.click();await own.fill('missed');await page.getByRole('option',{name:/DESK-MISSED/}).click();}
+ await mine.getByLabel('النتيجة أو الإجراء المتخذ',{exact:true}).fill('تم القيد');
  // Lines kept where they belong (owner, 18 November 2026): each column keeps its name above it; «تم …» typed as the
  // work moves to the result on leaving the box; the same line twice says «مكرر»; sending points out what is missing.
  await mine.locator('[data-part="admin"] .report-cols').getByText('النتيجة أو الإجراء المتخذ').waitFor();
@@ -143,7 +145,12 @@ try{
  // Once sent, the button says so; a change makes it ask to send the changes (owner, 19 November 2026: «ليه ما يطلع ارسال»).
  {const done=page.getByRole('group',{name:'التقرير'}).getByRole('button',{name:'أُرسل التقرير'});await done.waitFor();assert.equal(await done.isDisabled(),true,'Nothing to send again');}
  const stored=(await rpc('mawatheeq_daily_request',[login.token,'mine',JSON.stringify({date:today})])).report;
- assert.deepEqual(stored.payload.admin,[{text:'قيد صحيفة دعوى',result:'تم القيد'}]);assert.deepEqual(stored.payload.tasks.map(l=>[l.text,l.result]),[['دفع رسوم تظلم','تم'],['تسجيل دعوى','سُجّلت برقم 55']]);assert.ok(stored.payload.hearings.some(l=>l.caseId==='desk-missed'&&l.text==='DESK-MISSED'),'Saved with its case');assert.ok(stored.submittedAt,'Sent');
+ assert.deepEqual(stored.payload.admin.map(({logged,...l})=>[l,!!logged]),[[{text:'قيد صحيفة دعوى',result:'تم القيد',caseRef:'DESK-MISSED',caseId:'desk-missed'},true]]);
+ // Both lines reached the case (owner, 22 December 2026), say so, and the sitting does not come back as a second line.
+ {const log=(await caseOf('desk-missed')).procedures.filter(x=>x.source==='التقرير اليومي');assert.deepEqual(log.map(x=>[x.kind||'',x.date,x.text]).sort(),[['',today,'قيد صحيفة دعوى — تم القيد'],['جلسة',today,'تأجيل']].sort());
+  await mine.getByText('سُجّلت في القضية').first().waitFor();await page.waitForTimeout(1500);assert.equal(await mine.getByText('سُجّلت في القضية').count(),2);
+  assert.equal(await page.evaluate(()=>[...document.querySelectorAll('[data-part="hearings"] [aria-label="كود القضية"]')].filter(e=>e.value==='DESK-MISSED').length),1,'One line for one sitting');}
+ assert.deepEqual(stored.payload.tasks.map(l=>[l.text,l.result]),[['دفع رسوم تظلم','تم'],['تسجيل دعوى','سُجّلت برقم 55']]);assert.ok(stored.payload.hearings.some(l=>l.caseId==='desk-missed'&&l.text==='DESK-MISSED'),'Saved with its case');assert.ok(stored.submittedAt,'Sent');
  assert.equal(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+2),true,'The day fits one screen');
  // An account holding only the report section: the report and nothing else, no case at all.
  {const other=await context.browser().newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});const p2=await other.newPage();await configurePage(p2);

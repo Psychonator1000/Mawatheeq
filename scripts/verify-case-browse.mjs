@@ -215,6 +215,8 @@ assert.ok(FILE_STATUSES.includes('تحصيل ودي'));
   assert.deepEqual(errs.B, ['notPosted']); assert.deepEqual(errs.C, ['noNextDate']); assert.deepEqual(errs.D, ['weekend'], '16 Oct 2026 is a Friday');
   assert.deepEqual(errs.E, ['judgmentPending']); assert.deepEqual(errs.F, [], 'Striking off ends the sittings'); assert.deepEqual(errs.A, []);
   assert.deepEqual(postingErrors(kase('X', [sit('x1', '2026-10-10', 'تأجيل إداري', '2026-10-01')]), '2026-09-01').map(e => e.kind), ['backwards']);
+  // Written in a daily report, in its own words, with no next sitting: asked about, unless the case ended.
+  for (const [text, want] of [['أُجّلت للمستندات', ['noNextDate']], ['صدر الحكم لصالحنا', []]]) assert.deepEqual(postingErrors(kase('R', [{ id: 'r', date: '2026-10-10', kind: 'جلسة', decision: '', text, followup: '', source: 'التقرير اليومي' }]), '2026-10-11').map(e => e.kind), want);
   assert.ok(isWeekend('2026-10-17') && !isWeekend('2026-10-18'));
   assert.deepEqual(sittingsBetween(all, '2026-10-13', '2026-10-20').map(s => [s.c.id, s.date, s.required]), [['A', '2026-10-13', 'متابعة إعلان الخصم'], ['D', '2026-10-16', 'حضور (تأجيل إداري)']]);
   assert.equal(requiredAction(undefined), 'حضور أول جلسة وتقديم الصحيفة والمستندات');

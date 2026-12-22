@@ -14,6 +14,7 @@ import {printHtml} from '@/lib/print';
 import {LINE_EXAMPLES,duplicateLines,reportGaps,splitDone,MISSION_FILTERS,MISSION_KINDS,REPORT_PARTS,STATUS_LABELS,cleanReport,emptyReport,memberLabel,missionsFor,namesPerson,performance,periods,performanceHtml,type PersonStats,daySummary,lineText,ORDINALS,NOTES,type ReportPart,datesAhead,DATES_FILTERS,passesDates,agendaBetween,type DatesFilter,type AgendaDay,passesFilter,readReport,lineCase,ref as caseRef,type LineField,reportCount,reportText,reportsHtml,teamDay,type TeamDayRow,withDone,
  type DailyPayload,type Mission,type MissionFilter,type Person,type ReportLine,type StoredReport} from '@/lib/daily-report';
 import {DateField,api} from './shared';
+import {CompactDate} from './date-picker';
 import {FilterBox,SelectList} from './filter-select';
 import {normalizeSearch} from '@/lib/case-browse';
 import type {TeamInfo} from '@/lib/team';
@@ -254,7 +255,13 @@ function useOwnReport(on:boolean,date:string,today:string,missions:Mission[]){
   const s=cur.current;if(!on||s.loading||s.date>today)return;
   setState(x=>({...x,busy:true}));
   try{const r=await dailyRequest<StoredReport>('save',{date:s.date,payload:cleanReport(payload),revision:s.revision,submit});
-   setState(x=>x.date!==s.date?x:{...x,busy:false,revision:r.revision,submittedAt:r.submittedAt,saved:JSON.stringify(cleanReport(payload))});if(submit)toast.success('أُرسل التقرير');}
+   // The server writes the lines that name a case into its log and marks them: the saved copy comes back with the marks,
+   // taken unless something was typed meanwhile.
+   const back=r.payload?readReport(r.payload):null,sent=JSON.stringify(cleanReport(payload));
+   const marked=back?REPORT_PARTS.reduce((n,{key})=>n+back[key].filter(l=>l.logged&&l.logged!=='exists').length-cleanReport(payload)[key].filter(l=>l.logged&&l.logged!=='exists').length,0):0;
+   setState(x=>x.date!==s.date?x:{...x,busy:false,revision:r.revision,submittedAt:r.submittedAt,...(back&&JSON.stringify(cleanReport(x.payload))===sent?{payload:back,saved:JSON.stringify(cleanReport(back))}:{saved:sent})});
+   if(submit)toast.success('أُرسل التقرير'+(marked>0?` · سُجّل ${marked===1?'سطر واحد':marked===2?'سطران':marked+' أسطر'} في سجل القضايا`:''));
+   else if(marked>0)toast.success(`سُجّل ${marked===1?'سطر واحد':marked===2?'سطران':marked+' أسطر'} في سجل القضايا`);}
   catch(e){setState(x=>({...x,busy:false}));toast.error((e as Error).message)}
  }
  return {...state,on,dirty,today,checked,setChecked,
@@ -332,6 +339,11 @@ function ReportEditor({r,date,today,n,others,records,first}:{r:OwnReport;date:st
   if(k==='hearings'&&f==='text'){const id=lineCase(l);return <FilterBox key={f} label={label} placeholder={label+' (اكتب للبحث)'} value={caseInfo(id)?id:l.text} disabled={ro} options={allCases} onQuery={search}
    // Picking the case fills its court and circuit from it (still free to change after).
    onChange={v=>{const c=caseInfo(v);if(c)setLine(k,j,{caseId:v,text:c.label,court:c.court||l.court||''})}}/>}
+  // A court work names its case the same way, so it reaches the case's log and «رول الأعمال الإدارية» (owner, 22 December 2026).
+  if(k==='admin'&&f==='caseRef'){const id=l.caseId||'';return <FilterBox key={f} label={label} placeholder={label+' (اكتب للبحث)'} value={caseInfo(id)?id:l.caseRef||''} disabled={ro} options={allCases} onQuery={search}
+   onChange={v=>{const c=caseInfo(v);if(c)setLine(k,j,{caseId:v,caseRef:c.label})}}/>}
+  // The next sitting, so it reaches the case's log and «رول الجلسات».
+  if(f==='nextDate')return <CompactDate key={f} label={label} value={l.nextDate||''} disabled={ro} onChange={v=>setLine(k,j,{nextDate:v})}/>;
   if(k==='hearings'&&f==='court'){const own=caseInfo(lineCase(l))?.court;return <FilterBox key={f} label={label} placeholder={label} value={l.court||''} disabled={ro}
    options={own&&!courts.some(o=>o.value===own)?[{value:own,label:own},...courts]:courts} onChange={v=>setLine(k,j,{court:v})}/>}
   const missing=f==='result'&&r.checked&&!!(l.text||'').trim()&&!(l.result||'').trim();
@@ -354,6 +366,8 @@ function ReportEditor({r,date,today,n,others,records,first}:{r:OwnReport;date:st
    {(dups=>r.payload[key].map((l,j)=><div key={j} data-line={j} className={'report-line'+(dups.has(j)?' dup':'')} title={dups.has(j)?'هذا السطر مكرر: احذفه بزر ×':undefined} style={{'--n':fields.length} as React.CSSProperties}>
     {fields.map(([f,label])=>lineField(key,j,l,f,label))}
     {dups.has(j)&&<span className="report-dup" role="status">مكرر</span>}
+    {l.logged&&<span className="report-logged" title={l.logged==='exists'?'كانت مسجّلة في القضية من قبل':'سُجّلت في سجل القضية عند الإرسال'}>{l.logged==='exists'?'مسجّلة في القضية':'سُجّلت في القضية'}</span>}
+    {!!r.submittedAt&&!r.dirty&&!l.logged&&!l.key&&!!l.caseId&&(key==='hearings'||key==='admin')&&<span className="report-logged not" title="تعذر تسجيلها في سجل القضية الآن. احفظ التقرير مرة أخرى، أو سجّلها من القضية.">لم تُسجّل في القضية</span>}
     <button className="icon-btn" aria-label={dups.has(j)?'حذف السطر المكرر':'حذف السطر'} disabled={ro} onClick={()=>r.set({...r.payload,[key]:r.payload[key].filter((_,x)=>x!==j)})}><X size={14}/></button></div>))(duplicateLines(r.payload[key]))}</div>:null)}
    {showNotes&&<label className="report-part report-notes"><b>{ORDINALS[REPORT_PARTS.length]}: {NOTES.title}</b><textarea rows={2} autoFocus={notes&&!r.payload.notes} value={r.payload.notes} disabled={ro} onChange={e=>r.set({...r.payload,notes:e.target.value})} placeholder={NOTES.hint}/></label>}
    {!reportCount(r.payload)&&!showNotes&&<p className="day-empty">لا شيء في التقرير بعد.</p>}</div></>}

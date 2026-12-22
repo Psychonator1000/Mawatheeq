@@ -20,9 +20,14 @@ export type Mission = {
 /** Whose missions are shown: the signed-in person, one colleague, or everyone the account can see. */
 export type Person = { id: string; username: string; displayName?: string } | 'all';
 
-export type LineField = 'text' | 'court' | 'subject' | 'result' | 'next';
-/** `caseId`: the case a hearing line is about, picked by its code (lines that came from a posted sitting carry it in `key`). */
-export type ReportLine = { key?: string; text: string; result: string; court?: string; subject?: string; next?: string; caseId?: string };
+export type LineField = 'text' | 'court' | 'subject' | 'result' | 'next' | 'nextDate' | 'caseRef';
+/**
+ * `caseId`: the case a hearing or court-work line is about, picked by its code (lines that came from a posted sitting
+ * carry it in `key`); `caseRef` its code as shown on a court-work line. `nextDate`: a hearing's next sitting.
+ * `logged`: set by the server once the line is written into its case's log (owner, 22 December 2026: report lines that
+ * name a case reach the case and its roll), so it is never written twice.
+ */
+export type ReportLine = { key?: string; text: string; result: string; court?: string; subject?: string; next?: string; nextDate?: string; caseRef?: string; caseId?: string; logged?: string };
 export type DailyPayload = {
   hearings: ReportLine[]; tasks: ReportLine[]; admin: ReportLine[]; external: ReportLine[]; other: ReportLine[]; pending: ReportLine[]; notes: string;
 };
@@ -33,10 +38,10 @@ export type ReportPart = Exclude<keyof DailyPayload, 'notes'>;
  */
 export const REPORT_PARTS: { key: ReportPart; title: string; hint: string; add: string; fields: [LineField, string][] }[] = [
   { key: 'hearings', title: 'الجلسات التي تم حضورها', hint: 'كل جلسة ترحّلها من القائمة تُضاف هنا بنفسها، أو أضفها يدوياً بالزر أدناه.', add: 'إضافة جلسة',
-    fields: [['text', 'كود القضية'], ['court', 'المحكمة / الدائرة'], ['result', 'ما تم في الجلسة / القرار'], ['next', 'الإجراء المطلوب بعد الجلسة']] },
+    fields: [['text', 'كود القضية'], ['court', 'المحكمة / الدائرة'], ['result', 'ما تم في الجلسة / القرار'], ['next', 'الإجراء المطلوب بعد الجلسة'], ['nextDate', 'الجلسة القادمة']] },
   { key: 'tasks', title: 'المهام المنجزة', hint: 'كل مهمة تُتمّها من القائمة تُضاف هنا بنفسها، أو أضفها يدوياً بالزر أدناه.', add: 'إضافة مهمة', fields: [['text', 'المهمة'], ['result', 'النتيجة']] },
   { key: 'admin', title: 'الأعمال الإدارية داخل المحاكم', hint: 'مثل الإعلانات، الإيداعات، استخراج الشهادات، متابعة الخبراء، مراجعة التنفيذ أو أقسام المحكمة.', add: 'إضافة عمل إداري',
-    fields: [['text', 'العمل المنجز ورقم الملف'], ['result', 'النتيجة أو الإجراء المتخذ']] },
+    fields: [['caseRef', 'القضية'], ['text', 'العمل المنجز'], ['result', 'النتيجة أو الإجراء المتخذ']] },
   { key: 'external', title: 'الأعمال والمراجعات الخارجية', hint: 'الوزارات، المخافر، النيابات، الجهات الحكومية وغيرها.', add: 'إضافة مراجعة',
     fields: [['text', 'الجهة التي تمت مراجعتها'], ['subject', 'موضوع المراجعة / رقم الملف'], ['result', 'النتيجة']] },
   { key: 'other', title: 'أعمال أخرى', hint: 'مثل الاجتماعات مع الموكلين، الاتصالات المهمة، أو إعداد مذكرات ومستندات قانونية.', add: 'إضافة عمل', fields: [['text', 'العمل المنجز'], ['result', 'النتيجة']] },
@@ -45,7 +50,7 @@ export const REPORT_PARTS: { key: ReportPart; title: string; hint: string; add: 
 ];
 export const NOTES = { title: 'ملاحظات أو معوقات', hint: 'أي ملاحظة تستدعي تدخل المسؤول أو التنسيق مع الإداريين.' };
 export const ORDINALS = ['أولاً', 'ثانياً', 'ثالثاً', 'رابعاً', 'خامساً', 'سادساً', 'سابعاً', 'ثامناً'];
-const EXTRA: LineField[] = ['court', 'subject', 'next'];
+const EXTRA: LineField[] = ['court', 'subject', 'next', 'nextDate', 'caseRef'];
 export const emptyReport = (): DailyPayload => ({ hearings: [], tasks: [], admin: [], external: [], other: [], pending: [], notes: '' });
 /** A stored payload read safely: missing or malformed parts come back empty; reports saved before the extra fields read as they were. */
 export function readReport(raw: unknown): DailyPayload {
@@ -56,13 +61,14 @@ export function readReport(raw: unknown): DailyPayload {
       const l = x as Record<string, unknown>, line: ReportLine = { ...(l.key ? { key: String(l.key) } : {}), text: String(l.text ?? ''), result: String(l.result ?? '') };
       for (const f of EXTRA) if (typeof l[f] === 'string' && (l[f] as string) !== '') line[f] = l[f] as string;
       if (typeof l.caseId === 'string' && l.caseId) line.caseId = l.caseId;
+      if (typeof l.logged === 'string' && l.logged) line.logged = l.logged;
       return line;
     });
   }
   out.notes = typeof o.notes === 'string' ? o.notes : '';
   return out;
 }
-const lineValues = (l: ReportLine) => [l.text, l.court, l.subject, l.result, l.next].map(v => (v || '').trim());
+const lineValues = (l: ReportLine) => [l.text, l.court, l.subject, l.result, l.next, l.nextDate, l.caseRef].map(v => (v || '').trim());
 /** Lines with something written in them, and the payload without empty lines (what is saved). */
 export const filledLines = (lines: ReportLine[]) => lines.filter(l => lineValues(l).some(Boolean));
 export const cleanReport = (r: DailyPayload): DailyPayload => ({ ...r, ...Object.fromEntries(REPORT_PARTS.map(({ key }) => [key, filledLines(r[key])])), notes: r.notes.trim() });
@@ -70,7 +76,9 @@ export const reportCount = (r: DailyPayload) => REPORT_PARTS.reduce((n, { key })
 /** «ملخص اليوم»: how many of each the report holds. */
 export const daySummary = (r: DailyPayload) => Object.fromEntries(REPORT_PARTS.map(({ key }) => [key, filledLines(r[key]).length])) as Record<ReportPart, number>;
 /** A line as one piece of text, its fields in the part's order. */
-export const lineText = (l: ReportLine, part: ReportPart) => (REPORT_PARTS.find(x => x.key === part)!.fields.map(([f]) => (l[f] || '').trim()).filter(Boolean)).join(' — ');
+/** A field's value as shown and printed: the next sitting as a date. */
+export const fieldText = (l: ReportLine, f: LineField) => { const v = (l[f] || '').trim(); return f === 'nextDate' && v ? 'الجلسة القادمة ' + formatDate(v) : v; };
+export const lineText = (l: ReportLine, part: ReportPart) => (REPORT_PARTS.find(x => x.key === part)!.fields.map(([f]) => fieldText(l, f)).filter(Boolean)).join(' — ');
 
 export const ref = (c: CaseRecord) => caseCode(c) || c.autoNumber || 'بلا كود';
 const parties = (c: CaseRecord) => `${clientName(c) || '—'} ضد ${c.opponent || '—'}`;
@@ -178,10 +186,12 @@ export const passesFilter = (m: Mission, f: MissionFilter) => f === 'all' || (f 
  */
 export function withDone(report: DailyPayload, missions: Mission[]): DailyPayload {
   const have = new Set([...report.hearings, ...report.tasks].map(l => l.key).filter(Boolean));
+  // A sitting that reached its case from a line written here is that line, not a second one.
+  const written = new Set(report.hearings.filter(l => l.logged && l.caseId).map(l => l.caseId));
   const add = (m: Mission): ReportLine => m.kind === 'hearing'
     ? { key: m.key, text: m.title, court: m.place, result: m.decision ?? m.result, next: m.next || '' }
     : { key: m.key, text: m.title, result: m.result };
-  const hearings = missions.filter(m => m.state === 'done' && m.kind === 'hearing' && !have.has(m.key)).map(add);
+  const hearings = missions.filter(m => m.state === 'done' && m.kind === 'hearing' && !have.has(m.key) && !(m.c && written.has(m.c.id))).map(add);
   const tasks = missions.filter(m => m.state === 'done' && m.kind === 'task' && !have.has(m.key)).map(add);
   if (!hearings.length && !tasks.length) return report;
   return { ...report, hearings: [...report.hearings, ...hearings], tasks: [...report.tasks, ...tasks] };
@@ -241,7 +251,7 @@ export function reportsHtml(list: { name: string; date: string; payload: DailyPa
   const one = (x: (typeof list)[number]) => {
     const body = REPORT_PARTS.map(({ key, title, fields }, n) => {
       const lines = filledLines(x.payload[key]);
-      return lines.length ? `<h2>${ORDINALS[n]}: ${esc(title)}</h2><table class="list"><thead><tr><th class="n">م</th>${fields.map(([, label]) => `<th>${esc(label)}</th>`).join('')}</tr></thead><tbody>${lines.map((l, i) => `<tr><td class="n">${i + 1}</td>${fields.map(([f]) => `<td>${esc(l[f] || '')}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '';
+      return lines.length ? `<h2>${ORDINALS[n]}: ${esc(title)}</h2><table class="list"><thead><tr><th class="n">م</th>${fields.map(([, label]) => `<th>${esc(label)}</th>`).join('')}</tr></thead><tbody>${lines.map((l, i) => `<tr><td class="n">${i + 1}</td>${fields.map(([f]) => `<td>${esc(f === 'nextDate' && l[f] ? formatDate(l[f]!) : l[f] || '')}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '';
     }).join('');
     const sum = daySummary(x.payload), tiles = ([['جلسات', sum.hearings], ['أعمال إدارية', sum.admin], ['مراجعات خارجية', sum.external], ['مهام منجزة', sum.tasks]] as [string, number][]).map(([l, v]) => `<div><b>${v}</b>${l}</div>`).join('');
     const status = x.sent ? `<span class="chip ${x.sent.startsWith('أُرسل') ? 'ok' : 'draft'}">${esc(x.sent)}</span>` : '';
@@ -359,7 +369,7 @@ export const lineCase = (l: ReportLine) => l.caseId || /^h:(.+):\d{4}-\d{2}-\d{2
 export const LINE_EXAMPLES: Partial<Record<ReportPart, Partial<Record<LineField, string>>>> = {
   hearings: { result: 'ماذا تم؟ (مثال: أُجّلت للمستندات)', next: 'ما المطلوب بعدها؟ (مثال: تقديم مذكرة)' },
   tasks: { text: 'ماذا فعلت؟ (مثال: دفع رسوم تظلم — كود 3292)', result: 'ماذا حدث؟ (مثال: سُدّدت والإيصال في الملف)' },
-  admin: { text: 'ماذا فعلت؟ (مثال: قيد صحيفة — كود 1114)', result: 'ماذا حدث؟ (مثال: قُيّدت برقم …)' },
+  admin: { text: 'ماذا فعلت؟ (مثال: قيد صحيفة)', result: 'ماذا حدث؟ (مثال: قُيّدت برقم …)' },
   external: { result: 'ماذا حدث؟' },
   other: { text: 'ماذا فعلت؟', result: 'ماذا حدث؟' },
 };

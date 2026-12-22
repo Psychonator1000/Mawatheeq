@@ -61,7 +61,10 @@ export function postingErrors(c: CaseRecord, today: string): PostingError[] {
   const decision = decisionOf(p), next = valid(p.followup) ? p.followup : '', out: PostingError[] = [];
   const add = (kind: PostingError['kind'], date: string) => out.push({ kind, label: POSTING_ERRORS[kind], date });
   const reserved = /^(حجز للحكم|مد أجل النطق)/.test(decision);
-  if (!next && !ENDS.includes(decision) && (/^(تأجيل|حجز|مد أجل|إحالة|إعادة|معاينة)/.test(decision) || p.kind === 'قيد الدعوى')) add('noNextDate', p.date);
+  // A sitting written in a daily report is in the reporter's own words: without a next date it is asked about, unless
+  // the words say the sittings ended, so no case leaves the roll unnoticed.
+  const reported = p.source === 'التقرير اليومي' && !/^(صدر|صدور|شطب|وقف|ترك|انقطاع|إيداع|ايداع|حجزت للتقرير|إلغاء الحكم)/.test(decision);
+  if (!next && !ENDS.includes(decision) && (reported || /^(تأجيل|حجز|مد أجل|إحالة|إعادة|معاينة)/.test(decision) || p.kind === 'قيد الدعوى')) add('noNextDate', p.date);
   if (next && next < today) add(reserved && !c.date ? 'judgmentPending' : 'notPosted', next);
   if (next && isWeekend(next)) add('weekend', next);
   if (next && valid(p.date) && next < p.date) add('backwards', next);

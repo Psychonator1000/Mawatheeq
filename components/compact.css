@@ -2197,6 +2197,9 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
 .report-cols>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .report-line{position:relative}
 .report-line.dup{outline:1.5px dashed #b4741f;outline-offset:-1px}
+.report-logged{position:absolute;inset-inline-end:40px;top:-8px;font-size:10.5px;line-height:16px;padding:0 6px;border-radius:999px;background:rgb(47 158 91/.14);color:#257a47;pointer-events:none}
+.report-logged.not{background:rgb(201 138 27/.18);color:#946410}
+.report-line>.compact-date{min-width:0;width:100%;height:32px}
 .report-dup{position:absolute;top:-7px;inset-inline-end:40px;padding:0 6px;border-radius:999px;background:#b4741f;color:#fff;font-size:10.5px;font-weight:700;line-height:15px;pointer-events:none}
 .report-line input.missing{border-color:#a32e38;box-shadow:0 0 0 2px color-mix(in srgb,#a32e38 18%,transparent)}
 .report-gaps{display:flex;flex-direction:column;gap:6px;font-size:13.5px;line-height:1.7}.report-gaps p{margin:0}

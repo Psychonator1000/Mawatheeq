@@ -72,4 +72,37 @@ for(const who of [owner,reviewer]){
 }
 assert.equal((await daily(reporter.token,'mine')).report.revision,2,'Each person reads back only their own report');
 await assert.rejects(()=>daily(owner.token,'list',{from:'2026-01-01',to:'2026-12-31'}),/شهرين/);
-console.log('Passed daily reports: a report-only account sees no case, a lawyer starts from the hearings assigned to them, each saves and submits its own report (stale copies refused, no future days); the owner and reviewers read everyone\'s reports and who is expected to report.');
+// Report lines reach their case (owner, 22 December 2026): on sending, a hearing line and a court-work line that name a
+// case are written into its log — even by an account that cannot open the case — once each, and marked.
+const yday=(await db.query("select (((now() at time zone 'Asia/Kuwait')::date)-1)::text d")).rows[0].d;
+const direct=async(sql,args=[])=>{await db.exec('reset role');try{return (await db.query(sql,args)).rows}finally{await db.exec('set role anon')}};
+const caseNow=async()=>(await direct("select payload from public.mawatheeq_cases where id=$1",[visible.id]))[0].payload;
+const before=(await caseNow()).procedures.length;
+const sent={hearings:[{text:'WS-1',caseId:visible.id,court:'كلي / 5',result:'أُجّلت للمستندات',next:'تقديم مذكرة',nextDate:'2099-01-15'},{key:'posted-x',text:'WS-1',caseId:visible.id,result:'من الترحيل'}],
+ admin:[{caseRef:'WS-1',caseId:visible.id,text:'قيد صحيفة',result:'قُيّدت'},{text:'عمل بلا قضية',result:'تم'}],tasks:[],external:[],other:[],pending:[],notes:''};
+let r1=await daily(reporter.token,'save',{date:yday,payload:sent,revision:0});
+let c1=await caseNow();assert.equal(c1.procedures.length,before,'A draft writes nothing into the case');
+r1=await daily(reporter.token,'save',{date:yday,payload:sent,revision:r1.revision,submit:true});
+c1=await caseNow();
+const sit=c1.procedures.find(x=>x.kind==='جلسة'&&x.date===yday),work=c1.procedures.find(x=>x.date===yday&&x.text==='قيد صحيفة — قُيّدت');
+assert.ok(sit&&work,'The sitting and the court work are in the case');
+assert.deepEqual([sit.court,sit.text,sit.followup,sit.source,sit.recordedBy],['كلي / 5','أُجّلت للمستندات — تقديم مذكرة','2099-01-15','التقرير اليومي','daily_only']);
+assert.deepEqual([work.status,work.lawyer,work.source],['منجز','daily_only','التقرير اليومي']);
+assert.equal(c1.procedures.length,before+2,'A line from a posted sitting and a line naming no case are left alone');
+assert.equal(r1.payload.hearings[0].logged,sit.id);assert.equal(r1.payload.admin[0].logged,work.id);assert.equal(r1.payload.hearings[1].logged,undefined);
+// Saved again after sending, marked or not: never written twice.
+await daily(reporter.token,'save',{date:yday,payload:r1.payload,revision:r1.revision});
+const unmarked={...sent,hearings:sent.hearings.map(l=>({...l})),admin:sent.admin.map(l=>({...l}))};
+const r2=await daily(reporter.token,'save',{date:yday,payload:unmarked,revision:r1.revision+1});
+assert.equal((await caseNow()).procedures.length,before+2,'Never twice');
+assert.equal(r2.payload.hearings[0].logged,'exists');assert.equal(r2.payload.admin[0].logged,'exists');
+assert.equal((await direct("select count(*)::int n from public.mawatheeq_audit where record_id=$1 and action='update_case'",[visible.id]))[0].n>=2,true,'Each write is the case\'s own save, audited');
+// No next sitting given: the one the case already has stays (its time too), and an expert sitting stays an expert's.
+{const now=await local(owner.token,'save_case',{case:{...visible,id:'workspace-next',code:'WS-3',revision:0,procedures:[{id:'n1',date:'2026-01-05',kind:'جلسة خبراء',venue:'إدارة الخبراء',court:'خبراء العاصمة',decision:'معاينة',text:'معاينة',followup:'2099-02-02',nextTime:'10:30'}]}});
+ const day=(await direct("select (((now() at time zone 'Asia/Kuwait')::date)-2)::text d"))[0].d;
+ const r=await daily(reporter.token,'save',{date:day,payload:{...sent,admin:[],hearings:[{text:'WS-3',caseId:now.id,result:'حضور',nextDate:'2026-99-99'},{text:'?',caseId:'no-such-case',result:'x'}]},revision:0,submit:true});
+ const got=(await direct("select payload from public.mawatheeq_cases where id=$1",[now.id]))[0].payload.procedures.at(-1);
+ assert.deepEqual([got.date,got.followup,got.nextTime,got.court],[day,'2099-02-02','10:30','خبراء العاصمة'],'The next sitting is never lost');assert.equal(got.kind,'جلسة خبراء');
+ assert.ok(r.submittedAt);assert.equal(r.payload.hearings[1].logged,undefined,'An unknown case is left unmarked, the report still sent');
+ assert.ok((await direct("select count(*)::int n from mawatheeq_private.case_changes where case_id=$1",[now.id]))[0].n>=1,'In the case\'s history');}
+console.log('Passed daily reports: a report-only account sees no case, the lines of a sent report that name a case reach its log once each, a lawyer starts from the hearings assigned to them, each saves and submits its own report (stale copies refused, no future days); the owner and reviewers read everyone\'s reports and who is expected to report.');
