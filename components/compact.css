@@ -2305,7 +2305,7 @@ html:has(.asst),body:has(.asst){overflow:hidden}
 .law-card{background:var(--card);border-radius:14px;padding:16px 20px;box-shadow:0 1px 2px #0000000a,0 6px 20px #0000000a;font-size:15px;line-height:2;animation:slide-up .4s both}
 .law-card.used{box-shadow:inset 3px 0 0 var(--brand),0 1px 2px #0000000a,0 6px 20px #0000000a}
 .law-card header{display:flex;align-items:center;gap:8px;margin-bottom:4px}.law-card h3,.law-text h3{font-size:15px;font-weight:700;color:var(--brand)}.law-card header span{font-size:12.5px;color:var(--muted-foreground)}
-.law-card header em{font-style:normal;font-size:11.5px;color:var(--brand)}.law-card header em+button,.law-card header span+button{margin-inline-start:auto}
+.law-card header em{font-style:normal;font-size:11.5px;color:var(--brand)}.law-card header em+button,.law-card header small+button,.law-card header span+button{margin-inline-start:auto}
 .law-card header button,.law-text h3 button{width:28px;height:28px;display:inline-grid;place-items:center;border:0;background:none;border-radius:8px;color:var(--muted-foreground)}.law-card header button:hover,.law-text h3 button:hover{background:var(--muted);color:var(--foreground)}
 .law-card mark,.law-text mark{background:color-mix(in srgb,var(--brand) 16%,transparent);color:inherit;border-radius:4px;padding:0 2px}
 .law-status{font-size:12.5px;line-height:1.8;color:var(--brand);background:color-mix(in srgb,var(--brand) 8%,transparent);border-radius:8px;padding:5px 10px;margin:4px 0}
@@ -2315,6 +2315,7 @@ html:has(.asst),body:has(.asst){overflow:hidden}
 .law-item{background:var(--card);border-radius:12px;padding:12px 14px;box-shadow:0 1px 2px #0000000a,0 6px 18px #00000009;display:flex;flex-direction:column;gap:4px}.law-item button{background:none;border:0;padding:0;text-align:start;color:var(--foreground)}
 .law-item b{display:block;font-size:14px}.law-item small{display:block;font-size:12px;line-height:1.7;color:var(--muted-foreground)}.law-item i{font-style:normal;font-size:12px;color:var(--brand)}.law-item button:hover b{color:var(--brand)}
 .law-item .law-memo{font-size:12px;color:var(--muted-foreground);border-top:1px solid var(--border);padding-top:5px;margin-top:auto}.law-item .law-memo:hover{color:var(--brand)}
+.law-date{font-size:11.5px;color:var(--muted-foreground)}.law-group{display:grid;gap:8px}.law-group h3{font-size:13.5px;font-weight:650;color:var(--muted-foreground);margin-top:6px}
 .law-back{align-self:flex-start}.law-hits .law-back{justify-self:start}.asst-opens{display:flex;flex-wrap:wrap;gap:8px}.asst-opens .asst-open{margin-top:0}.asst [dir=auto]{text-align:start}.asst-empty>.asst-open{justify-self:start;margin-top:0}.law-crumb{background:none;border:0;color:inherit;font:inherit;display:inline-flex;align-items:center;gap:4px;padding:0}
 .law-find{display:flex;align-items:center;gap:8px;max-width:420px;background:var(--card);border-radius:10px;padding:7px 12px;color:var(--muted-foreground);box-shadow:0 1px 2px #0000000a}.law-find input{flex:1;border:0;outline:0;background:none;font-size:13.5px;color:var(--foreground)}
 .law-text{font-size:15px;line-height:2}.law-text section{padding:8px 12px;margin-inline:-12px;border-radius:12px}.law-text section.on{background:var(--card);box-shadow:0 1px 2px #0000000a,0 6px 20px #0000000a}
