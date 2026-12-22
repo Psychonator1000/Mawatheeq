@@ -26,6 +26,14 @@ export async function generateWord(kind:'claim'|'bundle',data:DocumentData&{plai
  const docs=(kind==='bundle'?inPaperOrder(d):d.evidence).filter(e=>e.included);fields.documentCount=String(docs.length);fields.pageCount=String(docs.reduce((n,e)=>n+Number(e.pages),0));if(kind==='bundle'){const table=dom.getElementsByTagNameNS(ns,'tbl')[1];const rows=table.getElementsByTagNameNS(ns,'tr');const proto=rows[1].cloneNode(true);rows[1].remove();docs.forEach((e,i)=>{const row=proto.cloneNode(true) as Element;let description=e.description;for(const id of [d.civilId,d.receiptNumber,d.orderAuto])if(id)description=description.split(id).join('');const r={index:String(i+1),date:e.date?formatDate(e.date).replace(/(^|\/)0(?=\d)/g,'$1'):'-----------',description:genderLine(description,gender).replace(/\(\s*\)/g,'').replace(/رقم\s*[,،.]/g,'').trim(),pages:String(e.pages)};for(const text of Array.from(row.getElementsByTagNameNS(ns,'t')))text.textContent=(text.textContent||'').replace(/\{\{(\w+)\}\}/g,(_,key)=>r[key as keyof typeof r]||'');table.appendChild(row)})}
  // The company's own address has a line of its own, left out when the file has none.
  if(!String(d.companyAddress||'').trim())for(const p of Array.from(dom.getElementsByTagNameNS(ns,'p')))if((p.textContent||'').includes('{{companyAddress}}'))p.remove();
+ // The company's civil and commercial register numbers: each only when the file has it, and no line of dots when it has
+ // neither (the boss, 21 December 2026: numbers and dates not given are not printed).
+ {const has=(v:unknown)=>/[1-9]/.test(String(v||'')),line=[has(d.companyCivil)&&'الرقم المدني للجهة: {{companyCivil}}',has(d.companyRegister)&&'رقم السجل التجاري: {{companyRegister}}'].filter(Boolean).join(' ');
+  if(!has(d.companyCivil)||!has(d.companyRegister))for(const p of Array.from(dom.getElementsByTagNameNS(ns,'p'))){
+   if(p.getElementsByTagNameNS(ns,'p').length||!(p.textContent||'').includes('{{companyCivil}}'))continue;
+   const texts=Array.from(p.getElementsByTagNameNS(ns,'t'));
+   if(!line&&!p.getElementsByTagNameNS(ns,'drawing').length&&!p.getElementsByTagNameNS(ns,'pict').length)p.remove();
+   else texts.forEach((t,i)=>{t.textContent=i?'':line});}}
  // A date the file does not have is left out with its «بتاريخ», not printed as a blank line (owner, 7 December 2026:
  // «if there is a date then type it and if there is not then don't bother typing the line of the date»).
  for(const text of Array.from(dom.getElementsByTagNameNS(ns,'t')))text.textContent=withoutMissingDates(text.textContent||'',d);

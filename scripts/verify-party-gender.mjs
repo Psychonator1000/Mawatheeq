@@ -33,6 +33,7 @@ assert.deepEqual([genderWords('f').title, genderWords('m').title, genderWords('f
 assert.equal(genderWords('f').heRefused, 'أنها امتنعت'); assert.equal(genderWords('m').toHim, 'إليه');
 // Nationality: «كويتي الجنسية» for him, «كويتية الجنسية» for her.
 assert.equal(nationalityPhrase('كويتي الجنسية', 'f'), 'كويتية الجنسية'); assert.equal(nationalityPhrase('مصر', 'f'), 'مصرية الجنسية');
+assert.equal(nationalityPhrase('الصومال'), 'صومالي الجنسية'); assert.equal(nationalityPhrase('ارتيريا'), 'إريتري الجنسية');
 assert.equal(nationalityPhrase('غير محدد الجنسية', 'f'), 'غير محددة الجنسية'); assert.equal(nationalityPhrase('الكويت'), 'كويتي الجنسية');
 assert.equal(nationalityPhrase('المقيمين بصورة غير قانونية', 'f'), 'من المقيمين بصورة غير قانونية');
 // The suggested papers' lines: «المدعى عليه/عليها», both ways, «للمدعى عليه» too.

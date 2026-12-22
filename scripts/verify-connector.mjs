@@ -98,5 +98,18 @@ try {
   const built = path.join(tmp, 'mawatheeq-connector.mjs');
   const b = spawnSync('node_modules/.bin/esbuild', ['scripts/connector/mawatheeq-connector.ts', '--bundle', '--platform=node', '--format=esm', '--target=node18', '--define:process.env.NEXT_PUBLIC_DATA_BACKEND="supabase"', '--outfile=' + built, '--log-level=error']);
   assert.equal(b.status, 0, String(b.stderr)); assert.ok(!/from ['"]\.\.?\//.test(fs.readFileSync(built, 'utf8')), 'No files of its own to bring');
+  // The claim's company numbers: printed when given, one of them alone, and no line of dots when neither is.
+  const words = path.join(tmp, 'words.mjs');
+  const w = spawnSync('node_modules/.bin/esbuild', ['--bundle', '--platform=node', '--format=esm', '--define:process.env.NEXT_PUBLIC_DATA_BACKEND="supabase"', '--outfile=' + words, '--log-level=error', '--loader=ts'], { input: `
+   import { DOMParser, XMLSerializer } from '@xmldom/xmldom'; import PizZip from 'pizzip'; import { generateWord } from './lib/document-tools.ts'; import { blankDocument } from './lib/document-fields.ts';
+   let node = Object.getPrototypeOf(new DOMParser().parseFromString('<a/>', 'application/xml').documentElement); while (node && !Object.prototype.hasOwnProperty.call(node, 'removeChild')) node = Object.getPrototypeOf(node);
+   if (!('remove' in node)) node.remove = function () { this.parentNode?.removeChild(this); };
+   Object.assign(globalThis, { DOMParser, XMLSerializer }); const out = [];
+   for (const extra of [{}, { companyCivil: '0', companyRegister: '73211' }, { companyCivil: '2875059', companyRegister: '329673' }]) {
+    const b = await generateWord('claim', { ...blankDocument(), company: 'شركة', defendant: 'محمد', defendantGender: 'm', ...extra } as never);
+    out.push(new PizZip(await b.arrayBuffer()).file('word/document.xml')!.asText().replace(/<\\/w:p>/g, '\\n').replace(/<[^>]*>/g, '').split('\\n').filter(l => /للجهة|السجل/.test(l)).map(l => l.replace(/\\s+/g, ' ').trim()));
+   } console.log(JSON.stringify(out));` });
+  assert.equal(w.status, 0, String(w.stderr));
+  assert.deepEqual(JSON.parse(String(spawnSync('node', [words]).stdout)), [[], ['رقم السجل التجاري: 73211'], ['الرقم المدني للجهة: 2875059 رقم السجل التجاري: 329673']]);
 } finally { clearInterval(ticking); helper.stop(); helper.server.close(); server.close(); fs.rmSync(tmp, { recursive: true, force: true }); await db.close(); }
 console.log('Passed connector: with a connection key, it lists an office folder and fetches a PDF through the office computer, makes a collection file from an order with the app\'s rules (amount in words, the bundle\'s documents, who asked) and never twice, does the same as tools (MCP), stops when the key is switched off, and builds into one file.');
