@@ -149,6 +149,16 @@ export function articleNumbers(text:string):string[]{
  return [...new Set(out)];
 }
 
+/** Only a number typed, alone or beside a law's name («13», «13 و14», «16-20», «13 الدستور», «الجنسية 7 مكرر»): the article
+ * of that number. A longer number is a case's, and any other word makes it a question. */
+function bareNumbers(question:string):string[]{
+ const q=norm(question).replace(/[؟?!.:()«»"]+/g,' ').replace(/\s+/g,' ').trim(),one='\\d{1,3}(?: ?مكررا?(?: [اب](?![ء-ي]))?)?',list=`${one}(?: ?(?:و|,|،|-|الي|حتي| ) ?${one})*`;
+ const m=q.match(new RegExp(`^(?:رقم )?(${list})(?: (.*))?$`))||q.match(new RegExp(`^()(.*[ء-ي]) (?:رقم )?(${list})$`));if(!m)return [];
+ const nums=m[3]&&!m[1]?m[3]:m[1],rest=(m[2]||'').replace(/^(?:من|في) /,'').trim();
+ if(rest&&(rest.split(' ').length>5||OFFICE.test(rest)||!NAMED.some(x=>x.re.test(rest))||/[0-9]/.test(rest)))return [];
+ return articleNumbers('ماده '+nums.replace(/(\d|مكررا?) (?=\d)/g,'$1،'));
+}
+
 type Index={docs:{law:Law;article:Article;tf:Map<string,number>;len:number}[];df:Map<string,number>;avg:number;at:Map<string,Hit>};
 const indexes=new WeakMap<LawBook,Index>();
 function indexOf(b:LawBook):Index{
@@ -170,12 +180,12 @@ export function findLaw(b:LawBook,question:string):LawAnswer{
  const ix=indexOf(b),q=norm(question),out:LawAnswer={hits:[],words:[],missing:'',noArticle:''};
  const absent=ABSENT.find(x=>x.re.test(q));if(absent)out.missing=absent.name;
  // The article's number is taken out first: «المادة ٥ من قانون الجنسية» names one law, not every law with that word.
- const nums=articleNumbers(question),named=absent?undefined:NAMED.find(x=>x.re.test(q));
+ const typedNums=articleNumbers(question),nums=typedNums.length?typedNums:bareNumbers(question),named=absent?undefined:NAMED.find(x=>x.re.test(q));
  if(nums.length){
   if(absent)return out;
   const laws=named?[named.id]:b.laws.filter(l=>!l.of).map(l=>l.id);
-  for(const n of nums)for(const id of laws){const h=ix.at.get(id+':'+n);if(h&&out.hits.length<(named?14:MAX))out.hits.push({...h,direct:true})}
-  if(!out.hits.length)out.noArticle=nums.join('، ')+(named?'|'+named.id:'');
+  for(const n of nums)for(const id of laws){const h=ix.at.get(id+':'+n);if(h&&out.hits.length<20)out.hits.push({...h,direct:true})}
+  if(!out.hits.length&&(typedNums.length||named))out.noArticle=nums.join('، ')+(named?'|'+named.id:'');
   out.words=[];return out;
  }
  const office=OFFICE.test(q)&&!/دستور|قانون (?:ال)?(?:جنسي|اقامه|انتخاب|جواز)|نص الماده/.test(q);
@@ -228,6 +238,8 @@ export function checkAnswer(text:string,hits:Hit[]){
  // What it puts between quotation marks must be the law's own words.
  const flat=(s:string)=>norm(s).replace(/[^ء-ي0-9]+/g,' ').trim(),texts=hits.map(h=>flat(h.article.p.join(' ')));
  const quotes=[...text.matchAll(/«([^«»]+)»/g)].map(m=>m[1]).filter(x=>flat(x).split(' ').length>=4);
- return {used:hits.filter(h=>said.includes(h.article.k!)).map(h=>h.id),foreign:said.filter(n=>!keys.has(n)),
+ // Several laws have an article of the same number: the ones the answer names, when it names any.
+ const q=norm(text),laws=new Set(NAMED.filter(x=>x.re.test(q)).map(x=>x.id)),of=hits.filter(h=>said.includes(h.article.k!)),named=of.filter(h=>laws.has(h.law.id));
+ return {used:(named.length?named:of).map(h=>h.id),foreign:said.filter(n=>!keys.has(n)),
   misquoted:quotes.some(x=>x.split(/\.{2,}|…/).map(flat).some(part=>part&&!texts.some(t=>t.includes(part))))};
 }

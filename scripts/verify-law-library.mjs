@@ -31,6 +31,14 @@ assert.deepEqual(ids('المواد 162 إلى 165 من الدستور'),['const:
 assert.deepEqual(ids('المادة الخامسة عشرة من الدستور'),['const:15']);
 assert.deepEqual(ids('ما نص المادة 7 مكرر من قانون الجنسية؟'),['nat:7 مكرر']);
 assert.ok(ids('المادة 5').length>1,'No law named: the article of each');
+// Only the number typed (owner, 22 December 2026: «I only type the number»): that article in every law that has it.
+const having=k=>book.laws.filter(l=>!l.of&&l.arts.some(a=>a.k===k)).map(l=>l.id+':'+k);
+for(const q of ['13','١٣',' 13 ','رقم 13','مادة 13','13؟'])assert.deepEqual(ids(q),having('13'),q);
+assert.deepEqual(ids('1'),having('1'));assert.equal(ids('1')[0],'const:1');
+assert.deepEqual(ids('13 الدستور'),['const:13']);assert.deepEqual(ids('دستور 13'),['const:13']);assert.deepEqual(ids('13 من قانون الجنسية'),['nat:13']);
+assert.deepEqual(ids('الجنسية 7 مكرر'),['nat:7 مكرر']);assert.deepEqual(ids('31 34 دستور'),['const:31','const:34']);assert.deepEqual(ids('162-165 دستور'),['const:162','const:163','const:164','const:165']);
+for(const q of ['7001','400','2026/40','13 جلسة','12/5','القضية رقم 13'])assert.deepEqual(ids(q),[],q);
+assert.equal(findLaw(book,'400').noArticle,'');
 assert.match(findLaw(book,'المادة 400 من الدستور').noArticle,/400/);
 // By a trigger word: the right article first.
 for(const [q,first] of [['ما حقوق المتهم عند القبض عليه؟','const:31'],['هل يجوز سحب الجنسية؟','nat:13'],['متى تسقط الجنسية','nat:14'],['هل يجوز إبعاد كويتي عن بلده؟','const:28'],['ترحيل الوافد','res:16'],
@@ -54,5 +62,6 @@ const [f]=lawFacts(book,hits);assert.equal(f.المادة,'مادة ٣١ من د
 assert.deepEqual(articleNumbers('كما في المادة (١٦٦) والمادة 7 مكرر'),['166','7 مكرر']);
 assert.deepEqual(checkAnswer('«لا يجوز القبض على إنسان أو حبسه» (المادة ٣١).',hits),{used:['const:31'],foreign:[],misquoted:false});
 assert.deepEqual(checkAnswer('المادة ٩٩ تقول «يجوز القبض على كل إنسان دائماً».',hits),{used:[],foreign:['99'],misquoted:true});
+assert.deepEqual(checkAnswer('المادة ١٣ من الدستور تكفل التعليم.',findLaw(book,'13').hits).used,['const:13']);
 assert.equal(stem('القبض'),stem('قبض'));
 console.log('law library ok');
