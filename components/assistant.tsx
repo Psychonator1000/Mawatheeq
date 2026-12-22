@@ -1,7 +1,7 @@
 'use client';
-import {useCallback,useEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {Lightbulb,Send,Trash2,X,ArrowUpLeft,Copy,KeyRound} from 'lucide-react';
+import {Lightbulb,Send,Trash2,X,ArrowUpLeft,Copy,KeyRound,Scale} from 'lucide-react';
 import {toast} from 'sonner';
 import {assistantRequest} from '@/lib/local-auth';
 import {copyText} from '@/lib/polyfills';
@@ -15,6 +15,8 @@ import {canSee,effectiveView,itemGranted} from '@/lib/view-map';
 import {departmentPages,type CollectionRecord} from '@/lib/departments';
 import {missingFieldKeys,COLLECTION_LABELS} from '@/lib/collection-documents';
 import {openWorkspace} from '@/lib/open-record';
+import {checkAnswer,findLaw,lawFacts,loadLaws,type Hit,type LawBook} from '@/lib/law-library';
+import {LawCards,LawLibrary} from './law-library';
 
 type Message={role:'user'|'assistant';text:string;open?:Open|null;at?:string};
 type Open={page:string;filters?:Record<string,string>};
@@ -22,7 +24,7 @@ type Station={id:string;name:string;version?:string;lastSeen?:string;online:bool
 type State={online:boolean;canManage:boolean;messages:Message[];stations:Station[]};
 
 /** Ready-made requests (owner, 30 November 2026: «preset questions / requests for ease of use though leave free typing as is»). */
-const PRESETS=['ما جلساتي اليوم وغداً؟','لخّص القضية رقم …','ما القضايا التي انتهت مهلة الطعن فيها؟','ما القضايا التي تنتهي مهلة الطعن فيها خلال خمسة أيام؟','افتح الأحكام التي انتهت مهلة الطعن فيها','ما الذي ينقص ملفات التحصيل؟'];
+const PRESETS=['ما جلساتي اليوم وغداً؟','لخّص القضية رقم …','ما القضايا التي انتهت مهلة الطعن فيها؟','ما القضايا التي تنتهي مهلة الطعن فيها خلال خمسة أيام؟','افتح الأحكام التي انتهت مهلة الطعن فيها','ما الذي ينقص ملفات التحصيل؟','ما حقوق المتهم عند القبض عليه؟','المادة ١٦٦ من الدستور'];
 
 // What the assistant may open: the pages of the cases workspace, and the register's filters (lib/case-browse.ts).
 const PAGES=VIEW_ITEMS.filter(v=>v.kind==='page').map(v=>({page:v.id.replace(/^page:/,''),label:v.label,group:v.group||''}));
@@ -121,26 +123,36 @@ export default function Assistant(){
  const slot=useAssistantSlot();
  const [open,setOpen]=useState(false),[state,setState]=useState<State|null>(null),[text,setText]=useState(''),[busy,setBusy]=useState(false),[made,setMade]=useState<{name:string;code:string}|null>(null);
  const [steps,setSteps]=useState<Step[]>([]),[tiles,setTiles]=useState<{label:string;value:number}[]>([]);
+ // The laws (owner, 22 December 2026): found on this computer from the question's own words, whether the station answers or not.
+ const [book,setBook]=useState<LawBook|null>(null),[bookError,setBookError]=useState(''),[local,setLocal]=useState(''),[browse,setBrowse]=useState<{law?:string;k?:string}|null>(null);
  const list=useRef<HTMLDivElement>(null);
  const load=useCallback(async()=>{try{setState(await assistantRequest<State>('state'))}catch{/* not installed yet */}},[]);
  useEffect(()=>{if(!open)return;const t=setInterval(()=>{if(!document.hidden&&!busy)void load()},20000);return()=>clearInterval(t)},[open,busy,load]);
- useEffect(()=>{list.current?.scrollTo({top:list.current.scrollHeight})},[state?.messages.length,busy]);
+ useEffect(()=>{list.current?.scrollTo({top:0})},[state?.messages.length,busy,browse?.law]);
+ useEffect(()=>{if(open&&!book)loadLaws().then(b=>{setBook(b);setBookError('')}).catch(e=>setBookError((e as Error).message))},[open,book]);
  async function ask(q:string){
   const question=q.trim();if(!question||busy)return;
-  setBusy(true);setText('');setTiles([]);
+  setBusy(true);setText('');setTiles([]);setBrowse(null);setLocal(question);
   // The work shown as it goes (owner, 21 December 2026): each step, then what was gathered, then the writing.
+  const online=!!state?.online;
   const step=(label:string)=>setSteps(l=>[...l.map(x=>({...x,done:true})),{label,done:false}]);
   setSteps([{label:'قراءة السؤال',done:false}]);
-  setState(s=>s&&{...s,messages:[...s.messages,{role:'user',text:question}]});
   try{
+   // The laws first: shown at once, before anything is sent anywhere.
+   step('البحث في مكتبة القوانين');
+   const laws=await loadLaws().catch(()=>null);if(laws)setBook(laws);
+   const found=laws?findLaw(laws,question).hits:[];
+   if(found.length)step(found.length===1?'مادة واحدة تخص سؤالك':found.length===2?'مادتان تخصان سؤالك':`${found.length} مواد تخص سؤالك`);
    // The facts: the cases this person may see that match the numbers or words asked about (at most three searches).
    step('جمع ما يخص سؤالك مما يحق لك رؤيته');
    const today=todayISO(),facts=await gatherFacts(question,today);
-   const found=Object.keys(facts).filter(k=>k!=='دليل التطبيق');
-   for(const k of found)step(k);
+   for(const k of Object.keys(facts))if(k!=='دليل التطبيق')step(k);
    setTiles(tilesOf(facts));
+   if(!online)return;
+   setState(s=>s&&{...s,messages:[...s.messages,{role:'user',text:question}]});
+   if(laws&&found.length)facts['نصوص القوانين']=lawFacts(laws,found);
    step('إرسال السؤال إلى جهاز المساعد');
-   const context={today,note:'total هو عدد كل القضايا المطابقة، وcases ما أُرسل منها فقط. إن كان total أكبر فاذكر العدد واقترح فتح الصفحة. withExperts=true تعني أن القضية كانت لدى الخبراء. اذكر القضايا بأكوادها وتواريخها مما في facts.',
+   const context={today,note:'total هو عدد كل القضايا المطابقة، وcases ما أُرسل منها فقط. إن كان total أكبر فاذكر العدد واقترح فتح الصفحة. withExperts=true تعني أن القضية كانت لدى الخبراء. اذكر القضايا بأكوادها وتواريخها مما في facts.'+(found.length?' السؤال قانوني: أجب من «نصوص القوانين» في facts وحدها. انقل عبارة النص كما هي بين علامتي تنصيص «» واذكر رقم المادة واسم القانون، ولا تذكر مادة ليست فيها. تجاهل المواد التي لا تخص السؤال، واذكر التنبيه إن وُجد. إن لم يكن فيها جواب السؤال فقل ذلك صراحة.':''),
     page:location.hash||'',pages:myPages(),filters:FILTERS,facts};
    const {id}=await assistantRequest<{id:string}>('ask',{question,context});
    step('كتابة الإجابة');
@@ -152,7 +164,7 @@ export default function Assistant(){
    }
   }catch(e){toast.error((e as Error).message);await load()}finally{setBusy(false);setSteps(l=>l.map(x=>({...x,done:true})))}
  }
- async function clear(){if(!window.confirm('بدء محادثة جديدة؟ تُمحى المحادثة الحالية.'))return;await assistantRequest('clear');setSteps([]);setTiles([]);await load()}
+ async function clear(){if(!window.confirm('بدء محادثة جديدة؟ تُمحى المحادثة الحالية.'))return;setLocal('');setBrowse(null);await assistantRequest('clear').catch(()=>{});setSteps([]);setTiles([]);await load()}
  async function makeStation(){
   const name=window.prompt('اسم الجهاز الذي يعمل عليه المساعد:','جهازي');if(!name)return;
   try{const r=await assistantRequest<{key:string}>('create_station',{name});
@@ -165,16 +177,23 @@ export default function Assistant(){
  const messages=state?.messages||[];
  // The last question and its answer fill the page; the ones before it wait below, smaller.
  const lastUser=[...messages.keys()].filter(i=>messages[i].role==='user').pop();
- const question=lastUser===undefined?'':messages[lastUser].text;
- const answer=lastUser===undefined?undefined:messages.slice(lastUser+1).find(m=>m.role==='assistant');
- const earlier=lastUser===undefined?[]:messages.slice(0,lastUser);
+ const kept=lastUser===undefined?'':messages[lastUser].text;
+ // A question asked while the station is off is not in the conversation: it stands here with its articles alone.
+ const question=local||kept,alone=!!local&&local!==kept;
+ const answer=alone||lastUser===undefined?undefined:messages.slice(lastUser+1).find(m=>m.role==='assistant');
+ const earlier=alone?messages:lastUser===undefined?[]:messages.slice(0,lastUser);
+ const law=useMemo(()=>book&&question?findLaw(book,question):null,[book,question]);
+ const check=useMemo(()=>answer&&law?.hits.length?checkAnswer(answer.text,law.hits):null,[answer,law]);
+ // The articles the answer relied on come first; the rest keep their order.
+ const hits:Hit[]=law?check?.used.length?[...law.hits.filter(h=>check.used.includes(h.id)),...law.hits.filter(h=>!check.used.includes(h.id))]:law.hits:[];
  const pageOf=(o:Open)=>PAGES.find(p=>p.page===String(o.page).replace(/^page:/,''))?.label||'الصفحة';
- const presets=PRESETS.map(p=><button key={p} type="button" disabled={busy||!state?.online} onClick={()=>p.includes('…')?setText(p.replace('…','')):void ask(p)}>{p}</button>);
+ const presets=PRESETS.map(p=><button key={p} type="button" disabled={busy} onClick={()=>p.includes('…')?setText(p.replace('…','')):void ask(p)}>{p}</button>);
  const openBtn=(o:Open)=><button type="button" className="asst-open" onClick={()=>{if(!openTarget(o))toast.error('لا يمكن فتح هذه الصفحة.')}}><ArrowUpLeft size={14}/> فتح {pageOf(o)}</button>;
  return <>{slot&&createPortal(button,slot)}
   {open&&<div className={"asst"+(question?" asked":"")+(busy?" busy":"")} dir="rtl" role="dialog" aria-label="المساعد">
    <aside className="asst-side">
     <header><b>المساعد</b><i className={'asst-dot'+(state?.online?' on':'')} title={state?state.online?'متاح':'غير متاح الآن':'…'}/><span>{state?state.online?'متاح':'غير متاح الآن':'…'}</span>
+     <button type="button" className={'asst-icon'+(browse?' on':'')} aria-label="مكتبة القوانين" title="مكتبة القوانين" onClick={()=>setBrowse(browse?null:{})}><Scale size={15}/></button>
      <button type="button" className="asst-icon" aria-label="محادثة جديدة" title="محادثة جديدة" onClick={()=>void clear()}><Trash2 size={15}/></button>
      <button type="button" className="asst-icon" aria-label="إغلاق" onClick={()=>setOpen(false)}><X size={16}/></button></header>
     {question&&<p className="asst-ask">{question}</p>}
@@ -183,9 +202,9 @@ export default function Assistant(){
      <ol>{steps.map((st,i)=><li key={i} className={st.done?'done':'now'}>{st.label}{st.done?'':'…'}</li>)}</ol></div>}
     {question&&<details className="asst-presets"><summary>طلبات جاهزة</summary>{presets}</details>}
     <form className="asst-input" onSubmit={e=>{e.preventDefault();void ask(text)}}>
-     <textarea value={text} rows={2} aria-label="سؤالك" placeholder={state?.online?'اسأل عن قضاياك وملفاتك…':'المساعد غير متاح الآن'} disabled={!state?.online} onChange={e=>setText(e.target.value)}
+     <textarea value={text} rows={2} aria-label="سؤالك" placeholder={state?.online?'اسأل عن قضاياك وملفاتك أو عن القانون…':'اسأل عن القانون: «المادة ٣١ من الدستور» أو بكلماتك…'} onChange={e=>setText(e.target.value)}
       onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void ask(text)}}}/>
-     <button disabled={busy||!text.trim()||!state?.online} aria-label="إرسال"><Send size={15}/></button></form>
+     <button disabled={busy||!text.trim()} aria-label="إرسال"><Send size={15}/></button></form>
     {state?.canManage&&<details className="asst-stations"><summary>جهاز المساعد</summary>
      {state.stations.map(s=><p key={s.id}><i className={'asst-dot'+(s.online?' on':'')}/> {s.name}{s.version?` · ${s.version}`:''} <button type="button" onClick={()=>void revoke(s)}>إيقاف</button></p>)}
      {made?<div><p>رمز الربط لـ«{made.name}» (يظهر مرة واحدة). شغّل برنامج المساعد على ذلك الجهاز والصقه عند السؤال:</p>
@@ -195,14 +214,23 @@ export default function Assistant(){
     </details>}
    </aside>
    <main className="asst-canvas" ref={list}>
-    {!question?<div className="asst-empty"><p className="asst-eyebrow">المساعد</p><h2>اسأل عن قضاياك وملفاتك. <em>يجيب مما يحق لك رؤيته فقط.</em></h2>
-      <p className="asst-note">ملخص قضية، جلسات يوم، مهل الطعن، ما ينقص ملفات التحصيل، أو فتح صفحة بتصفية معينة. لا يغيّر شيئاً.</p>
-      <div className="asst-starters">{presets}</div></div>
+    {browse?book?<LawLibrary book={book} at={browse} go={setBrowse} close={()=>setBrowse(null)}/>:<p className="asst-note">{bookError||'جارٍ تحميل مكتبة القوانين…'}</p>
+     :!question?<div className="asst-empty"><p className="asst-eyebrow">المساعد</p><h2>اسأل عن قضاياك وملفاتك، <em>أو عن نص في القانون.</em></h2>
+      <p className="asst-note">ملخص قضية، جلسات يوم، مهل الطعن، ما ينقص ملفات التحصيل، أو فتح صفحة بتصفية معينة. والسؤال القانوني يُجاب بنص المادة ورقمها من مكتبة القوانين، حتى والمساعد غير متاح. لا يغيّر شيئاً، ولا يرى إلا ما يحق لك رؤيته.</p>
+      <div className="asst-starters">{presets}</div>
+      <button type="button" className="asst-open" onClick={()=>setBrowse({})}><Scale size={14}/> تصفح مكتبة القوانين</button></div>
      :<>
-      <p className="asst-eyebrow">{busy?'يعمل على سؤالك':'الإجابة'}</p>
+      <p className="asst-eyebrow">{busy?'يعمل على سؤالك':hits.length&&!answer?'نص القانون':'الإجابة'}</p>
       <h2 className="asst-title">{headline(question)}</h2>
       {tiles.length>0&&<div className="asst-tiles">{tiles.map(t=><div key={t.label} className="asst-tile"><small>{t.label}</small><b>{t.value}</b></div>)}</div>}
-      <article className={'asst-answer'+(busy?' waiting':'')}>{busy?<><i/><i/><i/></>:answer?<>{answer.text.split(/\n\s*\n/).map((t,i)=><p key={i}>{t}</p>)}{answer.open&&openBtn(answer.open)}</>:<p className="asst-note">لا إجابة بعد.</p>}</article>
+      {(busy&&(!!state?.online||!law))||answer?<article className={'asst-answer'+(busy?' waiting':'')}>{busy||!answer?<><i/><i/><i/></>:<>{answer.text.split(/\n\s*\n/).map((t,i)=><p key={i}>{t}</p>)}
+        {!!check?.foreign.length&&<p className="asst-warn">ذكرت الإجابة المادة {check.foreign.join('، ')} وليست في النصوص المرفقة أدناه. راجعها قبل الاعتماد عليها.</p>}
+        {check?.misquoted&&<p className="asst-warn">في الإجابة عبارة بين علامتي تنصيص ليست مطابقة لنص المواد أدناه. اعتمد على النص نفسه.</p>}
+        {answer.open&&openBtn(answer.open)}</>}</article>
+       :!busy&&!hits.length&&<article className="asst-answer"><p>{law?.missing?`${law.missing} ليس في مكتبة القوانين، فلا أستطيع نقل نصه.`
+         :law?.noArticle?'لا توجد مادة بهذا الرقم في القانون المذكور.':bookError||(tiles.length?'هذه الأعداد من السجلات التي يحق لك رؤيتها.':'لم أجد في مكتبة القوانين مادة تخص سؤالك.')}{!state?.online&&(tiles.length?' المساعد غير متاح الآن لكتابة الإجابة.':' المساعد غير متاح الآن للإجابة عن القضايا والملفات.')}</p>
+        <button type="button" className="asst-open" onClick={()=>setBrowse({})}><Scale size={14}/> تصفح مكتبة القوانين</button></article>}
+      {book&&law&&hits.length>0&&<LawCards book={book} hits={hits} words={law.words} missing={law.missing} used={check?.used||[]} open={(id,k)=>setBrowse({law:id,k})}/>}
       {earlier.length>0&&<details className="asst-earlier"><summary>ما سبق في المحادثة ({Math.ceil(earlier.length/2)})</summary>
        {earlier.map((m,i)=><div key={i} className={'asst-old '+m.role}><p>{m.text}</p>{m.open&&openBtn(m.open)}</div>)}</details>}
      </>}
