@@ -144,8 +144,22 @@ assert.deepEqual(await ids(amal), ['office@example.test']);
 await db.exec('reset role');
 assert.equal((await db.query('select count(*)::int n from mawatheeq_private.mail_messages')).rows[0].n, 0);
 assert.equal((await db.query('select count(*)::int n from mawatheeq_private.mail_secrets')).rows[0].n, 1, 'Only the shared mailbox password remains');
+// One's own mailbox follows its owner to every section they open; the section's shared mail and colleagues' mail do not.
+{await db.exec('set role anon');
+ const wide={caseScope:'all',caseIds:[],canEdit:true,canExport:false},a=await grant('amal',{...wide,sections:['secretary','collections']});
+ const box2=await svc(a,'save_account',{account:box('secretary',amalId,'amal@example.test'),password:'amal-secret'});
+ await svc(a,'ingest',{accountId:box2.id,folder:'inbox',validity:7,lastUid:1,messages:[msg(1)]});await svc(a,'ingest',{accountId:shared.id,folder:'inbox',validity:7,lastUid:2,messages:[msg(2)]});
+ assert.deepEqual((await mail(a,'list',{workspace:'collections'})).map(m=>m.accountId),[box2.id],'Her own mail in her other section, without the secretary\'s shared mail');
+ assert.equal((await mail(a,'list',{workspace:'secretary'})).length,2);
+ const b=await grant('badr',{...wide,sections:['secretary','collections']});
+ assert.equal((await mail(b,'list',{workspace:'collections'})).length,0,'A stand-in sees it in its section only');assert.equal((await mail(b,'list',{workspace:'secretary'})).length,2);
+ // Moved out of the section it was connected in: the mailbox is still hers.
+ const moved=await grant('amal',{...wide,sections:['collections']});
+ assert.equal((await mail(moved,'list',{workspace:'collections'})).length,1);await denied(()=>mail(moved,'list',{workspace:'secretary'}));
+ await db.exec('reset role');}
 // Mail switched off for an account (its view map hides «ws:mail»): no mailbox opens for it, whatever its sections.
 {const off=await grant('amal',{sections:['secretary','collections'],caseScope:'all',caseIds:[],canEdit:true,canExport:false,view:{'ws:mail':'hide'}});
  await denied(()=>mail(off,'list',{workspace:'secretary'}));
+ assert.deepEqual((await mail(off,'context')).accounts.filter(x=>x.rights.length),[],'Her own mailbox closes with mail');
  assert.equal((await db.query("select mawatheeq_private.mail_can_open(id,'secretary') ok from mawatheeq_private.accounts where username='amal'")).rows[0].ok,false,'Mail is closed when switched off');}
 console.log('Passed mail DB: shared and personal mailboxes, per-section visibility of incoming and outgoing mail and sending, unread counts, claiming, de-duplication, replies, assignment, removal.');

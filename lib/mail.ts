@@ -42,9 +42,22 @@ export const PROVIDERS: Record<Provider, { label: string; imap: string; smtp: st
     note: 'فعّل IMAP من إعدادات Zoho Mail. إن كان التحقق بخطوتين مفعّلاً فاستخدم «كلمة مرور خاصة بالتطبيق».' },
   icloud: { label: 'iCloud Mail', imap: 'imap.mail.me.com', smtp: '', imapPort: 993, smtpPort: 465,
     note: 'أنشئ «كلمة مرور خاصة بالتطبيق» من appleid.apple.com. يعرض التطبيق بريد iCloud، أما الإرسال فيتطلب المنفذ 587 غير المسموح من الخادم، فيُرسل من بريد iCloud مباشرة.' },
-  custom: { label: 'بريد النطاق أو الاستضافة (cPanel وغيره)', imap: '', smtp: '', imapPort: 993, smtpPort: 465,
-    note: 'خوادم IMAP وSMTP تجدها في لوحة الاستضافة تحت «حسابات البريد» › «إعداد برنامج البريد». غالباً mail.اسم-النطاق، المنفذ 993 للوارد و465 للإرسال (SSL).' },
+  custom: { label: 'Webmail / cPanel (بريد الاستضافة)', imap: '', smtp: '', imapPort: 993, smtpPort: 465,
+    note: 'اكتب العنوان وكلمة المرور اللذين تدخل بهما صفحة Webmail، والباقي يُملأ وحده. إن تعذر الاتصال بالخادم فانسخ عنوان صفحة Webmail من المتصفح والصقه في «خادم الوارد» و«خادم الإرسال».' },
 };
+const DOMAINS: [RegExp, Provider][] = [[/^(gmail|googlemail)\./, 'gmail'], [/^(outlook|hotmail|live|msn)\./, 'outlook'], [/^(yahoo|ymail)\./, 'yahoo'], [/^(icloud|me|mac)\.com$/, 'icloud'], [/^zoho(mail)?\./, 'zoho']];
+/** The provider an address belongs to: the well-known ones by name, any other domain is the office's own hosting. */
+export function providerOf(address: string): Provider {
+  const domain = address.trim().toLowerCase().split('@')[1] || '';
+  return DOMAINS.find(([re]) => re.test(domain))?.[1] || 'custom';
+}
+/** The servers of a provider for an address: hosting (cPanel) answers at «mail.» and the domain. */
+export function serversFor(provider: Provider, address: string): { imapHost: string; smtpHost: string } {
+  const p = PROVIDERS[provider], domain = address.trim().toLowerCase().match(/@([a-z0-9-]+(?:\.[a-z0-9-]+)+)$/)?.[1];
+  return provider === 'custom' ? { imapHost: domain ? 'mail.' + domain : '', smtpHost: domain ? 'mail.' + domain : '' } : { imapHost: p.imap, smtpHost: p.smtp };
+}
+/** A server's name out of whatever was pasted: the webmail page's address, a port, a path. */
+export const hostName = (v: string) => v.trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/[/?#:].*$/, '').replace(/^webmail\./, 'mail.');
 
 const MAIL_EVENT = 'mawatheeq-mail-changed';
 import { OPEN_MAIL_EVENT } from './open-record';

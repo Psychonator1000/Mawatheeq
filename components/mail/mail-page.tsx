@@ -29,7 +29,7 @@ export default function MailPage({workspace,focusId}:{workspace:MailWorkspace;fo
  const shown=message&&message.id===selected?message:null;
  const loadCtx=useCallback(()=>mailRequest<MailContext>('context').then(c=>{setCtx(c);setError('')}).catch(e=>setError((e as Error).message)),[]);
  useEffect(()=>{void loadCtx()},[loadCtx]);
- const accounts=useMemo(()=>(ctx?.accounts||[]).filter(a=>a.workspace===workspace&&a.rights.length>0),[ctx,workspace]);
+ const accounts=useMemo(()=>(ctx?.accounts||[]).filter(a=>(a.workspace===workspace||a.ownerId===ctx?.me)&&a.rights.length>0),[ctx,workspace]);
  const byId=useMemo(()=>new Map((ctx?.accounts||[]).map(a=>[a.id,a])),[ctx]);
  const senders=accounts.filter(a=>a.rights.includes('send')&&a.canSend&&a.active);
  const me=ctx?.members.find(m=>m.id===ctx.me);
