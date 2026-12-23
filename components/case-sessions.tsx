@@ -7,6 +7,7 @@ import {AlertDialog,AlertDialogAction,AlertDialogCancel,AlertDialogContent,Alert
 import {toast} from 'sonner';
 import {type CaseRecord,type Procedure,formatDate,todayISO} from '@/lib/domain';
 import {DECISIONS,EXPERT_DECISIONS,VENUES,decisionOf,isSession,nextSessionTitle,nextVenue,sessionInput,sessionProcedure,type SessionInput,type Venue} from '@/lib/sessions';
+import {firstSittingDate} from '@/lib/first-sitting';
 import {LEVEL_TITLE,currentLevel} from '@/lib/case-stages';
 import {officeRequest} from '@/lib/local-auth';
 import type {WorkItem} from '@/lib/office';
@@ -26,7 +27,7 @@ export function SessionTable({sessions,onEdit,onDelete,editingId}:{sessions:Proc
  * Record what happened at a session. The session is saved in the case at once; an adjournment or reserved
  * judgment also schedules the next session in «المهام والجلسات», and the hearing held that day is closed with the decision.
  */
-export default function CaseSessions({courts,c,canEdit,canSchedule,canManage=false,busy,username,assigneeId,work,onRecord,onUpdate,onDone,onJudgment,onCourt}:{onCourt?:(court:string)=>void;courts?:string[];onDone:()=>void;c:CaseRecord;canEdit:boolean;canSchedule:boolean;canManage?:boolean;busy:boolean;username:string;assigneeId:string;work:WorkItem[];onRecord:(p:Procedure)=>Promise<boolean>;onUpdate?:(id:string,p:Procedure|null)=>Promise<boolean>;onJudgment:(date:string)=>void}){
+export default function CaseSessions({courts,c,canEdit,canSchedule,canManage=false,busy,username,assigneeId,work,onRecord,onUpdate,onDone,onJudgment,onCourt,onFirst}:{/** The case's first sitting was entered: its papers are made. */onFirst?:(date:string,p:Procedure)=>Promise<void>;onCourt?:(court:string)=>void;courts?:string[];onDone:()=>void;c:CaseRecord;canEdit:boolean;canSchedule:boolean;canManage?:boolean;busy:boolean;username:string;assigneeId:string;work:WorkItem[];onRecord:(p:Procedure)=>Promise<boolean>;onUpdate?:(id:string,p:Procedure|null)=>Promise<boolean>;onJudgment:(date:string)=>void}){
  const level=LEVEL_TITLE[currentLevel(c)],sessions=(c.procedures||[]).filter(isSession);
  const last=[...sessions].sort((a,b)=>b.date.localeCompare(a.date))[0];
  const blank=():SessionInput=>({date:last?.followup&&last.followup<=todayISO()?last.followup:todayISO(),venue:(last?nextVenue({date:'',venue:(last.venue as Venue)||'المحكمة',court:'',decision:last.decision||'',details:'',nextDate:'',nextTime:'',recordedBy:''}):'المحكمة'),court:last?.court||String(c.court||''),expert:last?.expert||'',expertFloor:last?.expertFloor||'',expertOffice:last?.expertOffice||'',committee:!!last?.committee,expert2:last?.expert2||'',expert3:last?.expert3||'',decision:'',details:'',nextDate:'',nextTime:'',recordedBy:username});
@@ -77,6 +78,7 @@ export default function CaseSessions({courts,c,canEdit,canSchedule,canManage=fal
      catch(e){toast.error('سُجلت الجلسة، لكن تعذر إضافة الجلسة التالية: '+(e as Error).message)}
     }else toast.success('سُجلت الجلسة');
    }else toast.success('سُجلت الجلسة');
+   const first=firstSittingDate(c.procedures||[],proc,todayISO());if(first)await onFirst?.(first,proc);
    onDone();
    if(d?.judgment)onJudgment(s.date);
    setS({...blank(),date:proc.followup&&proc.followup<=todayISO()?proc.followup:todayISO(),venue:nextVenue(s),court:s.court,...(nextVenue(s)===s.venue?{expert:s.expert,expertFloor:s.expertFloor,expertOffice:s.expertOffice,committee:s.committee,expert2:s.expert2,expert3:s.expert3}:{})});

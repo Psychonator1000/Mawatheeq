@@ -16,6 +16,7 @@ import CommentThread from './comment-thread';
 import {useCommentsAvailable} from '@/lib/comments';
 import {OfficeSelect,RecordHistory} from './office-shared';
 import {officeRequest} from '@/lib/local-auth';
+import {firstPapers} from '@/lib/first-papers';
 import {todayISO,formatDate} from '@/lib/domain';
 import type {CaseSummary} from '@/lib/departments';
 import {clientName} from '@/lib/clients';
@@ -91,7 +92,7 @@ function WorkEditor({hints,canModerate=false,item,records,context,onClose,onSave
  const cases=records.filter(c=>c.id===draft.caseId||(!c.archived&&(normalizeSearch([c.code,c.autoNumber,clientName(c),c.opponent].join(' ')).includes(normalizeSearch(search))||matchesCivilId(c,search))));
  const linked=records.find(c=>c.id===draft.caseId),member=(id?:string)=>memberName(context.members.find(m=>m.id===id))||'';
  const ready=!!draft.title.trim()&&!!draft.dueDate&&(!!draft.assigneeId||draft.kind==='hearing')&&(draft.kind!=='hearing'||!!draft.caseId)&&(!workNoteNeeded(draft.status)||!!draft.completionNote.trim());
- async function save(){if(!canEdit||!ready)return;setBusy(true);setError('');try{await officeRequest('save_work',{item:draft});toast.success('حُفظ العمل في سجل المكتب');onSaved()}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
+ async function save(){if(!canEdit||!ready)return;setBusy(true);setError('');try{await officeRequest('save_work',{item:draft});toast.success('حُفظ العمل في سجل المكتب');if(!item.revision&&draft.kind==='hearing'&&draft.caseId)await firstPapers(draft.caseId,draft.dueDate);onSaved()}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
  const b=workBucket(draft,todayISO());
  return <RecordWindow size="compact" eyebrow={draft.kind==='hearing'?'جلسة':'مهمة'} title={draft.title.trim()||(draft.kind==='hearing'?'جلسة جديدة':'مهمة جديدة')} subtitle={linked?`${linked.code||linked.autoNumber||'بلا كود'} · ${clientName(linked)} ضد ${linked.opponent||'—'}`:'عمل مكتبي عام'}
   badges={<><span className={'tag '+(b==='overdue'?'amber':b==='closed'?'green':'')}>{WORK_BUCKETS[b]}</span>{draft.priority==='urgent'&&<span className="tag amber">عاجلة</span>}</>}

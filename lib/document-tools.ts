@@ -1,6 +1,6 @@
 import {formatDate,todayISO} from './domain';
 import {getWordTemplate} from './client-api';
-import {genderLine,genderWords,handwrittenBlanks,nationalityPhrase,paperAddress,partyGender,partyNames,withAllParties,inPaperOrder,paperEvidence,withoutMissingDates,type CollectionParty,type DocumentData,type Evidence} from './document-fields';
+import {kdDash,paperText,genderLine,genderWords,handwrittenBlanks,nationalityPhrase,paperAddress,partyGender,partyNames,withAllParties,inPaperOrder,paperEvidence,withoutMissingDates,type CollectionParty,type DocumentData,type Evidence} from './document-fields';
 export {blankDocument,extractFields,extractionSummary,normalizeDigits,amountInWords} from './document-fields';
 export type {DocumentData,Evidence} from './document-fields';
 export {extractPDF} from './pdf-reader';
@@ -12,9 +12,7 @@ export function suggestedEvidence(d:DocumentData):Evidence[]{const g=partyGender
 //   of the office's bundles): fils, a slash, then dinars, the fils always three digits: 500/678 د.ك for 678.5, 996/1201
 //   for 1201.996, whole dinars plain (31 د.ك). Only an amount next to «د.ك» or «دينار», or a money field, is changed; a
 //   contract number written with a dot (1.34641772) is not money and stays as it is.
-export const kdDash=(v:string)=>{const m=String(v||'').trim().match(/^(\d+)(?:[.٫](\d{1,3}))?$/);return m?(m[2]&&Number(m[2])?m[2].padEnd(3,'0')+'/'+m[1]:m[1]):String(v||'')};
-export const paperText=(t:string)=>t.replace(/(^|[^\u0621-\u064A])[\u0621-\u064A]\.[\u0621-\u064A]\/[\u0621-\u064A](?![\u0621-\u064A])/g,'$1')
- .replace(/(?<![\d.])(\d+)[.٫](\d{1,3})(?![\d.])(?=\s*(?:د\s*\.?\s*ك|دينار))/g,(_,d:string,f:string)=>Number(f)?f.padEnd(3,'0')+'/'+d:d);
+export {kdDash,paperText} from './document-fields';
 export async function generateWord(kind:'claim'|'bundle',data:DocumentData&{plaintiffs?:CollectionParty[];defendants?:CollectionParty[]}):Promise<Blob>{const d:DocumentData=withAllParties(data);const PizZip=(await import('pizzip')).default;const base64=await getWordTemplate(kind);const zip=new PizZip(base64,{base64:true});const xml=zip.file('word/document.xml')!.asText();const parser=new DOMParser();const dom=parser.parseFromString(xml,'application/xml');const ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main';const fields:Record<string,string>={};for(const [k,v]of Object.entries(d)){if(typeof v==='string')fields[k]=k.toLowerCase().includes('date')?formatDate(v):v||'................'}Object.assign(fields,handwrittenBlanks(d,todayISO().slice(0,4)));;fields.nationality=nationalityPhrase(d.nationality)||'................';if(kind==='bundle'&&fields.hearingDate)fields.hearingDate=String(fields.hearingDate).replace(/(^|\/)0(?=\d)/g,'$1');for(const k of ['amount','receiptFee','orderFee','promissoryAmount','overdueAmount','installment','installmentsTotal'])if(/^\d+(?:[.٫]\d{1,3})?$/.test(String(d[k]||'').trim()))fields[k]=kdDash(String(d[k]));
  // The opposite party's «السيد/السيدة» and the words that follow it (owner, 23 November 2026: «Mr and Mrs is a must»).
  const gender=partyGender(data.defendantGender,data.defendant);Object.assign(fields,genderWords(gender,partyNames(data.defendant,data.defendants).length>1));

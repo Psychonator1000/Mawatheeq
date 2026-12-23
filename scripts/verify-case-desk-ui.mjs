@@ -47,7 +47,7 @@ await page.route('https://office-fixture.supabase.co/**',async route=>{
  const req=route.request();const url=new URL(req.url());
  if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'}});
  const name=url.pathname.split('/').pop();const body=req.postDataJSON();calls.push({name,action:body?.p_action});
- if(!['mawatheeq_local_login','mawatheeq_appearance_request','mawatheeq_ticket_request','mawatheeq_passkey_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_department_request','mawatheeq_finance_request','mawatheeq_daily_request','mawatheeq_reception_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
+ if(!['mawatheeq_local_login','mawatheeq_appearance_request','mawatheeq_ticket_request','mawatheeq_passkey_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_paper_request','mawatheeq_department_request','mawatheeq_finance_request','mawatheeq_daily_request','mawatheeq_reception_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
  const args=name==='mawatheeq_local_login'?[body.p_username,body.p_password]:[body.p_token,body.p_action,JSON.stringify(body.p_data||{})];
  try{await route.fulfill({json:await rpc(name,args)})}catch(e){await route.fulfill({status:400,json:{message:e.message,code:e.code||'P0001'}})}
 });
@@ -97,6 +97,9 @@ try{
  await filing.getByRole('button',{name:/^موعد الجلسة الأولى/}).click();await page.locator('.date-popover').getByRole('button',{name:'اليوم',exact:true}).click();
  await filing.getByRole('button',{name:'قيد الدعوى',exact:true}).click();await page.getByText(/قُيدت الدعوى DESK-STUDY/).waitFor();
  const filed=await caseOf('desk-study');assert.equal(filed.workflow,'','Filing moves the case into the register');assert.equal(filed.procedures.at(-1).followup,today);
+ // The first sitting's note and bundle are made with it (owner, 23 December 2026); no order in التحصيل, and it says so.
+ await page.getByText(/أُنشئت نوتة الجلسة الأولى وحافظتها\. لا يوجد في التحصيل أمر أداء لهذه الدعوى/).waitFor();
+ {const papers=(await rpc('mawatheeq_paper_request',[login.token,'list',JSON.stringify({caseId:'desk-study'})])).papers;assert.deepEqual(papers.map(p=>[p.kind,p.status,p.sittingDate]).sort(),[['bundle','draft',today],['note','draft',today]]);}
  assert.equal(await count('سجل الأحكام','4'),'4');
  await nav('ترحيل الجلسات');await page.locator('tr',{hasText:'DESK-STUDY'}).waitFor();
 

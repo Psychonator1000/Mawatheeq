@@ -640,3 +640,8 @@ export function inPaperOrder(d: DocumentData): Evidence[] {
   const pages = new Map(saved.filter(e => PAPER_IDS.includes(e.id)).map(e => [e.id, e.pages]));
   return [...paperEvidence(d).map(e => ({ ...e, pages: pages.get(e.id) ?? e.pages })), ...saved.filter(e => !PAPER_IDS.includes(e.id))];
 }
+
+// Money as the office's papers write it, and typists' initials out: see the notes above their use in document-tools.ts.
+export const kdDash=(v:string)=>{const m=String(v||'').trim().match(/^(\d+)(?:[.٫](\d{1,3}))?$/);return m?(m[2]&&Number(m[2])?m[2].padEnd(3,'0')+'/'+m[1]:m[1]):String(v||'')};
+export const paperText=(t:string)=>t.replace(/(^|[^\u0621-\u064A])[\u0621-\u064A]\.[\u0621-\u064A]\/[\u0621-\u064A](?![\u0621-\u064A])/g,'$1')
+ .replace(/(?<![\d.])(\d+)[.٫](\d{1,3})(?![\d.])(?=\s*(?:د\s*\.?\s*ك|دينار))/g,(_,d:string,f:string)=>Number(f)?f.padEnd(3,'0')+'/'+d:d);

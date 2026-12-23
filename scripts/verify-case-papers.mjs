@@ -155,5 +155,54 @@ assert.ok(!(await cases(advisorB)).includes('paper-case'), 'Ended: back to his o
  assert.equal(k.status, 'approval', 'Sent for approval like a memo');
  await paper(admin.token, 'delete', { id: k.id });}
 await assert.rejects(() => paper(advisorA.token, 'save', { paper: { caseId: 'paper-case', kind: 'lease', fields: {} } }), /نوع/, 'Only the known kinds');
+// The first sitting's papers (owner, 23 December 2026): made from the claim's payment order in التحصيل.
+{
+  const { firstSittingDate, orderRows, makeFirstPapers } = await import('../lib/first-sitting.ts');
+  await db.exec('reset role');
+  await db.exec(fs.readFileSync('supabase/migrations/20270219000000_first_sitting.sql', 'utf8'));
+  const owner = (await db.query("select id from mawatheeq_private.accounts where username='admin'")).rows[0].id;
+  const file = async (company, account, defendant, extra, delivery) => {
+    const id = (await db.query("insert into mawatheeq_private.department_records(id,workspace,kind,payload,created_by,updated_by) values(gen_random_uuid(),'collections','file',$1,$2,$2) returning id",
+      [JSON.stringify({ company, account, defendant, amount: '708.440', phone: '99990000', orderNumber: '500111/2026', demandDate: '2026-03-31', statementDate: '2026-03-01', evidence: [], ...extra }), owner])).rows[0].id;
+    if (delivery) await db.query('insert into mawatheeq_private.collection_deliveries(record_id,delivery,set_by) values($1,$2,$3)', [id, delivery, owner]);
+  };
+  await file('شركة الاتصالات المتنقلة Zain', '3613114', 'عبدالله تجريبي سالم', { rejectedDate: '2026-12-01' });
+  await file('شركة الاتصالات المتنقلة Zain', '3613115', 'شخص آخر تماماً', { rejectedDate: '2026-12-01' });
+  await file('الشركة الوطنية للاتصالات المتنقلة', '1.34306885', 'منى تجريبية فهد', {});
+  await file('الشركة الوطنية للاتصالات المتنقلة', '1.34306886', 'منى تجريبية فهد', {}, 'تسليم امر اداء رفض');
+  await db.exec('set role anon');
+  const mk = async (id, client, opponent, subject, stage = 'ابتدائي') => { await local(admin.token, 'save_case', { case: { id, client, opponent, subject, stage, role: 'مدعيه', autoNumber: '', code: id, lawyer: '', date: '', procedures: [], revision: 0 } }); return { id, client, opponent, subject, stage, role: 'مدعيه', procedures: [] }; };
+  const zain = await mk('fs-1', 'شركة الاتصالات المتنقلة Zain', 'عبد الله تجريبی سالم', 'مطالبه بمبلغ708.440د.ك العقد3613114');
+  const wrong = await mk('fs-2', 'شركة الاتصالات المتنقلة Zain', 'فلان بن فلان', 'مطالبه بمبلغ708.440د.ك3613115');
+  const open = await mk('fs-3', 'الشركة الوطنية للاتصالات المتنقلة Ooredoo', 'منى تجريبية فهد', 'مطالبه بمبلغ1573د.ك1.34306885');
+  const batch = await mk('fs-4', 'الشركة الوطنية للاتصالات المتنقلة Ooredoo', 'منى تجريبية فهد', 'مطالبه بمبلغ1573د.ك1.34306886');
+  const appeal = await mk('fs-5', 'شركة الاتصالات المتنقلة Zain', 'عبدالله تجريبي سالم', 'مطالبه 3613114', 'استئناف');
+  const ask = (action, data) => paper(admin.token, action, data);
+  await assert.rejects(() => paper(advisorB.token, 'first_sitting', { caseId: 'fs-1' }), e => e.code === '42501', 'Only who sees the case');
+  assert.equal((await ask('first_sitting', { caseId: 'fs-2' })).orders.length, 0, 'Another debtor\'s order is not taken');
+  assert.equal((await ask('first_sitting', { caseId: 'fs-3' })).orders[0].refused, false);
+  assert.equal((await ask('first_sitting', { caseId: 'fs-4' })).orders[0].refused, true, 'The delivery says it was refused');
+  const one = await makeFirstPapers(zain, 'ابتدائي', '2027-01-10', ask);
+  assert.deepEqual(one.made.map(p => [p.kind, p.status, p.sittingDate]), [['note', 'draft', '2027-01-10'], ['bundle', 'draft', '2027-01-10']]);
+  const rows = one.made[1].fields.rows;
+  assert.equal(rows.length, 4); assert.deepEqual(rows.map(r => r.pages), ['2', '1', '2', '1']);
+  assert.match(rows[0].subject, /رقم \(3613114\)، الخاص بالرقم \(99990000\)/); assert.match(rows[1].subject, /440\/708 د\.ك/);
+  assert.equal(rows[3].subject, 'صورة أمر الأداء رقم (500111 /2026) والذي قضي فيه بالرفض.'); assert.equal(rows[3].date, '2026-12-01');
+  assert.equal(one.words, 'أُنشئت نوتة الجلسة الأولى وحافظتها من أمر الأداء.');
+  assert.deepEqual(await makeFirstPapers(zain, 'ابتدائي', '2027-01-10', ask), { made: [], words: '' }, 'Never twice');
+  const two = await makeFirstPapers(open, 'ابتدائي', '2027-01-10', ask);
+  assert.equal(two.made[1].fields.rows[3].subject, 'صورة أمر الأداء رقم (500111 /2026).', 'No result is claimed'); assert.match(two.words, /ما قُضي به في أمر الأداء/);
+  assert.match((await makeFirstPapers(batch, 'ابتدائي', '2027-01-10', ask)).words, /أكمل: تاريخ رفض الأمر\./);
+  const none = await makeFirstPapers(wrong, 'ابتدائي', '2027-01-10', ask);
+  assert.equal(none.made.length, 2); assert.match(none.words, /لا يوجد في التحصيل/);
+  assert.deepEqual((await makeFirstPapers(appeal, 'استئناف', '2027-01-10', ask)).made.map(p => p.kind), ['note']);
+  assert.ok(!orderRows([{ ...(await ask('first_sitting', { caseId: 'fs-1' })).orders[0] }], 'تظلم من امر اداء').some(r => /بالرفض/.test(r.subject)), 'An objection is to a granted order');
+  const s = (date, decision, followup = '', id = date + decision) => ({ id, kind: 'جلسة', date, decision, followup, text: decision });
+  assert.equal(firstSittingDate([], s('2026-12-23', 'أول جلسة', '2027-01-10'), '2026-12-23'), '2027-01-10');
+  assert.equal(firstSittingDate([], s('2027-01-10', 'تأجيل إداري', '2027-02-10'), '2026-12-23'), '2027-01-10');
+  assert.equal(firstSittingDate([], s('2026-12-23', 'تأجيل للإعلان', '2027-01-10'), '2026-12-23'), '', 'Held already: the next is the second');
+  assert.equal(firstSittingDate([s('2026-01-01', 'أول جلسة')], s('2026-12-23', 'أول جلسة', '2027-01-10'), '2026-12-23'), '');
+  assert.equal(firstSittingDate([s('2026-01-01', 'صدور الحكم')], s('2026-12-23', 'أول جلسة استئناف', '2027-01-10'), '2026-12-23'), '2027-01-10');
+}
 await db.close();
 console.log('Passed «تحضير الملفات»: notes sent straight to the secretaries\' print list by anyone on the case, approver and reviewer chosen by the writer while a draft, papers approved, returned with a reason, reviewed, printed by the secretaries, reopened when changed after printing, re-assigned by the owner; advisors hand their work over only once the other confirms, and the staff page keeps each account\'s own access.');

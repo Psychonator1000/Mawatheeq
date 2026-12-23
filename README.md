@@ -12,7 +12,7 @@ The Cloudflare Pages deployment and sign-in screen are verified. The shared Supa
 
 Share the app link. Approved members see and edit the same office records from any device. Accounts are provisioned privately; there is no public registration. The password is checked on the server and is never included in the source.
 
-The «Publish» GitHub Actions workflow checks and builds every update on `main`, then publishes it to Cloudflare Pages automatically. Pull requests run the checks without publishing.
+The «Publish» GitHub Actions workflow type-checks and builds every update on `main`, then publishes it to Cloudflare Pages automatically. Lint and all the tests are run before pushing, not again there. Pull requests build without publishing.
 
 The owner requires a free-only setup: a private repository within GitHub's free build minutes, Cloudflare Pages' free plan, and the Supabase Free plan. Do not purchase domains, upgrade plans, or add paid services. Free quotas and inactivity restrictions can limit availability; see the setup guide.
 
@@ -102,7 +102,7 @@ OCR results require review before Word generation. Low-quality pages and missing
 - `lib/pdf-reader.ts` and `lib/document-fields.ts` — PDF/OCR extraction.
 - `lib/document-tools.ts` — Word generation.
 - `supabase/migrations/` — database functions, grants, and access policies.
-- `.github/workflows/pages.yml` — validation and automatic deployment.
+- `.github/workflows/pages.yml` — build and automatic deployment.
 - `docs/PROJECT_RULES.md` — standing update and data-handling workflow.
 
 ### Case categories and client profiles

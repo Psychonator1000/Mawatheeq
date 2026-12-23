@@ -1,6 +1,7 @@
 import {Children,createContext,isValidElement,lazy,Suspense,useContext,useMemo,useState} from 'react';
 import {Printer,Plus,Save,ArrowUpLeft,AlertTriangle,FileSignature,CheckCircle2} from 'lucide-react';
 import {toast} from 'sonner';
+import {firstPapers} from '@/lib/first-papers';
 import {type CaseRecord,type Procedure,type Rules,ADMIN_STATUSES,DEFAULT_RULES,emptyCase,formatDate,todayISO,daysBetween,caseCode,caseState} from '@/lib/domain';
 import {splitCircuit} from '@/lib/circuits';
 import {currentLevel,LEVEL_TITLE} from '@/lib/case-stages';
@@ -397,7 +398,7 @@ function FileDialog({c,p,onClose}:{c:CaseRecord;p:Props;onClose:()=>void}){
  async function file(){
   if(!first){toast.error('أدخل موعد الجلسة الأولى.');return}
   setBusy(true);try{const proc={id:crypto.randomUUID(),date:filed,kind:'قيد الدعوى',court,text:'قيد الدعوى'+(caseNumber?' رقم '+caseNumber:''),followup:first,recordedBy:p.printedBy,source:'إدخال يدوي'};
-   p.onSaved(await saveCase({...c,workflow:'',caseNumber,autoNumber,court,procedures:[...c.procedures,proc]},p.clients));toast.success(`قُيدت الدعوى ${ref(c)} وأُضيفت الجلسة الأولى إلى الرول`);onClose()}catch(e){toast.error((e as Error).message)}finally{setBusy(false)}
+   p.onSaved(await saveCase({...c,workflow:'',caseNumber,autoNumber,court,procedures:[...c.procedures,proc]},p.clients));toast.success(`قُيدت الدعوى ${ref(c)} وأُضيفت الجلسة الأولى إلى الرول`);void firstPapers(c.id,first,true);onClose()}catch(e){toast.error((e as Error).message)}finally{setBusy(false)}
  }
  return <EditorDialog title={'قيد الدعوى '+ref(c)} description="بعد القيد تنتقل القضية إلى سجل القضايا، وتظهر جلستها الأولى في الرول وترحيل الجلسات." busy={busy} onClose={onClose}>
   <div className="form-grid"><Field label="رقم القضية" value={caseNumber} onChange={setCaseNumber}/><Field label="الرقم الآلي" value={autoNumber} onChange={setAutoNumber}/><Field label="المحكمة" value={court} onChange={setCourt}/><DateField label="تاريخ القيد" value={filed} onChange={setFiled}/><DateField label="موعد الجلسة الأولى" value={first} onChange={setFirst}/></div>

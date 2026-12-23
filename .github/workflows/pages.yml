@@ -27,45 +27,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run check
-      - run: pnpm run lint
-      - run: pnpm run test:domain
-      - run: pnpm run test:browse
-      - run: pnpm run test:clients
-      - run: pnpm run test:excel
-      - run: pnpm run test:pdf
-      - run: pnpm run test:shared
-      - run: pnpm run test:local-auth
-      - run: pnpm run test:office
-      - run: pnpm run test:chat
-      - run: pnpm run test:permissions
-      - run: pnpm run test:departments
-      - run: pnpm run test:comments
-      - run: pnpm run test:attendance
-      - run: pnpm run test:tools
-      - run: pnpm run test:files
-      - name: Install isolated browser test dependency
-        run: npm install --prefix "$RUNNER_TEMP/office-browser" --no-save --package-lock=false --ignore-scripts playwright@1.62.1
-      - name: Test office workflows in Chrome
-        env:
-          PLAYWRIGHT_MODULES_PATH: ${{ runner.temp }}/office-browser/node_modules
-          PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: /usr/bin/google-chrome
-          OFFICE_TEST_ARTIFACTS: ${{ runner.temp }}/office-ui
-        run: |
-          pnpm run dev --host 127.0.0.1 --port 4175 > "$RUNNER_TEMP/office-vite.log" 2>&1 &
-          node -e 'async function ready(){for(let i=0;i<30;i++){try{if((await fetch("http://127.0.0.1:4175/Mawatheeq/")).ok)return}catch{}await new Promise(r=>setTimeout(r,1000))}process.exit(1)}ready()'
-          node scripts/verify-office-ui.mjs
-          node scripts/verify-workspaces-ui.mjs
-          node scripts/verify-tools-ui.mjs
-          node scripts/verify-attendance-ui.mjs
-          node scripts/verify-case-desk-ui.mjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: office-ui-diagnostics
-          retention-days: 1
-          path: |
-            ${{ runner.temp }}/office-ui
-            ${{ runner.temp }}/office-vite.log
+      # The full check (lint, every test, the browser tests) runs before each push, not again here (owner, 23 December 2026:
+      # the repeated checks took 15 of this job's 17 minutes and used up the month's 2,000 free ones).
       # The site lives on Cloudflare Pages (owner, 16–17 November 2026: private repository, free hosting), built for the
       # root of its own address and published when the repository holds the office's two Cloudflare secrets; the key reaches the
       # publishing step only. GitHub's own hosting, which needs a public repository, is no longer used.

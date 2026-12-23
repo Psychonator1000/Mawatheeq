@@ -84,7 +84,7 @@ async function wireFixture(ctx){
    try{const r=await rpc('mawatheeq_chat_request',[body.sessionToken,upload?'file_upload':'file_download',JSON.stringify(upload?{conversationId:body.conversationId,name:body.name,size:body.size,mime:body.mime}:{path:body.path})]);
     return route.fulfill({json:upload?{path:r.path,token:'synthetic'}:{path:r.path,url:'https://office-fixture.supabase.co/storage/v1/object/sign/mawatheeq-chat/'+r.path+'?token=synthetic'}})}
    catch(e){return route.fulfill({json:{error:e.message}})}}
-  if(!['mawatheeq_local_login','mawatheeq_appearance_request','mawatheeq_ticket_request','mawatheeq_passkey_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_department_request','mawatheeq_finance_request','mawatheeq_comment_request','mawatheeq_chat_request','mawatheeq_case_file_request','mawatheeq_announcement_request','mawatheeq_case_delete_request','mawatheeq_contract_request','mawatheeq_assistant_request','mawatheeq_files_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
+  if(!['mawatheeq_local_login','mawatheeq_appearance_request','mawatheeq_ticket_request','mawatheeq_passkey_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_paper_request','mawatheeq_department_request','mawatheeq_finance_request','mawatheeq_comment_request','mawatheeq_chat_request','mawatheeq_case_file_request','mawatheeq_announcement_request','mawatheeq_case_delete_request','mawatheeq_contract_request','mawatheeq_assistant_request','mawatheeq_files_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
   const args=name==='mawatheeq_local_login'?[body.p_username,body.p_password]:[body.p_token,body.p_action,JSON.stringify(body.p_data||{})];
   try{await route.fulfill({json:await rpc(name,args)})}catch(e){await route.fulfill({status:400,json:{message:e.message,code:e.code||'P0001'}})}
  });
@@ -370,6 +370,24 @@ await page.keyboard.press('Escape');await lv.waitFor({state:'hidden'});
  await page.getByRole('button',{name:/^يوم رول الجلسات/}).click();await page.locator('.date-popover').getByRole('button',{name:'اليوم',exact:true}).click();
  await page.locator('.work-desk-filters').screenshot({path:artifacts+'/work-filters.png'});await page.getByRole('button',{name:/طباعة رول الجلسات/}).click();const roll=await page.evaluate(()=>window.__printed);
  assert.ok(roll.includes('رول الجلسات')&&roll.includes('TOOL-1')&&roll.includes('10:30'),'The roll lists the day\'s hearings');}
+// The first sitting's note and bundle make themselves (owner, 23 December 2026), the bundle from the claim's refused order.
+{const was=(await rpc('mawatheeq_local_request',[login.token,'cases_page','{"offset":0}'])).find(c=>c.id==='tools-case-0'),asWas={...was.payload,id:was.id};
+ await db.exec('reset role');await db.query("insert into mawatheeq_private.department_records(id,workspace,kind,payload,created_by,updated_by) select gen_random_uuid(),'collections','file',$1,id,id from mawatheeq_private.accounts where username='tools_owner'",
+  [JSON.stringify({company:'شركة أدوات تجريبية',account:'7654321',defendant:'خصم الأدوات 0',amount:'708.440',phone:'99990000',orderNumber:'500111/2026',demandDate:'2026-03-31',statementDate:'',rejectedDate:'2026-12-01',evidence:[]})]);await db.exec('set role anon');
+ await rpc('mawatheeq_local_request',[login.token,'save_case',JSON.stringify({case:{...asWas,revision:was.revision,subject:'مطالبه بمبلغ708.440د.ك7654321',procedures:[]}})]);
+ await page.reload();await page.waitForTimeout(1500);
+ await page.keyboard.press('Control+k');const qs=page.getByRole('dialog',{name:'بحث سريع'});await qs.getByRole('combobox').fill('TOOL-0');await qs.getByRole('option',{name:/TOOL-0/}).first().click();
+ const fw=page.locator('[data-record-window]');await fw.locator('.case-pin').getByText('TOOL-0',{exact:true}).waitFor();await fw.locator('.case-quick').getByRole('button',{name:/تسجيل جلسة/}).click();
+ await fw.getByRole('combobox',{name:'قرار الجلسة'}).click();await page.getByRole('option',{name:'أول جلسة',exact:true}).click();
+ await fw.getByRole('button',{name:/^موعد الجلسة التالية/}).click();await page.locator('.date-popover').getByRole('button',{name:'اليوم',exact:true}).click();await fw.getByRole('button',{name:'تسجيل الجلسة'}).click();
+ await page.getByText('أُنشئت نوتة الجلسة الأولى وحافظتها من أمر الأداء. أكمل: تاريخ كشف الحساب.').waitFor();await page.screenshot({path:artifacts+'/first-sitting.png'});
+ await fw.getByRole('tab',{name:/حافظة مستندات/}).click();await fw.getByLabel('موضوع المستند 4',{exact:true}).waitFor();
+ assert.match(await fw.getByLabel('موضوع المستند 4',{exact:true}).inputValue(),/500111 \/2026\) والذي قضي فيه بالرفض/);assert.match(await fw.getByLabel('موضوع المستند 2',{exact:true}).inputValue(),/440\/708 د\.ك/);
+ await page.screenshot({path:artifacts+'/first-bundle.png'});await page.keyboard.press('Escape');await fw.waitFor({state:'hidden'});
+ // Put back as it was, for what follows.
+ await db.exec('reset role');await db.exec("delete from mawatheeq_private.case_papers where case_id='tools-case-0';delete from mawatheeq_private.work_changes where work_id in (select id from mawatheeq_private.work_items where payload->>'caseId'='tools-case-0' and payload->>'kind'='hearing' and created_at>now()-interval '3 minutes');delete from mawatheeq_private.department_records where payload->>'account'='7654321';delete from mawatheeq_private.work_items where payload->>'caseId'='tools-case-0' and payload->>'kind'='hearing' and created_at>now()-interval '3 minutes'");await db.exec('set role anon');
+ const now=(await rpc('mawatheeq_local_request',[login.token,'cases_page','{"offset":0}'])).find(c=>c.id==='tools-case-0');await rpc('mawatheeq_local_request',[login.token,'save_case',JSON.stringify({case:{...asWas,revision:now.revision}})]);
+ await page.reload();await page.waitForTimeout(1500);}
 // An admin can correct a recorded session (its next hearing follows) or delete it (cancelling the hearing it scheduled).
 {await page.keyboard.press('Control+k');const qs=page.getByRole('dialog',{name:'بحث سريع'});await qs.getByRole('combobox').fill('TOOL-1');await qs.getByRole('option',{name:/TOOL-1/}).first().click();
  const sw=page.locator('[data-record-window]');await sw.locator('.case-pin').getByText('TOOL-1',{exact:true}).waitFor();
