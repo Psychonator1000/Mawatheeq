@@ -693,6 +693,9 @@ try{
   await far.addInitScript(`delete window.showDirectoryPicker;delete Window.prototype.showDirectoryPicker;window.__mawatheeqFilesHelper='http://127.0.0.1:9';`);
   await far.goto(base);await far.getByRole('heading',{name:'اختر مساحة عملك',exact:true}).waitFor();await far.getByRole('button',{name:'فتح الملفات',exact:true}).click();
   await far.getByText('عن بُعد: جهاز مكتب الكويت').waitFor({timeout:30000});
+  // The files program can be downloaded from here too, with where it is to be installed.
+  {const get=far.getByRole('link',{name:'تنزيل برنامج الملفات',exact:true});assert.match(await get.getAttribute('href'),/helper\/mawatheeq-files-setup\.cmd$/);assert.match(await get.getAttribute('title'),/«جهاز مكتب الكويت» نفسه/);
+   await far.screenshot({path:artifacts+'/file-room-far-download.png'});}
   // Both scans are in a case by now: the inbox shows them under «في الوارد» (all), not among those still to place.
   await far.getByRole('button',{name:/^في الوارد/}).first().click({timeout:30000});await far.getByRole('list',{name:'ملفات الوارد'}).getByText('scan-0001.pdf').click({timeout:30000});await far.locator('iframe.file-preview').waitFor({timeout:30000});
   // A scan named from there (owner, 16 November 2026: «can't make me do it in egypt's side?»): this Chrome renames it.

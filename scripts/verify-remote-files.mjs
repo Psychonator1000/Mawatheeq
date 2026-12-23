@@ -9,8 +9,14 @@ import path from 'node:path';
 import http from 'node:http';
 import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
-import { createFilesServer, CHUNK } from '../public/helper/mawatheeq-files.mjs';
-import { remoteStore, filesIn, folderSummaries, dailyCounts, autoDaily, dayParts, findOrderPdfs, endsWithCode, keptCopy, keepsFromAfar, batchesFromAfar, runBatch } from '../lib/file-room.ts';
+import { createFilesServer, CHUNK, VERSION } from '../public/helper/mawatheeq-files.mjs';
+import { remoteStore, filesIn, folderSummaries, dailyCounts, autoDaily, dayParts, findOrderPdfs, endsWithCode, keptCopy, keepsFromAfar, batchesFromAfar, runBatch, helperAdvice, HELPER_VERSION } from '../lib/file-room.ts';
+
+// The download offered from another branch names the program's own version, and says which computer it is for.
+assert.equal(HELPER_VERSION, VERSION);
+assert.match(helperAdvice({ name: 'جهاز المكتب', version: '1.6.1' }), /1\.6\.1، والأحدث/);
+assert.match(helperAdvice({ name: 'جهاز المكتب', version: VERSION }), /هو الأحدث/);
+assert.match(helperAdvice({ name: 'جهاز المكتب', version: 'browser' }), /نفسه، لا على هذا الجهاز\.$/);
 
 // A scan's copy under Mawatheeq's name is told by its size, and by its time when two scans of the day are the same size.
 {const scan = (name, size, modified) => ({ name, size, modified, root: 'daily', dir: ['1-1-2027'] }), copy = (name, size, modified) => ({ ...scan(name, size, modified), dir: ['1-1-2027', 'مواثيق'] });

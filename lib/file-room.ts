@@ -259,6 +259,13 @@ export const helperBase = () => given().__mawatheeqFilesHelper || 'http://127.0.
 /** The whole files program from one download (owner, 16 December 2026: «turn it into an app with a ui so I can download it
  *  from my webapp»): it fetches Node.js and the program, starts it with Windows and opens its own window. */
 export const HELPER_SETUP = 'helper/mawatheeq-files-setup.cmd';
+/** The version that download installs (kept equal to the program's own `VERSION` by verify-remote-files). */
+export const HELPER_VERSION = '1.8.0';
+/** What the download button says from another branch: where it is to be installed, and whether that computer's is older. */
+export function helperAdvice(bridge: Pick<Bridge, 'name' | 'version'>) {
+  const v = String(bridge.version || ''), where = `ثبّته على «${bridge.name}» نفسه، لا على هذا الجهاز.`;
+  return !/^\d/.test(v) ? where : v === HELPER_VERSION ? `${where} الإصدار الذي عليه هو الأحدث (${v}).` : `${where} الإصدار الذي عليه ${v}، والأحدث ${HELPER_VERSION}.`;
+}
 export const HELPER_FILES = ['helper/mawatheeq-files.mjs', 'helper/start-mawatheeq-files.bat'];
 /**
  * «برنامج الملفات» for good on the office PC that stays on (owner, 23 November 2026: «a permanent free solution …
