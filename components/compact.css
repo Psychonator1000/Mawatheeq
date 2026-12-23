@@ -2304,7 +2304,9 @@ button.explore-row{all:unset;box-sizing:border-box;width:100%;cursor:pointer;dis
 .asst-list>.asst-note{margin:4px 6px}.asst-list .asst-groups li{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,2fr) 60px auto;gap:12px;align-items:center;padding:6px;font-size:13.5px}
 .asst-groups li>i{height:6px;border-radius:3px;background:var(--muted);overflow:hidden}.asst-groups li>i>i{display:block;height:100%;border-radius:3px;background:var(--brand)}
 @media(max-width:700px){.asst-list li button{grid-template-columns:52px minmax(0,1fr) minmax(0,1fr);gap:2px 8px}.asst-list li button small{grid-column:2/-1}.asst-list li button small:empty{display:none}}
-.asst-answer.waiting{display:flex;gap:6px;padding:26px 24px}.asst-answer.waiting i{width:7px;height:7px;border-radius:50%;background:var(--brand);opacity:.25;animation:asst-pulse 1.2s ease-in-out infinite}
+.typed{cursor:default}.typed.on{cursor:pointer}.typed-rest{visibility:hidden}.typed p{margin:0}.typed p+p{margin-top:12px}.typed-caret{display:inline-block;width:2px;height:1.05em;margin-inline:2px;vertical-align:-.16em;background:var(--brand);animation:typed-blink 1s steps(2,jump-none) infinite}@keyframes typed-blink{to{opacity:0}}
+.typed-wait{margin:0;margin-inline-start:8px;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted-foreground);font-size:14px;line-height:1.5}
+.asst-answer.waiting{display:flex;align-items:center;gap:6px;padding:26px 24px}.asst-answer.waiting i{width:7px;height:7px;border-radius:50%;background:var(--brand);opacity:.25;animation:asst-pulse 1.2s ease-in-out infinite}
 .asst-answer.waiting i:nth-child(2){animation-delay:.2s}.asst-answer.waiting i:nth-child(3){animation-delay:.4s}
 .asst-open{margin-top:14px;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--brand);color:var(--brand);background:none;border-radius:999px;padding:5px 14px;font-size:13px;font-weight:600}.asst-open:hover{background:var(--brand);color:#fff8ee}
 .asst-earlier{font-size:13px;color:var(--muted-foreground)}.asst-earlier summary{cursor:pointer;margin-bottom:8px}

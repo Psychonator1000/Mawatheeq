@@ -18,10 +18,11 @@ import {canSee,effectiveView,itemGranted} from '@/lib/view-map';
 import {departmentPages,type CollectionRecord} from '@/lib/departments';
 import {missingFieldKeys,COLLECTION_LABELS} from '@/lib/collection-documents';
 import {lookupGuide,needsLookup,smallTalk,planFacts,planList,planTitle,readPlan,type Found,type Spec} from '@/lib/assistant-plan';
+import {TypedText,WaitingLines} from '@/components/typed-text';
 import {openWorkspace,requestOpen} from '@/lib/open-record';
 import {ABSENT_EN,isEnglish,LAW_NAME_EN} from '@/lib/law-english';
 import {caseLaws as lawsForCase,type CaseForLaws} from '@/lib/case-laws';
-import {checkAnswer,findLaw,inArabic,lawFacts,loadLaws,shortName,type Hit,type LawAnswer,type LawBook} from '@/lib/law-library';
+import {articleName,checkAnswer,findLaw,inArabic,lawFacts,loadLaws,shortName,type Hit,type LawAnswer,type LawBook} from '@/lib/law-library';
 import {saveBlob} from './shared';
 import {LawCards,LawLibrary} from './law-library';
 
@@ -156,6 +157,8 @@ export default function Assistant(){
  const last=useRef<{question:string;lookup:Spec}|null>(null);
  /** The last question with what it was answered from, for the ones that speak of it. */
  const carry=useRef<{question:string;facts:Record<string,unknown>;shown:AnswerList[]}|null>(null),[caseLaws,setLaws]=useState<LawAnswer|null>(null);
+ // What was sent and is being read, shown while the answer is awaited; and whether the answer has just come.
+ const [reading,setReading]=useState<string[]>([]),[fresh,setFresh]=useState(false),typedOut=useCallback(()=>setFresh(false),[setFresh]);
  const [whole,setWhole]=useState('');
  const [lists,setLists]=useState<AnswerList[]>([]);
  const [book,setBook]=useState<LawBook|null>(null),[bookError,setBookError]=useState(''),[local,setLocal]=useState(''),[matched,setMatched]=useState(''),[browse,setBrowse]=useState<{law?:string;k?:string}|null>(null);
@@ -180,7 +183,7 @@ export default function Assistant(){
   const before=(state?.messages||[]).filter(m=>m.role==='user').map(m=>m.text).reverse(),said0=(state?.messages||[]).filter(m=>m.role==='assistant').pop()?.text||'';
   // «Try again» is the question before it, asked once more.
   const question=followUp(typed)==='again'?carry.current?.question||before.find(x=>followUp(x)!=='again')||typed:typed,back=followUp(question);
-  setBusy(true);setText('');setTiles([]);setLists([]);setMatched('');setBrowse(null);setLaws(null);setLocal(question);
+  setBusy(true);setText('');setTiles([]);setLists([]);setMatched('');setBrowse(null);setLaws(null);setLocal(question);setReading([]);setFresh(true);
   // The work shown as it goes (owner, 21 December 2026): each step, then what was gathered, then the writing.
   const online=!!state?.online,eng=isEnglish(question),t=(ar:string,en:string)=>eng?en:ar;
   const step=(label:string)=>setSteps(l=>[...l.map(x=>({...x,done:true})),{label,done:false}]);
@@ -237,6 +240,8 @@ export default function Assistant(){
    if(!online||manyLaws(law)&&!shown.length)return;
    setState(s=>s&&{...s,messages:[...s.messages,{role:'user',text:question}]});
    if(laws&&found.length)facts['نصوص القوانين']=lawFacts(laws,found);
+   setReading([...stories.slice(0,3).map(s=>t(`قراءة سجل القضية ${s.code||''}: ${s.client||''}`,`Reading the record of case ${s.code||''}: ${s.client||''}`)),
+    ...(!stories.length?shown.slice(0,3).map(l=>t(`قراءة ${labelIn(eng,l.title)}`,`Reading ${labelIn(eng,l.title)}`)):[]),...found.slice(0,6).map(h=>t('قراءة ','Reading ')+articleName(h.article)+' · '+h.law.short),t('كتابة الإجابة…','Writing the answer…')]);
    step(t('إرسال السؤال إلى جهاز المساعد','Sending the question'));
    const said=askedLanguage(question),reply=said||(eng?'en':'ar'),one=aboutOne(shown)||stories.length>0;
    const context={today,...(reply==='en'?{lang:'en'}:eng?{lang:'ar'}:{}),...(one&&asksStory(question)&&!lawsOfCase&&back!=='restate'?{story:'yes'}:{}),...(back!=='restate'&&(found.length&&!lawsOfCase||shown.length&&!one)?{brief:'yes'}:{}),...(hello||one||found.length||back==='restate'||facts['نتيجة البحث']?{fresh:'yes'}:{}),note:'total هو عدد كل القضايا المطابقة، وcases ما أُرسل منها فقط. إن كان total أكبر فاذكر العدد واقترح فتح الصفحة. added هو تاريخ إضافة القضية إلى مواثيق؛ إن طُلبت أحدث القضايا فهي المرسلة. withExperts=true تعني أن القضية كانت لدى الخبراء. اذكر القضايا بأكوادها وتواريخها مما في facts.'+' انقل كل رقم ومبلغ كما هو في facts بالحرف: 421.500 تبقى 421.500 (الفاصلة بعدها فلوس)، ولا تضف علامة % ليست فيها.'
@@ -345,7 +350,7 @@ export default function Assistant(){
        {l.groups&&<ul className="asst-groups">{l.groups.map(g=><li key={g.name}><span dir="auto">{g.name==='—'?t('غير محدد','Not set'):g.name}</span><i><i style={{width:Math.max(1,g.count/Math.max(...l.groups!.map(x=>x.count))*100)+'%'}}/></i><b>{g.count.toLocaleString('en-US')}</b>{g.sum&&<small dir="ltr">{g.sum}</small>}</li>)}</ul>}
        {l.groups&&(l.groupCount||0)>l.groups.length&&<p className="asst-note">{t(`أول ${l.groups.length} من ${l.groupCount}`,`First ${l.groups.length} of ${l.groupCount}`)}</p>}
        <ul>{l.rows.map((r,i)=><li key={r.id||i}><button type="button" disabled={!r.id} onClick={()=>{setOpen(false);openWorkspace('legal');requestOpen({type:'case',id:r.id})}}><b dir="ltr">{r.code||'—'}</b><span dir="auto">{r.client||'—'}</span><span dir="auto">{r.opponent||'—'}</span><small dir="auto">{r.place}</small><small dir="ltr">{r.when}</small></button></li>)}</ul></section>)}
-      {(busy&&(!!state?.online||!law))||answer&&!(lists.some(l=>l.total>0)&&!aboutOne(lists)&&saysNothing(answer.text))?<article className={'asst-answer'+(busy?' waiting':'')}>{busy||!answer?<><i/><i/><i/></>:<>{(brief||answer.text).split(/\n\s*\n/).map((x,i)=><p key={i} dir="auto">{x}</p>)}{brief&&<button type="button" className="asst-open" onClick={()=>setWhole(answer.text)}>{t('عرض الإجابة كاملة','Show the whole answer')}</button>}
+      {(busy&&(!!state?.online||!law))||answer&&!(lists.some(l=>l.total>0)&&!aboutOne(lists)&&saysNothing(answer.text))?<article className={'asst-answer'+(busy?' waiting':'')}>{busy||!answer?<><i/><i/><i/>{busy&&<WaitingLines key={reading.join()} lines={reading.length?reading:[(steps[steps.length-1]?.label||'')+'…']}/>}</>:<><TypedText key={answer.at||answer.text} text={brief||answer.text} animate={fresh&&!whole} onDone={typedOut}/>{brief&&<button type="button" className="asst-open" onClick={()=>setWhole(answer.text)}>{t('عرض الإجابة كاملة','Show the whole answer')}</button>}
         {!!check?.foreign.length&&<p className="asst-warn" dir="auto">{t(`ذكرت الإجابة المادة ${check.foreign.join('، ')} وليست في النصوص المرفقة أدناه. راجعها قبل الاعتماد عليها.`,`The answer names article ${check.foreign.join(', ')}, which is not among the texts below. Check it before relying on it.`)}</p>}
         {check?.misquoted&&<p className="asst-warn" dir="auto">{t('في الإجابة عبارة بين علامتي تنصيص ليست مطابقة لنص المواد أدناه. اعتمد على النص نفسه.','The answer quotes words that are not in the articles below. Rely on the text itself.')}</p>}
         {answer.open&&!(aboutOne(lists)&&lists[0].total===1)&&openBtn(answer.open)}</>}</article>
