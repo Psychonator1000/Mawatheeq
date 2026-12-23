@@ -123,8 +123,14 @@ try {
   // Wafi's case folders inside the scanner's share come in one question too, folders and loose papers alike.
   {const d = path.join(roots.inbox, ...WAFI_DIR); fs.mkdirSync(path.join(d, '1015'), { recursive: true });
    fs.writeFileSync(path.join(d, '1015', 'م قرار كود 1015.pdf'), '%PDF-1.4 wafi'); fs.writeFileSync(path.join(d, 'م نوتة كود 1015.pdf'), '%PDF-1.4 loose');
-   const n = await lists(), part = await casePart(store, 'wafi', { code: 'WS-1', wafi: '1015' });
-   assert.deepEqual(part.files.map(f => f.name).sort(), ['م قرار كود 1015.pdf', 'م نوتة كود 1015.pdf']); assert.equal(await lists() - n, 1);
+   fs.mkdirSync(path.join(d, '2000')); fs.writeFileSync(path.join(d, '2000', 'م قرار كود 2000.pdf'), '%PDF-1.4 other');
+   // One case asks for its own folder and the names around it, never for what lies in every other folder (owner, 23
+   // December 2026: «it takes that long?»), and its folder shows as soon as it arrives.
+   const n = await lists(), first = [], part = await casePart(store, 'wafi', { code: 'WS-1', wafi: '1015' }, false, p => first.push(p.files.map(f => f.name)));
+   assert.deepEqual(part.files.map(f => f.name).sort(), ['م قرار كود 1015.pdf', 'م نوتة كود 1015.pdf']); assert.equal(await lists() - n, 2);
+   await db.exec('reset role'); assert.deepEqual((await db.query("select depth from mawatheeq_private.file_requests where kind='list' order by created_at desc limit 2")).rows.map(r => r.depth), [0, 0]); await db.exec('set role anon');
+   assert.ok(first.every(f => f.join() === 'م قرار كود 1015.pdf'));
+   assert.deepEqual((await store.now('inbox', [...WAFI_DIR, '2000'])).map(e => e.name), ['م قرار كود 2000.pdf']);
    assert.equal(await (await store.read('inbox', [...part.files[0].dir, part.files[0].name])).text().then(t => t.startsWith('%PDF')), true);
    fs.rmSync(path.join(roots.inbox, WAFI_DIR[0]), { recursive: true });}
   const days = await dailyCounts(store);

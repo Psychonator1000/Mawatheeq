@@ -6,9 +6,10 @@ import {caseFileRequest,fileRequest,filesRequest} from '@/lib/local-auth';
 import {formatSize,guessCategory,type CaseFile} from '@/lib/case-files';
 import {normalizeSearch} from '@/lib/case-browse';
 import type {FileItem,Store} from '@/lib/file-room';
-import {PLACE,placeOf,type CasePart} from '@/lib/case-folders';
+import {PLACE,placeOf,type CasePart,type Home} from '@/lib/case-folders';
 
-type State={step:'looking'}|{step:'away'}|{step:'found';folders:string[];wafiFolders:string[];wafi:'reading'|'read'|'missing';files:FileItem[]};
+type State={step:'looking'}|{step:'away'}|{step:'found';folders:string[];jasim:Reading;wafi:Reading;files:FileItem[]};
+type Reading='reading'|'read'|'missing';
 type Kind='pdf'|'image'|'word'|'excel'|'text'|'other';
 type Shown={item:FileItem;kind:Kind;url?:string;blob?:Blob;rows?:string[][];sheets?:string[];sheet?:number;text?:string;error?:string;loading?:boolean;read?:(i:number)=>string[][]};
 
@@ -40,12 +41,16 @@ export default function CaseShareFolder({caseId,code,wafi,autoNumber,caseNumber,
    setStore(s);
    // Al Jasim's folder and Wafi's, each shown as soon as it is read, in one list (lib/case-folders.ts).
    const {casePart}=await import('@/lib/case-folders'),keys={code,wafi,autoNumber,caseNumber},none:CasePart={folders:[],files:[]};
-   let jasim:CasePart|null=null,other:CasePart|'missing'|null=null;
-   const show=()=>{if(!live||!jasim)return;const w=other&&other!=='missing'?other:none;
-    const files=[...jasim.files,...w.files].sort((a,b)=>b.modified-a.modified||a.name.localeCompare(b.name,'ar'));
-    setState({step:'found',folders:jasim.folders,wafiFolders:w.folders,wafi:other===null?'reading':other==='missing'?'missing':'read',files})};
-   const second=casePart(s,'wafi',keys,round>0).catch(()=>'missing' as const).then(r=>{other=r;show()});
-   jasim=await casePart(s,'jasim',keys,round>0);show();await second;
+   // What came so far of each, and whether it is all of it.
+   const got:Record<Home,CasePart>={jasim:none,wafi:none},how:Record<Home,Reading>={jasim:'reading',wafi:'reading'};
+   const show=()=>{if(!live)return;
+    const files=[...got.jasim.files,...got.wafi.files].sort((a,b)=>b.modified-a.modified||a.name.localeCompare(b.name,'ar'));
+    setState({step:'found',folders:got.jasim.folders,jasim:how.jasim,wafi:how.wafi,files})};
+   show();
+   await Promise.all((['jasim','wafi'] as const).map(async h=>{
+    try{got[h]=await casePart(s,h,keys,round>0,p=>{got[h]=p;show()});how[h]='read'}catch{how[h]='missing'}
+    show()}));
+   if(how.jasim==='missing'&&how.wafi==='missing')throw new Error('away');
   })().catch(()=>{if(live)setState({step:'away'})});
   return()=>{live=false}},[code,wafi,autoNumber,caseNumber,round]);
  useEffect(()=>{if(state.step==='found')onCount?.(state.files.length)},[state,onCount]);
@@ -57,7 +62,9 @@ export default function CaseShareFolder({caseId,code,wafi,autoNumber,caseNumber,
  const counts=useMemo(()=>{const m=new Map<string,number>();for(const f of files){const c=guessCategory(f.name);m.set(c,(m.get(c)||0)+1)}return m},[files]);
  const list=useMemo(()=>{const q=normalizeSearch(query);return files.filter(f=>(!category||guessCategory(f.name)===category)&&(!q||normalizeSearch(f.name).includes(q)))},[files,category,query]);
  const many=state.step==='found'&&state.folders.length>1,wafiCount=files.filter(f=>placeOf(f)==='wafi').length,both=wafiCount>0;
- const writable=canEdit&&!!store?.writes&&!!store.write;
+ // Added into Al Jasim's folder, so not before it is known which one that is.
+ const writable=canEdit&&!!store?.writes&&!!store.write&&state.step==='found'&&state.jasim==='read';
+ const reading=state.step==='found'&&(state.jasim==='reading'||state.wafi==='reading');
  const target=state.step==='found'&&state.folders[0]?state.folders[0]:code.trim();
 
  async function open(item:FileItem){
@@ -113,11 +120,11 @@ export default function CaseShareFolder({caseId,code,wafi,autoNumber,caseNumber,
   onDragOver={writable?e=>{e.preventDefault();setDragging(true)}:undefined} onDragLeave={writable?e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setDragging(false)}:undefined}
   onDrop={writable?e=>{e.preventDefault();setDragging(false);if(e.dataTransfer.files.length)void add(e.dataTransfer.files)}:undefined}>
   <header className="share-folder-head"><HardDrive size={17} aria-hidden/><div><b>مستندات القضية</b>
-   <small>{state.step==='looking'?'جارٍ البحث في «ملفات القضايا»…':state.step==='away'?'لا يصل هذا الجهاز إلى مجلدات المكتب الآن':<>{state.folders.length?<bdi>ملفات القضايا / {state.folders.join('، ')}</bdi>:`لا يوجد بعد مجلد باسم الكود ${code||'—'} في «ملفات القضايا»`} · {files.length} {files.length===1?'ملف':'ملفات'}{wafiCount>0&&<> ({files.length-wafiCount} من الجاسم، {wafiCount} من الوافي)</>}
-    {state.wafi==='reading'?<> · <LoaderCircle className="spin" size={11}/> جارٍ قراءة مجلد الوافي…</>:state.wafi==='missing'?' · تعذرت قراءة مجلد الوافي':!wafi?' · لا كود وافي مسجل للقضية (ترقيم 2)':''}</>}</small></div>
+   <small>{state.step==='looking'?'جارٍ البحث في «ملفات القضايا»…':state.step==='away'?'لا يصل هذا الجهاز إلى مجلدات المكتب الآن':<>{state.folders.length?<bdi>ملفات القضايا / {state.folders.join('، ')}</bdi>:state.jasim==='reading'?'جارٍ قراءة مجلد الجاسم…':state.jasim==='missing'?'تعذرت قراءة مجلد الجاسم':`لا يوجد بعد مجلد باسم الكود ${code||'—'} في «ملفات القضايا»`} · {files.length} {files.length===1?'ملف':'ملفات'}{wafiCount>0&&<> ({files.length-wafiCount} من الجاسم، {wafiCount} من الوافي)</>}
+    {state.wafi==='reading'?' · جارٍ قراءة مجلد الوافي…':state.wafi==='missing'?' · تعذرت قراءة مجلد الوافي':!wafi?' · لا كود وافي مسجل للقضية (ترقيم 2)':''}</>}</small></div>
    {writable&&state.step==='found'&&<><button type="button" className="btn primary" disabled={!!adding} onClick={()=>picker.current?.click()}>{adding?<><LoaderCircle className="spin" size={15}/> جارٍ الحفظ…</>:<><Upload size={15}/> إضافة مستندات</>}</button>
     <input ref={picker} type="file" multiple hidden aria-label="اختيار ملفات للقضية" onChange={e=>{if(e.target.files)void add(e.target.files);e.target.value=''}}/></>}
-   <button type="button" className="icon-btn" title="إعادة البحث" aria-label="إعادة البحث في مجلدات المكتب" disabled={state.step==='looking'} onClick={()=>{setState({step:'looking'});setRound(r=>r+1)}}>{state.step==='looking'?<LoaderCircle className="spin" size={15}/>:<RefreshCw size={15}/>}</button></header>
+   <button type="button" className="icon-btn" title="إعادة البحث" aria-label="إعادة البحث في مجلدات المكتب" disabled={state.step==='looking'||reading} onClick={()=>{setState({step:'looking'});setRound(r=>r+1)}}>{state.step==='looking'||reading?<LoaderCircle className="spin" size={15}/>:<RefreshCw size={15}/>}</button></header>
   {state.step==='away'&&<p className="muted share-folder-note">شغّل «برنامج الملفات» على جهاز المكتب، أو اسمح بمجلداته من صفحة «الملفات»، ثم أعد البحث.</p>}
   {old.length>0&&<p className="share-folder-old" role="status"><b>{old.length} {old.length===1?'مستند قديم محفوظ':'مستندات قديمة محفوظة'} في قاعدة البيانات</b><span>تُنقل إلى مجلد القضية على الشبكة ثم تُحذف من قاعدة البيانات.</span>
    {writable&&state.step==='found'?<button type="button" className="btn" disabled={!!moving} onClick={()=>void moveOld()}>{moving?<><LoaderCircle className="spin" size={15}/> <bdi>{moving}</bdi></>:'نقلها إلى مجلد القضية'}</button>:<small className="muted">يتم النقل من جهاز يصل إلى مجلدات المكتب.</small>}</p>}
@@ -127,7 +134,7 @@ export default function CaseShareFolder({caseId,code,wafi,autoNumber,caseNumber,
     {counts.size>1&&<div className="case-files-cats" role="tablist" aria-label="أنواع المستندات">
      <button type="button" role="tab" aria-selected={!category} className={'chip'+(category?'':' active')} onClick={()=>setCategory('')}>الكل <b>{files.length}</b></button>
      {[...counts].sort((a,b)=>b[1]-a[1]).map(([c,n])=><button key={c} type="button" role="tab" aria-selected={category===c} className={'chip'+(category===c?' active':'')} onClick={()=>setCategory(category===c?'':c)}>{c} <b>{n}</b></button>)}</div>}
-    {!files.length?<p className="muted case-files-empty"><FolderOpen size={18}/> {state.wafi==='reading'?'جارٍ قراءة مجلد الوافي…':state.folders.length?'مجلد القضية فارغ.':'لا توجد مستندات للقضية بعد.'}{writable?' اسحب الملفات إلى هنا أو اضغط «إضافة مستندات».':''}</p>
+    {!files.length?<p className="muted case-files-empty"><FolderOpen size={18}/> {reading?'جارٍ قراءة مجلدات القضية…':state.folders.length?'مجلد القضية فارغ.':'لا توجد مستندات للقضية بعد.'}{writable&&!reading?' اسحب الملفات إلى هنا أو اضغط «إضافة مستندات».':''}</p>
     :!list.length?<p className="muted case-files-empty">لا توجد ملفات مطابقة.</p>
     :<ol>{list.map(x=>{const Icon=iconFor(x.name);return <li key={key(x)} className={shown&&key(shown.item)===key(x)?'on':''}>
      <button type="button" className="case-file-open" onClick={()=>void open(x)} aria-label={'عرض '+x.name}><Icon size={15}/><span><bdi>{x.name}</bdi><small>{day(x.modified)}{day(x.modified)?' · ':''}{formatSize(x.size)}{both&&<> · <i className={'file-place '+placeOf(x)}>{PLACE[placeOf(x)]}</i></>}{many&&x.root==='cases'?<> · <bdi>{x.dir.join('/')}</bdi></>:null}</small></span></button>

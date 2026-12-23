@@ -24,7 +24,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = '1.8.0';
+export const VERSION = '1.8.1';
 /** A piece of an answer sent to the server, and the largest file sent to another branch. */
 export const CHUNK = 768 * 1024, MAX_REMOTE_FILE = 50 * 1024 * 1024;
 /** The most moves, copies and renames one question from afar may carry (as the server allows). */
@@ -49,6 +49,12 @@ export function safePart(p) {
   return s;
 }
 /** «a/b/c» → ['a','b','c'], each part checked. */
+/** `job` for each of `items`, at most `n` at a time; what they gave, in the items' order. */
+async function together(items, n, job) {
+  const out = new Array(items.length); let next = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (next < items.length) { const i = next++; out[i] = await job(items[i]); } }));
+  return out;
+}
 export const parts = p => String(p || '').split('/').filter(x => x !== '').map(safePart);
 
 export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = DEFAULT_ORIGINS, log: say = () => {}, fetchImpl = globalThis.fetch, bridgeLoop = true,
@@ -85,13 +91,13 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
     return { app: 'mawatheeq-files', version: VERSION, home, started, roots, bridge: { on: !!config.bridge?.key, id: config.bridge?.id || '', state: bridge.state, error: bridge.error, name: bridge.name } };
   }
   async function list(key, rel) {
-    const dir = await inside(key, rel), out = [];
-    for (const e of await fsp.readdir(dir, { withFileTypes: true })) {
-      if (!e.isFile() && !e.isDirectory()) continue;
-      try { const s = await fsp.stat(path.join(dir, e.name)); out.push({ name: e.name, kind: e.isDirectory() ? 'dir' : 'file', size: e.isDirectory() ? 0 : s.size, modified: Math.round(s.mtimeMs) }); }
-      catch { /* Gone or unreadable: left out. */ }
-    }
-    return out;
+    const dir = await inside(key, rel), found = (await fsp.readdir(dir, { withFileTypes: true })).filter(e => e.isFile() || e.isDirectory());
+    // Several at a time (owner, 23 December 2026: «it takes that long?»): over a network share each answer is mostly
+    // waiting, and one after another a folder of thousands took most of a minute.
+    return (await together(found, 16, async e => {
+      try { const s = await fsp.stat(path.join(dir, e.name)); return { name: e.name, kind: e.isDirectory() ? 'dir' : 'file', size: e.isDirectory() ? 0 : s.size, modified: Math.round(s.mtimeMs) }; }
+      catch { return null; /* Gone or unreadable: left out. */ }
+    })).filter(Boolean);
   }
   /** Copies a file into a folder (made if needed). Never overwrites: the same name and size is «already there», otherwise «name (2).pdf». The original stays. */
   async function copy(from, to, name) {
@@ -220,9 +226,10 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
   async function tree(key, rel, depth, budget) {
     const entries = await list(key, rel);
     budget.n -= entries.length;
-    for (const e of entries) if (e.kind === 'dir' && depth > 0 && budget.n > 0 && !e.name.startsWith('.')) {
+    if (depth > 0) await together(entries.filter(e => e.kind === 'dir' && !e.name.startsWith('.')), 6, async e => {
+      if (budget.n <= 0) return;
       try { e.children = await tree(key, [...rel, e.name], depth - 1, budget); } catch { /* Unreadable: listed without. */ }
-    }
+    });
     return entries;
   }
   const problem = e => e.code === 'ENOENT' ? 'الملف أو المجلد غير موجود.' : e.code === 'EACCES' || e.code === 'EPERM' ? 'لا يملك جهاز المكتب إذن الوصول إلى هذا المسار.' : e.message;

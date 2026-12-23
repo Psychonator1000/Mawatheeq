@@ -81,13 +81,13 @@ assert.match(boot, /<Arguments>&quot;C:\\Mawatheeq\\Files\\start-hidden.vbs&quot
 // Updating over a copy its hidden runner brings back: taken as updated, with nothing asked; an older one is asked about.
 {
   const go = async (versions) => { let up = 0, asked = 0, killed = 0; const wait = async () => {};
-    const end = await replaceRunning({ want: '1.8.0', wait, listener: () => versions[up] ? '42' : '', kill: () => { killed++; up++; }, status: async () => ({ version: versions[up] }), ask: async () => { asked++; } });
+    const end = await replaceRunning({ want: '1.8.1', wait, listener: () => versions[up] ? '42' : '', kill: () => { killed++; up++; }, status: async () => ({ version: versions[up] }), ask: async () => { asked++; } });
     return { end, asked, killed }; };
-  assert.deepEqual(await go(['1.6.1', '1.8.0']), { end: 'updated', asked: 0, killed: 1 });
-  assert.deepEqual(await go(['1.8.0', '1.8.0']), { end: 'updated', asked: 0, killed: 1 });
+  assert.deepEqual(await go(['1.6.1', '1.8.1']), { end: 'updated', asked: 0, killed: 1 });
+  assert.deepEqual(await go(['1.8.1', '1.8.1']), { end: 'updated', asked: 0, killed: 1 });
   assert.deepEqual(await go(['1.6.1']), { end: 'stopped', asked: 0, killed: 1 });
   assert.deepEqual(await go([]), { end: 'stopped', asked: 0, killed: 0 });
-  assert.deepEqual(await go(['1.6.1', '1.6.1', '1.8.0']), { end: 'updated', asked: 1, killed: 2 });
+  assert.deepEqual(await go(['1.6.1', '1.6.1', '1.8.1']), { end: 'updated', asked: 1, killed: 2 });
 }
 const runner = runnerCmd('C:\\Program Files\\nodejs\\node.exe');
 assert.match(runner, /"C:\\Program Files\\nodejs\\node.exe" mawatheeq-files.mjs >> "C:\\Mawatheeq\\Files\\mawatheeq-files.log" 2>&1/);

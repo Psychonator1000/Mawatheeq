@@ -34,6 +34,11 @@ export interface Store {
   label(root: RootKey): string;
   list(root: RootKey, dir: string[]): Promise<Entry[]>;
   read(root: RootKey, path: string[]): Promise<Blob>;
+  /** From afar: only what lies in a folder itself, not inside its folders (a big folder in seconds, not minutes). The
+   *  last answer kept on this computer comes at once, and `newer` gives the one asked for behind it, null when the same. */
+  names?(root: RootKey, dir: string[], fresh?: boolean): Promise<{ entries: Entry[]; newer: Promise<Entry[] | null> }>;
+  /** From afar: one folder asked for now, whatever listing is kept. */
+  now?(root: RootKey, dir: string[]): Promise<Entry[]>;
   /** Copies a file into a folder (made if needed): the same name and size already there is not copied again; another file of that name gets «(2)». */
   copy(item: FileItem, root: RootKey, dir: string[], name: string): Promise<{ name: string; copied: boolean }>;
   /** Writes the app's hidden note (JSON) at the top of a root folder. */
@@ -262,7 +267,7 @@ export const helperBase = () => given().__mawatheeqFilesHelper || 'http://127.0.
  *  from my webapp»): it fetches Node.js and the program, starts it with Windows and opens its own window. */
 export const HELPER_SETUP = 'helper/mawatheeq-files-setup.cmd';
 /** The version that download installs (kept equal to the program's own `VERSION` by verify-remote-files). */
-export const HELPER_VERSION = '1.8.0';
+export const HELPER_VERSION = '1.8.1';
 /** What the download button says from another branch: where it is to be installed, and whether that computer's is older. */
 export function helperAdvice(bridge: Pick<Bridge, 'name' | 'version'>) {
   const v = String(bridge.version || ''), where = `ثبّته على «${bridge.name}» نفسه، لا على هذا الجهاز.`;
@@ -454,6 +459,22 @@ export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause, opts:
       await fresh(root, dir);
       return listed.get(key(root, dir)) || [];
     },
+    names: async (root, dir, fresh = false) => {
+      const at = `${remoteKept(bridge.id, root)}:names:${dir.join('/')}`, deep = keptAt(bridge.id, root, dir);
+      const again = async () => {
+        const { blob, mime } = await ask('list', root, dir, 0), text = await listingText(blob, mime);
+        await saveKept(at, { at: Date.now(), text }).catch(() => {});
+        return text;
+      };
+      const have = fresh ? null : await loadKept<{ text: string }>(at).catch(() => null) || (deep ? await loadKept<{ text: string }>(deep).catch(() => null) : null);
+      if (!have) return { entries: JSON.parse(await again()) as Entry[], newer: Promise.resolve(null) };
+      return { entries: (JSON.parse(have.text) as Tree[]).map(({ children: _c, ...e }) => e), newer: opts.offline ? Promise.resolve(null) : again().then(t => t === have.text ? null : JSON.parse(t) as Entry[]).catch(() => null) };
+    },
+    now: async (root, dir) => {
+      const { blob, mime } = await ask('list', root, dir, 0), entries = JSON.parse(await listingText(blob, mime)) as Entry[];
+      listed.set(key(root, dir), entries);
+      return entries;
+    },
     read: async (root, path) => (await ask('read', root, path)).blob,
     // Renamed by the office computer itself (the day's scans and the case folders only); the listing shown and the copy
     // kept here follow.
@@ -545,9 +566,11 @@ const ext = (name: string) => (name.match(/\.[a-z0-9]{2,5}$/i)?.[0] || '.pdf').t
 const typeOf = (name: string) => ({ '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' } as Record<string, string>)[ext(name)] || '';
 /** The documents directly in a folder (not its sub-folders), newest first. */
 export async function filesIn(store: Store, root: RootKey, dir: string[] = []): Promise<FileItem[]> {
-  return (await store.list(root, dir)).filter(e => e.kind === 'file' && DOC.test(e.name) && !e.name.startsWith('.') && !e.name.startsWith('~$'))
-    .map(e => ({ name: e.name, size: e.size, modified: e.modified, root, dir })).sort((a, b) => b.modified - a.modified);
+  return papersOf(await store.list(root, dir), root, dir);
 }
+/** The documents among a folder's entries, newest first. */
+export const papersOf = (entries: Entry[], root: RootKey, dir: string[]): FileItem[] => entries.filter(e => e.kind === 'file' && DOC.test(e.name) && !e.name.startsWith('.') && !e.name.startsWith('~$'))
+  .map(e => ({ name: e.name, size: e.size, modified: e.modified, root, dir })).sort((a, b) => b.modified - a.modified);
 export async function foldersIn(store: Store, root: RootKey, dir: string[] = []) {
   return (await store.list(root, dir)).filter(e => e.kind === 'dir' && !e.name.startsWith('.')).map(e => e.name);
 }

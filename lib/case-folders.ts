@@ -3,7 +3,7 @@
 // Al Jasim code) and Wafi's («أكواد متداول الوافي» inside the scanner's share: a folder per Wafi code, and thousands of
 // papers lying loose beside the folders with the code in their names). Read only: nothing is moved or renamed for it.
 import { WAFI_LETTER, code2Parts } from './domain.ts';
-import { WAFI_DIR, caseFolderMatches, filesIn, type Entry, type FileItem, type Folder, type Store } from './file-room.ts';
+import { WAFI_DIR, caseFolderMatches, filesIn, papersOf, type Entry, type FileItem, type Folder, type Store } from './file-room.ts';
 
 export type Home = 'jasim' | 'wafi';
 export const PLACE: Record<Home, string> = { jasim: 'الجاسم', wafi: 'وافي' };
@@ -60,32 +60,52 @@ export function carries(codes: Codes, k: CaseKeys) {
   return !!wafi && codes.wafi.includes(wafi) || !!code && codes.jasim.includes(code);
 }
 
-type Top = { at: number; list: Promise<Entry[]> };
+type Top = { at: number; list: Promise<{ entries: Entry[]; newer: Promise<Entry[] | null> }> };
 const tops = new Map<Home, Top>();
 /** What lies in one of the two folders (its folders and loose papers), read once a visit. */
 function top(store: Store, home: Home, fresh: boolean) {
   const have = tops.get(home);
   if (!fresh && have && Date.now() - have.at < 10 * 60_000) return have.list;
-  const list = home === 'jasim' ? store.list('cases', []) : store.list('inbox', WAFI_DIR), t = { at: Date.now(), list };
+  const root = home === 'jasim' ? 'cases' : 'inbox', dir = home === 'jasim' ? [] : WAFI_DIR;
+  const list: Top['list'] = store.names ? store.names(root, dir, fresh) : store.list(root, dir).then(entries => ({ entries, newer: Promise.resolve(null) }));
+  const t: Top = { at: Date.now(), list };
   tops.set(home, t);
-  list.catch(() => { if (tops.get(home) === t) tops.delete(home); });
+  list.then(l => l.newer).then(entries => { if (entries && tops.get(home) === t) t.list = Promise.resolve({ entries, newer: Promise.resolve(null) }); })
+    .catch(() => { if (tops.get(home) === t) tops.delete(home); });
   return list;
 }
 export type CasePart = { folders: string[]; files: FileItem[] };
-/** The case's papers in one of the two folders: its folders there, and the loose papers carrying its code. */
-export async function casePart(store: Store, home: Home, k: CaseKeys, fresh = false): Promise<CasePart> {
+/**
+ * The case's papers in one of the two folders: its folders there, and the loose papers carrying its code.
+ * From afar only what is needed is asked for (owner, 23 December 2026: «it takes that long?»; listing the whole Wafi
+ * folder took 42 seconds, one case's folder a third of a second): the folder named by the case's code at once, told by
+ * `onPart` while the names around it are still on their way; `onPart` again if those names have changed since last kept.
+ */
+export async function casePart(store: Store, home: Home, k: CaseKeys, fresh = false, onPart?: (p: CasePart) => void): Promise<CasePart> {
   const root = home === 'jasim' ? 'cases' as const : 'inbox' as const, base = home === 'jasim' ? [] : WAFI_DIR;
-  const entries = await top(store, home, fresh), names = entries.filter(e => e.kind === 'dir' && !e.name.startsWith('.')).map(e => e.name);
-  // Al Jasim's folder as before (its code first, then a folder carrying its code or numbers), and any folder of either
-  // place that carries the case's code.
-  const own = home === 'jasim' ? caseFolderMatches(names, k).slice(0, 4) : [];
-  const folders = [...own, ...names.filter(n => !own.includes(n) && carries(codesIn(n, home, true), k))];
-  const files = loose(entries).filter(e => carries(codesIn(e.name, home), k)).map((e): FileItem => ({ name: e.name, size: e.size, modified: e.modified, root, dir: base }));
-  for (const f of folders) files.push(...await filesIn(store, root, [...base, f]).catch(() => [] as FileItem[]));
-  return { folders, files };
+  const read = new Map<string, Promise<FileItem[]>>();
+  const inFolder = (f: string) => {
+    let p = read.get(f);
+    if (!p) read.set(f, p = store.now ? store.now(root, [...base, f]).then(e => papersOf(e, root, [...base, f])) : filesIn(store, root, [...base, f]));
+    return p;
+  };
+  const gather = async (entries: Entry[]): Promise<CasePart> => {
+    const names = entries.filter(e => e.kind === 'dir' && !e.name.startsWith('.')).map(e => e.name);
+    // Al Jasim's folder as before (its code first, then a folder carrying its code or numbers), and any folder of either
+    // place that carries the case's code.
+    const own = home === 'jasim' ? caseFolderMatches(names, k).slice(0, 4) : [];
+    const folders = [...own, ...names.filter(n => !own.includes(n) && carries(codesIn(n, home, true), k))];
+    const loose = papersOf(entries, root, base).filter(e => carries(codesIn(e.name, home), k));
+    return { folders, files: [...loose, ...(await Promise.all(folders.map(f => inFolder(f).catch(() => [] as FileItem[])))).flat()] };
+  };
+  const guess = plain(String((home === 'jasim' ? k.code : k.wafi) || ''));
+  let whole = false;
+  if (onPart && store.now && guess) void inFolder(guess).then(files => { if (!whole) onPart({ folders: [guess], files }); }).catch(() => { /* No folder of exactly that name. */ });
+  const { entries, newer } = await top(store, home, fresh), part = await gather(entries);
+  whole = true;
+  if (onPart) void newer.then(async later => { if (later) onPart(await gather(later)); }).catch(() => {});
+  return part;
 }
-const PAPER = /\.(pdf|jpe?g|png|tiff?|docx?|xlsx?)$/i;
-const loose = (entries: Entry[]) => entries.filter(e => e.kind === 'file' && PAPER.test(e.name) && !/^(\.|~\$)/.test(e.name));
 
 /** A folder of the Wafi place, or loose papers of one code there. */
 export type WafiGroup = { codes: Codes; files: FileItem[] };
@@ -99,7 +119,7 @@ export async function wafiGroups(store: Store): Promise<WafiGroup[]> {
     if (g) { g.files.push(...files); for (const h of ['jasim', 'wafi'] as const) for (const c of codes[h]) if (!g.codes[h].includes(c)) g.codes[h].push(c); }
     else { const n = { codes, files: [...files] }; byCode.set(key, n); out.push(n); }
   };
-  for (const e of loose(entries)) put(codesIn(e.name, 'wafi'), [{ name: e.name, size: e.size, modified: e.modified, root: 'inbox', dir: WAFI_DIR }]);
+  for (const f of papersOf(entries, 'inbox', WAFI_DIR)) put(codesIn(f.name, 'wafi'), [f]);
   const queue = entries.filter(e => e.kind === 'dir' && !e.name.startsWith('.')).map(e => e.name);
   await Promise.all(Array.from({ length: 4 }, async () => { for (let d = queue.shift(); d; d = queue.shift()) put(codesIn(d, 'wafi', true), await filesIn(store, 'inbox', [...WAFI_DIR, d]).catch(() => [])); }));
   return out;
