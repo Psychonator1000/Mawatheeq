@@ -460,6 +460,24 @@ await page.keyboard.press('Escape');await lv.waitFor({state:'hidden'});
  await docs.getByText('مذكرة دفاع TOOL-1.pdf').waitFor();
  // The paper kept in the database before: moved into the folder, then gone from the database.
  await docs.getByText('1 مستند قديم محفوظ في قاعدة البيانات').waitFor();await page.screenshot({path:artifacts+'/case-files.png'});
+ // Files in floating windows, several at once, kept while another section of the case is filled (owner, 24 December 2026).
+ {await docs.getByRole('button',{name:'فتح في نافذة عائمة: صحيفة الدعوى TOOL-1.pdf'}).click();await docs.getByRole('button',{name:'فتح في نافذة عائمة: حكم أول درجة TOOL-1.pdf'}).click();
+  const floats=page.locator('.float-file'),first=page.getByRole('dialog',{name:'ملف عائم: صحيفة الدعوى TOOL-1.pdf'}),second=page.getByRole('dialog',{name:'ملف عائم: حكم أول درجة TOOL-1.pdf'});
+  await first.locator('iframe').waitFor();await second.locator('iframe').waitFor();assert.equal(await floats.count(),2);
+  await docs.getByRole('button',{name:'فتح في نافذة عائمة: صحيفة الدعوى TOOL-1.pdf'}).evaluate(b=>b.click());assert.equal(await floats.count(),2,'The same file is not opened twice, only brought forward');
+  const z=l=>l.evaluate(e=>Number(e.style.zIndex)),box=l=>l.boundingBox();assert.ok(await z(first)>await z(second));
+  await page.screenshot({path:artifacts+'/floating-opened.png'});await sw.getByRole('tab',{name:/^الجلسات/}).click();await sw.getByLabel('تفاصيل القرار (اختياري)',{exact:true}).waitFor();assert.equal(await floats.count(),2,'They stay over the sessions');
+  // Dragged by the title bar, made larger by a corner, folded and unfolded.
+  const a=await box(first);await page.mouse.move(a.x+a.width-60,a.y+20);await page.mouse.down();await page.mouse.move(a.x+a.width+240,a.y+60,{steps:6});await page.mouse.up();
+  const b=await box(first);assert.ok(Math.abs(b.x-a.x-300)<3&&Math.abs(b.y-a.y-40)<3,'Dragged '+JSON.stringify([a,b]));
+  await page.mouse.move(b.x+5,b.y+b.height-5);await page.mouse.down();await page.mouse.move(b.x-75,b.y+b.height-65,{steps:6});await page.mouse.up();
+  const c=await box(first);assert.ok(Math.abs(c.width-b.width-80)<3&&Math.abs(c.height-b.height+60)<3&&Math.abs(c.x+c.width-b.x-b.width)<3,'Sized '+JSON.stringify([b,c]));
+  await page.screenshot({path:artifacts+'/floating-files.png'});
+  await first.getByRole('button',{name:'طيّ الملف العائم'}).click();assert.ok((await box(first)).height<70);await first.getByRole('button',{name:'توسيع الملف العائم'}).click();assert.ok((await box(first)).height>150);
+  await first.getByRole('button',{name:'إغلاق العرض'}).click();await first.waitFor({state:'detached'});
+  // Escape closes the floating file in hand, not the case under it.
+  await second.focus();await page.keyboard.press('Escape');await second.waitFor({state:'detached'});assert.equal(await sw.isVisible(),true,'The case stays open');
+  await sw.getByRole('tab',{name:/^المستندات/}).click();await docs.getByText('مذكرة دفاع TOOL-1.pdf').waitFor();}
  await docs.getByRole('button',{name:'نقلها إلى مجلد القضية'}).click();await docs.getByText('مذكرة قديمة TOOL-1.pdf').waitFor();
  await docs.locator('.share-folder-old').waitFor({state:'detached'});assert.equal(caseRemoved.length,1,'The moved paper is taken out of the database');
  const kept=await rpc('mawatheeq_case_file_request',[token,'list',JSON.stringify({caseId:'tools-case-1'})]);assert.equal(kept.files.length,0);

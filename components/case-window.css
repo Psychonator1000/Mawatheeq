@@ -397,3 +397,19 @@
 .prep-form{grid-template-columns:repeat(2,minmax(0,1fr))}
 .prep-managers{display:flex;flex-wrap:wrap;gap:4px 14px;border:1px solid var(--border);border-radius:8px;padding:6px 8px}
 .prep-table{margin-top:8px;font-size:13px}
+
+/* The case's files in windows of their own over it (owner, 24 December 2026). Above the case window, under open lists and the chat. */
+:root .float-files{position:fixed;inset:0;z-index:55;pointer-events:none;isolation:isolate}
+:root .float-file{position:absolute;pointer-events:auto;display:flex;flex-direction:column;border:1px solid color-mix(in srgb,var(--brand) 35%,var(--border));border-radius:12px;background:var(--card);box-shadow:0 14px 40px #0000003d;overflow:hidden;outline:none}
+:root .float-file:focus-within,:root .float-file:focus{border-color:var(--brand)}
+:root:root .float-file .share-folder-view{flex:1;min-height:0;max-height:none;border:0}
+:root:root .float-file .share-folder-view>header{cursor:grab;touch-action:none;user-select:none;background:color-mix(in srgb,var(--brand) 9%,var(--card))}
+:root .float-files.moving header{cursor:grabbing}
+:root:root .float-file .icon-btn{flex:none;width:28px;height:28px;margin:0}
+:root .float-files.moving :is(iframe,.pdf-pages){pointer-events:none}
+:root:root .float-file .case-files-frame iframe{min-height:0}
+:root .float-file.small .share-folder-view>:not(header){display:none}
+:root .float-size{position:absolute;bottom:0;width:18px;height:18px;touch-action:none}
+:root .float-size.right{right:0;cursor:nwse-resize}:root .float-size.left{left:0;cursor:nesw-resize}
+:root .float-size::after{content:'';position:absolute;bottom:3px;width:9px;height:9px;border-bottom:2px solid var(--brand);opacity:.55}
+:root .float-size.right::after{right:3px;border-right:2px solid var(--brand);border-end-end-radius:4px}:root .float-size.left::after{left:3px;border-left:2px solid var(--brand)}

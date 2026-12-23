@@ -33,6 +33,7 @@ import LawyerSelect from './lawyer-select';
 import CaseSessions from './case-sessions';
 import ProcedureLog from './procedure-log';
 import CaseShareFolder from './case-share-folder';
+import FloatingFiles from './floating-files';
 import {wafiNumber} from '@/lib/case-folders';
 import {PortalNumber} from './moj-portal';
 import CaseTimeline from './case-timeline';
@@ -158,7 +159,7 @@ const code2=code2Parts(c);
  // Fast workflow: Ctrl+S saves; Alt+→ / Alt+← move to the previous / next case in the list.
  useWindowKeys(windowRef,{save:()=>{if(canEdit&&!busy)void save()},go});
  return <><AlertDialog open={!!pending} onOpenChange={v=>{if(!v)setPending(null)}}><AlertDialogContent dir="rtl"><AlertDialogHeader><AlertDialogTitle>تغييرات غير محفوظة</AlertDialogTitle><AlertDialogDescription>عدّلت بيانات هذه القضية ولم تحفظها بعد. هل تريد إغلاق الملف دون حفظ؟</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>متابعة التعديل</AlertDialogCancel><AlertDialogAction onClick={()=>{const p=pending;setPending(null);p?.run()}}>{pending?.label||'متابعة دون حفظ'}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
- {createPortal(<div className="case-scrim fixed inset-0 z-50 bg-black/50" data-slot="sheet-overlay" aria-hidden onClick={()=>guarded('إغلاق دون حفظ',onClose)}/>,document.body)}<Sheet open modal={false} onOpenChange={v=>{if(!v)guarded('إغلاق دون حفظ',onClose)}}><SheetContent onInteractOutside={e=>e.preventDefault()} onOpenAutoFocus={e=>{e.preventDefault();windowRef.current?.focus({preventScroll:true})}} side="left" className="detail-sheet case-window" data-enter={enter} data-record-window ref={windowRef} dir="rtl"><SheetHeader className="case-pin">
+ {createPortal(<div className="case-scrim fixed inset-0 z-50 bg-black/50" data-slot="sheet-overlay" aria-hidden onClick={()=>guarded('إغلاق دون حفظ',onClose)}/>,document.body)}<FloatingFiles caseId={record.id}/><Sheet open modal={false} onOpenChange={v=>{if(!v)guarded('إغلاق دون حفظ',onClose)}}><SheetContent onEscapeKeyDown={e=>{if(document.activeElement?.closest('.float-file'))e.preventDefault()}} onInteractOutside={e=>e.preventDefault()} onOpenAutoFocus={e=>{e.preventDefault();windowRef.current?.focus({preventScroll:true})}} side="left" className="detail-sheet case-window" data-enter={enter} data-record-window ref={windowRef} dir="rtl"><SheetHeader className="case-pin">
   {/* Pinned while the rest of the file scrolls: who, against whom, which case, and where it stands. */}
   <div className="case-pin-top"><div className="case-pin-names"><SheetTitle>{entity?.name||clientName(c)||'قضية جديدة'}</SheetTitle><SheetDescription><span className="vs">ضد</span> {c.opponent||'الخصم غير مسجل'}</SheetDescription></div>
    </div>

@@ -1,6 +1,6 @@
 'use client';
-import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {Download,ExternalLink,FileImage,FileSpreadsheet,FileText,FolderOpen,HardDrive,LoaderCircle,RefreshCw,Search,Upload,X} from 'lucide-react';
+import {useEffect,useLayoutEffect,useMemo,useRef,useState,type PointerEvent,type ReactNode} from 'react';
+import {Download,ExternalLink,FileImage,FileSpreadsheet,FileText,FolderOpen,HardDrive,LoaderCircle,PictureInPicture2,RefreshCw,Search,Upload,X} from 'lucide-react';
 import {toast} from 'sonner';
 import {caseFileRequest,fileRequest,filesRequest} from '@/lib/local-auth';
 import {formatSize,guessCategory,type CaseFile} from '@/lib/case-files';
@@ -8,19 +8,30 @@ import {normalizeSearch} from '@/lib/case-browse';
 import type {FileItem,Store} from '@/lib/file-room';
 import {cachedAccess} from '@/lib/boot-cache';
 import {mayDownload} from '@/lib/view-map';
+import {floating,fileKey as key} from '@/lib/floating-files';
 import PdfPages from './pdf-pages';
 import {PLACE,placeOf,type CasePart,type Home} from '@/lib/case-folders';
 
 type State={step:'looking'}|{step:'away';off?:boolean}|{step:'found';folders:string[];jasim:Reading;wafi:Reading;files:FileItem[]};
 type Reading='reading'|'read'|'missing';
 type Kind='pdf'|'image'|'word'|'excel'|'text'|'other';
-type Shown={item:FileItem;kind:Kind;url?:string;blob?:Blob;rows?:string[][];sheets?:string[];sheet?:number;text?:string;error?:string;loading?:boolean;read?:(i:number)=>string[][]};
+export type Shown={item:FileItem;kind:Kind;url?:string;blob?:Blob;rows?:string[][];sheets?:string[];sheet?:number;text?:string;error?:string;loading?:boolean;read?:(i:number)=>string[][]};
 
 const kindOf=(name:string):Kind=>/\.pdf$/i.test(name)?'pdf':/\.(png|jpe?g|gif|webp|bmp)$/i.test(name)?'image':/\.docx$/i.test(name)?'word':/\.(xlsx|xlsm|xls|csv)$/i.test(name)?'excel':/\.(txt|log)$/i.test(name)?'text':'other';
 const typeOf=(name:string)=>({pdf:'application/pdf',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',bmp:'image/bmp'} as Record<string,string>)[(/\.([a-z0-9]+)$/i.exec(name)?.[1]||'').toLowerCase()]||'application/octet-stream';
 const iconFor=(name:string)=>{const k=kindOf(name);return k==='image'?FileImage:k==='excel'?FileSpreadsheet:FileText};
 const day=(t:number)=>t?new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuwait',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(t)):'';
-const key=(f:FileItem)=>f.root+'/'+f.dir.join('/')+'/'+f.name;
+/** A file read whole and made ready to show; its address, when it has one, is let go by whoever shows it. */
+export async function readShown(store:Store,item:FileItem,have?:Blob):Promise<Shown>{
+ const kind=kindOf(item.name),b=have||await (await import('@/lib/file-room')).readWhole(store,item);
+ const next:Shown={item,kind,blob:b};
+ if(kind==='pdf'||kind==='image')return {...next,url:URL.createObjectURL(new Blob([b],{type:typeOf(item.name)}))};
+ if(kind==='text')return {...next,text:new TextDecoder().decode(await b.slice(0,400_000).arrayBuffer())};
+ if(kind==='excel'){const X=await import('xlsx');const wb=X.read(await b.arrayBuffer(),{type:'array'});
+  const rows=(i:number)=>(X.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[i]],{header:1,blankrows:false,defval:''}) as unknown[][]).slice(0,500).map(r=>r.map(c=>String(c??'')));
+  return {...next,sheets:wb.SheetNames,sheet:0,rows:rows(0),read:rows}}
+ return next;
+}
 
 /**
  * The case's papers, all of them on the office's network share (owner, 7 December 2026: «just remove this old part then
@@ -78,17 +89,12 @@ export default function CaseShareFolder({caseId,code,wafi,autoNumber,caseNumber,
  async function open(item:FileItem){
   if(!store)return;const kind=kindOf(item.name);
   setShown({item,kind,loading:true});
-  try{const fr=await import('@/lib/file-room');
-   const b=await fr.readWhole(store,item);
-   let next:Shown={item,kind,blob:b};
-   if(kind==='pdf'||kind==='image')next={...next,url:URL.createObjectURL(new Blob([b],{type:typeOf(item.name)}))};
-   else if(kind==='text')next={...next,text:new TextDecoder().decode(await b.slice(0,400_000).arrayBuffer())};
-   else if(kind==='excel'){const X=await import('xlsx');const wb=X.read(await b.arrayBuffer(),{type:'array'});
-    const rows=(i:number)=>(X.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[i]],{header:1,blankrows:false,defval:''}) as unknown[][]).slice(0,500).map(r=>r.map(c=>String(c??'')));
-    next={...next,sheets:wb.SheetNames,sheet:0,rows:rows(0),read:rows}}
+  try{const next=await readShown(store,item);
    setShown(v=>v?.item===item?next:v);
   }catch(e){setShown(v=>v?.item===item?{item,kind,error:(e as Error).message}:v)}
  }
+ /** In a window of its own, kept over the case while its other sections are filled. */
+ function float(item:FileItem){if(store)floating.open({caseId,item,store,blob:shown&&key(shown.item)===key(item)?shown.blob:undefined})}
  async function save(item:FileItem){if(!store)return;try{await (await import('@/lib/file-room')).saveFile(store,item)}catch(e){toast.error('تعذر تنزيل الملف: '+(e as Error).message)}}
  /** A name not yet in the folder: «name code.pdf», then «name code (2).pdf». */
  async function freeName(name:string,taken:Set<string>){
@@ -146,17 +152,18 @@ export default function CaseShareFolder({caseId,code,wafi,autoNumber,caseNumber,
     :!list.length?<p className="muted case-files-empty">لا توجد ملفات مطابقة.</p>
     :<ol>{list.map(x=>{const Icon=iconFor(x.name);return <li key={key(x)} className={shown&&key(shown.item)===key(x)?'on':''}>
      <button type="button" className="case-file-open" onClick={()=>void open(x)} aria-label={'عرض '+x.name}><Icon size={15}/><span><bdi>{x.name}</bdi><small>{day(x.modified)}{day(x.modified)?' · ':''}{formatSize(x.size)}{both&&<> · <i className={'file-place '+placeOf(x)}>{PLACE[placeOf(x)]}</i></>}{many&&x.root==='cases'?<> · <bdi>{x.dir.join('/')}</bdi></>:null}</small></span></button>
+     <button type="button" className="icon-btn" title="فتح في نافذة عائمة" aria-label={'فتح في نافذة عائمة: '+x.name} onClick={()=>float(x)}><PictureInPicture2 size={14}/></button>
      {mayDownload(cachedAccess())&&<button type="button" className="icon-btn" title="تنزيل" aria-label={'تنزيل '+x.name} onClick={()=>void save(x)}><Download size={14}/></button>}
     </li>})}</ol>}
     {dragging&&<p className="share-folder-drop"><Upload size={18}/> أفلت الملفات لحفظها في «ملفات القضايا / {target}»</p>}
    </section>
-   <Viewer shown={shown} onClose={()=>setShown(null)} onSave={save} onSheet={i=>setShown(v=>v?.read?{...v,sheet:i,rows:v.read(i)}:v)}/>
+   <Viewer shown={shown} extra={shown&&<button type="button" className="icon-btn" title="فتح في نافذة عائمة" aria-label="فتح في نافذة عائمة" onClick={()=>{float(shown.item);setShown(null)}}><PictureInPicture2 size={15}/></button>} onClose={()=>setShown(null)} onSave={save} onSheet={i=>setShown(v=>v?.read?{...v,sheet:i,rows:v.read(i)}:v)}/>
   </div>}
  </section>;
 }
 
 /** The chosen paper beside the list: PDFs and pictures as they are, Word laid out as it prints, Excel as a table, text as text. */
-function Viewer({shown,onClose,onSave,onSheet}:{shown:Shown|null;onClose:()=>void;onSave:(f:FileItem)=>void;onSheet:(i:number)=>void}){
+export function Viewer({shown,onClose,onSave,onSheet,extra,onGrab,onHead}:{/** More buttons, before the others. */extra?:ReactNode;/** A floating file's title bar: dragged, and folded by a double click. */onGrab?:(e:PointerEvent<HTMLElement>)=>void;onHead?:()=>void;shown:Shown|null;onClose:()=>void;onSave:(f:FileItem)=>void;onSheet:(i:number)=>void}){
  const host=useRef<HTMLDivElement>(null),area=useRef<HTMLDivElement>(null);
  useEffect(()=>{if(shown?.kind!=='word'||!shown.blob||!host.current)return;let live=true;const el=host.current;
   (async()=>{const {openWord}=await import('@/lib/word-preview'),{renderDocument}=await import('@/lib/word-render');const d=await openWord(shown.blob!);if(live)renderDocument(d.zip,d.dom,d.texts,el)})()
@@ -169,8 +176,8 @@ function Viewer({shown,onClose,onSave,onSheet}:{shown:Shown|null;onClose:()=>voi
  if(!shown)return <aside className="case-files-preview empty share-folder-view"><FolderOpen size={28}/><p>اختر ملفاً من القائمة لعرضه هنا.</p></aside>;
  const {item,kind}=shown,saves=mayDownload(cachedAccess());
  return <aside className="case-files-preview share-folder-view" aria-label={'عرض '+item.name}>
-  <header><div><b><bdi>{item.name}</bdi></b><small>{guessCategory(item.name)} · {formatSize(item.size)}</small></div>
-   <span>{saves&&shown.url&&<a className="icon-btn" href={shown.url} target="_blank" rel="noopener noreferrer" title="فتح في نافذة جديدة" aria-label="فتح في نافذة جديدة"><ExternalLink size={15}/></a>}
+  <header onPointerDown={onGrab} onDoubleClick={onHead}><div><b title={item.name}><bdi>{item.name}</bdi></b><small>{guessCategory(item.name)} · {formatSize(item.size)}</small></div>
+   <span>{extra}{saves&&shown.url&&<a className="icon-btn" href={shown.url} target="_blank" rel="noopener noreferrer" title="فتح في نافذة جديدة" aria-label="فتح في نافذة جديدة"><ExternalLink size={15}/></a>}
     {saves&&<button type="button" className="icon-btn" title="تنزيل" aria-label="تنزيل المستند" onClick={()=>onSave(item)}><Download size={15}/></button>}
     <button type="button" className="icon-btn" title="إغلاق العرض" aria-label="إغلاق العرض" onClick={onClose}><X size={15}/></button></span></header>
   {shown.sheets&&shown.sheets.length>1&&<nav className="share-sheet-tabs" aria-label="أوراق الملف">{shown.sheets.map((s,i)=><button key={s+i} type="button" className={'chip'+(shown.sheet===i?' active':'')} onClick={()=>onSheet(i)}><bdi>{s}</bdi></button>)}</nav>}
@@ -178,7 +185,7 @@ function Viewer({shown,onClose,onSave,onSheet}:{shown:Shown|null;onClose:()=>voi
    {shown.error?<p className="notice">{shown.error}</p>
    :shown.loading?<p className="muted"><LoaderCircle className="spin" size={15}/> جارٍ فتح الملف…</p>
    :kind==='pdf'&&!saves?shown.url&&<PdfPages src={shown.url} title={item.name}/>
-   :kind==='pdf'?<iframe src={shown.url} title={item.name}/>
+   :kind==='pdf'?<iframe src={onGrab?shown.url&&shown.url+'#navpanes=0&view=FitH':shown.url} title={item.name}/>
    :kind==='image'?<img src={shown.url} alt={item.name} draggable={saves} onContextMenu={saves?undefined:e=>e.preventDefault()}/>
    :kind==='word'?<div className="share-word" ref={host}/>
    :kind==='excel'?<div className="share-sheet"><table><tbody>{(shown.rows||[]).map((r,i)=><tr key={i}>{r.map((c,j)=><td key={j} dir="auto">{c}</td>)}</tr>)}</tbody></table>{!shown.rows?.length&&<p className="muted">الورقة فارغة.</p>}</div>
