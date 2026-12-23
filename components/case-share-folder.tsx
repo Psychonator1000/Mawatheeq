@@ -6,8 +6,9 @@ import {caseFileRequest,fileRequest,filesRequest} from '@/lib/local-auth';
 import {formatSize,guessCategory,type CaseFile} from '@/lib/case-files';
 import {normalizeSearch} from '@/lib/case-browse';
 import type {FileItem,Store} from '@/lib/file-room';
+import {PLACE,placeOf,type CasePart} from '@/lib/case-folders';
 
-type State={step:'looking'}|{step:'away'}|{step:'found';folders:string[];files:FileItem[]};
+type State={step:'looking'}|{step:'away'}|{step:'found';folders:string[];wafiFolders:string[];wafi:'reading'|'read'|'missing';files:FileItem[]};
 type Kind='pdf'|'image'|'word'|'excel'|'text'|'other';
 type Shown={item:FileItem;kind:Kind;url?:string;blob?:Blob;rows?:string[][];sheets?:string[];sheet?:number;text?:string;error?:string;loading?:boolean;read?:(i:number)=>string[][]};
 
@@ -15,7 +16,7 @@ const kindOf=(name:string):Kind=>/\.pdf$/i.test(name)?'pdf':/\.(png|jpe?g|gif|we
 const typeOf=(name:string)=>({pdf:'application/pdf',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',bmp:'image/bmp'} as Record<string,string>)[(/\.([a-z0-9]+)$/i.exec(name)?.[1]||'').toLowerCase()]||'application/octet-stream';
 const iconFor=(name:string)=>{const k=kindOf(name);return k==='image'?FileImage:k==='excel'?FileSpreadsheet:FileText};
 const day=(t:number)=>t?new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuwait',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date(t)):'';
-const key=(f:FileItem)=>f.dir.join('/')+'/'+f.name;
+const key=(f:FileItem)=>f.root+'/'+f.dir.join('/')+'/'+f.name;
 
 /**
  * The case's papers, all of them on the office's network share (owner, 7 December 2026: «just remove this old part then
@@ -23,9 +24,10 @@ const key=(f:FileItem)=>f.dir.join('/')+'/'+f.name;
  * «ملفات القضايا» (its code, or a folder carrying its code or numbers) listed with a search and kinds read from the
  * names, the chosen paper shown beside the list (PDF, pictures, Word, Excel, text), and new papers saved straight into
  * that folder under the office's naming («name code.pdf»). Papers kept in the database before (the old upload area)
- * are offered once to move into the folder, then taken out of the database.
+ * are offered once to move into the folder, then taken out of the database. Its papers in Wafi's folder stand in the same
+ * list, each marked with the place it came from (owner, 23 December 2026: «the cumulative files of both in one window»).
  */
-export default function CaseShareFolder({caseId,code,autoNumber,caseNumber,canEdit,onCount}:{caseId:string;code:string;autoNumber:string;caseNumber:string;canEdit:boolean;onCount?:(n:number)=>void}){
+export default function CaseShareFolder({caseId,code,wafi,autoNumber,caseNumber,canEdit,onCount}:{caseId:string;code:string;wafi:string;autoNumber:string;caseNumber:string;canEdit:boolean;onCount?:(n:number)=>void}){
  const [state,setState]=useState<State>({step:'looking'}),[store,setStore]=useState<Store|null>(null),[round,setRound]=useState(0);
  const [shown,setShown]=useState<Shown|null>(null),[query,setQuery]=useState(''),[category,setCategory]=useState('');
  const [adding,setAdding]=useState(''),[dragging,setDragging]=useState(false),[old,setOld]=useState<CaseFile[]>([]),[moving,setMoving]=useState('');
@@ -36,14 +38,16 @@ export default function CaseShareFolder({caseId,code,autoNumber,caseNumber,canEd
    const s=await fr.reachFiles((a,d)=>filesRequest(a,d),'cases').catch(()=>null);
    if(!live)return;if(!s){setState({step:'away'});return}
    setStore(s);
-   const names=await fr.caseFolderNames(s,round>0);
-   const folders=fr.caseFolderMatches(names,{code,autoNumber,caseNumber}).slice(0,4);
-   const files:FileItem[]=[];
-   for(const f of folders)files.push(...await fr.filesIn(s,'cases',[f]).catch(()=>[]));
-   files.sort((a,b)=>b.modified-a.modified||a.name.localeCompare(b.name,'ar'));
-   if(live)setState({step:'found',folders,files});
+   // Al Jasim's folder and Wafi's, each shown as soon as it is read, in one list (lib/case-folders.ts).
+   const {casePart}=await import('@/lib/case-folders'),keys={code,wafi,autoNumber,caseNumber},none:CasePart={folders:[],files:[]};
+   let jasim:CasePart|null=null,other:CasePart|'missing'|null=null;
+   const show=()=>{if(!live||!jasim)return;const w=other&&other!=='missing'?other:none;
+    const files=[...jasim.files,...w.files].sort((a,b)=>b.modified-a.modified||a.name.localeCompare(b.name,'ar'));
+    setState({step:'found',folders:jasim.folders,wafiFolders:w.folders,wafi:other===null?'reading':other==='missing'?'missing':'read',files})};
+   const second=casePart(s,'wafi',keys,round>0).catch(()=>'missing' as const).then(r=>{other=r;show()});
+   jasim=await casePart(s,'jasim',keys,round>0);show();await second;
   })().catch(()=>{if(live)setState({step:'away'})});
-  return()=>{live=false}},[code,autoNumber,caseNumber,round]);
+  return()=>{live=false}},[code,wafi,autoNumber,caseNumber,round]);
  useEffect(()=>{if(state.step==='found')onCount?.(state.files.length)},[state,onCount]);
  // Papers still kept in the database from the old upload area: only to move them into the folder.
  useEffect(()=>{let live=true;caseFileRequest<{files:CaseFile[]}>('list',{caseId}).then(r=>{if(live)setOld(r.files)}).catch(()=>undefined);return()=>{live=false}},[caseId,round]);
@@ -52,7 +56,7 @@ export default function CaseShareFolder({caseId,code,autoNumber,caseNumber,canEd
  const files=useMemo(()=>state.step==='found'?state.files:[],[state]);
  const counts=useMemo(()=>{const m=new Map<string,number>();for(const f of files){const c=guessCategory(f.name);m.set(c,(m.get(c)||0)+1)}return m},[files]);
  const list=useMemo(()=>{const q=normalizeSearch(query);return files.filter(f=>(!category||guessCategory(f.name)===category)&&(!q||normalizeSearch(f.name).includes(q)))},[files,category,query]);
- const many=state.step==='found'&&state.folders.length>1;
+ const many=state.step==='found'&&state.folders.length>1,wafiCount=files.filter(f=>placeOf(f)==='wafi').length,both=wafiCount>0;
  const writable=canEdit&&!!store?.writes&&!!store.write;
  const target=state.step==='found'&&state.folders[0]?state.folders[0]:code.trim();
 
@@ -82,7 +86,7 @@ export default function CaseShareFolder({caseId,code,autoNumber,caseNumber,canEd
  async function add(chosen:File[]|FileList){
   const all=Array.from(chosen).filter(f=>f.size>0);if(!all.length||!store?.write||adding)return;
   if(!target){toast.error('لا يوجد كود للقضية لتسمية مجلدها.');return}
-  const taken=new Set(files.filter(f=>f.dir.join('/')===target).map(f=>f.name.toLowerCase()));let ok=0;const failed:string[]=[];
+  const taken=new Set(files.filter(f=>f.root==='cases'&&f.dir.join('/')===target).map(f=>f.name.toLowerCase()));let ok=0;const failed:string[]=[];
   for(const f of all){setAdding(f.name);
    try{const name=await freeName(f.name,taken);const r=await store.write('cases',[target],name,f,false);if(r.written)ok++;else failed.push(f.name)}
    catch(e){failed.push(f.name+' ('+(e as Error).message+')')}}
@@ -93,7 +97,7 @@ export default function CaseShareFolder({caseId,code,autoNumber,caseNumber,canEd
  }
  async function moveOld(){
   if(!store?.write||moving||!target)return;
-  const taken=new Set(files.filter(f=>f.dir.join('/')===target).map(f=>f.name.toLowerCase()));let ok=0;
+  const taken=new Set(files.filter(f=>f.root==='cases'&&f.dir.join('/')===target).map(f=>f.name.toLowerCase()));let ok=0;
   for(const f of old){setMoving(f.title||f.name);
    try{const r=await fileRequest('case_download',{id:f.id});if(!r.url)throw new Error('لا رابط');
     const res=await fetch(r.url);if(!res.ok)throw new Error('تعذر تنزيله');const blob=await res.blob();
@@ -109,7 +113,8 @@ export default function CaseShareFolder({caseId,code,autoNumber,caseNumber,canEd
   onDragOver={writable?e=>{e.preventDefault();setDragging(true)}:undefined} onDragLeave={writable?e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setDragging(false)}:undefined}
   onDrop={writable?e=>{e.preventDefault();setDragging(false);if(e.dataTransfer.files.length)void add(e.dataTransfer.files)}:undefined}>
   <header className="share-folder-head"><HardDrive size={17} aria-hidden/><div><b>مستندات القضية</b>
-   <small>{state.step==='looking'?'جارٍ البحث في «ملفات القضايا»…':state.step==='away'?'لا يصل هذا الجهاز إلى مجلدات المكتب الآن':!state.folders.length?`لا يوجد بعد مجلد باسم الكود ${code||'—'} في «ملفات القضايا»`:<bdi>ملفات القضايا / {state.folders.join('، ')} · {files.length} {files.length===1?'ملف':'ملفات'}</bdi>}</small></div>
+   <small>{state.step==='looking'?'جارٍ البحث في «ملفات القضايا»…':state.step==='away'?'لا يصل هذا الجهاز إلى مجلدات المكتب الآن':<>{state.folders.length?<bdi>ملفات القضايا / {state.folders.join('، ')}</bdi>:`لا يوجد بعد مجلد باسم الكود ${code||'—'} في «ملفات القضايا»`} · {files.length} {files.length===1?'ملف':'ملفات'}{wafiCount>0&&<> ({files.length-wafiCount} من الجاسم، {wafiCount} من الوافي)</>}
+    {state.wafi==='reading'?<> · <LoaderCircle className="spin" size={11}/> جارٍ قراءة مجلد الوافي…</>:state.wafi==='missing'?' · تعذرت قراءة مجلد الوافي':!wafi?' · لا كود وافي مسجل للقضية (ترقيم 2)':''}</>}</small></div>
    {writable&&state.step==='found'&&<><button type="button" className="btn primary" disabled={!!adding} onClick={()=>picker.current?.click()}>{adding?<><LoaderCircle className="spin" size={15}/> جارٍ الحفظ…</>:<><Upload size={15}/> إضافة مستندات</>}</button>
     <input ref={picker} type="file" multiple hidden aria-label="اختيار ملفات للقضية" onChange={e=>{if(e.target.files)void add(e.target.files);e.target.value=''}}/></>}
    <button type="button" className="icon-btn" title="إعادة البحث" aria-label="إعادة البحث في مجلدات المكتب" disabled={state.step==='looking'} onClick={()=>{setState({step:'looking'});setRound(r=>r+1)}}>{state.step==='looking'?<LoaderCircle className="spin" size={15}/>:<RefreshCw size={15}/>}</button></header>
@@ -122,10 +127,10 @@ export default function CaseShareFolder({caseId,code,autoNumber,caseNumber,canEd
     {counts.size>1&&<div className="case-files-cats" role="tablist" aria-label="أنواع المستندات">
      <button type="button" role="tab" aria-selected={!category} className={'chip'+(category?'':' active')} onClick={()=>setCategory('')}>الكل <b>{files.length}</b></button>
      {[...counts].sort((a,b)=>b[1]-a[1]).map(([c,n])=><button key={c} type="button" role="tab" aria-selected={category===c} className={'chip'+(category===c?' active':'')} onClick={()=>setCategory(category===c?'':c)}>{c} <b>{n}</b></button>)}</div>}
-    {!files.length?<p className="muted case-files-empty"><FolderOpen size={18}/> {state.folders.length?'مجلد القضية فارغ.':'لا توجد مستندات للقضية بعد.'}{writable?' اسحب الملفات إلى هنا أو اضغط «إضافة مستندات».':''}</p>
+    {!files.length?<p className="muted case-files-empty"><FolderOpen size={18}/> {state.wafi==='reading'?'جارٍ قراءة مجلد الوافي…':state.folders.length?'مجلد القضية فارغ.':'لا توجد مستندات للقضية بعد.'}{writable?' اسحب الملفات إلى هنا أو اضغط «إضافة مستندات».':''}</p>
     :!list.length?<p className="muted case-files-empty">لا توجد ملفات مطابقة.</p>
     :<ol>{list.map(x=>{const Icon=iconFor(x.name);return <li key={key(x)} className={shown&&key(shown.item)===key(x)?'on':''}>
-     <button type="button" className="case-file-open" onClick={()=>void open(x)} aria-label={'عرض '+x.name}><Icon size={15}/><span><bdi>{x.name}</bdi><small>{day(x.modified)}{day(x.modified)?' · ':''}{formatSize(x.size)}{many?<> · <bdi>{x.dir.join('/')}</bdi></>:null}</small></span></button>
+     <button type="button" className="case-file-open" onClick={()=>void open(x)} aria-label={'عرض '+x.name}><Icon size={15}/><span><bdi>{x.name}</bdi><small>{day(x.modified)}{day(x.modified)?' · ':''}{formatSize(x.size)}{both&&<> · <i className={'file-place '+placeOf(x)}>{PLACE[placeOf(x)]}</i></>}{many&&x.root==='cases'?<> · <bdi>{x.dir.join('/')}</bdi></>:null}</small></span></button>
      <button type="button" className="icon-btn" title="تنزيل" aria-label={'تنزيل '+x.name} onClick={()=>void save(x)}><Download size={14}/></button>
     </li>})}</ol>}
     {dragging&&<p className="share-folder-drop"><Upload size={18}/> أفلت الملفات لحفظها في «ملفات القضايا / {target}»</p>}

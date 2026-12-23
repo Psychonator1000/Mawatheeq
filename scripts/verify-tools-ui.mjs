@@ -27,7 +27,7 @@ const local=(action,data)=>rpc('mawatheeq_local_request',[login.token,action,JSO
 const office=(action,data={})=>rpc('mawatheeq_office_request',[login.token,action,JSON.stringify(data)]);
 const iso=d=>new Date(Date.now()+d*864e5).toLocaleDateString('en-CA',{timeZone:'Asia/Kuwait'});
 const today=iso(0);
-for(let i=0;i<3;i++)await local('save_case',{case:{id:'tools-case-'+i,code:'TOOL-'+i,autoNumber:String(7000+i),caseNumber:'2026/'+(300+i),client:'شركة أدوات تجريبية',clientGroup:'شركة أدوات تجريبية',opponent:'خصم الأدوات '+i,date:i===0?iso(-27):'2026-01-05',type:'حكم أول درجة',outcome:'لصالحنا',ruling:'<b>منطوق تجريبي</b>',procedures:[],revision:0}});
+for(let i=0;i<3;i++)await local('save_case',{case:{id:'tools-case-'+i,code:'TOOL-'+i,...(i===1?{code2:'1015',code2Letter:'و'}:{}),autoNumber:String(7000+i),caseNumber:'2026/'+(300+i),client:'شركة أدوات تجريبية',clientGroup:'شركة أدوات تجريبية',opponent:'خصم الأدوات '+i,date:i===0?iso(-27):'2026-01-05',type:'حكم أول درجة',outcome:'لصالحنا',ruling:'<b>منطوق تجريبي</b>',procedures:[],revision:0}});
 const me=(await office('context')).user.id;
 const work=(id,extra)=>office('save_work',{item:{id,revision:0,caseId:'tools-case-1',title:'عمل '+id,kind:'task',dueDate:today,dueTime:'',assigneeId:me,priority:'normal',status:'open',location:'',notes:'',completionNote:'',...extra}});
 await work('11111111-1111-4111-8111-111111111111',{title:'مهمة متأخرة تجريبية',dueDate:iso(-2)});
@@ -398,7 +398,10 @@ await page.keyboard.press('Escape');await lv.waitFor({state:'hidden'});
  await page.evaluate(async()=>{const root=await navigator.storage.getDirectory();for await(const [n] of root.entries())await root.removeEntry(n,{recursive:true});
   const roots={};for(const k of ['inbox','daily','cases','orders'])roots[k]=await root.getDirectoryHandle(k,{create:true});window.__mawatheeqFileRoots=roots;
   const put=async(dir,name,text)=>{const f=await dir.getFileHandle(name,{create:true});const w=await f.createWritable();await w.write(new Blob([text],{type:'application/pdf'}));await w.close()};
-  const c=await roots.cases.getDirectoryHandle('TOOL-1',{create:true});await put(c,'صحيفة الدعوى TOOL-1.pdf','%PDF-1.4 claim');await put(c,'حكم أول درجة TOOL-1.pdf','%PDF-1.4 judgment')});
+  const c=await roots.cases.getDirectoryHandle('TOOL-1',{create:true});await put(c,'صحيفة الدعوى TOOL-1.pdf','%PDF-1.4 claim');await put(c,'حكم أول درجة TOOL-1.pdf','%PDF-1.4 judgment');
+  // Its papers in Wafi's folder (Wafi 1015), one in its folder there and one loose; and another case's, never shown.
+  let wafi=roots.inbox;for(const n of ['اسكان بالاكواد متدوال','أكواد متداول الوافي'])wafi=await wafi.getDirectoryHandle(n,{create:true});
+  await put(await wafi.getDirectoryHandle('1015',{create:true}),'م حافظة منا كود 1015.pdf','%PDF-1.4 w');await put(wafi,'م نوتة حضور كود 1015.pdf','%PDF-1.4 l');await put(wafi,'م نوتة حضور كود 1016.pdf','%PDF-1.4 o')});
  await page.keyboard.press('Control+k');const qs=page.getByRole('dialog',{name:'بحث سريع'});await qs.getByRole('combobox').fill('TOOL-1');await qs.getByRole('option',{name:/TOOL-1/}).first().click();
  const sw=page.locator('[data-record-window]');await sw.locator('.case-pin').getByText('TOOL-1',{exact:true}).waitFor();
  // Who made the case, on its own panel (owner, 19 November 2026: «tell who created the files and who made each change»).
@@ -406,6 +409,11 @@ await page.keyboard.press('Escape');await lv.waitFor({state:'hidden'});
  await sw.getByRole('tab',{name:/^المستندات/}).click();const docs=sw.locator('.case-docs');
  await docs.getByText('صحيفة الدعوى TOOL-1.pdf').waitFor();assert.equal(await sw.locator('.case-files-drop').count(),0,'The old database upload area is gone');
  await docs.getByText('اختر ملفاً من القائمة لعرضه هنا.').waitFor();
+ // Both of the office's case folders in one list, each paper saying where it lies (owner, 23 December 2026).
+ await docs.getByText('م نوتة حضور كود 1015.pdf').waitFor();await docs.getByText('م حافظة منا كود 1015.pdf').waitFor();
+ assert.equal(await docs.locator('.share-folder-list li').count(),4,'Al Jasim\'s two papers and Wafi\'s two, not another case\'s');
+ assert.equal(await docs.locator('.file-place.wafi').count(),2);await docs.getByText(/2 من الجاسم، 2 من الوافي/).waitFor();
+ if(process.env.OFFICE_TEST_ARTIFACTS)await page.screenshot({path:process.env.OFFICE_TEST_ARTIFACTS+'/case-both-folders.png'});
  await docs.getByRole('button',{name:'عرض حكم أول درجة TOOL-1.pdf'}).click();const frame=docs.locator('.share-folder-view iframe');await frame.waitFor();
  assert.match(await frame.getAttribute('src'),/^blob:/,'A PDF from the share opens beside the list');
  await docs.getByRole('tab',{name:/^أحكام/}).click();assert.equal(await docs.locator('.share-folder-list li').count(),1,'Kinds read from the names filter the list');

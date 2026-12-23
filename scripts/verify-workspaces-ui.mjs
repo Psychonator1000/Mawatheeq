@@ -25,7 +25,7 @@ await db.query("insert into mawatheeq_private.accounts(username,password_hash,mu
 await db.exec("insert into public.mawatheeq_members(user_id,role) select id,'owner' from mawatheeq_private.accounts;set role anon");
 const rpc=async(name,args)=>(await db.query(`select public.${name}(${args.map((_,i)=>'$'+(i+1)).join(',')}) result`,args)).rows[0].result;
 const login=await rpc('mawatheeq_local_login',['ui_owner','Synthetic-password-123']);
-for(let i=0;i<25;i++)await rpc('mawatheeq_local_request',[login.token,'save_case',JSON.stringify({case:{id:'ui-case-'+i,code:'TEST-'+i,autoNumber:String(1000+i),client:'شركة اختبار الواجهة',clientGroup:'شركة اختبار الواجهة',opponent:'خصم تجريبي '+i,date:'2026-09-01',type:i===0?'':'حكم أول درجة',outcome:'لصالحنا',ruling:'حكم تجريبي لا يمثل بيانات حقيقية',notificationDate:'2026-09-10',appealConfirmation:'لا يوجد',procedures:[],revision:0}})]);
+for(let i=0;i<25;i++)await rpc('mawatheeq_local_request',[login.token,'save_case',JSON.stringify({case:{id:'ui-case-'+i,code:'TEST-'+i,...(i===3?{code2:'1015',code2Letter:'و'}:{}),autoNumber:String(1000+i),client:'شركة اختبار الواجهة',clientGroup:'شركة اختبار الواجهة',opponent:'خصم تجريبي '+i,date:'2026-09-01',type:i===0?'':'حكم أول درجة',outcome:'لصالحنا',ruling:'حكم تجريبي لا يمثل بيانات حقيقية',notificationDate:'2026-09-10',appealConfirmation:'لا يوجد',procedures:[],revision:0}})]);
 // A UTF-8 locale, as on the office's computers: Chromium on Linux names Arabic downloads «download» without one.
 const browser=await chromium.launch({headless:true,args:['--no-sandbox'],env:{...process.env,LANG:'C.UTF-8',LC_ALL:'C.UTF-8'},...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
 const context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});
@@ -508,6 +508,10 @@ try{
    const put=async(dir,name,text)=>{const f=await dir.getFileHandle(name,{create:true});const w=await f.createWritable();await w.write(new Blob(['%PDF-1.4 '+text],{type:'application/pdf'}));await w.close()};
    await put(roots.inbox,'scan-0001.pdf','one');await put(roots.inbox,'scan-0002.pdf','second');
    const c=await roots.cases.getDirectoryHandle('TEST-1',{create:true});await put(c,'صحيفة TEST-1.pdf','x');await put(c,'مستند بلا كود.pdf','y');
+   // Wafi's case folders inside the scanner's share (owner, 23 December 2026): TEST-3 is Wafi 1015, and no case has 77.
+   let wafi=roots.inbox;for(const n of ['اسكان بالاكواد متدوال','أكواد متداول الوافي'])wafi=await wafi.getDirectoryHandle(n,{create:true});
+   await put(await wafi.getDirectoryHandle('1015',{create:true}),'م قرار جلسة كود 1015.pdf','w');await put(wafi,'م نوتة حضور كود 1015.pdf','l');await put(wafi,'م حكم كود 77.pdf','n');
+   await put(await roots.cases.getDirectoryHandle('TEST-3',{create:true}),'صحيفة TEST-3.pdf','z');
    await roots.cases.getDirectoryHandle('ZZZ-404',{create:true});const o=await roots.orders.getDirectoryHandle('شركة اختبار',{create:true});await put(o,'order-1.pdf','o')},`(${makeRoots})`);
   await switchTo('الملفات');const inbox=page.getByRole('list',{name:'ملفات الوارد'});await inbox.getByText('scan-0001.pdf').waitFor();
   await page.getByText('رُتب ملفان تلقائياً في المسح اليومي.').first().waitFor();await inbox.getByText('في المسح اليومي').first().waitFor();await screen('file-room-inbox');
@@ -521,11 +525,17 @@ try{
    let d=await root.getDirectoryHandle('daily');for(const p of parts)d=await d.getDirectoryHandle(p);
    const inbox=await root.getDirectoryHandle('inbox'),note=JSON.parse(await (await (await inbox.getFileHandle('.mawatheeq-placed.json')).getFile()).text());
    return {inbox:await names(inbox),daily:await names(d),caseFiles:await names(await (await root.getDirectoryHandle('cases')).getDirectoryHandle('TEST-2')),note:Object.fromEntries(Object.entries(note).map(([k,v])=>[k,v.to.map(t=>t.where).sort()]))}});
-  assert.deepEqual(placed,{inbox:['.mawatheeq-placed.json','scan-0001.pdf','scan-0002.pdf'],daily:['scan-0001.pdf','scan-0002.pdf'],caseFiles:['حكم أول درجة TEST-2.pdf'],note:{'scan-0001.pdf':['daily'],'scan-0002.pdf':['cases','daily']}},'Copies by day and into the case as «name code»; the originals stay, and the note says where each went');
+  assert.deepEqual(placed,{inbox:['.mawatheeq-placed.json','scan-0001.pdf','scan-0002.pdf','اسكان بالاكواد متدوال'],daily:['scan-0001.pdf','scan-0002.pdf'],caseFiles:['حكم أول درجة TEST-2.pdf'],note:{'scan-0001.pdf':['daily'],'scan-0002.pdf':['cases','daily']}},'Copies by day and into the case as «name code»; the originals stay, and the note says where each went');
   await page.getByRole('button',{name:'ملفات القضايا'}).click();const folders=page.getByRole('list',{name:'مجلدات القضايا'});
   await folders.locator('.story-row',{hasText:'ZZZ-404'}).getByText('لا قضية بهذا الكود في السجل').waitFor();
   await folders.locator('.story-row',{hasText:'TEST-1'}).getByText(/اسم واحد لا ينتهي بالكود/).waitFor();
   await folders.locator('.story-row',{hasText:'TEST-2'}).getByText('ملف واحد').waitFor();await screen('file-room-cases');
+  // Al Jasim's and Wafi's papers of one case in one window, found by either code; a Wafi code with no case stays alone.
+  {const search=page.getByLabel('بحث في ملفات القضايا');await search.fill('1015');const line=folders.locator('.story-row',{hasText:'TEST-3'}).first();
+   await line.getByText('1 من الجاسم، 2 من الوافي').waitFor();await line.click();const all=page.getByRole('list',{name:'ملفات TEST-3'});
+   assert.equal(await all.locator('.file-place.wafi').count(),2);assert.equal(await all.locator('.file-place.jasim').count(),1);
+   assert.equal(await all.getByRole('button',{name:/^إعادة تسمية/}).count(),1,'Wafi papers are read only');await screen('file-room-both-codes');await line.click();
+   await search.fill('77');await folders.locator('.story-row',{hasText:'و77'}).getByText('لا قضية بهذا الكود في السجل').waitFor();await search.fill('');}
   // An opened folder (owner, 15 November 2026): each file on its line, a misnamed one put right in one click, another
   // renamed by hand (the .pdf kept), all on the share itself.
   await folders.locator('.story-row',{hasText:'TEST-1'}).first().click();const opened=page.getByRole('list',{name:'ملفات TEST-1'});

@@ -2044,6 +2044,9 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
 .file-sublist{list-style:none;margin:2px 0 6px;padding:4px 14px;display:grid;gap:3px;border-inline-start:2px solid var(--border)}
 .file-sublist li{display:flex;align-items:center;gap:8px;font-size:12.5px}.file-sublist small{margin-inline-start:auto}
 .file-misnamed{color:#94650f;font-weight:600}
+/* Which of the two case folders a paper came from. */
+.file-place{display:inline-block;font-style:normal;font-size:11px;font-weight:600;line-height:1.5;padding:0 7px;border-radius:999px;margin-inline-end:6px;background:color-mix(in srgb,currentColor 12%,transparent)}
+.file-place.wafi{color:#1f6f6b}.file-place.jasim{color:var(--brand,#7a2638)}
 .file-day-pick{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}.file-day-pick .field{min-width:220px;flex:1 1 auto}
 @media(max-width:1000px){.file-inbox{grid-template-columns:1fr}}
 .due-lines{--cols:[date] max-content [file] minmax(150px,1.2fr) [action] minmax(140px,1fr) [who] max-content [story] minmax(0,1.2fr) [open] max-content}

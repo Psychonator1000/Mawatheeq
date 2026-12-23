@@ -21,6 +21,8 @@ export const ROOTS: Record<RootKey, { label: string; hint: string }> = {
   orders: { label: 'أوامر الأداء', hint: 'مجلد لكل شركة، وفيه ملفات أوامر الأداء الواردة منها.' },
 };
 export const ROOT_KEYS = Object.keys(ROOTS) as RootKey[];
+/** Wafi's case folders, inside the scanner's share beside Al Jasim's (owner, 23 December 2026); read by lib/case-folders.ts. */
+export const WAFI_DIR = ['اسكان بالاكواد متدوال', 'أكواد متداول الوافي'];
 export type Entry = { name: string; kind: 'file' | 'dir'; size: number; modified: number };
 /** A document in one of the folders: where it is (its folder's path inside the root) and what it is. */
 export type FileItem = { name: string; size: number; modified: number; root: RootKey; dir: string[] };
@@ -324,6 +326,9 @@ export const REMOTE_FRESH = 'mawatheeq:remote-fresh';
 const lastAsked = new Map<string, number>();
 /** The last listing of each of an office computer's folders, kept on this computer. */
 export const remoteKept = (bridgeId: string, root: RootKey) => `remote:${bridgeId}:${root}`;
+/** The folders whose whole listing is kept: each of the four, and Wafi's case folders. Null for any other. */
+const keptAt = (bridgeId: string, root: RootKey, dir: string[]) => !dir.length ? remoteKept(bridgeId, root)
+  : root === 'inbox' && dir.join('/') === WAFI_DIR.join('/') ? remoteKept(bridgeId, root) + ':wafi' : null;
 type Tree = Entry & { children?: Tree[] };
 async function listingText(blob: Blob, mime: string) {
   if (mime !== 'application/json+gzip') return blob.text();
@@ -399,9 +404,10 @@ export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause, opts:
     const { blob, mime } = await ask('list', root, dir, dir.length ? 1 : root === 'daily' ? 3 : 1);
     const text = await listingText(blob, mime), tree = JSON.parse(text) as Tree[];
     keep(root, dir, tree);
-    if (!dir.length) {
-      const before = await loadKept<{ at: number; text: string }>(remoteKept(bridge.id, root));
-      await saveKept(remoteKept(bridge.id, root), { at: Date.now(), text });
+    const at = keptAt(bridge.id, root, dir);
+    if (at) {
+      const before = await loadKept<{ at: number; text: string }>(at);
+      await saveKept(at, { at: Date.now(), text });
       return before?.text !== text;
     }
     return false;
@@ -432,14 +438,15 @@ export function remoteStore(bridge: Bridge, call: FilesCall, wait = pause, opts:
     label: root => bridge.roots[root]?.label || '',
     list: async (root, dir) => {
       const have = listed.get(key(root, dir)); if (have) return have;
-      if (!dir.length) {
-        const kept = await loadKept<{ at: number; text: string }>(remoteKept(bridge.id, root)).catch(() => null);
+      const at = keptAt(bridge.id, root, dir);
+      if (at) {
+        const kept = await loadKept<{ at: number; text: string }>(at).catch(() => null);
         if (kept) {
           keep(root, dir, JSON.parse(kept.text) as Tree[]);
           // A newer listing asked for behind it each time the page opens (owner, 24 November 2026: «it literally does
           // nothing other than refresh the ui but not the contents … people are smart enough to press f5»), not again
           // within a few seconds (the page taking in the newer one opens the folders again); the page told if it differs.
-          const asked = `${bridge.id}:${root}`;
+          const asked = at;
           if (!opts.offline && Date.now() - (lastAsked.get(asked) || 0) > 15000 && (lastAsked.set(asked, Date.now()), true)) void fresh(root, dir).then(changed => { if (changed && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(REMOTE_FRESH, { detail: root })); }).catch(() => {});
           return listed.get(key(root, dir)) || [];
         }
@@ -781,14 +788,4 @@ export function caseFolderMatches(folders: string[], c: { code?: string; autoNum
   const has = (name: string, key: string) => !!key && new RegExp(`(^|[^0-9/])${key.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}($|[^0-9/])`).test(word(name));
   const rank = (name: string) => word(name) === code && code ? 0 : has(name, code) ? 1 : has(name, auto) ? 2 : has(name, num) ? 3 : 9;
   return folders.map(name => ({ name, rank: rank(name) })).filter(x => x.rank < 9).sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name, 'ar')).map(x => x.name);
-}
-/** The names of the case folders, read once a visit (the whole folder can take a while through another branch). */
-let caseFolderList: { at: number; names: Promise<string[]> } | null = null;
-export function caseFolderNames(store: Store, fresh = false) {
-  if (fresh || !caseFolderList || Date.now() - caseFolderList.at > 10 * 60_000) {
-    const names = foldersIn(store, 'cases');
-    caseFolderList = { at: Date.now(), names };
-    names.catch(() => { caseFolderList = null; });
-  }
-  return caseFolderList.names;
 }

@@ -10,7 +10,8 @@ import http from 'node:http';
 import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { createFilesServer, CHUNK, VERSION } from '../public/helper/mawatheeq-files.mjs';
-import { remoteStore, filesIn, folderSummaries, dailyCounts, autoDaily, dayParts, findOrderPdfs, endsWithCode, keptCopy, keepsFromAfar, batchesFromAfar, runBatch, helperAdvice, HELPER_VERSION } from '../lib/file-room.ts';
+import { WAFI_DIR, remoteStore, filesIn, folderSummaries, dailyCounts, autoDaily, dayParts, findOrderPdfs, endsWithCode, keptCopy, keepsFromAfar, batchesFromAfar, runBatch, helperAdvice, HELPER_VERSION } from '../lib/file-room.ts';
+import { casePart } from '../lib/case-folders.ts';
 
 // The download offered from another branch names the program's own version, and says which computer it is for.
 assert.equal(HELPER_VERSION, VERSION);
@@ -119,6 +120,13 @@ try {
   const before = await lists(), cases = await folderSummaries(store, 'cases', undefined, true);
   assert.deepEqual(cases.map(f => [f.name, f.count]), [['WS-1', 2]]);
   assert.equal(await lists() - before, 1, 'The case folders were listed in one question, not one per folder');
+  // Wafi's case folders inside the scanner's share come in one question too, folders and loose papers alike.
+  {const d = path.join(roots.inbox, ...WAFI_DIR); fs.mkdirSync(path.join(d, '1015'), { recursive: true });
+   fs.writeFileSync(path.join(d, '1015', 'م قرار كود 1015.pdf'), '%PDF-1.4 wafi'); fs.writeFileSync(path.join(d, 'م نوتة كود 1015.pdf'), '%PDF-1.4 loose');
+   const n = await lists(), part = await casePart(store, 'wafi', { code: 'WS-1', wafi: '1015' });
+   assert.deepEqual(part.files.map(f => f.name).sort(), ['م قرار كود 1015.pdf', 'م نوتة كود 1015.pdf']); assert.equal(await lists() - n, 1);
+   assert.equal(await (await store.read('inbox', [...part.files[0].dir, part.files[0].name])).text().then(t => t.startsWith('%PDF')), true);
+   fs.rmSync(path.join(roots.inbox, WAFI_DIR[0]), { recursive: true });}
   const days = await dailyCounts(store);
   assert.deepEqual([...days.entries()].map(([d, v]) => [d, v.count]).sort(), [['2026-11-14', 1], ['2026-11-15', 1]]);
   assert.deepEqual((await folderSummaries(store, 'orders')).map(f => [f.name, f.count]), [['شركة الاختبار', 1]]);
