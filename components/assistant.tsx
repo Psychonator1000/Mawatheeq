@@ -2,7 +2,7 @@
 import {textDir} from '@/lib/text-dir';
 import {Fragment,useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {answerLists,aboutOne,askedLanguage,asksHow,asksStory,caseNumbers,factsToSend,manyLaws,shortOf,newestAsked,saysNothing,type AnswerList} from '@/lib/assistant-ask';
+import {answerLists,aboutOne,askedLanguage,asksHow,asksStory,asksLaws,followUp,storiesIn,caseNumbers,factsToSend,manyLaws,shortOf,newestAsked,saysNothing,type AnswerList} from '@/lib/assistant-ask';
 import {useEscape} from '@/lib/use-escape';
 import {Lightbulb,Send,Trash2,X,ArrowUpLeft,Copy,Download,KeyRound,Scale} from 'lucide-react';
 import {toast} from 'sonner';
@@ -17,10 +17,11 @@ import {cachedAccess} from '@/lib/boot-cache';
 import {canSee,effectiveView,itemGranted} from '@/lib/view-map';
 import {departmentPages,type CollectionRecord} from '@/lib/departments';
 import {missingFieldKeys,COLLECTION_LABELS} from '@/lib/collection-documents';
-import {lookupGuide,needsLookup,planFacts,planList,planTitle,readPlan,type Found,type Spec} from '@/lib/assistant-plan';
+import {lookupGuide,needsLookup,smallTalk,planFacts,planList,planTitle,readPlan,type Found,type Spec} from '@/lib/assistant-plan';
 import {openWorkspace,requestOpen} from '@/lib/open-record';
 import {ABSENT_EN,isEnglish,LAW_NAME_EN} from '@/lib/law-english';
-import {checkAnswer,findLaw,inArabic,lawFacts,loadLaws,shortName,type Hit,type LawBook} from '@/lib/law-library';
+import {caseLaws as lawsForCase,type CaseForLaws} from '@/lib/case-laws';
+import {checkAnswer,findLaw,inArabic,lawFacts,loadLaws,shortName,type Hit,type LawAnswer,type LawBook} from '@/lib/law-library';
 import {saveBlob} from './shared';
 import {LawCards,LawLibrary} from './law-library';
 
@@ -153,6 +154,8 @@ export default function Assistant(){
  const [steps,setSteps]=useState<Step[]>([]),[tiles,setTiles]=useState<{label:string;value:number|string}[]>([]);
  // The laws (owner, 22 December 2026): found on this computer from the question's own words, whether the station answers or not.
  const last=useRef<{question:string;lookup:Spec}|null>(null);
+ /** The last question with what it was answered from, for the ones that speak of it. */
+ const carry=useRef<{question:string;facts:Record<string,unknown>;shown:AnswerList[]}|null>(null),[caseLaws,setLaws]=useState<LawAnswer|null>(null);
  const [whole,setWhole]=useState('');
  const [lists,setLists]=useState<AnswerList[]>([]);
  const [book,setBook]=useState<LawBook|null>(null),[bookError,setBookError]=useState(''),[local,setLocal]=useState(''),[matched,setMatched]=useState(''),[browse,setBrowse]=useState<{law?:string;k?:string}|null>(null);
@@ -173,8 +176,11 @@ export default function Assistant(){
   return null;
  }
  async function ask(q:string){
-  const question=q.trim();if(!question||busy)return;
-  setBusy(true);setText('');setTiles([]);setLists([]);setMatched('');setBrowse(null);setLocal(question);
+  const typed=q.trim();if(!typed||busy)return;
+  const before=(state?.messages||[]).filter(m=>m.role==='user').map(m=>m.text).reverse(),said0=(state?.messages||[]).filter(m=>m.role==='assistant').pop()?.text||'';
+  // «Try again» is the question before it, asked once more.
+  const question=followUp(typed)==='again'?carry.current?.question||before.find(x=>followUp(x)!=='again')||typed:typed,back=followUp(question);
+  setBusy(true);setText('');setTiles([]);setLists([]);setMatched('');setBrowse(null);setLaws(null);setLocal(question);
   // The work shown as it goes (owner, 21 December 2026): each step, then what was gathered, then the writing.
   const online=!!state?.online,eng=isEnglish(question),t=(ar:string,en:string)=>eng?en:ar;
   const step=(label:string)=>setSteps(l=>[...l.map(x=>({...x,done:true})),{label,done:false}]);
@@ -183,28 +189,47 @@ export default function Assistant(){
    // The laws first: shown at once, before anything is sent anywhere.
    step(t('البحث في مكتبة القوانين','Searching the laws'));
    const laws=await loadLaws().catch(()=>null);if(laws)setBook(laws);
-   const law=laws?findLaw(laws,question):null,found=law?.hits||[],name=law?.sure||law?.missing?'':shortName(question);
+   const law=laws&&back!=='restate'?findLaw(laws,question):null;let found=law?.hits||[];const name=law?.sure||law?.missing?'':shortName(question);
    if(found.length)step(eng?`${found.length} article${found.length===1?'':'s'} on your question`:found.length===1?'مادة واحدة تخص سؤالك':found.length===2?'مادتان تخصان سؤالك':`${found.length} مواد تخص سؤالك`);
    // The facts: the cases this person may see that match the numbers or words asked about (at most three searches).
    step(t('جمع ما يخص سؤالك مما يحق لك رؤيته','Gathering what you may see'));
-   const today=todayISO(),facts=await gatherFacts(question,today,name);
+   const today=todayISO(),hello=smallTalk(question);
+   // What speaks of the case just shown is answered from that case's own record.
+   let kept=!back||law?.sure?null:carry.current?.facts||null;
+   if(!kept&&back&&!law?.sure){const q0=before.find(x=>caseNumbers(x).length);if(q0)kept=await gatherFacts(q0,today,'')}
+   if(kept&&back==='about'&&!storiesIn(kept).length)kept=null;
+   const facts:Record<string,unknown>=hello?{}:kept?{...kept}:await gatherFacts(question,today,name);
+   delete facts['الإجابة السابقة'];
    // A word that is no name in the register says nothing about cases.
    if(name&&!(facts[`قضايا تطابق «${name}»`] as Facts|undefined)?.total)delete facts[`قضايا تطابق «${name}»`];
-   let shown=answerLists(facts);
+   let shown=kept&&carry.current?.facts?carry.current.shown:answerLists(facts);
    // Anything else about the records: the assistant says what to look for, and the search and the counting are done here.
-   const known=shown.some(l=>l.title.startsWith('قضايا تطابق')&&l.total===1)||asksHow(question)&&!shown.length||!!name&&shown.length>0;
-   if(online&&!found.length&&!law?.missing&&!known&&needsLookup(question,shown.length>0)){
+   const known=shown.some(l=>l.title.startsWith('قضايا تطابق')&&(l.total===1||l.total<=5&&caseNumbers(question).length>0))||asksHow(question)&&!shown.length||!!name&&shown.length>0;
+   if(online&&!kept&&!hello&&!found.length&&!law?.missing&&!known&&needsLookup(question,shown.length>0)){
     step(t('تحديد ما يُبحث عنه','Working out what to look up'));
     const names=await assistantRequest<Record<string,string[]>>('names').catch(()=>({}));
     const {id:planId}=await assistantRequest<{id:string}>('plan',{question,context:{today,lookup:lookupGuide(cachedAccess()?.sections||[]),names,...(last.current?{previous:last.current}:{})}});
     const spec=readPlan(await answered(planId).catch(()=>null)),r=spec&&await assistantRequest<Found>('lookup',spec).catch(()=>null);
     if(spec&&r){
      for(const k of Object.keys(facts))delete facts[k];
-     facts['نتيجة البحث']={searched:planTitle(spec,false),...planFacts(r)};last.current={question,lookup:spec};
+     facts['نتيجة البحث']={searched:planTitle(spec,false),...planFacts(r,spec)};last.current={question,lookup:spec};
      shown=[planList(spec,r,eng)];
+     // One to three cases: each with its whole record, so that anything about them can be said.
+     if(spec.about==='cases'&&!spec.groupBy&&r.total<=3)await Promise.all((r.rows||[]).map(async c=>{const n=String(c.autoNumber||c.code||'');if(!/^\d{1,12}$/.test(n))return;
+      const f=await assistantRequest<Facts>('facts',{q:n}).catch(()=>null);if(f?.total&&f.total<=3)facts[`قضايا تطابق «${n}»`]=f}));
     }
    }
-   for(const k of Object.keys(facts))if(k!=='دليل التطبيق'&&k!=='نتيجة البحث')step(labelIn(eng,k));
+   // The laws behind a case: found by what each case is about, since the question itself names no subject.
+   const stories=storiesIn(facts),lawsOfCase=stories.length>0&&asksLaws(question)&&!law?.sure&&!!laws;
+   if(lawsOfCase){
+    const each=stories.slice(0,3).map(s=>lawsForCase(laws!,s as CaseForLaws,stories.length>1?5:7));
+    found=each.flat().filter((h,i,l)=>l.findIndex(x=>x.id===h.id)===i);
+    setLaws({hits:found,words:[],missing:'',noArticle:'',more:[],law:'',sure:false});
+    if(found.length)step(eng?`${found.length} articles on the subject of the case`:`مواد تخص موضوع القضية: ${found.length}`);
+   }
+   if(!hello)carry.current={question,facts:stories.length||!kept?{...facts}:kept,shown};else if(carry.current)carry.current={...carry.current,question};
+   if(back==='restate'&&said0)facts['الإجابة السابقة']=said0;
+   for(const k of Object.keys(facts))if(k!=='الإجابة السابقة'&&k!=='دليل التطبيق'&&k!=='نتيجة البحث')step(labelIn(eng,k));
    if(facts['نتيجة البحث'])step(shown[0].title);
    setLists(shown);
    setTiles(facts['نتيجة البحث']?[{label:t('العدد','Count'),value:shown[0].total},...(shown[0].sum?[{label:t('المجموع (د.ك)','Total (KD)'),value:shown[0].sum}]:[])]:tilesOf(facts).filter(x=>!(x.value===1&&x.label.startsWith('قضايا تطابق'))).map(x=>({...x,label:labelIn(eng,x.label)})));setMatched(name&&(facts[`قضايا تطابق «${name}»`] as Facts|undefined)?.total?name:'');
@@ -213,9 +238,14 @@ export default function Assistant(){
    setState(s=>s&&{...s,messages:[...s.messages,{role:'user',text:question}]});
    if(laws&&found.length)facts['نصوص القوانين']=lawFacts(laws,found);
    step(t('إرسال السؤال إلى جهاز المساعد','Sending the question'));
-   const said=askedLanguage(question),reply=said||(eng?'en':'ar'),one=aboutOne(shown);
-   const context={today,...(reply==='en'?{lang:'en'}:eng?{lang:'ar'}:{}),...(one&&asksStory(question)?{story:'yes'}:{}),...(found.length||shown.length&&!aboutOne(shown)?{brief:'yes'}:{}),note:'total هو عدد كل القضايا المطابقة، وcases ما أُرسل منها فقط. إن كان total أكبر فاذكر العدد واقترح فتح الصفحة. added هو تاريخ إضافة القضية إلى مواثيق؛ إن طُلبت أحدث القضايا فهي المرسلة. withExperts=true تعني أن القضية كانت لدى الخبراء. اذكر القضايا بأكوادها وتواريخها مما في facts.'+(found.length?' السؤال قانوني: أجب من «نصوص القوانين» في facts وحدها. النصوص كاملة معروضة أمام السائل أسفل إجابتك: لا تنسخها ولا تسرد المواد واحدة واحدة. أعط الجواب نفسه في ثلاث جمل على الأكثر مع رقم المادة واسم القانون، ولا تذكر مادة ليست فيها. تجاهل المواد التي لا تخص السؤال، واذكر التنبيه إن وُجد. إن لم يكن فيها جواب السؤال فقل ذلك صراحة.':'')
-     +(shown.length&&!aboutOne(shown)?' القضايا المطابقة معروضة في قائمة أمام السائل فعلاً: لا تعدّدها ولا تقل إنك لا تجدها. اكتب جملتين على الأكثر تلخصانها: عددها وأهم ما يلفت النظر فيها.':'')
+   const said=askedLanguage(question),reply=said||(eng?'en':'ar'),one=aboutOne(shown)||stories.length>0;
+   const context={today,...(reply==='en'?{lang:'en'}:eng?{lang:'ar'}:{}),...(one&&asksStory(question)&&!lawsOfCase&&back!=='restate'?{story:'yes'}:{}),...(back!=='restate'&&(found.length&&!lawsOfCase||shown.length&&!one)?{brief:'yes'}:{}),...(hello||one||found.length||back==='restate'||facts['نتيجة البحث']?{fresh:'yes'}:{}),note:'total هو عدد كل القضايا المطابقة، وcases ما أُرسل منها فقط. إن كان total أكبر فاذكر العدد واقترح فتح الصفحة. added هو تاريخ إضافة القضية إلى مواثيق؛ إن طُلبت أحدث القضايا فهي المرسلة. withExperts=true تعني أن القضية كانت لدى الخبراء. اذكر القضايا بأكوادها وتواريخها مما في facts.'+' انقل كل رقم ومبلغ كما هو في facts بالحرف: 421.500 تبقى 421.500 (الفاصلة بعدها فلوس)، ولا تضف علامة % ليست فيها.'
+     +(hello?' هذه تحية: رد بجملة واحدة لطيفة واسأل كيف تساعد، ولا تذكر أي قضية.':'')
+     +(back==='restate'?' المطلوب إعادة «الإجابة السابقة» كما طلب السائل (اللغة أو الطول)، بالمعنى نفسه وبجمل متصلة، دون إضافة.':'')
+     +(stories.length>1&&back!=='restate'?` الرقم يخص ${stories.length} قضايا مختلفة: تكلم عن كل واحدة في فقرة تبدأ باسم موكلها، ولا تخلط بينها.`:'')
+     +(lawsOfCase?' السائل يسأل عن المواد التي تسند نتيجة القضية. «نصوص القوانين» مواد تخص موضوعها. لكل قضية: اذكر نتيجتها من سجلها (من events إن لم يكن ruling)، ثم المواد التي تسندها فعلاً برقمها واسم قانونها وسبب ذلك في جملة، وتجاهل ما لا يخصها. إن لم يصدر حكم فيها أو لم تجد مادة مناسبة فقل ذلك. اختم بأن أسباب الحكم نفسها ليست في السجل فتراجع في صورة الحكم.':'')
+     +(found.length&&!lawsOfCase?' السؤال قانوني: أجب من «نصوص القوانين» في facts وحدها. النصوص كاملة معروضة أمام السائل أسفل إجابتك: لا تنسخها ولا تسرد المواد واحدة واحدة. أعط الجواب نفسه في ثلاث جمل على الأكثر مع رقم المادة واسم القانون، ولا تذكر مادة ليست فيها. تجاهل المواد التي لا تخص السؤال، واذكر التنبيه إن وُجد. إن لم يكن فيها جواب السؤال فقل ذلك صراحة.':'')
+     +(shown.length&&!one&&back!=='restate'?' القضايا المطابقة معروضة في قائمة أمام السائل فعلاً: لا تعدّدها ولا تقل إنك لا تجدها. اكتب جملتين على الأكثر تلخصانها: عددها وأهم ما يلفت النظر فيها.':'')
      +(facts['نتيجة البحث']?' «نتيجة البحث» هي جواب السؤال من السجلات نفسها: total العدد كله، وsum المجموع، وgroups العدد لكل اسم، وfirstRows أول السجلات فقط. لا تحسب شيئاً بنفسك. إن كان total صفراً فقل إن البحث المذكور في searched لم يجد شيئاً.':'')
      +(question.split(/\s+/).length<=2?' السؤال كلمة أو كلمتان: افهم المقصود من facts وأجب بما يفيد فيه مباشرة، ولا تطلب توضيحاً.':'')
      +(reply==='en'?' اكتب الإجابة بالإنجليزية استثناءً. اكتب رقم المادة هكذا: Article 31.':''),
@@ -225,7 +255,7 @@ export default function Assistant(){
    await answered(id).catch(e=>toast.error((e as Error).message));await load();
   }catch(e){toast.error((e as Error).message);await load()}finally{setBusy(false);setSteps(l=>l.map(x=>({...x,done:true})))}
  }
- async function clear(){if(!window.confirm('بدء محادثة جديدة؟ تُمحى المحادثة الحالية.'))return;last.current=null;setLocal('');setBrowse(null);await assistantRequest('clear').catch(()=>{});setSteps([]);setTiles([]);setLists([]);await load()}
+ async function clear(){if(!window.confirm('بدء محادثة جديدة؟ تُمحى المحادثة الحالية.'))return;last.current=null;carry.current=null;setLaws(null);setLocal('');setBrowse(null);await assistantRequest('clear').catch(()=>{});setSteps([]);setTiles([]);setLists([]);await load()}
  // One download that carries this computer's link: nothing to copy or type (owner, 23 December 2026: «plug and play»).
  async function setupFile(){
   const old=state?.stations||[];
@@ -255,7 +285,7 @@ export default function Assistant(){
  const kept=lastUser===undefined?'':messages[lastUser].text;
  // A question asked while the station is off is not in the conversation: it stands here with its articles alone.
  const question=local||kept,alone=!!local&&local!==kept;
- const law=useMemo(()=>book&&question?findLaw(book,question):null,[book,question]);
+ const law=useMemo(()=>caseLaws||(book&&question?findLaw(book,question):null),[book,question,caseLaws]);
  const many=manyLaws(law)&&!lists.length;
  const answer=alone||many||lastUser===undefined?undefined:messages.slice(lastUser+1).find(m=>m.role==='assistant');
  const earlier=alone?messages:lastUser===undefined?[]:messages.slice(0,lastUser);

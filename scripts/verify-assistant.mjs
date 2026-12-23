@@ -138,6 +138,21 @@ assert.deepEqual(await ask(admin.token,'facts',{}),{total:0,cases:[]});
  assert.equal((await q({about:'sessions',where:[mine,['assignee','is','me']]})).total,1);
  const l=planList(w('sessions',[mine,['state','is','قادمة']]),next,true);assert.equal(l.rows[0].id,'q1');assert.equal(l.rows[0].when,'05/01/2099');assert.equal(planFacts(next).firstRows[0].caseId,undefined);
  await assert.rejects(()=>q({about:'accounts'}),/غير صالح/);await assert.rejects(()=>q({about:'cases',where:[["x' or 1=1",'is','1']]}),/غير صالح/)}
+// What speaks of the question before it is taken with it.
+{const {followUp,asksLaws,storiesIn}=await import('../lib/assistant-ask.ts');
+ for(const [q,want] of [['try again','again'],['ok try again please','again'],['حاول مرة أخرى','again'],['alright say that again in arabic','restate'],['in english','restate'],['translate it','restate'],['make it shorter','restate'],['بالعربي','restate'],['اختصرها','restate'],
+  ['and what laws would justify the outcome','about'],['when is its next session','about'],['ما نتيجة هذه القضية','about'],['who is the opponent','about'],['hi',''],['summarize case code 100',''],['and in 2025?',''],['which cases did we lose and what was the outcome',''],['sittings this week',''],['what about the law 31',''],['المادة 31 من الدستور',''],['ما عقوبة السرقة','']])assert.equal(followUp(q),want,q);
+ assert.ok(asksLaws('and what laws would justify the outcome'));assert.ok(asksLaws('ما المواد القانونية لهذا الحكم'));assert.ok(!asksLaws('who is the opponent'));
+ assert.equal(storiesIn({'قضايا تطابق «100»':{total:1,cases:[{code:'100',events:[]}]},'x':{cases:[{events:[]}]}}).length,1);
+ {const {caseLaws}=await import('../lib/case-laws.ts'),{mergeLaws}=await import('../lib/law-library.ts'),law=n=>JSON.parse(fs.readFileSync('public/law/'+n,'utf8'));
+  const book=mergeLaws(law('kuwait-laws.json'),law('kuwait-laws-2.json').laws),of=c=>caseLaws(book,c).map(h=>h.law.id+':'+h.article.k);
+  assert.deepEqual(of({client:'شركة للتأمين التكافلي',subject:'مطالبه بمبلغ421.500د.ك والتعويض2022/625',ruling:'الزام بمبلغ406.423د ك بالتضامم +20اتعاب'}),['civil:801','civil:227','civil:230','proc:119','proc:119 مكرر']);
+  const custody=of({client:'موكلة',subject:'اسقاط حضانه',events:[{what:'للحكم )وقف تعليقي لحين الفصل في الدعوي'}]});assert.ok(custody.includes('family:189')&&custody.includes('proc:90'),String(custody));
+  assert.deepEqual(of({client:'شركة اتصالات',subject:'مطالبه بمبلغ 500 د.ك'}),['civil:196','civil:197','evid:1']);assert.ok(of({subject:'مستحقات عماليه'}).includes('labor:51'));assert.ok(of({subject:'اخلاء'}).every(x=>x.startsWith('rent:')));
+  assert.deepEqual(of({subject:'جنح تجاريه'}),[],'Nothing said rather than articles about something else');assert.deepEqual(of({}),[])}
+ const fix=async(t,f)=>{await db.exec('reset role');const r=(await db.query('select mawatheeq_private.assistant_figures($1,$2) v',[t,f])).rows[0].v;await db.exec('set role anon');return r},F='بمبلغ421.500د.ك الزام بمبلغ406.423د ك +20اتعاب و 1,250 دينار';
+ assert.equal(await fix('مبلغ 421,500 د.ك، حكم 406,423. و 20% أتعاب و1,250',F),'مبلغ 421.500 د.ك، حكم 406.423. و 20 أتعاب و1,250','An amount said again stays the amount');
+ assert.equal(await fix('2,421,500 and 999,111 and 20% of cases',F),'2,421,500 and 999,111 and 20% of cases')}
 // The box follows the language typed (owner, 23 December 2026).
 {const {textDir}=await import('../lib/text-dir.ts');assert.deepEqual(['','okay','مرحبا','123','12 cases','١٢ قضية','#4027 hello','okay مرحبا'].map(textDir),['rtl','ltr','rtl','rtl','ltr','rtl','ltr','ltr'])}
 // A payment order the computer could not read, read from pictures of its pages; the pictures not kept once read.

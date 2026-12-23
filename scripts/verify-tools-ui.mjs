@@ -825,11 +825,22 @@ await lively.close();
    const r=await next();assert.equal(r.kind,'ask');assert.ok(r.context.facts['نتيجة البحث'].total>0);assert.ok(r.context.facts['نتيجة البحث'].groups.length>0);
    await box.getByRole('heading',{name:/^Cases, by client/}).waitFor();await as('answer',{id:r.id,answer:{text:'One client has most of them.'}});await box.getByText('One client has most of them.').waitFor();
    assert.ok(await box.locator('.asst-groups li').count()>0);await page.screenshot({path:artifacts+'/assistant-lookup.png'})}
+  // What speaks of the case before it: its own record, the laws at once, and «try again» asks the same.
+  {const next=async()=>{for(let i=0;i<60;i++){const r=(await as('next')).request;if(r)return r;await page.waitForTimeout(250)}throw Error('No question reached the station')};
+   const say=async q=>{await box.getByLabel('سؤالك').fill(q);await page.keyboard.press('Enter')},done=async(r,text)=>{await as('answer',{id:r.id,answer:{text}});await box.getByText(text).waitFor();await page.waitForFunction(()=>!document.querySelector('.asst-answer.waiting'))};
+   await say('summarize case code 912');let r=await next();assert.equal(r.kind,'ask','A case named by its number needs no lookup');await done(r,'The case in short.');
+   await say('alright say that again in arabic');r=await next();assert.equal(r.kind,'ask');assert.equal(r.context.facts['الإجابة السابقة'],'The case in short.');assert.equal(r.context.facts['قضايا تطابق «912»'].total,1);assert.match(r.question,/بالعربية الفصحى/);await done(r,'القضية باختصار.');
+   await say('and what laws would justify the outcome');r=await next();assert.equal(r.kind,'ask');assert.equal(r.question.split('\n')[0],'and what laws would justify the outcome');assert.equal(r.context.facts['قضايا تطابق «912»'].total,1);
+   assert.ok(r.context.facts['نصوص القوانين'].length>0);assert.ok(await box.locator('.law-card,.asst-law').count()>0,'The articles are there before the answer');await page.screenshot({path:artifacts+'/assistant-laws-before.png'});await done(r,'Those articles fit it.');await page.screenshot({path:artifacts+'/assistant-laws-after.png'});
+   await say('try again');r=await next();assert.equal(r.question.split('\n')[0],'and what laws would justify the outcome');assert.ok(r.context.facts['نصوص القوانين'].length>0);await done(r,'Said once more.');
+   await say('hi');r=await next();assert.equal(r.kind,'ask');assert.deepEqual(r.history,[]);assert.deepEqual(r.context.facts,{});await done(r,'Hello, how can I help?')}
   // An article's number that many laws have is shown at once and not written about.
   await box.getByLabel('سؤالك').fill('what about the law 31');await page.keyboard.press('Enter');await box.getByText(/^More than one law has this number/).waitFor();await page.waitForTimeout(600);assert.equal((await as('next')).request,null,'Nothing is sent');await page.screenshot({path:artifacts+'/assistant-many-laws.png'});
   // An answer about the law is asked for in brief, and a long one is opened when wanted.
   await box.getByLabel('سؤالك').fill('article 31 of the constitution');await page.keyboard.press('Enter');assert.match((await reply('No one may be arrested unlawfully. '.repeat(60))).question,/three short sentences/);
   const more=box.getByRole('button',{name:'Show the whole answer'});await more.waitFor();await page.screenshot({path:artifacts+'/assistant-brief.png'});await more.click();await more.waitFor({state:'detached'});
+  // More questions than anyone types in a minute: the ones before are put further back.
+  await db.exec("reset role;update mawatheeq_private.assistant_requests set created_at=created_at-interval '2 minutes' where status='done';set role anon");
   await box.getByLabel('سؤالك').fill('latest 3 cases');await page.keyboard.press('Enter');await reply('Three cases.');await box.getByText('Three cases.').waitFor();
   await listed.locator('li button').first().click();await box.waitFor({state:'detached'});await page.locator('.case-dialog,[role=dialog]').first().waitFor();await page.waitForTimeout(800);await page.screenshot({path:artifacts+'/assistant-opened.png'});
   await page.keyboard.press('Escape');await page.locator('[role=dialog]').first().waitFor({state:'detached'});await page.getByRole('button',{name:'المساعد',exact:true}).click();await box.waitFor()}

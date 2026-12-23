@@ -130,14 +130,16 @@ export function planList(s: Spec, r: Found, eng: boolean): AnswerList {
     ...(r.groups ? { groups: r.groups.map(x => ({ name: dmy(x.name === 'true' ? (eng ? 'yes' : 'نعم') : x.name === 'false' ? (eng ? 'no' : 'لا') : x.name), count: x.count, sum: money(x.sum) })), groupCount: r.groupCount } : {}) };
 }
 /** The result as the assistant reads it, to say it in a sentence or two. */
-export const planFacts = (r: Found) => ({ total: r.total, ...(r.sum !== undefined ? { sum: r.sum } : {}), ...(r.groups ? { groups: r.groups.slice(0, 15) } : {}), ...(r.rows ? { firstRows: r.rows.slice(0, 8).map(({ caseId: _c, ...o }) => o) } : {}) });
+export const planFacts = (r: Found, s?: Spec) => ({ total: r.total, ...(r.sum !== undefined ? { sum: r.sum } : {}), ...(r.groups ? { groups: r.groups.slice(0, 15) } : {}), ...(r.rows ? { firstRows: r.rows.slice(0, 8) // Marks nobody asked about were recited («insurance=true», «no experts»).
+    .map(o => Object.fromEntries(Object.entries(o).filter(([k, v]) => k !== 'caseId' && (s?.where.some(w => w[0] === k) || s?.sort?.[0] === k || typeof v !== 'boolean' && k !== 'added')))) } : {}) });
 
 const SMALL_TALK = /^\s*(?:hi|hey|hello|yo|ok(?:ay)?|thanks?|thank you|good (?:morning|evening|night|bye)|bye|alright.*day|مرحبا|اهلا|أهلا|هلا|السلام عليكم|شكرا|صباح الخير|مساء الخير)[\s!.،,:)3]*$/i;
 /** The words of a question the ready lists already answer whole: today's sessions, the deadlines, the cases added last. */
 const READY = /\b(?:what|whats|what's|are|is|the|my|our|we|do|have|any|show|me|give|list|tell|about|please|ok|okay|of|on|in|for|and|to|next|coming|upcoming|this|today|tomorrow|week|day|after|sessions?|hearings?|sittings?|appointments?|schedule|agenda|latest\d*|newest\d*|last|recent|recently|new|added|cases?|files?|deadlines?|appeal|overdue|passed|expired|ending|soon|within|five|days)\b|(?<![ء-ي])(?:و?ما|ماهي|هي|هل|كم|لي|لنا|عندي|عندنا|من|في|عن|على|التي|و?ال(?:جلسات|يوم|غد|اسبوع|قادمه|قضايا|مضافه|طعن|مواعيد)|جلساتي|جلسات|جلسه|اليوم|و?غدا|بعد|هذا|اسبوع|اخر|احدث|قضايا|قضيه|مضافه|اضيفت|مهله|مهل|انتهت|تنتهي|فيها|خلال|خمسه|ايام|مواعيد|اعرض|اعطني|ينقص|الذي|ملفات|التحصيل|افتح|الاحكام)(?![ء-ي])|['’]s\b|\d{1,2}(?!\d)/g;
 /** Whether the records are to be looked up for this question: not for a greeting, nor where a ready list says it all. */
+export const smallTalk = (question: string) => SMALL_TALK.test(question.replace(/[ً-ْ]/g, ''));
 export function needsLookup(question: string, ready: boolean): boolean {
-  if (SMALL_TALK.test(question.replace(/[ً-ْ]/g, ''))) return false;
+  if (smallTalk(question)) return false;
   const q = question.toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[ً-ْ]/g, '');
   // «How many» asks for a figure of its own, whatever else the words are.
   if (/\bhow (?:many|much)\b|\bper\b|\bmost\b|(?<![ء-ي])(?:كم|عدد|حسب|اكثر|اجمالي|مجموع)(?![ء-ي])/.test(q)) return true;

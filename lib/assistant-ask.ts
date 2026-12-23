@@ -76,3 +76,26 @@ export const caseNumbers = (question: string): string[] => {
   const q = question.replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
   return [...new Set([...(q.match(/\d{3,12}/g) || []), ...[...q.matchAll(/(?:\bcase\b|\bcode\b|قضي[ةه]|(?:ال)?كود)\s*(?:رقم|كود|number|no\.?|code|#)?\s*(\d{1,2})(?!\d|[-/])/gi)].map(m => m[1])])];
 };
+const flatAr = (s: string) => s.replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[ً-ْ]/g, '').trim();
+/**
+ * What a question has to do with the one before it (owner, 23 December 2026: «say that again in arabic», «and what laws
+ * would justify the outcome» and «try again» after a case's summary each lost the case): `again` asks the same once more,
+ * `restate` wants the same answer said otherwise, `about` speaks of the case just shown; '' stands by itself.
+ */
+export function followUp(question: string): 'again' | 'restate' | 'about' | '' {
+  const q = flatAr(question.toLowerCase());
+  if (/^(?:(?:ok|okay|please|no|nono|hmm)[\s,.]+)*(?:(?:try|do it|once|one more time|try it)(?: once)? again|try|retry|again|one more time|redo(?: it)?)(?: please)?[\s.!?]*$/.test(q)
+    || /^(?:حاول|جرب|اعد|كرر)(?: (?:مره اخري|مره ثانيه|تاني|المحاوله|مجددا|من جديد))?[\s.!؟]*$|^(?:مره اخري|مره ثانيه|مجددا|من جديد|تاني)[\s.!؟]*$/.test(q)) return 'again';
+  if (caseNumbers(question).length) return '';
+  if (/\b(?:say|write|tell|give|repeat|put|explain|make)\b(?: me)? (?:that|it|this|the same)\b(?! (?:case|week|month|year))|\b(?:translate|rephrase|reword|shorten|simplify)\b|^(?:ok|okay|now|and|alright|\s|,)*(?:in|to) (?:arabic|english)[\s.!?]*$|\b(?:shorter|simpler|longer|more detail(?:s|ed)?)\b/.test(q)
+    || /(?<![ء-ي])(?:ترجم(?:ه|ها)?|اختصر(?:ه|ها)?|بسط(?:ه|ها)?|اعد (?:صياغ|كتاب)ت\S*|(?:قل|اكتب|اشرح|اعد)(?:ه|ها|ذلك| ذلك| هذا))(?![ء-ي])|^(?:و?بال(?:عربي|انجليزي)\S*)[\s.!؟]*$/.test(q)) return 'restate';
+  // Many records are a lookup of their own, whatever word points back in it.
+  if (/\b(?:cases|sessions|hearings|sittings|clients|tasks|files|how many|which of)\b|(?<![ء-ي])(?:ال)?(?:قضايا|جلسات|موكلين|موكلون|مهام|ملفات|كم)(?![ء-ي])/.test(q)) return '';
+  return /\b(?:it|its|that|he|she|him|his|her|they|their|them|this(?! (?:week|month|year|morning))|the (?:case|outcome|ruling|judge?ment|verdict|client|opponent|court|appeal|decision|result|same))\b/.test(q)
+    || /(?<![ء-ي])(?:هذه|هذا|ذلك|تلك|فيها|فيه|عنها|عنه|لها|له|القضيه|الحكم|النتيجه|الخصم|الموكل|نفسها|نفسه)(?![ء-ي])/.test(q) && !/ماده|قانون \S/.test(q) ? 'about' : '';
+}
+/** Whether the laws behind a case are asked for. */
+export const asksLaws = (question: string) => /\blaws?\b|\barticles?\b|\blegal(?:ly)?\b|\bstatutes?\b|(?<![ء-ي])(?:ال|و|ب|لل)*(?:قانون|قوانين|ماده|مواد|تشريعات|سند|قانوني)(?:يه)?(?![ء-ي])/i.test(flatAr(question));
+export type Story = { id?: string; code?: string; client?: string; subject?: string; events?: unknown[] };
+/** The cases among the facts that are there with their whole record. */
+export const storiesIn = (facts: Record<string, unknown>): Story[] => Object.entries(facts).filter(([k]) => k.startsWith('قضايا تطابق')).flatMap(([, v]) => ((v as { cases?: Story[] } | null)?.cases || []).filter(c => c && (c.events || 'clientRole' in c)));
