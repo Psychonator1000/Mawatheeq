@@ -1,6 +1,7 @@
 'use client';
 import {Fragment,useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
+import {newestAsked} from '@/lib/assistant-ask';
 import {useEscape} from '@/lib/use-escape';
 import {Lightbulb,Send,Trash2,X,ArrowUpLeft,Copy,Download,KeyRound,Scale} from 'lucide-react';
 import {toast} from 'sonner';
@@ -91,6 +92,8 @@ async function gatherFacts(asked:string,today:string,name:string){
   tasks.push(list({view:'deadlines',deadlineFilter:'overdue',reportDate:today,limit:15}).then(r=>{if(r)out['قضايا انتهت مهلة الطعن فيها']=r}));
   tasks.push(list({view:'deadlines',deadlineFilter:'soon',reportDate:today,limit:15}).then(r=>{if(r)out['قضايا تنتهي مهلة الطعن فيها خلال خمسة أيام']=r}));
  }
+ const newest=newestAsked(asked);
+ if(newest)tasks.push(list({view:'newest',limit:newest}).then(r=>{if(r)out['أحدث القضايا المضافة']=r}));
  if(/تحصيل|ينقص|ناقص|أوامر الأداء|امر اداء|أمر أداء/.test(question))tasks.push(departmentPages<CollectionRecord>('collections','records_page').then(rows=>{
   const files=rows.filter(r=>r.kind==='file'&&!r.archived),lacking=files.map(f=>({f,need:[...missingFieldKeys(f.payload).entries()].filter(([,k])=>k.includes('claim')).map(([k])=>COLLECTION_LABELS[k]||k)})).filter(x=>x.need.length);
   const byField:Record<string,number>={};for(const x of lacking)for(const n of x.need)byField[n]=(byField[n]||0)+1;
@@ -114,7 +117,7 @@ function pagesFor(question:string):Open[]{
 }
 /** The labels of the work and the figures, for a question in English. */
 const LABEL_EN:[RegExp,string][]=[[/^قضايا تطابق «(.*)»$/,'Cases matching “$1”'],[/^جلسات ومتابعات يوم (.*)$/,'Hearings on $1'],[/^قضايا انتهت مهلة الطعن فيها$/,'Cases past the appeal deadline'],[/^قضايا تنتهي مهلة الطعن فيها خلال خمسة أيام$/,'Appeal deadline within five days'],
- [/^ملفات تحصيل مفتوحة$/,'Open collection files'],[/^ينقصها شيء للدعوى$/,'Missing something for the claim'],[/^ملفات التحصيل$/,'Collection files']];
+ [/^أحدث القضايا المضافة$/,'Latest cases added'],[/^ملفات تحصيل مفتوحة$/,'Open collection files'],[/^ينقصها شيء للدعوى$/,'Missing something for the claim'],[/^ملفات التحصيل$/,'Collection files']];
 const labelIn=(en:boolean,s:string)=>{if(en)for(const [re,to] of LABEL_EN)if(re.test(s))return s.replace(re,to);return s};
 
 type Step={label:string;done:boolean};
@@ -175,7 +178,7 @@ export default function Assistant(){
    setState(s=>s&&{...s,messages:[...s.messages,{role:'user',text:question}]});
    if(laws&&found.length)facts['نصوص القوانين']=lawFacts(laws,found);
    step(t('إرسال السؤال إلى جهاز المساعد','Sending the question'));
-   const context={today,note:'total هو عدد كل القضايا المطابقة، وcases ما أُرسل منها فقط. إن كان total أكبر فاذكر العدد واقترح فتح الصفحة. withExperts=true تعني أن القضية كانت لدى الخبراء. اذكر القضايا بأكوادها وتواريخها مما في facts.'+(found.length?' السؤال قانوني: أجب من «نصوص القوانين» في facts وحدها. انقل عبارة النص كما هي بين علامتي تنصيص «» واذكر رقم المادة واسم القانون، ولا تذكر مادة ليست فيها. تجاهل المواد التي لا تخص السؤال، واذكر التنبيه إن وُجد. إن لم يكن فيها جواب السؤال فقل ذلك صراحة.':'')
+   const context={today,...(eng?{lang:'en'}:{}),note:'total هو عدد كل القضايا المطابقة، وcases ما أُرسل منها فقط. إن كان total أكبر فاذكر العدد واقترح فتح الصفحة. added هو تاريخ إضافة القضية إلى مواثيق؛ إن طُلبت أحدث القضايا فاذكرها كلها، كل قضية في سطر: الكود والموكل والخصم وتاريخ الإضافة. withExperts=true تعني أن القضية كانت لدى الخبراء. اذكر القضايا بأكوادها وتواريخها مما في facts.'+(found.length?' السؤال قانوني: أجب من «نصوص القوانين» في facts وحدها. انقل عبارة النص كما هي بين علامتي تنصيص «» واذكر رقم المادة واسم القانون، ولا تذكر مادة ليست فيها. تجاهل المواد التي لا تخص السؤال، واذكر التنبيه إن وُجد. إن لم يكن فيها جواب السؤال فقل ذلك صراحة.':'')
      +(question.split(/\s+/).length<=2?' السؤال كلمة أو كلمتان: افهم المقصود من facts وأجب بما يفيد فيه مباشرة، ولا تطلب توضيحاً.':'')
      +(eng?' السؤال بالإنجليزية: اكتب الإجابة بالإنجليزية استثناءً. انقل نص المادة بالعربية كما هو بين «» ثم اشرح معناه بالإنجليزية، واكتب رقمها هكذا: Article 31.':''),
     page:location.hash||'',pages:myPages(),filters:FILTERS,facts};

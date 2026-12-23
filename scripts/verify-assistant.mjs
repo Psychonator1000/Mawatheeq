@@ -54,8 +54,9 @@ await db.exec('reset role');
 assert.equal((await db.query('select context from mawatheeq_private.assistant_requests where id=$1',[id])).rows[0].context,null);
 await db.exec('set role anon');
 // The next question carries the conversation so far, oldest first after the station turns it round.
-const second=(await ask(admin.token,'ask',{question:'وغداً؟'})).id;
+const second=(await ask(admin.token,'ask',{question:'وغداً؟',context:{lang:'en'}})).id;
 const t2=(await station(key,'next')).request;
+assert.equal(t2.question,'وغداً؟\n(Write "text" in English.)','A question in English is handed over with its language');
 assert.equal(t2.id,second);assert.deepEqual(t2.history.map(m=>m.text),['لا جلسات لك اليوم.','ما جلساتي اليوم؟']);
 await station(key,'fail',{id:second,error:'تعذر'});
 assert.equal((await ask(admin.token,'poll',{id:second})).status,'failed');
@@ -73,6 +74,18 @@ assert.equal(day.total,1,'The case with a session that day');
 assert.equal((await ask(admin.token,'facts',{list:{view:'deadlines',deadlineFilter:'followup',reportDate:'2026-12-01'}})).total,0);
 assert.ok(typeof (await ask(admin.token,'facts',{list:{view:'deadlines',deadlineFilter:'overdue',reportDate:'2026-11-30'}})).total==='number');
 assert.deepEqual(await ask(admin.token,'facts',{}),{total:0,cases:[]});
+// The cases added last, by when each was first recorded, asked in either language (owner, 23 December 2026).
+{const {newestAsked}=await import('../lib/assistant-ask.ts');
+ for(const [q,n] of [["what's the latest10 added cases",10],['show me the newest cases',10],['last 5 cases added',5],['أحدث ٥ قضايا',5],['ما آخر القضايا المضافة؟',10],['القضايا الجديدة',10],['latest 90 cases',25],
+  ['what is the last session of case 4027',0],['ما آخر جلسة في القضية 4027',0],['لخص القضية رقم 4027',0],['القبض',0],['hi',0]])assert.equal(newestAsked(q),n,q);
+ await db.exec('reset role');
+ for(const [i,h] of [[1,30],[2,200],[3,2],[4,1]]){await db.query('insert into public.mawatheeq_cases(id,payload,revision,archived) values($1,$2,1,$3)',['n'+i,{code:String(8000+i),client:'موكل',opponent:'خصم '+i,ruling:'x'},i===4]);
+  await db.query("insert into public.mawatheeq_audit(actor,record_id,action,created_at) select id,$1,'create_case',now()-make_interval(hours=>$2) from mawatheeq_private.accounts limit 1",['n'+i,h]);
+  await db.query("insert into public.mawatheeq_audit(actor,record_id,action,created_at) select id,$1,'update_case',now() from mawatheeq_private.accounts limit 1",['n'+i])}
+ await db.exec('set role anon');
+ const got=await ask(admin.token,'facts',{list:{view:'newest',limit:2}});
+ assert.deepEqual(got.cases.map(c=>c.code),['8003','8001'],'Newest first; a later change or an archived case does not count');assert.match(got.cases[0].added,/^\d{4}-\d{2}-\d{2}$/);
+ assert.equal(got.total,2);assert.equal(got.addedLast7Days,2);assert.equal(got.cases[0].ruling,undefined)}
 // A payment order the computer could not read, read from pictures of its pages; the pictures not kept once read.
 const before=(await ask(admin.token,'state')).messages.length;
 await assert.rejects(()=>ask(admin.token,'read',{images:[]}),/صفحات غير صالحة/,'A reading needs pages');
@@ -92,6 +105,7 @@ await assert.rejects(()=>ask(staff.token,'poll',{id}),/غير موجود/,'Anoth
 await assert.rejects(()=>ask(staff.token,'create_station',{name:'x'}),e=>e.code==='42501','Only the office manager links a station');
 assert.deepEqual((await ask(staff.token,'state')).messages,[],'Each person their own conversation');
 assert.equal((await ask(staff.token,'facts',{q:'7001'})).total,0,'Only the cases the person may see');
+assert.deepEqual(await ask(staff.token,'facts',{list:{view:'newest'}}),{total:0,addedToday:0,addedLast7Days:0,cases:[]});
 await ask(admin.token,'clear');assert.deepEqual((await ask(admin.token,'state')).messages,[]);
 // The program on that computer closed: the station waits and is not counted as available; opened again, it is (23 December 2026).
 await station(key,'hello');assert.equal((await ask(admin.token,'state')).online,true);
