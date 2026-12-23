@@ -11,7 +11,7 @@ import type {ClientEntity} from '@/lib/clients';
 import {lawyerLabels,matchLawyer,visibleCases} from '@/lib/lawyer-match';
 import PageNavigation from './page-navigation';
 import ViewEditor from './view-editor';
-import {VIEW_ITEMS,itemMode,isNewPage} from '@/lib/view-map';
+import {VIEW_ITEMS,itemMode,isNewPage,mayDownload,withDownloads} from '@/lib/view-map';
 import {KeyRound,PanelsTopLeft,PanelRight,AppWindow,FolderSearch,Settings2,History,Search,Filter,UserCheck,ListChecks as Picked,Globe,type LucideIcon as Ic} from 'lucide-react';
 
 
@@ -155,7 +155,8 @@ export default function PermissionEditor({value,onChange,records,suggestLawyer='
    {part==='ops'&&<>
     <div className="ops-grid">
      <label className={'power-option'+(value.canEdit?' on':'')}><input type="checkbox" aria-label="السماح بالتعديل في الأقسام المتاحة" checked={value.canEdit} onChange={e=>patch({canEdit:e.target.checked})}/><span><b>السماح بالتعديل في الأقسام المتاحة</b><small>دونه يصبح الحساب للقراءة فقط.</small></span></label>
-     <label className={'power-option'+(value.canExport?' on':'')}><input type="checkbox" aria-label="السماح بتصدير التقارير وطباعتها" checked={value.canExport} onChange={e=>patch({canExport:e.target.checked})}/><span><b>السماح بتصدير التقارير وطباعتها</b><small>التصدير إلى Excel والطباعة من الصفحات المتاحة.</small></span></label></div>
+     <label className={'power-option'+(value.canExport?' on':'')}><input type="checkbox" aria-label="السماح بتصدير التقارير وطباعتها" checked={value.canExport} onChange={e=>patch({canExport:e.target.checked})}/><span><b>السماح بتصدير التقارير وطباعتها</b><small>التصدير إلى Excel والطباعة من الصفحات المتاحة.</small></span></label>
+     <label className={'power-option'+(mayDownload(value)?' on':'')}><input type="checkbox" aria-label="السماح بتنزيل ملفات المكتب" checked={mayDownload(value)} onChange={e=>patch({view:withDownloads(value.view,e.target.checked)})}/><span><b>السماح بتنزيل ملفات المكتب</b><small>مستندات القضايا وصفحة «الملفات». دونه يعرضها داخل مواثيق بلا تنزيل ولا طباعة.</small></span></label></div>
     {(grantable.length>0||!!powers.length)&&<><h4 className="ops-title">صلاحيات الإدارة</h4><p className="subtitle">ينوب عن المالك فيما تختاره. تمنح فقط ما تملكه، ولا يعدّل أحد حساب المالك.</p>
      <div className="power-grid">{GRANTABLE_POWERS.map(p=>{const on=powers.includes(p),can=grantable.includes(p);return <label key={p} className={'power-option'+(on?' on':'')+(can?'':' locked')} title={can?undefined:'لا تملك هذه الصلاحية لتمنحها'}><input type="checkbox" checked={on} disabled={!can} onChange={e=>patch({adminPowers:e.target.checked?[...powers,p]:powers.filter(x=>x!==p)})}/><span><b>{ADMIN_POWERS[p].label}</b><small>{ADMIN_POWERS[p].hint}</small></span></label>})}</div></>}
    </>}

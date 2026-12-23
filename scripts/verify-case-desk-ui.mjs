@@ -109,7 +109,10 @@ try{
  await page.getByText('رُحّلت جلسة DESK-STUDY').waitFor();await page.waitForFunction(()=>document.querySelector('.mission:has(.mission-main b)')&&[...document.querySelectorAll('.mission')].some(m=>m.textContent.includes('DESK-STUDY')&&m.classList.contains('done')));
  assert.equal((await caseOf('desk-study')).procedures.at(-1).decision,'شطب الدعوى','Posted into the case');
  await page.getByLabel('تقرير من').selectOption('me');const mine=page.getByRole('region',{name:'تقريري اليومي'});await mine.getByText('لم يُحفظ بعد').waitFor();
- await mine.getByRole('button',{name:'إضافة سطر: الأعمال الإدارية داخل المحاكم'}).click();await mine.getByLabel('العمل المنجز',{exact:true}).fill('قيد صحيفة دعوى');
+ // The cursor is in the new line the moment it is added, never moved there later from under someone already typing
+ // (23 December 2026: on a slow computer the work's words went into the case's search box and were lost).
+ assert.equal(await mine.getByRole('button',{name:'إضافة سطر: الأعمال الإدارية داخل المحاكم'}).evaluate(b=>{b.click();return !!document.activeElement?.closest('[data-part="admin"] [data-line="0"]')}),true,'In the new line at once');
+ await mine.getByLabel('العمل المنجز',{exact:true}).fill('قيد صحيفة دعوى');
  {const own=mine.locator('[data-part="admin"]').getByRole('combobox',{name:'القضية',exact:true});await own.click();await own.fill('missed');await page.getByRole('option',{name:/DESK-MISSED/}).click();}
  await mine.getByLabel('النتيجة أو الإجراء المتخذ',{exact:true}).fill('تم القيد');
  // Lines kept where they belong (owner, 18 November 2026): each column keeps its name above it; «تم …» typed as the

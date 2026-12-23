@@ -416,6 +416,18 @@ await page.keyboard.press('Escape');await lv.waitFor({state:'hidden'});
  if(process.env.OFFICE_TEST_ARTIFACTS)await page.screenshot({path:process.env.OFFICE_TEST_ARTIFACTS+'/case-both-folders.png'});
  await docs.getByRole('button',{name:'عرض حكم أول درجة TOOL-1.pdf'}).click();const frame=docs.locator('.share-folder-view iframe');await frame.waitFor();
  assert.match(await frame.getAttribute('src'),/^blob:/,'A PDF from the share opens beside the list');
+ // Downloads taken from the account (owner, 23 December 2026): the papers still open, drawn page by page with no button to
+ // save them and none of the browser's own; given back, all as before.
+ {const saving=on=>page.evaluate(on=>{const k='mawatheeq.boot.v1',b=JSON.parse(localStorage.getItem(k));b.access={...(b.access||{}),view:on?{}:{'ws:downloads':'hide'}};localStorage.setItem(k,JSON.stringify(b))},on);
+  assert.equal(await docs.getByRole('button',{name:/^تنزيل/}).count(),5,'One a paper and the open one\'s');
+  await page.evaluate(async()=>{const c=await window.__mawatheeqFileRoots.cases.getDirectoryHandle('TOOL-1'),f=await c.getFileHandle('صحيفة الدعوى TOOL-1.pdf'),w=await f.createWritable();
+   await w.write(new Blob(['%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 5 0 R>>endobj\n4 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj\n5 0 obj<</Length 24>>stream\n1 0 0 rg 0 0 595 842 re f\nendstream endobj\ntrailer<</Root 1 0 R>>'],{type:'application/pdf'}));await w.close()});
+  await saving(false);await docs.getByRole('button',{name:'إعادة البحث في مجلدات المكتب'}).click();await docs.locator('.share-folder-list li').nth(3).waitFor();
+  await docs.getByRole('button',{name:'عرض صحيفة الدعوى TOOL-1.pdf'}).click();const pages=docs.locator('.pdf-pages-list canvas');await pages.nth(1).waitFor();
+  for(let i=0;i<50&&!await pages.first().evaluate(c=>c.width&&c.getContext('2d').getImageData(c.width/2|0,c.height/2|0,1,1).data[0]>200&&c.getContext('2d').getImageData(c.width/2|0,c.height/2|0,1,1).data[1]<50);i++){assert.ok(i<49,'The page is drawn');await page.waitForTimeout(200)}
+  await page.screenshot({path:artifacts+'/case-files-reading-only.png'});
+  assert.equal(await docs.getByRole('button',{name:/^تنزيل/}).count(),0,'Nothing to save with');assert.equal(await docs.locator('iframe').count(),0,'Nor the browser\'s own viewer');assert.equal(await docs.getByRole('link',{name:'فتح في نافذة جديدة'}).count(),0);
+  await saving(true);await docs.getByRole('button',{name:'إعادة البحث في مجلدات المكتب'}).click();await docs.locator('.share-folder-list li').nth(3).waitFor();await docs.getByRole('button',{name:'عرض حكم أول درجة TOOL-1.pdf'}).click();await frame.waitFor();}
  await docs.getByRole('tab',{name:/^أحكام/}).click();assert.equal(await docs.locator('.share-folder-list li').count(),1,'Kinds read from the names filter the list');
  await docs.getByRole('tab',{name:/^الكل/}).click();const paperSearch=docs.getByLabel('بحث في مستندات القضية');
  // A slow computer can still be settling the window when the words are typed: type again, and say what was on screen.

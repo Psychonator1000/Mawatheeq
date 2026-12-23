@@ -96,8 +96,18 @@ const PAGES_ON_13_NOV_2026 = new Set(['page:overview', 'page:cases', 'page:study
   'ws:archive', 'ws:mail', 'ws:chat']);
 /** A page or workspace added after 13 November 2026. */
 export const isNewPage = (i: ViewItem | undefined) => !!i && (i.kind === 'page' || i.kind === 'workspace') && !PAGES_ON_13_NOV_2026.has(i.id);
+/**
+ * Saving the office's files to one's own device (owner, 23 December 2026: «add a permission to download this folder
+ * because boss said he'd like to revoke»). Kept with the view map, as mail and chat are, but it is no page: taking it away
+ * leaves the files open for reading and does not make the account a restricted one.
+ */
+export const DOWNLOADS = 'ws:downloads';
+export const mayDownload = (access: { view?: ViewSettings } | null | undefined) => access?.view?.[DOWNLOADS] !== 'hide';
+export function withDownloads(view: ViewSettings | undefined, on: boolean): ViewSettings {
+  const next = { ...view }; if (on) delete next[DOWNLOADS]; else next[DOWNLOADS] = 'hide'; return next;
+}
 /** An account whose view hides at least one page or workspace. */
-export const restricted = (view: ViewSettings | undefined) => Object.entries(view || {}).some(([k, m]) => m === 'hide' && /^(page|ws):/.test(k));
+export const restricted = (view: ViewSettings | undefined) => Object.entries(view || {}).some(([k, m]) => m === 'hide' && /^(page|ws):/.test(k) && k !== DOWNLOADS);
 /** The account's view with the new pages it has not been shown hidden, when it is restricted. */
 export function withDefaults(view: ViewSettings | undefined, items: ViewItem[] = VIEW_ITEMS): ViewSettings {
   const v = view || {};
@@ -132,7 +142,7 @@ export function setMode(view: ViewSettings, id: string, mode: ViewMode): ViewSet
 /** Saved settings keep only known items with a valid mode. */
 export function cleanView(view: unknown): ViewSettings {
   const out: ViewSettings = {};
-  if (view && typeof view === 'object') for (const [k, v] of Object.entries(view as Record<string, unknown>)) if (BY_ID.has(k) && (v === 'read' || v === 'hide' || (v === 'show' && isNewPage(BY_ID.get(k))))) out[k] = v;
+  if (view && typeof view === 'object') for (const [k, v] of Object.entries(view as Record<string, unknown>)) if (k === DOWNLOADS ? v === 'hide' : BY_ID.has(k) && (v === 'read' || v === 'hide' || (v === 'show' && isNewPage(BY_ID.get(k))))) out[k] = v as ViewMode;
   return out;
 }
 

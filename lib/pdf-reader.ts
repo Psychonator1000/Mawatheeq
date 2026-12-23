@@ -222,6 +222,13 @@ export function createOcrEngine(light=false):OcrEngine{
   return engine;
 }
 
+/** A PDF opened with the app's own renderer, for drawing its pages; the caller destroys it. */
+export async function openPdf(file:Blob){
+  const pdfjs=await import('pdfjs-dist');
+  pdfjs.GlobalWorkerOptions.workerSrc=assetUrl('/ocr/pdf.worker.compat.mjs');
+  return pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),useSystemFonts:true,
+    wasmUrl:assetUrl('/ocr/pdfjs/wasm/'),cMapUrl:assetUrl('/ocr/pdfjs/cmaps/'),standardFontDataUrl:assetUrl('/ocr/pdfjs/standard_fonts/')});
+}
 /**
  * Pictures of a few pages of a PDF (JPEG, as data URLs) for «المساعد» to read when the reading on this computer gives
  * nothing (owner, 30 November 2026: «fallback reader for failed pdfs»). A page below 1 counts from the end (-3: the third

@@ -20,7 +20,7 @@ import {lastSitting} from '@/lib/case-desk';
 import {fullCase} from '@/lib/shared-backend';
 import {cachedUser} from '@/lib/boot-cache';
 import {assetUrl} from '@/lib/asset-url';
-import {runBatch,helperAdvice,HELPER_SETUP,HELPER_FILES,HELPER_INSTALL_FILES,ROOTS,ROOT_KEYS,WAFI_DIR,allowed,autoDaily,dayParts,browserStore,canPick,dailyCounts,endsWithCode,fileToCase,fileToOrders,filesIn,folderSummaries,foldersIn,helperStatus,helperStore,loadPlaced,loadRoots,notePlaced,openFile,pickRoot,placesOf,readFile,remoteStore,remoteKept,REMOTE_SWITCH,dailyToCase,safeName,KEPT_DIR,keepScan,keptCopy,REMOTE_FRESH,loadKept,VIEW_FILE,saveFile,suggestName,typedName,saveRoots,setHelperBridge,setHelperRoots,
+import {canDownload,requireDownload,runBatch,helperAdvice,HELPER_SETUP,HELPER_FILES,HELPER_INSTALL_FILES,ROOTS,ROOT_KEYS,WAFI_DIR,allowed,autoDaily,dayParts,browserStore,canPick,dailyCounts,endsWithCode,fileToCase,fileToOrders,filesIn,folderSummaries,foldersIn,helperStatus,helperStore,loadPlaced,loadRoots,notePlaced,openFile,pickRoot,placesOf,readFile,remoteStore,remoteKept,REMOTE_SWITCH,dailyToCase,safeName,KEPT_DIR,keepScan,keptCopy,REMOTE_FRESH,loadKept,VIEW_FILE,saveFile,suggestName,typedName,saveRoots,setHelperBridge,setHelperRoots,
  type Bridge,type Entry,type FileItem,type Viewing,type Folder,type HelperStatus,type Placed,type RootKey,type Roots,type Store} from '@/lib/file-room';
 import {filesRequest} from '@/lib/local-auth';
 import {backendAddress} from '@/lib/supabase-client';
@@ -28,6 +28,7 @@ import {allowBrowserBridge,keptBridge,onBridgeState,startBrowserBridge,stopBrows
 import type {BridgeState} from '@/lib/file-bridge';
 import {DayBars,PulseStrip,PulseTile} from '../pulse';
 import {FilterBox} from '../filter-select';
+import PdfPages from '../pdf-pages';
 import {DateField,Empty,api,saveBlob} from '../shared';
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from '../ui/dialog';
 import {zipFileName} from '@/lib/zip-names';
@@ -249,6 +250,7 @@ function BrowserBranchAccess({roots}:{roots:Roots}){
 function PdfFrame({title,src}:{title:string;src:string}){
  const ref=useRef<HTMLIFrameElement>(null);
  useLayoutEffect(()=>{const f=ref.current;return()=>{if(f)f.src='about:blank'}},[]);
+ if(!canDownload())return <div className="file-preview pdf-pages-frame"><PdfPages src={src} title={title}/></div>;
  return <iframe ref={ref} className="file-preview" title={title} src={src}/>;
 }
 /** The page's own viewer for a document opened from any list: shown inside Mawatheeq, printed or downloaded from there. */
@@ -263,9 +265,9 @@ function FileViewer(){
  if(!v)return null;
  const save=()=>{const a=document.createElement('a');a.href=url;a.download=v.name;document.body.append(a);a.click();a.remove()};
  return <Dialog open onOpenChange={o=>{if(!o)setV(null)}}><DialogContent dir="rtl" className="office-dialog file-viewer-dialog">
-  <DialogHeader><DialogTitle><FileText size={17} aria-hidden/> <bdi>{v.name}</bdi></DialogTitle><DialogDescription>للطباعة استخدم زر الطباعة في أعلى المستند، أو نزّله لفتحه في برنامجه.</DialogDescription></DialogHeader>
-  {!url?<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ فتح الملف…</p>:/\.pdf$/i.test(v.name)?<PdfFrame title={'عرض '+v.name} src={url}/>:<img className="file-preview" alt={'عرض '+v.name} src={url}/>}
-  <div className="actions"><button type="button" className="btn primary" disabled={!url} onClick={save}><Download size={15}/> تنزيل</button><button type="button" className="btn" onClick={()=>setV(null)}>إغلاق</button></div>
+  <DialogHeader><DialogTitle><FileText size={17} aria-hidden/> <bdi>{v.name}</bdi></DialogTitle><DialogDescription>{canDownload()?'للطباعة استخدم زر الطباعة في أعلى المستند، أو نزّله لفتحه في برنامجه.':'للعرض فقط: تنزيل ملفات المكتب غير متاح لحسابك.'}</DialogDescription></DialogHeader>
+  {!url?<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ فتح الملف…</p>:/\.pdf$/i.test(v.name)?<PdfFrame title={'عرض '+v.name} src={url}/>:<img className="file-preview" onContextMenu={canDownload()?undefined:e=>e.preventDefault()} alt={'عرض '+v.name} src={url}/>}
+  <div className="actions">{canDownload()&&<button type="button" className="btn primary" disabled={!url} onClick={save}><Download size={15}/> تنزيل</button>}<button type="button" className="btn" onClick={()=>setV(null)}>إغلاق</button></div>
  </DialogContent></Dialog>;
 }
 type Show='pending'|'case'|'orders'|'all';
@@ -337,8 +339,8 @@ function InboxTab({store,ready,cases,canEdit,canMove,onHold}:{store:Store;ready:
       <span className="story-name"><FileText size={14} aria-hidden/><b><bdi>{f.name}</bdi></b></span><span className="story-num">{when(f.modified)}</span><span className="muted">{size(f.size)}</span><span className="line-story">{story(f)}</span></button></li>})}</ul>}
     {(show==='pending'?pending:show==='case'?inCase:show==='orders'?inOrders:files).length>300&&<p className="subtitle">تُعرض أحدث 300 ملف.</p>}</div>
    <aside className="file-inbox-side" aria-label="الملف المختار">{!open?<p className="day-empty">اختر ملفاً من القائمة لمعاينته وحفظه في مكانه.</p>:<>
-    <div className="file-preview-head"><b><bdi>{open.name}</bdi></b><button type="button" className="icon-btn" aria-label="تنزيل" title="تنزيل" onClick={()=>{saveFile(store,open).catch(e=>toast.error('تعذر تنزيل الملف: '+(e as Error).message))}}><Download size={15}/></button><button type="button" className="icon-btn" aria-label="فتح في نافذة" title="فتح في نافذة" onClick={()=>{openFile(store,open).catch(e=>toast.error('تعذر فتح الملف: '+(e as Error).message))}}><ExternalLink size={15}/></button></div>
-    {previewError?<p className="day-empty" role="alert">{previewError}</p>:preview&&/\.pdf$/i.test(open.name)?<PdfFrame title={'معاينة '+open.name} src={preview}/>:preview&&/\.(png|jpe?g)$/i.test(open.name)?<img className="file-preview" alt={'معاينة '+open.name} src={preview}/>:<p className="day-empty">لا معاينة لهذا النوع؛ افتحه في نافذة.</p>}
+    <div className="file-preview-head"><b><bdi>{open.name}</bdi></b>{canDownload()&&<button type="button" className="icon-btn" aria-label="تنزيل" title="تنزيل" onClick={()=>{saveFile(store,open).catch(e=>toast.error('تعذر تنزيل الملف: '+(e as Error).message))}}><Download size={15}/></button>}<button type="button" className="icon-btn" aria-label="فتح في نافذة" title="فتح في نافذة" onClick={()=>{openFile(store,open).catch(e=>toast.error('تعذر فتح الملف: '+(e as Error).message))}}><ExternalLink size={15}/></button></div>
+    {previewError?<p className="day-empty" role="alert">{previewError}</p>:preview&&/\.pdf$/i.test(open.name)?<PdfFrame title={'معاينة '+open.name} src={preview}/>:preview&&/\.(png|jpe?g)$/i.test(open.name)?<img className="file-preview" onContextMenu={canDownload()?undefined:e=>e.preventDefault()} alt={'معاينة '+open.name} src={preview}/>:<p className="day-empty">لا معاينة لهذا النوع؛ افتحه في نافذة.</p>}
     <p className="subtitle">{story(open)}</p>
     {canEdit&&<div className="file-actions">
      {ready('cases')&&<fieldset className="file-action"><legend><Scale size={14} aria-hidden/> إلى ملف قضية</legend>
@@ -564,7 +566,7 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready,onHold}:{store:Stor
   <div className="file-day-pick"><div className="field"><span id="file-day-label">اليوم</span>
    {/* The day and its buttons on one line, the same height (owner, 16 November 2026: «you always never align the buttons»). */}
    <div className="file-day-row"><select aria-labelledby="file-day-label" aria-label="اليوم" value={day} onChange={e=>{start(null);choose(e.target.value);setDay(e.target.value)}}>{[...keys].reverse().map(k=><option key={k} value={k}>{formatDate(k)} ({days.get(k)!.count})</option>)}</select>
-   {files.length>0&&<button type="button" className="btn" disabled={!!zipping} onClick={()=>{const dir=days.get(day)?.dir;setZipping('…');zipDownload(store,files,dir?.join('-')||day,n=>setZipping(`${n} من ${files.length}`)).catch(e=>toast.error('تعذر التنزيل: '+(e as Error).message)).finally(()=>setZipping(''))}}>{zipping?<LoaderCircle className="spin" size={14}/>:<FolderDown size={14}/>} {zipping?`جارٍ التجهيز ${zipping}`:`تنزيل ملفات اليوم (${files.length})`}</button>}
+   {canDownload()&&files.length>0&&<button type="button" className="btn" disabled={!!zipping} onClick={()=>{const dir=days.get(day)?.dir;setZipping('…');zipDownload(store,files,dir?.join('-')||day,n=>setZipping(`${n} من ${files.length}`)).catch(e=>toast.error('تعذر التنزيل: '+(e as Error).message)).finally(()=>setZipping(''))}}>{zipping?<LoaderCircle className="spin" size={14}/>:<FolderDown size={14}/>} {zipping?`جارٍ التجهيز ${zipping}`:`تنزيل ملفات اليوم (${files.length})`}</button>}
    {canRename&&raw.length>0&&<button type="button" className="btn" disabled={busy} onClick={()=>start(naming&&!done(naming)?naming:raw[0])}><PencilLine size={14}/> تسمية الملفات ({raw.length})</button>}
    {canRename&&suggested.length>0&&<button type="button" className="btn" disabled={busy} title={`يحفظ نسخة من كل ملف له اسم مقترح، بهذا الاسم وكوده، في مجلد «${KEPT_DIR}» لهذا اليوم`} onClick={()=>void accept(suggested)}><Check size={14}/> اعتماد المقترحات ({suggested.length})</button>}
    {canRename&&ready('cases')&&kept.some(k=>splitOfficeName(k.name)?.code)&&<button type="button" className="btn" disabled={busy||!!copying} title={`ينسخ نسخ «${KEPT_DIR}» لهذا اليوم إلى مجلد كل قضية في «ملفات القضايا»، ويُنشئ مجلد القضية إن لم يكن موجوداً`} onClick={()=>void toCases()}>{copying?<><LoaderCircle className="spin" size={14}/> النسخ {copying.done} من {copying.total}</>:<><FolderInput size={14}/> نسخ إلى ملفات القضايا ({kept.filter(k=>splitOfficeName(k.name)?.code).length})</>}</button>}
@@ -595,7 +597,7 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready,onHold}:{store:Stor
       <button type="button" className="btn" disabled={busy} onClick={()=>start(nextAfter(naming.name,files))}>تخطٍّ</button><button type="button" className="btn" onClick={()=>start(null)}><X size={15}/> إغلاق</button></div>
      <small className="muted">Enter يحفظ ويفتح الملف التالي · Esc يغلق</small>
     </form>
-    {preview&&/\.pdf$/i.test(naming.name)?<PdfFrame title={'معاينة '+naming.name} src={preview}/>:preview?<img className="file-preview" alt={'معاينة '+naming.name} src={preview}/>:<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ فتح الملف…</p>}
+    {preview&&/\.pdf$/i.test(naming.name)?<PdfFrame title={'معاينة '+naming.name} src={preview}/>:preview?<img className="file-preview" onContextMenu={canDownload()?undefined:e=>e.preventDefault()} alt={'معاينة '+naming.name} src={preview}/>:<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ فتح الملف…</p>}
    </aside></div>}
  </>;
 }
@@ -764,7 +766,7 @@ function ExplorerTab({store,ready}:{store:Store;ready:(k:RootKey)=>boolean}){
    {at.dir.map((d,i)=><span key={i} className="explore-step"><ChevronLeft size={13} aria-hidden/>{i===at.dir.length-1?<b><bdi>{d}</bdi></b>:<button type="button" className="text-link" onClick={()=>go(at.root,at.dir.slice(0,i+1))}><bdi>{d}</bdi></button>}</span>)}</nav>
   <div className="explore-bar"><label className="field"><span>بحث في هذا المجلد</span><input value={q} onChange={e=>setQ(e.target.value)} placeholder="جزء من اسم ملف أو مجلد"/></label>
    <button type="button" className="btn" onClick={()=>setSort(sort==='name'?'date':'name')} title="ترتيب الملفات"><ArrowDownWideNarrow size={14}/> {sort==='name'?'بالاسم':'الأحدث أولاً'}</button>
-   {files.length>0&&<button type="button" className="btn" disabled={!!zipping} onClick={()=>void zipAll()}>{zipping?<LoaderCircle className="spin" size={14}/>:<FolderDown size={14}/>} {zipping?`جارٍ التجهيز ${zipping}`:`تنزيل ملفات هذا المجلد (${files.length})`}</button>}
+   {canDownload()&&files.length>0&&<button type="button" className="btn" disabled={!!zipping} onClick={()=>void zipAll()}>{zipping?<LoaderCircle className="spin" size={14}/>:<FolderDown size={14}/>} {zipping?`جارٍ التجهيز ${zipping}`:`تنزيل ملفات هذا المجلد (${files.length})`}</button>}
    {!loading&&<span className="muted">{[folders.length?`${folders.length} مجلد`:'',filesAr(files.length)].filter(Boolean).join(' · ')}</span>}</div>
   {loading?<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ قراءة المجلد…</p>
   :got?.error?<p className="notice" role="alert">{got.error}</p>
@@ -773,13 +775,14 @@ function ExplorerTab({store,ready}:{store:Store;ready:(k:RootKey)=>boolean}){
     {folders.map(e=><li key={'d'+e.name}><button type="button" className="story-row explore-row e-grey" onClick={()=>go(at.root,[...at.dir,e.name])}><span className="story-name"><FolderOpen size={15} aria-hidden/><b><bdi>{e.name}</bdi></b></span><span className="muted">مجلد</span><span/><span/></button></li>)}
     {files.map(e=><li key={'f'+e.name}><div className="story-row explore-row e-green"><span className="story-name"><button type="button" className="text-link" onClick={()=>{openFile(store,item(e)).catch(x=>toast.error('تعذر فتح الملف: '+(x as Error).message))}}><FileText size={14} aria-hidden/> <bdi>{e.name}</bdi></button></span>
      <span className="story-num">{e.modified?formatDate(new Date(e.modified).toISOString().slice(0,10)):'—'}</span><span className="muted">{size(e.size)}</span>
-     <span className="row-actions"><button type="button" className="icon-btn" aria-label={'تنزيل '+e.name} title="تنزيل" onClick={()=>{saveFile(store,item(e)).catch(x=>toast.error('تعذر التنزيل: '+(x as Error).message))}}><Download size={14}/></button></span></div></li>)}
+     <span className="row-actions">{canDownload()&&<button type="button" className="icon-btn" aria-label={'تنزيل '+e.name} title="تنزيل" onClick={()=>{saveFile(store,item(e)).catch(x=>toast.error('تعذر التنزيل: '+(x as Error).message))}}><Download size={14}/></button>}</span></div></li>)}
    </ul>}
  </div>;
 }
 
 /** Files downloaded as one zip named `zipName`, `onStep` told each file as it is read. */
 async function zipDownload(store:Store,files:FileItem[],zipName:string,onStep:(n:number)=>void){
+ requireDownload();
  const PizZip=(await import('pizzip')).default,zip=new PizZip();let n=0;
  for(const x of files){onStep(++n);
   // The same name in both of the case's folders (Al Jasim's and Wafi's): both kept.
@@ -812,7 +815,7 @@ function CaseFolder({folder,also=[],store,canRename,onRenamed}:{folder:Folder;al
  return <div className="case-folder-open">
   {slot&&createPortal(<span className="case-folder-tools">
    {canRename&&misnamed.length>0&&<button type="button" className="btn" disabled={!!busy} onClick={()=>void fixAll()} title="ينقل الكود إلى آخر كل اسم لا ينتهي به">{busy==='*'?<LoaderCircle className="spin" size={14}/>:<Wand2 size={14}/>} إصلاح الأسماء ({misnamed.length})</button>}
-   {files.length>0&&<button type="button" className="btn" disabled={!!busy} onClick={()=>void downloadAll()}>{busy.startsWith('zip')?<LoaderCircle className="spin" size={14}/>:<FolderDown size={14}/>} {busy.startsWith('zip:')?`جارٍ التجهيز ${busy.slice(4)} من ${files.length}…`:`تنزيل المجلد (${files.length})`}</button>}
+   {canDownload()&&files.length>0&&<button type="button" className="btn" disabled={!!busy} onClick={()=>void downloadAll()}>{busy.startsWith('zip')?<LoaderCircle className="spin" size={14}/>:<FolderDown size={14}/>} {busy.startsWith('zip:')?`جارٍ التجهيز ${busy.slice(4)} من ${files.length}…`:`تنزيل المجلد (${files.length})`}</button>}
   </span>,slot)}
   {!files.length?<p className="day-empty">لا ملفات في هذا المجلد.</p>:<ul className="story-list case-files" aria-label={'ملفات '+folder.name}>{files.map(x=>{const own=x.root==='cases',ok=!own||endsWithCode(x.name,folder.name,also),edit=own&&editing?.name===x.name;
    return <li key={[x.root,...x.dir,x.name].join('/')}><div className={'story-row e-'+(ok?'green':'amber')}>
@@ -824,7 +827,7 @@ function CaseFolder({folder,also=[],store,canRename,onRenamed}:{folder:Folder;al
     <span className={'line-story'+(ok?'':' file-misnamed')}>{both&&<i className={'file-place '+placeOf(x)}>{PLACE[placeOf(x)]}</i>}{!own?'':ok?'الاسم ينتهي بالكود':'لا ينتهي بالكود'}</span>
     <span className="row-actions">
      <button type="button" className="icon-btn" aria-label={'فتح '+x.name} title="فتح" onClick={()=>open(x)}><ExternalLink size={15}/></button>
-     <button type="button" className="icon-btn" aria-label={'تنزيل '+x.name} title="تنزيل" onClick={()=>{saveFile(store,x).catch(e=>toast.error('تعذر تنزيل الملف: '+(e as Error).message))}}><Download size={15}/></button>
+     {canDownload()&&<button type="button" className="icon-btn" aria-label={'تنزيل '+x.name} title="تنزيل" onClick={()=>{saveFile(store,x).catch(e=>toast.error('تعذر تنزيل الملف: '+(e as Error).message))}}><Download size={15}/></button>}
      {canRename&&own&&<button type="button" className="icon-btn" aria-label={'إعادة تسمية '+x.name} title="إعادة تسمية" disabled={!!busy} onClick={()=>setEditing({name:x.name,value:(ok?x.name:suggestName(x.name,folder.name)).replace(/\.[a-z0-9]{2,5}$/i,'')})}><PencilLine size={15}/></button>}
     </span></div></li>})}</ul>}
  </div>;
@@ -881,7 +884,7 @@ function OrdersTab({store,canPrint,canRename,onHold}:{store:Store;canPrint:boole
     <span className="story-num">{f.latest?formatDate(new Date(f.latest).toISOString().slice(0,10)):'—'}</span>
     <span className="line-story">{filesAr(f.count)}{week7?' · هذا الأسبوع: '+week7:''}</span>
     <span className="row-actions" onClick={e=>e.stopPropagation()}>
-     {f.count>0&&<button type="button" className="btn" disabled={!!busy} onClick={()=>void download(f)} title={'تنزيل ملفات '+f.name+' في ملف مضغوط واحد'}>{mine?<LoaderCircle className="spin" size={14}/>:<FolderDown size={14}/>} {mine?`جارٍ التجهيز ${busy!.what}`:`تنزيل (${f.count})`}</button>}
+     {canDownload()&&f.count>0&&<button type="button" className="btn" disabled={!!busy} onClick={()=>void download(f)} title={'تنزيل ملفات '+f.name+' في ملف مضغوط واحد'}>{mine?<LoaderCircle className="spin" size={14}/>:<FolderDown size={14}/>} {mine?`جارٍ التجهيز ${busy!.what}`:`تنزيل (${f.count})`}</button>}
      {canPrint&&f.count>0&&<button type="button" className={'btn'+(printing===f.name?' primary':'')} aria-expanded={printing===f.name} onClick={()=>setPrinting(printing===f.name?'':f.name)}><Printer size={14}/> الحافظة والصحيفة</button>}
     </span></div>
     {printing===f.name&&<FolderPapers folder={f} store={store} canSave={canRename} onClose={()=>setPrinting('')}/>}

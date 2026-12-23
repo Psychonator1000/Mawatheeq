@@ -10,6 +10,8 @@
 // Nothing is sent to the server, except what a colleague in another branch opens through an office computer that was
 // allowed to answer (remoteStore below): that passes through the server for a moment and is cleared.
 
+import { cachedAccess } from './boot-cache.ts';
+import { mayDownload } from './view-map.ts';
 import { splitOfficeName } from './scan-names.ts';
 import { WAFI_LETTER } from './domain.ts';
 import { steadySleep } from './steady.ts';
@@ -722,8 +724,12 @@ export async function readWhole(store: Store, item: FileItem): Promise<Blob> {
   }
   throw new Error(`لم يُقرأ الملف كاملاً (${why}). أعد المحاولة بعد انتهاء قراءة المجلدات، أو نزّله.`);
 }
+/** Whether this account may save the office's files to its device (lib/view-map.ts, DOWNLOADS). */
+export const canDownload = () => mayDownload(cachedAccess());
+export function requireDownload() { if (!canDownload()) throw new Error('تنزيل ملفات المكتب غير متاح لحسابك.'); }
 /** Saves a document to this computer's downloads. */
 export async function saveFile(store: Store, item: FileItem) {
+  requireDownload();
   const url = URL.createObjectURL(await readFile(store, item)), a = document.createElement('a');
   a.href = url; a.download = item.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
 }

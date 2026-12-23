@@ -1,4 +1,5 @@
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {flushSync} from 'react-dom';
 import {titled} from '@/lib/staff-accounts';
 import {ChevronRight,ChevronLeft,Check,Save,Send,Printer,Copy,Plus,X,ArrowUpLeft,LoaderCircle,Gavel,ListChecks,CalendarClock,Hourglass,CalendarCheck,Info,UsersRound} from 'lucide-react';
 import {openWorkspace} from '@/lib/open-record';
@@ -265,7 +266,8 @@ function useOwnReport(on:boolean,date:string,today:string,missions:Mission[]){
   catch(e){setState(x=>({...x,busy:false}));toast.error((e as Error).message)}
  }
  return {...state,on,dirty,today,checked,setChecked,
-  set:(payload:DailyPayload)=>setState(s=>({...s,payload})),
+  /** Changes made on the report as it is now, never on the copy a box was drawn with. */
+  set:(change:(p:DailyPayload)=>DailyPayload)=>setState(s=>({...s,payload:change(s.payload)})),
   save,flush:async()=>{if(cur.current.loading)return;const c=cleanReport(cur.current.payload);if(JSON.stringify(c)!==cur.current.saved&&reportCount(c))await save(false)},
   /** A line from a mission just done, saved at once so it is not lost. */
   add:(part:'hearings'|'tasks',line:ReportLine)=>{const s=cur.current;if(s.payload[part].some(l=>l.key===line.key))return;const payload={...s.payload,[part]:[...s.payload[part],line]};setState(x=>({...x,payload}));cur.current={...s,payload};void save(false,payload)}};
@@ -351,8 +353,9 @@ function ReportEditor({r,date,today,n,others,records,first}:{r:OwnReport;date:st
    onChange={e=>setLine(k,j,{[f]:e.target.value})}
    // «تم دفع رسوم تظلم» written as the work: the work keeps «دفع رسوم تظلم» and «تم» goes to the result.
    onBlur={f==='text'?()=>{const fixed=splitDone(k,l);if(fixed){setLine(k,j,fixed);toast.message(`نُقلت «${fixed.result}» إلى خانة النتيجة`,{id:'split-'+k+j,description:'الخانة الأولى للعمل نفسه، والثانية لما حدث.'})}}:undefined}/>};
- const setLine=(k:ReportPart,i:number,v:Partial<ReportLine>)=>r.set({...r.payload,[k]:r.payload[k].map((l,j)=>j===i?{...l,...v}:l)});
- const addLine=(k:ReportPart)=>{r.set({...r.payload,[k]:[...r.payload[k],{text:'',result:''}]});setTimeout(()=>document.querySelector<HTMLInputElement>(`[data-part="${k}"] .report-line:last-of-type input`)?.focus(),30)};
+ const setLine=(k:ReportPart,i:number,v:Partial<ReportLine>)=>r.set(p=>({...p,[k]:p[k].map((l,j)=>j===i?{...l,...v}:l)}));
+ // Drawn and entered at once: a cursor moved a moment later took a slow computer's typing into the line's first box.
+ const addLine=(k:ReportPart)=>{flushSync(()=>r.set(p=>({...p,[k]:[...p[k],{text:'',result:''}]})));document.querySelector<HTMLInputElement>(`[data-part="${k}"] .report-line:last-of-type input`)?.focus()};
  const showNotes=notes||!!r.payload.notes;
  return <section className="day-sec day-report-sec" aria-label="ما عملته">
   <div className="day-sec-head"><h2><span className="day-sec-n" aria-hidden>{n}</span>{others?'ما عملته أيضاً':'ما عملته اليوم'}</h2></div>
@@ -368,8 +371,8 @@ function ReportEditor({r,date,today,n,others,records,first}:{r:OwnReport;date:st
     {dups.has(j)&&<span className="report-dup" role="status">مكرر</span>}
     {l.logged&&<span className="report-logged" title={l.logged==='exists'?'كانت مسجّلة في القضية من قبل':'سُجّلت في سجل القضية عند الإرسال'}>{l.logged==='exists'?'مسجّلة في القضية':'سُجّلت في القضية'}</span>}
     {!!r.submittedAt&&!r.dirty&&!l.logged&&!l.key&&!!l.caseId&&(key==='hearings'||key==='admin')&&<span className="report-logged not" title="تعذر تسجيلها في سجل القضية الآن. احفظ التقرير مرة أخرى، أو سجّلها من القضية.">لم تُسجّل في القضية</span>}
-    <button className="icon-btn" aria-label={dups.has(j)?'حذف السطر المكرر':'حذف السطر'} disabled={ro} onClick={()=>r.set({...r.payload,[key]:r.payload[key].filter((_,x)=>x!==j)})}><X size={14}/></button></div>))(duplicateLines(r.payload[key]))}</div>:null)}
-   {showNotes&&<label className="report-part report-notes"><b>{ORDINALS[REPORT_PARTS.length]}: {NOTES.title}</b><textarea rows={2} autoFocus={notes&&!r.payload.notes} value={r.payload.notes} disabled={ro} onChange={e=>r.set({...r.payload,notes:e.target.value})} placeholder={NOTES.hint}/></label>}
+    <button className="icon-btn" aria-label={dups.has(j)?'حذف السطر المكرر':'حذف السطر'} disabled={ro} onClick={()=>r.set(p=>({...p,[key]:p[key].filter((_,x)=>x!==j)}))}><X size={14}/></button></div>))(duplicateLines(r.payload[key]))}</div>:null)}
+   {showNotes&&<label className="report-part report-notes"><b>{ORDINALS[REPORT_PARTS.length]}: {NOTES.title}</b><textarea rows={2} autoFocus={notes&&!r.payload.notes} value={r.payload.notes} disabled={ro} onChange={e=>{const notes=e.target.value;r.set(p=>({...p,notes}))}} placeholder={NOTES.hint}/></label>}
    {!reportCount(r.payload)&&!showNotes&&<p className="day-empty">لا شيء في التقرير بعد.</p>}</div></>}
  </section>;
 }

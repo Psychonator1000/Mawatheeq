@@ -1,7 +1,7 @@
 // What each account sees: items inherit the strictest setting above them; one click cycles shown → read-only → hidden;
 // only known items with valid modes are kept; the templates hide money for «الأعمال الإدارية فقط» and for clients.
 import assert from 'node:assert/strict';
-import { VIEW_ITEMS, VIEW_TEMPLATES, viewMode, canSee, canChange, cycleMode, setMode, cleanView, itemMode, itemGranted, nextItemMode, withItemMode, withDefaults, restricted, isNewPage, effectiveView } from '../lib/view-map.ts';
+import { mayDownload, withDownloads, VIEW_ITEMS, VIEW_TEMPLATES, viewMode, canSee, canChange, cycleMode, setMode, cleanView, itemMode, itemGranted, nextItemMode, withItemMode, withDefaults, restricted, isNewPage, effectiveView } from '../lib/view-map.ts';
 import { DESK_PAGES } from '../lib/case-desk.ts';
 
 assert.equal(new Set(VIEW_ITEMS.map(i => i.id)).size, VIEW_ITEMS.length, 'Every item once');
@@ -62,5 +62,9 @@ assert.deepEqual(withDefaults(nwrLike), { ...nwrLike, 'page:adminWork': 'hide', 
 assert.deepEqual(effectiveView({ view: nwrLike }), { ...nwrLike, 'page:adminWork': 'hide', 'ws:reception': 'hide' });
 assert.deepEqual(cleanView({ 'page:roll': 'show', 'page:cases': 'hide' }), { 'page:cases': 'hide' }, '«show» is kept only for new pages');
 assert.deepEqual(setMode({ 'page:roll': 'hide' }, 'page:roll', 'show'), {}, 'Showing a page of today leaves no mark');
+// Saving the office's files taken away: kept when saved, given back, and not a restricted menu (new pages still show).
+{const off = withDownloads({ 'tab:finance': 'hide' }, false);
+assert.ok(!mayDownload({ view: off })); assert.ok(mayDownload({ view: {} }) && mayDownload(null)); assert.deepEqual(cleanView(off), off);
+assert.ok(!restricted(off)); assert.deepEqual(withDefaults(off), off); assert.deepEqual(withDownloads(off, true), { 'tab:finance': 'hide' });}
 console.log('New pages start hidden for restricted accounts.');
 

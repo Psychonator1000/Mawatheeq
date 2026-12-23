@@ -204,10 +204,14 @@ try{
  // «تطبيق على عدة حسابات»: mail switched off for every account but the one unticked.
  {await page.getByRole('button',{name:'تطبيق على عدة حسابات',exact:true}).click();const dlg=page.getByRole('dialog');
   await dlg.getByRole('radiogroup',{name:'البريد'}).getByRole('radio',{name:'مخفي'}).click();
+  // And saving the office's files taken away (owner, 23 December 2026).
+  await dlg.getByRole('radiogroup',{name:'تنزيل ملفات المكتب'}).getByRole('radio',{name:'غير مسموح'}).click();
   await dlg.locator('.bulk-list label',{hasText:'salem.ui'}).locator('input').uncheck();
   page.once('dialog',d=>void d.accept());await dlg.getByRole('button',{name:/^تطبيق على الحسابات المحددة/}).click();await dlg.waitFor({state:'hidden'});
   await db.exec('reset role');  const mail=async u=>(await db.query("select ma.permissions->'view'->>'ws:mail' v from mawatheeq_private.member_access ma join mawatheeq_private.accounts a on a.id=ma.user_id where a.username=$1",[u])).rows[0]?.v||null;
-  assert.equal(await mail('ui_clerk'),'hide','Mail switched off for the ticked accounts');assert.equal(await mail('salem.ui'),null,'The unticked account keeps mail');await db.exec('set role anon');}
+  assert.equal(await mail('ui_clerk'),'hide','Mail switched off for the ticked accounts');assert.equal(await mail('salem.ui'),null,'The unticked account keeps mail');
+  const saves=async u=>(await db.query("select ma.permissions->'view'->>'ws:downloads' v from mawatheeq_private.member_access ma join mawatheeq_private.accounts a on a.id=ma.user_id where a.username=$1",[u])).rows[0]?.v||null;
+  assert.equal(await saves('ui_clerk'),'hide','Downloads taken away');assert.equal(await saves('salem.ui'),null);await db.exec('set role anon');}
  // The team page as a tree: drag salem.ui's box onto ui_clerk's and salem.ui reports to him (saved, and drawn under him);
  // ui_clerk can no longer be put under salem.ui; a click on a box opens what can be changed for that person.
  {await page.getByRole('tab',{name:'الهيكل',exact:true}).click();const tree=page.locator('.org-tree-wrap');await tree.waitFor();

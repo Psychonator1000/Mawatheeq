@@ -2681,3 +2681,10 @@ html:has(.mailroom,.chat-window),body:has(.mailroom,.chat-window){overflow:hidde
 .chat-window .chat-main>.chat-foot{border:0;padding:12px var(--chat-pad) 24px}.chat-window .chat-suggest{inset-inline:var(--chat-pad)}
 @media(max-width:760px){.mailroom,.chat-panel.chat-window{grid-template-columns:minmax(0,1fr)}.mailroom:not(.reading):has(.mail-list) .mailroom-canvas,.mailroom.reading .mailroom-side{display:none}.mailroom:has(.setup-open) .mailroom-canvas{display:flex!important}.mailroom:has(.setup-open) .mailroom-side{display:none!important}
  .setup-back{display:grid}.mailroom:not(:has(.mail-list)){grid-template-rows:auto minmax(0,1fr)}.mailroom-canvas{padding:18px 16px}.mail-paper{padding:14px}.mail-who{flex-wrap:wrap}.chat-window .chat-msg{max-width:88%}}
+
+/* A PDF for reading only, page under page (components/pdf-pages.tsx). */
+.pdf-pages{width:100%;height:100%;min-height:0;display:flex;flex-direction:column}.pdf-pages>p{margin:auto;padding:18px}
+.pdf-pages-list{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:10px;background:color-mix(in srgb,var(--muted) 70%,transparent)}
+.pdf-pages-list:empty{flex:0;padding:0}.pdf-pages-list canvas{width:100%;flex:none;background:#fff;box-shadow:0 1px 4px #0002;user-select:none}
+.pdf-pages-frame{overflow:hidden}:root:root .case-docs .case-files-frame:has(.pdf-pages){overflow:hidden;place-items:stretch}
+@media print{.pdf-pages{display:none!important}}

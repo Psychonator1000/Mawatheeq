@@ -2,7 +2,7 @@ import {Eye,EyeOff,Lock,MousePointerClick,UserRound,Briefcase,Scale,BookOpenChec
  Building2,ChartNoAxesCombined,BarChart3,Mail,FolderOpen,CalendarClock,CalendarCheck,CalendarDays,CheckCheck,ClipboardList,Landmark,FileText,MessageCircle,
  Gavel,Layers,History,Clock3,HandCoins,Wallet,Users,Tag,FileSignature,Copy,BriefcaseBusiness} from 'lucide-react';
 import BrandLogo from './brand-logo';
-import {ACCOUNT_KINDS,DEFAULT_TEMPLATE,VIEW_ITEMS,VIEW_TEMPLATES,itemGranted,itemMode,nextItemMode,viewMode,withItemMode,type AccountKind,type ViewItem,type ViewMode,type ViewSettings} from '@/lib/view-map';
+import {ACCOUNT_KINDS,DEFAULT_TEMPLATE,VIEW_ITEMS,VIEW_TEMPLATES,itemGranted,itemMode,mayDownload,nextItemMode,viewMode,withDownloads,withItemMode,type AccountKind,type ViewItem,type ViewMode,type ViewSettings} from '@/lib/view-map';
 import type {Permissions} from '@/lib/permissions';
 import type {CaseRecord} from '@/lib/domain';
 import {useEffect,useMemo,useRef,useState} from 'react';
@@ -74,7 +74,9 @@ export default function ViewEditor({value,onChange,records=[],part}:{value:Permi
    // A press with the mouse or a finger is handled above; Enter or Space on the keyboard arrives here alone.
    onClick={e=>{if(e.detail===0)commit(withMode(latest.current,i,nextMode(latest.current,i,readable)))}}>
    {withIcon&&ICONS[i.id]&&(()=>{const I=ICONS[i.id];return <I aria-hidden size={15} className="ve-icon"/>})()}<span>{i.label}</span>{mode==='read'?<Lock aria-hidden size={12}/>:mode==='hide'?<EyeOff aria-hidden size={12}/>:null}</button>};
- const applyKind=(k:AccountKind)=>{const t=VIEW_TEMPLATES.find(x=>x.id===DEFAULT_TEMPLATE[k]);onChange({...value,accountKind:k,view:t?{...t.view}:view,...(k==='client'?{canEdit:false,canExport:false,caseScope:'selected' as const}:{})})};
+ // A quick template changes what is seen, never whether the office's files may be saved.
+ const keep=(v:ViewSettings)=>withDownloads(v,mayDownload(value));
+ const applyKind=(k:AccountKind)=>{const t=VIEW_TEMPLATES.find(x=>x.id===DEFAULT_TEMPLATE[k]);onChange({...value,accountKind:k,view:t?keep(t.view):view,...(k==='client'?{canEdit:false,canExport:false,caseScope:'selected' as const}:{})})};
  const same=(a:ViewSettings,b:ViewSettings)=>{const ka=Object.keys(a),kb=Object.keys(b);return ka.length===kb.length&&ka.every(k=>a[k]===b[k])};
  const clientPart=kind==='client'&&<div className="ve-client">
    <p className="notice">حساب الموكل للاطلاع فقط، ويرى قضايا ملفات الموكل المختارة هنا فقط، وتنضم إليه قضاياها الجديدة تلقائياً. ما تخفيه أعلاه لا يُرسل إلى جهازه أصلاً.</p>
@@ -95,7 +97,7 @@ export default function ViewEditor({value,onChange,records=[],part}:{value:Permi
    <div className="ve-pages-side">
     <div className="ve-topbar" aria-label="أعلى الصفحة"><small>أعلى الصفحة</small>{item(byId('ws:chat'),'ve-page ve-top',false,true)}</div>
     {INSIDE.map(([g,ids])=><div key={g} className="ve-inside"><small>{g}</small><div className="ve-inside-items">{ids.map(id=>item(byId(id),'ve-page ve-in',true,true))}</div></div>)}
-    <div className="ve-row" role="group" aria-label="قوالب العرض"><small>قوالب سريعة:</small>{VIEW_TEMPLATES.filter(t=>t.id!=='client').map(t=><button type="button" key={t.id} title={t.hint} className={'btn ve-choice'+(same(view,t.view)?' primary':'')} onClick={()=>set({...t.view})}>{t.label}</button>)}</div>
+    <div className="ve-row" role="group" aria-label="قوالب العرض"><small>قوالب سريعة:</small>{VIEW_TEMPLATES.filter(t=>t.id!=='client').map(t=><button type="button" key={t.id} title={t.hint} className={'btn ve-choice'+(same(view,keep(t.view))?' primary':'')} onClick={()=>set(keep(t.view))}>{t.label}</button>)}</div>
     {legend}
     <p className="subtitle"><MousePointerClick size={14} aria-hidden/> اضغط صفحة لتغييرها: ظاهر ← اطلاع فقط ← مخفي، أو اضغط واسحب فوق عدة صفحات. «مهام اليوم والتقرير» ظاهرة: يكتب تقريره؛ اطلاع فقط: يرى يومه دون تقرير.</p>
    </div></div></section>;

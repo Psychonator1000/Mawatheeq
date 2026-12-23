@@ -6,6 +6,9 @@ import {caseFileRequest,fileRequest,filesRequest} from '@/lib/local-auth';
 import {formatSize,guessCategory,type CaseFile} from '@/lib/case-files';
 import {normalizeSearch} from '@/lib/case-browse';
 import type {FileItem,Store} from '@/lib/file-room';
+import {cachedAccess} from '@/lib/boot-cache';
+import {mayDownload} from '@/lib/view-map';
+import PdfPages from './pdf-pages';
 import {PLACE,placeOf,type CasePart,type Home} from '@/lib/case-folders';
 
 type State={step:'looking'}|{step:'away'}|{step:'found';folders:string[];jasim:Reading;wafi:Reading;files:FileItem[]};
@@ -138,7 +141,7 @@ export default function CaseShareFolder({caseId,code,wafi,autoNumber,caseNumber,
     :!list.length?<p className="muted case-files-empty">لا توجد ملفات مطابقة.</p>
     :<ol>{list.map(x=>{const Icon=iconFor(x.name);return <li key={key(x)} className={shown&&key(shown.item)===key(x)?'on':''}>
      <button type="button" className="case-file-open" onClick={()=>void open(x)} aria-label={'عرض '+x.name}><Icon size={15}/><span><bdi>{x.name}</bdi><small>{day(x.modified)}{day(x.modified)?' · ':''}{formatSize(x.size)}{both&&<> · <i className={'file-place '+placeOf(x)}>{PLACE[placeOf(x)]}</i></>}{many&&x.root==='cases'?<> · <bdi>{x.dir.join('/')}</bdi></>:null}</small></span></button>
-     <button type="button" className="icon-btn" title="تنزيل" aria-label={'تنزيل '+x.name} onClick={()=>void save(x)}><Download size={14}/></button>
+     {mayDownload(cachedAccess())&&<button type="button" className="icon-btn" title="تنزيل" aria-label={'تنزيل '+x.name} onClick={()=>void save(x)}><Download size={14}/></button>}
     </li>})}</ol>}
     {dragging&&<p className="share-folder-drop"><Upload size={18}/> أفلت الملفات لحفظها في «ملفات القضايا / {target}»</p>}
    </section>
@@ -152,29 +155,30 @@ function Viewer({shown,onClose,onSave,onSheet}:{shown:Shown|null;onClose:()=>voi
  const host=useRef<HTMLDivElement>(null),area=useRef<HTMLDivElement>(null);
  useEffect(()=>{if(shown?.kind!=='word'||!shown.blob||!host.current)return;let live=true;const el=host.current;
   (async()=>{const {openWord}=await import('@/lib/word-preview'),{renderDocument}=await import('@/lib/word-render');const d=await openWord(shown.blob!);if(live)renderDocument(d.zip,d.dom,d.texts,el)})()
-   .catch(()=>{if(live)el.textContent='تعذر عرض ملف Word هذا. نزّله لفتحه في Word.'});
+   .catch(()=>{if(live)el.textContent='تعذر عرض ملف Word هذا. '+(mayDownload(cachedAccess())?'نزّله لفتحه في Word.':'')});
   return()=>{live=false;el.replaceChildren()}},[shown]);
  // A Word page is scaled to the viewer's width (never a sideways scroll).
  useLayoutEffect(()=>{const box=area.current,page=host.current;if(!box||!page||shown?.kind!=='word')return;
   const fit=()=>{const w=parseFloat(page.querySelector<HTMLElement>('.wd-sheet')?.style.width||'')||794;page.style.zoom=String(Math.min(1,(box.clientWidth-16)/(w+16)))};
   const ro=new ResizeObserver(fit),mo=new MutationObserver(fit);ro.observe(box);mo.observe(page,{childList:true});fit();return()=>{ro.disconnect();mo.disconnect()}},[shown]);
  if(!shown)return <aside className="case-files-preview empty share-folder-view"><FolderOpen size={28}/><p>اختر ملفاً من القائمة لعرضه هنا.</p></aside>;
- const {item,kind}=shown;
+ const {item,kind}=shown,saves=mayDownload(cachedAccess());
  return <aside className="case-files-preview share-folder-view" aria-label={'عرض '+item.name}>
   <header><div><b><bdi>{item.name}</bdi></b><small>{guessCategory(item.name)} · {formatSize(item.size)}</small></div>
-   <span>{shown.url&&<a className="icon-btn" href={shown.url} target="_blank" rel="noopener noreferrer" title="فتح في نافذة جديدة" aria-label="فتح في نافذة جديدة"><ExternalLink size={15}/></a>}
-    <button type="button" className="icon-btn" title="تنزيل" aria-label="تنزيل المستند" onClick={()=>onSave(item)}><Download size={15}/></button>
+   <span>{saves&&shown.url&&<a className="icon-btn" href={shown.url} target="_blank" rel="noopener noreferrer" title="فتح في نافذة جديدة" aria-label="فتح في نافذة جديدة"><ExternalLink size={15}/></a>}
+    {saves&&<button type="button" className="icon-btn" title="تنزيل" aria-label="تنزيل المستند" onClick={()=>onSave(item)}><Download size={15}/></button>}
     <button type="button" className="icon-btn" title="إغلاق العرض" aria-label="إغلاق العرض" onClick={onClose}><X size={15}/></button></span></header>
   {shown.sheets&&shown.sheets.length>1&&<nav className="share-sheet-tabs" aria-label="أوراق الملف">{shown.sheets.map((s,i)=><button key={s+i} type="button" className={'chip'+(shown.sheet===i?' active':'')} onClick={()=>onSheet(i)}><bdi>{s}</bdi></button>)}</nav>}
   <div ref={area} className={'case-files-frame kind-'+kind}>
    {shown.error?<p className="notice">{shown.error}</p>
    :shown.loading?<p className="muted"><LoaderCircle className="spin" size={15}/> جارٍ فتح الملف…</p>
+   :kind==='pdf'&&!saves?shown.url&&<PdfPages src={shown.url} title={item.name}/>
    :kind==='pdf'?<iframe src={shown.url} title={item.name}/>
-   :kind==='image'?<img src={shown.url} alt={item.name}/>
+   :kind==='image'?<img src={shown.url} alt={item.name} draggable={saves} onContextMenu={saves?undefined:e=>e.preventDefault()}/>
    :kind==='word'?<div className="share-word" ref={host}/>
    :kind==='excel'?<div className="share-sheet"><table><tbody>{(shown.rows||[]).map((r,i)=><tr key={i}>{r.map((c,j)=><td key={j} dir="auto">{c}</td>)}</tr>)}</tbody></table>{!shown.rows?.length&&<p className="muted">الورقة فارغة.</p>}</div>
    :kind==='text'?<pre className="share-text" dir="auto">{shown.text}</pre>
-   :<div className="case-files-noview"><FileText size={30}/><p>لا يمكن عرض هذا النوع داخل البرنامج.</p><button type="button" className="btn" onClick={()=>onSave(item)}><Download size={15}/> تنزيل الملف</button></div>}
+   :<div className="case-files-noview"><FileText size={30}/><p>لا يمكن عرض هذا النوع داخل البرنامج.</p>{saves&&<button type="button" className="btn" onClick={()=>onSave(item)}><Download size={15}/> تنزيل الملف</button>}</div>}
   </div>
  </aside>;
 }
