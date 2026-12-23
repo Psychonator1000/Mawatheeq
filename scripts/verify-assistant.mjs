@@ -56,8 +56,8 @@ await db.exec('set role anon');
 // The next question carries the conversation so far, oldest first after the station turns it round.
 const second=(await ask(admin.token,'ask',{question:'وغداً؟',context:{lang:'en'}})).id;
 const t2=(await station(key,'next')).request;
-assert.equal(t2.question,'وغداً؟\n(Write "text" in English.)','A question in English is handed over with its language');
-assert.equal(t2.id,second);assert.deepEqual(t2.history.map(m=>m.text),['لا جلسات لك اليوم.','ما جلساتي اليوم؟']);
+assert.equal(t2.question,'وغداً؟\n\nIMPORTANT: the question is in English, so the value of "text" must be written in English, not Arabic. Names stay as they are.','A question in English is handed over with its language');
+assert.equal(t2.id,second);assert.deepEqual(t2.history,[],'Without the Arabic answers before it');
 await station(key,'fail',{id:second,error:'تعذر'});
 assert.equal((await ask(admin.token,'poll',{id:second})).status,'failed');
 // What a question is sent with (owner, 30 November 2026: «what an awful start»): a case found by its code in full, a day's
@@ -71,6 +71,12 @@ assert.equal(byCode.total,1);assert.equal(byCode.cases[0].code,'7001');assert.eq
 assert.equal(byCode.cases[0].sessions[0].next,'2026-11-30');assert.equal(byCode.cases[0].notes,undefined,'Internal notes are not sent');
 const day=await ask(admin.token,'facts',{list:{view:'deadlines',deadlineFilter:'followup',reportDate:'2026-11-30',limit:'5'}});
 assert.equal(day.total,1,'The case with a session that day');
+// The app shows the list itself, and an answer of «I find nothing» beside it is not shown (owner, 23 December 2026).
+{const {answerLists,factsToSend,saysNothing,asksHow}=await import('../lib/assistant-ask.ts');const facts={'جلسات ومتابعات يوم 2026-11-30':day,'دليل التطبيق':['x']},[l]=answerLists(facts);
+ assert.equal(answerLists(facts).length,1);assert.deepEqual([l.total,l.rows[0].id,l.rows[0].code,l.rows[0].opponent],[1,'f1','7001','خصم تجريبي']);
+ assert.equal(factsToSend(facts)['جلسات ومتابعات يوم 2026-11-30'].cases[0].id,undefined);
+ assert.ok(['لا أجد في المعطيات قائمة','I cannot find a list','I don’t see any'].every(saysNothing));assert.ok(!['34 جلسة اليوم','There are 34 hearings'].some(saysNothing));
+ assert.ok(asksHow('كيف أسجل جلسة')&&asksHow('where do I add')&&!asksHow('sittings this week'))}
 assert.equal((await ask(admin.token,'facts',{list:{view:'deadlines',deadlineFilter:'followup',reportDate:'2026-12-01'}})).total,0);
 assert.ok(typeof (await ask(admin.token,'facts',{list:{view:'deadlines',deadlineFilter:'overdue',reportDate:'2026-11-30'}})).total==='number');
 assert.deepEqual(await ask(admin.token,'facts',{}),{total:0,cases:[]});
@@ -86,6 +92,8 @@ assert.deepEqual(await ask(admin.token,'facts',{}),{total:0,cases:[]});
  const got=await ask(admin.token,'facts',{list:{view:'newest',limit:2}});
  assert.deepEqual(got.cases.map(c=>c.code),['8003','8001'],'Newest first; a later change or an archived case does not count');assert.match(got.cases[0].added,/^\d{4}-\d{2}-\d{2}$/);
  assert.equal(got.total,2);assert.equal(got.addedLast7Days,2);assert.equal(got.cases[0].ruling,undefined)}
+// The box follows the language typed (owner, 23 December 2026).
+{const {textDir}=await import('../lib/text-dir.ts');assert.deepEqual(['','okay','مرحبا','123','12 cases','١٢ قضية','#4027 hello','okay مرحبا'].map(textDir),['rtl','ltr','rtl','rtl','ltr','rtl','ltr','ltr'])}
 // A payment order the computer could not read, read from pictures of its pages; the pictures not kept once read.
 const before=(await ask(admin.token,'state')).messages.length;
 await assert.rejects(()=>ask(admin.token,'read',{images:[]}),/صفحات غير صالحة/,'A reading needs pages');

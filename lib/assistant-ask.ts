@@ -12,3 +12,44 @@ export function newestAsked(question: string): number {
   const n = Number(q.match(/(?<!\d)\d{1,2}(?!\d)/)?.[0] || 0);
   return Math.min(n || 10, 25);
 }
+
+/** A case as the facts carry it. */
+export type FactCase = { id?: string; code?: string; autoNumber?: string; client?: string; opponent?: string; court?: string; judgmentDate?: string; appealDue?: string; daysLeft?: number; added?: string;
+  sessions?: { date?: string; venue?: string; court?: string; next?: string; time?: string }[] };
+export type FactList = { total: number; cases: FactCase[] };
+export type AnswerRow = { id: string; code: string; client: string; opponent: string; place: string; when: string };
+export type AnswerList = { title: string; total: number; rows: AnswerRow[] };
+const dmy = (iso?: string) => iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10).split('-').reverse().join('/') : '';
+/**
+ * The cases an answer is about, shown by the app itself (owner, 23 December 2026: the week's sittings were sent and the
+ * answer still said «I find no list of them»): a list never waits for the assistant's words nor depends on them.
+ */
+export function answerLists(facts: Record<string, unknown>): AnswerList[] {
+  const out: AnswerList[] = [];
+  for (const [title, v] of Object.entries(facts)) {
+    const f = v as FactList | null;
+    if (!f || typeof f !== 'object' || !Array.isArray(f.cases) || !f.cases.length) continue;
+    const day = title.match(/^جلسات ومتابعات يوم (\d{4}-\d{2}-\d{2})$/)?.[1];
+    out.push({ title, total: f.total, rows: f.cases.map(c => {
+      const s = day ? c.sessions?.find(x => x.next === day) : undefined;
+      return { id: c.id || '', code: c.code || c.autoNumber || '', client: c.client || '', opponent: c.opponent || '',
+        place: day ? [...new Set([s?.court || c.court, s?.venue].filter(Boolean))].join(' · ') : c.court || '',
+        when: day ? s?.time || '' : c.added ? dmy(c.added) : title.includes('مهلة') ? dmy(c.appealDue) : dmy(c.judgmentDate) };
+    }) });
+  }
+  return out;
+}
+/** The facts as sent: no more of a list than is needed to speak of it, and nothing the reader has no use for. */
+export function factsToSend(facts: Record<string, unknown>, most = 8): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(facts).map(([k, v]) => {
+    const f = v as FactList | null;
+    if (!f || typeof f !== 'object' || !Array.isArray(f.cases)) return [k, v];
+    return [k, { ...f, cases: f.cases.slice(0, Object.keys(facts).length > 5 ? 3 : most).map(({ id: _id, ...c }) => c) }];
+  }));
+}
+/** «I find nothing» said beside a list that is there. */
+export const saysNothing = (text: string) => /^\s*(?:عذراً[،,]?\s*)?(?:لا أجد|لم أجد|لا توجد? في المعطيات|(?:sorry[,.]?\s*)?i (?:can ?not|can['’]t|could ?n['’]t|do(?:n['’]t| not)|did(?:n['’]t| not)) (?:find|see|have))/i.test(text);
+/** Whether how or where something is done is asked: only then does the app's guide go with the question. */
+export const asksHow = (question: string) => /كيف|طريق|أين|اين|وين|ازاي|إزاي|فين|خطوات|زر |\bhow\b|\bwhere\b|\bsteps?\b|button/i.test(question);
+/** A case named by its number or a name: its summary is wanted in full, and «none» may be the true answer. */
+export const aboutOne = (lists: AnswerList[]) => lists.some(l => l.title.startsWith('قضايا تطابق'));

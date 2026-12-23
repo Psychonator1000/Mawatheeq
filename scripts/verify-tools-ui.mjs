@@ -790,6 +790,8 @@ await lively.close();
 {await page.getByRole('button',{name:'المساعد',exact:true}).click();const box=page.getByRole('dialog',{name:'المساعد'});await box.getByText('غير متاح الآن',{exact:true}).waitFor();
  // Escape leaves the page, from the question box too.
  await box.locator('textarea').click();await page.keyboard.press('Escape');await box.waitFor({state:'detached'});await page.getByRole('button',{name:'المساعد',exact:true}).click();await box.getByText('غير متاح الآن',{exact:true}).waitFor();
+ {const typed=box.getByLabel('سؤالك'),way=()=>typed.evaluate(e=>getComputedStyle(e).direction+' '+getComputedStyle(e).textAlign);
+  assert.match(await way(),/^rtl/);await typed.fill('okay');assert.match(await way(),/^ltr (start|left)/,'English runs from the left');await page.screenshot({path:artifacts+'/assistant-english.png'});await typed.fill('مرحبا');assert.match(await way(),/^rtl (start|right)/);await typed.fill('')}
  await box.getByText('جهاز المساعد',{exact:true}).click();
  // A computer linked before is replaced, once agreed to.
  await db.query("insert into mawatheeq_private.assistant_stations(name,key_hash,created_by) select 'جهاز قديم','\\x00',id from mawatheeq_private.accounts limit 1").catch(async()=>{await db.exec('reset role');await db.query("insert into mawatheeq_private.assistant_stations(name,key_hash,created_by) select 'جهاز قديم','\\x00',id from mawatheeq_private.accounts limit 1");await db.exec('set role anon')});
@@ -803,6 +805,16 @@ await lively.close();
  await box.getByText(/^لم يتصل الجهاز بعد/).waitFor({timeout:20000});
  await as('waiting',{reason:'off'});await box.getByText('الجهاز جاهز. افتح برنامجك عليه ويتصل وحده.').waitFor({timeout:20000});await page.screenshot({path:artifacts+'/assistant-setup.png'});
  await as('hello',{version:'1.1.0'});await box.getByText('متاح',{exact:true}).waitFor({timeout:20000});await page.screenshot({path:artifacts+'/assistant-connected.png'});
+ // The cases asked for are listed by the app and open from there; the answer's «I find none» beside them is not shown.
+ {const reply=async text=>{for(let i=0;i<60;i++){const r=(await as('next')).request;if(r){await as('answer',{id:r.id,answer:{text}});return r}await page.waitForTimeout(250)}throw Error('No question reached the station')};
+  await box.getByLabel('سؤالك').fill('latest 5 added cases');await page.keyboard.press('Enter');const r=await reply('لا أجد في المعطيات قائمة بذلك.');
+  assert.match(r.question,/must be written in English/);assert.equal(r.context.facts['دليل التطبيق'],undefined,'The app guide goes only when it is asked for');
+  const listed=box.locator('.asst-list');await listed.getByText('Latest cases added').waitFor();await page.waitForFunction(()=>!document.querySelector('.asst-answer.waiting'));
+  assert.equal(await box.getByText('لا أجد في المعطيات').count(),0);assert.ok(await listed.locator('li').count()>0);await page.screenshot({path:artifacts+'/assistant-list.png'});
+  await box.getByLabel('سؤالك').fill('sittings this week');await page.keyboard.press('Enter');await reply('Here is the week.');await box.getByText('Here is the week.').waitFor();await page.screenshot({path:artifacts+'/assistant-week.png'});
+  await box.getByLabel('سؤالك').fill('latest cases');await page.keyboard.press('Enter');await reply('Five cases.');await box.getByText('Five cases.').waitFor();
+  await listed.locator('li button').first().click();await box.waitFor({state:'detached'});await page.locator('.case-dialog,[role=dialog]').first().waitFor();await page.waitForTimeout(800);await page.screenshot({path:artifacts+'/assistant-opened.png'});
+  await page.keyboard.press('Escape');await page.locator('[role=dialog]').first().waitFor({state:'detached'});await page.getByRole('button',{name:'المساعد',exact:true}).click();await box.waitFor()}
  await box.getByRole('button',{name:'إغلاق'}).click();}
 // Signing out deletes the stored account and every stored copy of its records from this browser.
 await page.getByRole('button',{name:'حساب tools_owner'}).click();await page.getByRole('menuitem',{name:/خروج/}).or(page.getByRole('button',{name:/^خروج/})).first().click();

@@ -1,7 +1,8 @@
 'use client';
+import {textDir} from '@/lib/text-dir';
 import {Fragment,useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {newestAsked} from '@/lib/assistant-ask';
+import {answerLists,aboutOne,asksHow,factsToSend,newestAsked,saysNothing,type AnswerList} from '@/lib/assistant-ask';
 import {useEscape} from '@/lib/use-escape';
 import {Lightbulb,Send,Trash2,X,ArrowUpLeft,Copy,Download,KeyRound,Scale} from 'lucide-react';
 import {toast} from 'sonner';
@@ -16,7 +17,7 @@ import {cachedAccess} from '@/lib/boot-cache';
 import {canSee,effectiveView,itemGranted} from '@/lib/view-map';
 import {departmentPages,type CollectionRecord} from '@/lib/departments';
 import {missingFieldKeys,COLLECTION_LABELS} from '@/lib/collection-documents';
-import {openWorkspace} from '@/lib/open-record';
+import {openWorkspace,requestOpen} from '@/lib/open-record';
 import {ABSENT_EN,isEnglish,LAW_NAME_EN} from '@/lib/law-english';
 import {checkAnswer,findLaw,inArabic,lawFacts,loadLaws,shortName,type Hit,type LawBook} from '@/lib/law-library';
 import {saveBlob} from './shared';
@@ -86,7 +87,9 @@ async function gatherFacts(asked:string,today:string,name:string){
  for(const t of terms)tasks.push(assistantRequest<Facts>('facts',{q:t}).then(r=>{out[`قضايا تطابق «${t}»`]=r}).catch(()=>{}));
  if(/جلس|موعد|مواعيد|متابع|رول|اليوم|غد|أسبوع|اسبوع/.test(question)){
   const week=/أسبوع|اسبوع/.test(question),days=week?[0,1,2,3,4,5,6]:/بعد غد/.test(question)?[2]:/غد/.test(question)&&!/اليوم/.test(question)?[1]:[0,1];
-  for(const n of days){const day=plusDays(today,n);tasks.push(list({view:'deadlines',deadlineFilter:'followup',reportDate:day,limit:week?6:20}).then(r=>{if(r)out[`جلسات ومتابعات يوم ${day}`]=r}))}
+  // The days in their order, whichever answers first; one with nothing on it is not listed.
+  tasks.push(Promise.all(days.map(n=>{const day=plusDays(today,n);return list({view:'deadlines',deadlineFilter:'followup',reportDate:day,limit:40}).then(r=>[day,r] as const)}))
+   .then(all=>{const some=all.filter(([,r])=>r?.total);if(week)out['الجلسات خلال سبعة أيام']={total:all.reduce((n,[,r])=>n+(r?.total||0),0)};for(const [day,r] of some.length?some:all.slice(0,1))if(r)out[`جلسات ومتابعات يوم ${day}`]=r}));
  }
  if(/طعن|مهل|استئناف|تمييز|انتهت|تنتهي/.test(question)){
   tasks.push(list({view:'deadlines',deadlineFilter:'overdue',reportDate:today,limit:15}).then(r=>{if(r)out['قضايا انتهت مهلة الطعن فيها']=r}));
@@ -100,8 +103,9 @@ async function gatherFacts(asked:string,today:string,name:string){
   out['ملفات التحصيل']={total:files.length,lacking:lacking.length,lackingByField:byField,
    examples:lacking.slice(0,25).map(x=>({auto:x.f.payload.orderAuto||x.f.payload.fileAutoNumber||'',debtor:x.f.payload.defendant||'',lacks:x.need}))};
  }).catch(()=>{}));
- // Where things are done goes with every question: «how do I …» is asked in many ways (owner, 30 November 2026).
- out['دليل التطبيق']=[...GUIDE,...['cases','deadlines','work','clients','verification','conflicts'].flatMap(v=>pageHelp(v,DEFAULT_RULES).map(([t,x])=>`${t}: ${x}`))];
+ // Where things are done goes with a question that asks how or where, or that nothing else was found for (owner, 30
+ // November 2026); with a list of cases it only made the answer slower (a minute, 23 December 2026).
+ if(asksHow(asked)||!tasks.length)out['دليل التطبيق']=[...GUIDE,...['cases','deadlines','work','clients','verification','conflicts'].flatMap(v=>pageHelp(v,DEFAULT_RULES).map(([t,x])=>`${t}: ${x}`))];
  await Promise.all(tasks);
  return out;
 }
@@ -117,7 +121,7 @@ function pagesFor(question:string):Open[]{
 }
 /** The labels of the work and the figures, for a question in English. */
 const LABEL_EN:[RegExp,string][]=[[/^قضايا تطابق «(.*)»$/,'Cases matching “$1”'],[/^جلسات ومتابعات يوم (.*)$/,'Hearings on $1'],[/^قضايا انتهت مهلة الطعن فيها$/,'Cases past the appeal deadline'],[/^قضايا تنتهي مهلة الطعن فيها خلال خمسة أيام$/,'Appeal deadline within five days'],
- [/^أحدث القضايا المضافة$/,'Latest cases added'],[/^ملفات تحصيل مفتوحة$/,'Open collection files'],[/^ينقصها شيء للدعوى$/,'Missing something for the claim'],[/^ملفات التحصيل$/,'Collection files']];
+ [/^الجلسات خلال سبعة أيام$/,'Hearings within seven days'],[/^أحدث القضايا المضافة$/,'Latest cases added'],[/^ملفات تحصيل مفتوحة$/,'Open collection files'],[/^ينقصها شيء للدعوى$/,'Missing something for the claim'],[/^ملفات التحصيل$/,'Collection files']];
 const labelIn=(en:boolean,s:string)=>{if(en)for(const [re,to] of LABEL_EN)if(re.test(s))return s.replace(re,to);return s};
 
 type Step={label:string;done:boolean};
@@ -147,6 +151,7 @@ export default function Assistant(){
  const [open,setOpen]=useState(false),[state,setState]=useState<State|null>(null),[text,setText]=useState(''),[busy,setBusy]=useState(false),[made,setMade]=useState<{name:string;code:string}|null>(null);
  const [steps,setSteps]=useState<Step[]>([]),[tiles,setTiles]=useState<{label:string;value:number}[]>([]);
  // The laws (owner, 22 December 2026): found on this computer from the question's own words, whether the station answers or not.
+ const [lists,setLists]=useState<AnswerList[]>([]);
  const [book,setBook]=useState<LawBook|null>(null),[bookError,setBookError]=useState(''),[local,setLocal]=useState(''),[matched,setMatched]=useState(''),[browse,setBrowse]=useState<{law?:string;k?:string}|null>(null);
  const list=useRef<HTMLDivElement>(null);
  useEscape(open,()=>setOpen(false));
@@ -156,7 +161,7 @@ export default function Assistant(){
  useEffect(()=>{if(open&&!book)loadLaws().then(b=>{setBook(b);setBookError('')}).catch(e=>setBookError((e as Error).message))},[open,book]);
  async function ask(q:string){
   const question=q.trim();if(!question||busy)return;
-  setBusy(true);setText('');setTiles([]);setMatched('');setBrowse(null);setLocal(question);
+  setBusy(true);setText('');setTiles([]);setLists([]);setMatched('');setBrowse(null);setLocal(question);
   // The work shown as it goes (owner, 21 December 2026): each step, then what was gathered, then the writing.
   const online=!!state?.online,eng=isEnglish(question),t=(ar:string,en:string)=>eng?en:ar;
   const step=(label:string)=>setSteps(l=>[...l.map(x=>({...x,done:true})),{label,done:false}]);
@@ -173,15 +178,17 @@ export default function Assistant(){
    // A word that is no name in the register says nothing about cases.
    if(name&&!(facts[`قضايا تطابق «${name}»`] as Facts|undefined)?.total)delete facts[`قضايا تطابق «${name}»`];
    for(const k of Object.keys(facts))if(k!=='دليل التطبيق')step(labelIn(eng,k));
+   const shown=answerLists(facts);setLists(shown);
    setTiles(tilesOf(facts).map(x=>({...x,label:labelIn(eng,x.label)})));setMatched(name&&(facts[`قضايا تطابق «${name}»`] as Facts|undefined)?.total?name:'');
    if(!online)return;
    setState(s=>s&&{...s,messages:[...s.messages,{role:'user',text:question}]});
    if(laws&&found.length)facts['نصوص القوانين']=lawFacts(laws,found);
    step(t('إرسال السؤال إلى جهاز المساعد','Sending the question'));
-   const context={today,...(eng?{lang:'en'}:{}),note:'total هو عدد كل القضايا المطابقة، وcases ما أُرسل منها فقط. إن كان total أكبر فاذكر العدد واقترح فتح الصفحة. added هو تاريخ إضافة القضية إلى مواثيق؛ إن طُلبت أحدث القضايا فاذكرها كلها، كل قضية في سطر: الكود والموكل والخصم وتاريخ الإضافة. withExperts=true تعني أن القضية كانت لدى الخبراء. اذكر القضايا بأكوادها وتواريخها مما في facts.'+(found.length?' السؤال قانوني: أجب من «نصوص القوانين» في facts وحدها. انقل عبارة النص كما هي بين علامتي تنصيص «» واذكر رقم المادة واسم القانون، ولا تذكر مادة ليست فيها. تجاهل المواد التي لا تخص السؤال، واذكر التنبيه إن وُجد. إن لم يكن فيها جواب السؤال فقل ذلك صراحة.':'')
+   const context={today,...(eng?{lang:'en'}:{}),note:'total هو عدد كل القضايا المطابقة، وcases ما أُرسل منها فقط. إن كان total أكبر فاذكر العدد واقترح فتح الصفحة. added هو تاريخ إضافة القضية إلى مواثيق؛ إن طُلبت أحدث القضايا فهي المرسلة. withExperts=true تعني أن القضية كانت لدى الخبراء. اذكر القضايا بأكوادها وتواريخها مما في facts.'+(found.length?' السؤال قانوني: أجب من «نصوص القوانين» في facts وحدها. انقل عبارة النص كما هي بين علامتي تنصيص «» واذكر رقم المادة واسم القانون، ولا تذكر مادة ليست فيها. تجاهل المواد التي لا تخص السؤال، واذكر التنبيه إن وُجد. إن لم يكن فيها جواب السؤال فقل ذلك صراحة.':'')
+     +(shown.length&&!aboutOne(shown)?' القضايا المطابقة معروضة في قائمة أمام السائل فعلاً: لا تعدّدها ولا تقل إنك لا تجدها. اكتب جملتين على الأكثر تلخصانها: عددها وأهم ما يلفت النظر فيها.':'')
      +(question.split(/\s+/).length<=2?' السؤال كلمة أو كلمتان: افهم المقصود من facts وأجب بما يفيد فيه مباشرة، ولا تطلب توضيحاً.':'')
      +(eng?' السؤال بالإنجليزية: اكتب الإجابة بالإنجليزية استثناءً. انقل نص المادة بالعربية كما هو بين «» ثم اشرح معناه بالإنجليزية، واكتب رقمها هكذا: Article 31.':''),
-    page:location.hash||'',pages:myPages(),filters:FILTERS,facts};
+    page:location.hash||'',pages:myPages(),filters:FILTERS,facts:factsToSend(facts)};
    const {id}=await assistantRequest<{id:string}>('ask',{question,context});
    step(t('كتابة الإجابة','Writing the answer'));
    for(let i=0;i<150;i++){
@@ -192,7 +199,7 @@ export default function Assistant(){
    }
   }catch(e){toast.error((e as Error).message);await load()}finally{setBusy(false);setSteps(l=>l.map(x=>({...x,done:true})))}
  }
- async function clear(){if(!window.confirm('بدء محادثة جديدة؟ تُمحى المحادثة الحالية.'))return;setLocal('');setBrowse(null);await assistantRequest('clear').catch(()=>{});setSteps([]);setTiles([]);await load()}
+ async function clear(){if(!window.confirm('بدء محادثة جديدة؟ تُمحى المحادثة الحالية.'))return;setLocal('');setBrowse(null);await assistantRequest('clear').catch(()=>{});setSteps([]);setTiles([]);setLists([]);await load()}
  // One download that carries this computer's link: nothing to copy or type (owner, 23 December 2026: «plug and play»).
  async function setupFile(){
   const old=state?.stations||[];
@@ -246,8 +253,8 @@ export default function Assistant(){
      <p className="asst-steps-head"><i className={busy?'now':''}/>{busy?(steps.at(-1)?.label||'')+'…':eng?`${steps.length} steps`:`${steps.length} خطوات`}</p>
      <ol>{steps.map((st,i)=><li key={i} className={st.done?'done':'now'}>{st.label}{st.done?'':'…'}</li>)}</ol></div>}
     {question&&<details className="asst-presets"><summary>طلبات جاهزة</summary>{presets}</details>}
-    <form className="asst-input" onSubmit={e=>{e.preventDefault();void ask(text)}}>
-     <textarea value={text} rows={2} aria-label="سؤالك" placeholder="اكتب كلمة أو رقم مادة أو سؤالاً، بالعربية أو الإنجليزية…" onChange={e=>setText(e.target.value)}
+    <form className="asst-input" dir={textDir(text)} onSubmit={e=>{e.preventDefault();void ask(text)}}>
+     <textarea value={text} dir={textDir(text)} rows={2} aria-label="سؤالك" placeholder="اكتب كلمة أو رقم مادة أو سؤالاً، بالعربية أو الإنجليزية…" onChange={e=>setText(e.target.value)}
       onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();void ask(text)}}}/>
      <button disabled={busy||!text.trim()} aria-label="إرسال"><Send size={15}/></button></form>
     {state?.canManage&&<details className="asst-stations"><summary>جهاز المساعد</summary>
@@ -274,11 +281,13 @@ export default function Assistant(){
       <p className="asst-eyebrow">{busy?t('يعمل على سؤالك','Working on it'):hits.length&&!answer?t('نص القانون','The law'):t('الإجابة','Answer')}</p>
       <h2 className="asst-title" dir="auto">{headline(question)}</h2>
       {tiles.length>0&&<div className="asst-tiles">{tiles.map(t=><div key={t.label} className="asst-tile"><small dir="auto">{t.label}</small><b>{t.value}</b></div>)}</div>}
-      {(busy&&(!!state?.online||!law))||answer?<article className={'asst-answer'+(busy?' waiting':'')}>{busy||!answer?<><i/><i/><i/></>:<>{answer.text.split(/\n\s*\n/).map((x,i)=><p key={i} dir="auto">{x}</p>)}
+      {lists.map(l=><section key={l.title} className="asst-list"><h3>{labelIn(eng,l.title)} <b>{l.total>l.rows.length?t(`${l.rows.length} من ${l.total}`,`${l.rows.length} of ${l.total}`):l.total}</b></h3>
+       <ul>{l.rows.map((r,i)=><li key={r.id||i}><button type="button" disabled={!r.id} onClick={()=>{setOpen(false);openWorkspace('legal');requestOpen({type:'case',id:r.id})}}><b dir="ltr">{r.code||'—'}</b><span dir="auto">{r.client||'—'}</span><span dir="auto">{r.opponent||'—'}</span><small dir="auto">{r.place}</small><small dir="ltr">{r.when}</small></button></li>)}</ul></section>)}
+      {(busy&&(!!state?.online||!law))||answer&&!(lists.length&&!aboutOne(lists)&&saysNothing(answer.text))?<article className={'asst-answer'+(busy?' waiting':'')}>{busy||!answer?<><i/><i/><i/></>:<>{answer.text.split(/\n\s*\n/).map((x,i)=><p key={i} dir="auto">{x}</p>)}
         {!!check?.foreign.length&&<p className="asst-warn" dir="auto">{t(`ذكرت الإجابة المادة ${check.foreign.join('، ')} وليست في النصوص المرفقة أدناه. راجعها قبل الاعتماد عليها.`,`The answer names article ${check.foreign.join(', ')}, which is not among the texts below. Check it before relying on it.`)}</p>}
         {check?.misquoted&&<p className="asst-warn" dir="auto">{t('في الإجابة عبارة بين علامتي تنصيص ليست مطابقة لنص المواد أدناه. اعتمد على النص نفسه.','The answer quotes words that are not in the articles below. Rely on the text itself.')}</p>}
         {answer.open&&openBtn(answer.open)}</>}</article>
-       :!busy&&!hits.length&&<article className="asst-answer"><p dir="auto">{law?.missing?t(`${law.missing} ليس في مكتبة القوانين، فلا أستطيع نقل نصه.`,`${ABSENT_EN[law.missing]||'That law'} is not in the library, so its text cannot be shown.`)
+       :!busy&&!hits.length&&!lists.length&&<article className="asst-answer"><p dir="auto">{law?.missing?t(`${law.missing} ليس في مكتبة القوانين، فلا أستطيع نقل نصه.`,`${ABSENT_EN[law.missing]||'That law'} is not in the library, so its text cannot be shown.`)
          :law?.noArticle?t('لا توجد مادة بهذا الرقم في القانون المذكور.','That law has no article with this number.'):bookError||(tiles.length?t('هذه الأعداد من السجلات التي يحق لك رؤيتها.','These figures come from the records you may see.')
          :opens.length?t('افتح الصفحة التي تخص سؤالك.','Open the page this is about.'):t('لم أجد في مكتبة القوانين مادة تخص سؤالك.','No article in the library matches this.'))}{!state?.online&&(tiles.length?t(' المساعد غير متاح الآن لكتابة الإجابة.',' The assistant is not available now to write an answer.'):t(' المساعد غير متاح الآن للإجابة عن القضايا والملفات.',' The assistant is not available now for questions about cases and files.'))}</p>
         {opens.map((o,i)=><Fragment key={i}>{openBtn(o)} </Fragment>)}<button type="button" className="asst-open" onClick={()=>setBrowse({})}><Scale size={14}/> {t('تصفح مكتبة القوانين','Browse the law library')}</button></article>}

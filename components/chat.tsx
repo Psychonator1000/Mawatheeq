@@ -1,4 +1,5 @@
 'use client';
+import {textDir} from '@/lib/text-dir';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ArrowRight,Bell,Download,Eye,FileText,LogOut,MessageCircle,Paperclip,Pencil,Plus,Search,Send,Trash2,UserPlus,Users,X} from 'lucide-react';
@@ -190,7 +191,7 @@ function Conversation({conv,me,onBack,onInfo,onChanged,onDirect,onLeave}:{onLeav
    {trigger&&suggest.length>0&&<ul className="chat-suggest" role="listbox" aria-label="اقتراحات">{suggest.map((s,i)=><li key={s.type+s.id} role="option" aria-selected={i===pick}><button type="button" onMouseDown={e=>{e.preventDefault();choose(s)}}><b>{refToken(s)}</b><small>{s.sub}</small></button></li>)}</ul>}
    <div className="chat-compose-row">
     {!editing&&<><input ref={fileInput} type="file" hidden accept={FILE_TYPES.join(',')} onChange={e=>{attach(e.target.files?.[0]);e.target.value=''}}/><button type="button" className="icon-btn" aria-label="إرفاق ملف" onClick={()=>fileInput.current?.click()}><Paperclip size={18}/></button></>}
-    <textarea ref={input} rows={1} value={text} onPaste={onPaste} onChange={e=>onType(e.target.value)} onKeyDown={onKey} onClick={e=>setTrigger(typedTrigger(text,e.currentTarget.selectionStart))} placeholder="اكتب رسالة… # كود قضية أو موكل أو مهمة، ! رقم آلي، @ زميل" aria-label="نص الرسالة" maxLength={4000}/>
+    <textarea ref={input} rows={1} value={text} dir={textDir(text)} onPaste={onPaste} onChange={e=>onType(e.target.value)} onKeyDown={onKey} onClick={e=>setTrigger(typedTrigger(text,e.currentTarget.selectionStart))} placeholder="اكتب رسالة… # كود قضية أو موكل أو مهمة، ! رقم آلي، @ زميل" aria-label="نص الرسالة" maxLength={4000}/>
     <button type="submit" className="btn primary chat-send" disabled={busy||(!text.trim()&&!file)} aria-label={editing?'حفظ التعديل':'إرسال'}><Send size={17}/></button>
    </div>
   </form>}
