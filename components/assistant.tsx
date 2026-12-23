@@ -1,7 +1,7 @@
 'use client';
 import {Fragment,useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {Lightbulb,Send,Trash2,X,ArrowUpLeft,Copy,KeyRound,Scale} from 'lucide-react';
+import {Lightbulb,Send,Trash2,X,ArrowUpLeft,Copy,Download,KeyRound,Scale} from 'lucide-react';
 import {toast} from 'sonner';
 import {assistantRequest} from '@/lib/local-auth';
 import {copyText} from '@/lib/polyfills';
@@ -17,11 +17,14 @@ import {missingFieldKeys,COLLECTION_LABELS} from '@/lib/collection-documents';
 import {openWorkspace} from '@/lib/open-record';
 import {ABSENT_EN,isEnglish,LAW_NAME_EN} from '@/lib/law-english';
 import {checkAnswer,findLaw,inArabic,lawFacts,loadLaws,shortName,type Hit,type LawBook} from '@/lib/law-library';
+import {saveBlob} from './shared';
 import {LawCards,LawLibrary} from './law-library';
 
 type Message={role:'user'|'assistant';text:string;open?:Open|null;at?:string};
 type Open={page:string;filters?:Record<string,string>};
-type Station={id:string;name:string;version?:string;lastSeen?:string;online:boolean};
+type Station={id:string;name:string;version?:string;lastSeen?:string;online:boolean;waiting?:string};
+/** Why the assistant's computer is on but not answering yet (it connects by itself once the program there is opened). */
+const WAITING:Record<string,string>={off:'الجهاز جاهز. افتح برنامجك عليه ويتصل وحده.',key:'البرنامج على الجهاز يطلب مفتاحه. الصقه في النافذة التي فُتحت هناك.',empty:'البرنامج مفتوح على الجهاز بلا نموذج محمّل.'};
 type State={online:boolean;canManage:boolean;messages:Message[];stations:Station[]};
 
 /** Ready-made requests (owner, 30 November 2026: «preset questions / requests for ease of use though leave free typing as is»). */
@@ -143,7 +146,7 @@ export default function Assistant(){
  const [book,setBook]=useState<LawBook|null>(null),[bookError,setBookError]=useState(''),[local,setLocal]=useState(''),[matched,setMatched]=useState(''),[browse,setBrowse]=useState<{law?:string;k?:string}|null>(null);
  const list=useRef<HTMLDivElement>(null);
  const load=useCallback(async()=>{try{setState(await assistantRequest<State>('state'))}catch{/* not installed yet */}},[]);
- useEffect(()=>{if(!open)return;const t=setInterval(()=>{if(!document.hidden&&!busy)void load()},20000);return()=>clearInterval(t)},[open,busy,load]);
+ useEffect(()=>{if(!open)return;const t=setInterval(()=>{if(!document.hidden&&!busy)void load()},8000);return()=>clearInterval(t)},[open,busy,load]);
  useEffect(()=>{list.current?.scrollTo({top:0})},[state?.messages.length,busy,browse?.law]);
  useEffect(()=>{if(open&&!book)loadLaws().then(b=>{setBook(b);setBookError('')}).catch(e=>setBookError((e as Error).message))},[open,book]);
  async function ask(q:string){
@@ -185,6 +188,20 @@ export default function Assistant(){
   }catch(e){toast.error((e as Error).message);await load()}finally{setBusy(false);setSteps(l=>l.map(x=>({...x,done:true})))}
  }
  async function clear(){if(!window.confirm('بدء محادثة جديدة؟ تُمحى المحادثة الحالية.'))return;setLocal('');setBrowse(null);await assistantRequest('clear').catch(()=>{});setSteps([]);setTiles([]);await load()}
+ // One download that carries this computer's link: nothing to copy or type (owner, 23 December 2026: «plug and play»).
+ async function setupFile(){
+  const old=state?.stations||[];
+  if(old.length&&!window.confirm(`نزّل الملف على الجهاز الذي عليه البرنامج وشغّله هناك مرة واحدة. يحل محل الربط الحالي (${old.map(s=>`«${s.name}»`).join('، ')}). متابعة؟`))return;
+  try{
+   const [template,cfg]=await Promise.all([fetch(new URL('helper/mawatheeq-assistant-setup.cmd',document.baseURI)).then(r=>{if(!r.ok)throw new Error('تعذر تنزيل ملف الإعداد.');return r.text()}),
+    fetch(new URL('app-config.json',document.baseURI)).then(r=>r.json() as Promise<{supabaseUrl:string;supabasePublishableKey:string}>)]);
+   if(!template.includes('__CODE__'))throw new Error('ملف الإعداد غير صالح. حدّث الصفحة وأعد المحاولة.');
+   const {key}=await assistantRequest<{key:string}>('create_station',{name:'جهاز المساعد'});
+   saveBlob(new Blob([template.replace('__CODE__',btoa(JSON.stringify({url:cfg.supabaseUrl,apikey:cfg.supabasePublishableKey,key})))],{type:'application/octet-stream'}),'mawatheeq-assistant-setup.cmd');
+   for(const s of old)await assistantRequest('revoke_station',{id:s.id});
+   toast.success('نُزّل ملف الإعداد. شغّله مرة واحدة.');await load();
+  }catch(e){toast.error((e as Error).message);await load()}
+ }
  async function makeStation(){
   const name=window.prompt('اسم الجهاز الذي يعمل عليه المساعد:','جهازي');if(!name)return;
   try{const r=await assistantRequest<{key:string}>('create_station',{name});
@@ -230,10 +247,15 @@ export default function Assistant(){
      <button disabled={busy||!text.trim()} aria-label="إرسال"><Send size={15}/></button></form>
     {state?.canManage&&<details className="asst-stations"><summary>جهاز المساعد</summary>
      {state.stations.map(s=><p key={s.id}><i className={'asst-dot'+(s.online?' on':'')}/> {s.name}{s.version?` · ${s.version}`:''} <button type="button" onClick={()=>void revoke(s)}>إيقاف</button></p>)}
+     {state.stations.filter(s=>!s.online&&s.waiting&&WAITING[s.waiting]).map(s=><p key={'w'+s.id} role="status">{WAITING[s.waiting!]}</p>)}
+     <button type="button" onClick={()=>void setupFile()}><Download size={14}/> تنزيل الإعداد (مرة واحدة)</button>
+     <p>شغّله على جهاز Windows الذي عليه برنامجك. بعدها يكفي أن تفتح برنامجك، فيتصل المساعد وحده.</p>
+     <details><summary>إعداد يدوي</summary>
      {made?<div><p>رمز الربط لـ«{made.name}» (يظهر مرة واحدة). شغّل برنامج المساعد على ذلك الجهاز والصقه عند السؤال:</p>
        <button type="button" onClick={()=>void copyText(made.code).then(()=>toast.success('نُسخ رمز الربط'))}><Copy size={14}/> نسخ رمز الربط</button></div>
       :<button type="button" onClick={()=>void makeStation()}><KeyRound size={14}/> ربط جهاز</button>}
      <p><a href={new URL('helper/mawatheeq-assistant.mjs',document.baseURI).href} download>تنزيل برنامج المساعد</a> · <a href={new URL('helper/start-mawatheeq-assistant.bat',document.baseURI).href} download>ملف التشغيل</a></p>
+     </details>
     </details>}
    </aside>
    <main className="asst-canvas" ref={list} dir={eng&&!browse?'ltr':'rtl'}>

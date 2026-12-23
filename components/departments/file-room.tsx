@@ -672,6 +672,10 @@ function FolderPapers({folder,store,canSave,onClose}:{folder:Folder;store:Store;
  const {deliveries,joined}=useSharedReading(),together=deliveries.find(d=>d.delivery===folder.name),[shared,setShared]=useState<SharedFile[]>([]);
  const sharedLeft=together?together.waiting+together.reading:0,sharedDone=together?.done||0,sharedFailed=shared.filter(f=>f.status==='failed');
  useEffect(()=>{let live=true;sharedFiles(folder.name).then(f=>{if(live)setShared(f)}).catch(()=>{});return()=>{live=false}},[folder.name,sharedLeft,sharedDone]);
+ // Orders all read before the counts were next asked for leave the counts unchanged: the list is asked again until each
+ // one's outcome shows (23 December 2026: two orders that failed quickly never offered «إعادة المحاولة»).
+ const settling=!sharedLeft&&shared.some(f=>f.status==='waiting'||f.status==='taken');
+ useEffect(()=>{if(!settling)return;const timer=setInterval(()=>{if(!document.hidden)void sharedFiles(folder.name).then(setShared).catch(()=>{})},3000);return()=>clearInterval(timer)},[settling,folder.name]);
  const local=mine.filter(i=>i.status==='waiting'||i.status==='reading').length,stuck=mine.length-local,left=local+sharedLeft,[fetched,setFetched]=useState(0),wasLeft=useRef(left);
  useEffect(()=>{if(wasLeft.current>0&&left===0)setFetched(n=>n+1);wasLeft.current=left},[left]);
  // Read afresh each time the panel opens and when its last order is read, never on a mere redraw (owner, 2 December 2026:

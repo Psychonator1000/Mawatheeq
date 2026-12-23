@@ -93,6 +93,13 @@ await assert.rejects(()=>ask(staff.token,'create_station',{name:'x'}),e=>e.code=
 assert.deepEqual((await ask(staff.token,'state')).messages,[],'Each person their own conversation');
 assert.equal((await ask(staff.token,'facts',{q:'7001'})).total,0,'Only the cases the person may see');
 await ask(admin.token,'clear');assert.deepEqual((await ask(admin.token,'state')).messages,[]);
+// The program on that computer closed: the station waits and is not counted as available; opened again, it is (23 December 2026).
+await station(key,'hello');assert.equal((await ask(admin.token,'state')).online,true);
+await station(key,'waiting',{reason:'off'});
+state=await ask(admin.token,'state');assert.equal(state.online,false);assert.equal(state.stations[0].online,false);assert.equal(state.stations[0].waiting,'off');
+await assert.rejects(()=>ask(admin.token,'ask',{question:'س'}),/غير متاح/,'Nothing is queued while it waits');
+await station(key,'waiting',{reason:'<x>'});assert.equal((await ask(admin.token,'state')).stations[0].waiting,'');
+await station(key,'next');state=await ask(admin.token,'state');assert.equal(state.online,true);assert.equal(state.stations[0].waiting,'');
 const s=(await ask(admin.token,'state')).stations[0];await ask(admin.token,'revoke_station',{id:s.id});
 await assert.rejects(()=>station(key,'hello'),/أُوقف|غير صالح/,'A stopped station is refused');
 
@@ -111,5 +118,41 @@ assert.deepEqual(await st.answer({kind:'ask',question:'س',context:{},history:[]
 // A key the model program refuses is said as such, not as «no model is loaded» (owner, 14 December 2026).
 const refused=createStation({url:'http://x',apikey:'k',key:'0'.repeat(64),model:{base:'http://127.0.0.1:1/v1'}},async()=>new Response(JSON.stringify({error:'Invalid API key'}),{status:401}));
 await assert.rejects(()=>refused.answer({kind:'ask',question:'س',context:{},history:[]}),/refused the key/);
+// Finding the model program by itself: the saved address, else the usual ones; the key sent only where it was saved for.
+const {findModel,pickModel,readCode,launcherVbs,startupVbs,runnerCmd,holdPlace,PLACES}=await import('../public/helper/mawatheeq-assistant.mjs');
+assert.equal(pickModel([{id:'text-embedding-x'},{id:'chat-x'}]),'chat-x');assert.equal(pickModel([{id:'bge-m3'}]),'');
+const at=(where,make)=>{const seen=[];const f=async(url,init)=>{seen.push([String(url),init.headers?.Authorization||'']);if(String(url)!==where+'/models')throw new Error('refused');return make(init)};f.seen=seen;return f};
+const models=()=>new Response(JSON.stringify({data:[{id:'chat-x'}]}));
+assert.deepEqual(await findModel({},async()=>{throw new Error('refused')}),{state:'off'});
+const other=at(PLACES[1],models);
+assert.deepEqual(await findModel({base:PLACES[0],key:'secret'},other),{state:'on',base:PLACES[1],key:''});
+assert.deepEqual(other.seen.filter(x=>x[1]).map(x=>x[0]),[PLACES[0]+'/models'],'The key goes nowhere else');
+assert.deepEqual(await findModel({base:PLACES[0]},at(PLACES[0],()=>new Response('{}',{status:401}))),{state:'key',base:PLACES[0]});
+assert.deepEqual(await findModel({},at(PLACES[0],()=>new Response('{"data":[]}'))),{state:'empty',base:PLACES[0]});
+assert.deepEqual(await findModel({},at(PLACES[6],()=>new Response('<html>'))),{state:'off'},'Another program on that port is not taken for it');
+assert.deepEqual(await findModel({},at(PLACES[6],()=>new Response('{}',{status:401}))),{state:'off'});
+// Closed, opened, a question answered, closed again: with nobody touching it.
+let up=false,given=false;const calls=[];
+const life=async(url,init)=>{url=String(url);
+ if(url.startsWith('http://127.0.0.1')){if(!up||!url.startsWith(PLACES[0]))throw new Error('refused');return url.endsWith('/models')?models():new Response(JSON.stringify({choices:[{message:{content:'{"text":"تم"}'}}]}))}
+ const b=JSON.parse(init.body);calls.push(b.p_action+(b.p_data.reason?':'+b.p_data.reason:''));
+ if(b.p_action==='next'){const request=given?null:{id:'q1',kind:'ask',question:'س'};given=true;return new Response(JSON.stringify({request}))}
+ return new Response(JSON.stringify({name:'x'}))};
+const realNow=Date.now;let clock=realNow(),n=0;Date.now=()=>clock;
+try{await createStation({url:'http://x',apikey:'k',key:'0'.repeat(64),model:{}},life).loop({saved:()=>({}),rounds:14,pause:async ms=>{clock+=ms;n++;if(n===2)up=true;if(n===6)up=false}})}finally{Date.now=realNow}
+assert.deepEqual(calls.slice(0,4),['waiting:off','hello','next','answer']);assert.ok(calls.slice(4).includes('waiting:off'),'Closed again, it says so');
+assert.equal(calls.slice(calls.lastIndexOf('waiting:off')).includes('next'),false,'No question is taken while it is closed');
+// Refused for a key: one window, once. Stopped in the app: it ends rather than trying for ever.
+let windows=0;await createStation({url:'http://x',apikey:'k',key:'0'.repeat(64),model:{}},async url=>String(url).startsWith('http://127')?new Response('{}',{status:401}):new Response('{"name":"x"}')).loop({saved:()=>({}),rounds:5,pause:async()=>{},onKey:()=>windows++});
+assert.equal(windows,1);
+await assert.rejects(()=>createStation({url:'http://x',apikey:'k',key:'0'.repeat(64),model:{}},async()=>new Response(JSON.stringify({code:'28000'}),{status:403})).loop({saved:()=>({}),rounds:3,pause:async()=>{}}),e=>e.stopped===true);
+const held=await holdPlace(47899);assert.ok(held);assert.equal(await holdPlace(47899),false,'One copy at a time');held.close();
+// The one-file setup: Windows line endings, the link put in by the app, nothing asked, nothing blocked by policy.
+const cmd=fs.readFileSync('public/helper/mawatheeq-assistant-setup.cmd','utf8');
+assert.ok(!/[^\r]\n/.test(cmd)&&/^[\x00-\x7f]*$/.test(cmd)&&!/powershell -|powershell\.exe/i.test(cmd));
+assert.equal(cmd.split('__CODE__').length,2);assert.match(cmd,/mawatheeq-assistant\.mjs" install/);
+const code={url:'https://x.supabase.co',apikey:'k',key:'a'.repeat(64)};
+assert.deepEqual(readCode(Buffer.from(JSON.stringify(code)).toString('base64')),code);assert.throws(()=>readCode('__CODE__'),/not valid/);
+assert.match(runnerCmd(),/mawatheeq-assistant\.mjs run/);assert.match(launcherVbs(),/, 0, False/);assert.match(startupVbs(),/%LOCALAPPDATA%/);
 await db.close();
-console.log('Passed «المساعد»: station key, one question at a time, answer and conversation kept, context not kept, history sent, the facts sent, client and other accounts kept out, pages read, station stopped, the program\'s rules and answers.');
+console.log('Passed «المساعد»: station key, one question at a time, answer and conversation kept, context not kept, history sent, the facts sent, client and other accounts kept out, pages read, station stopped, the program\'s rules and answers, the computer connecting by itself when its model program opens and waiting when it closes.');

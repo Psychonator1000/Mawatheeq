@@ -80,7 +80,7 @@ async function wireFixture(ctx){
    try{const r=await rpc('mawatheeq_chat_request',[body.sessionToken,upload?'file_upload':'file_download',JSON.stringify(upload?{conversationId:body.conversationId,name:body.name,size:body.size,mime:body.mime}:{path:body.path})]);
     return route.fulfill({json:upload?{path:r.path,token:'synthetic'}:{path:r.path,url:'https://office-fixture.supabase.co/storage/v1/object/sign/mawatheeq-chat/'+r.path+'?token=synthetic'}})}
    catch(e){return route.fulfill({json:{error:e.message}})}}
-  if(!['mawatheeq_local_login','mawatheeq_appearance_request','mawatheeq_ticket_request','mawatheeq_passkey_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_department_request','mawatheeq_finance_request','mawatheeq_comment_request','mawatheeq_chat_request','mawatheeq_case_file_request','mawatheeq_announcement_request','mawatheeq_case_delete_request','mawatheeq_contract_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
+  if(!['mawatheeq_local_login','mawatheeq_appearance_request','mawatheeq_ticket_request','mawatheeq_passkey_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_department_request','mawatheeq_finance_request','mawatheeq_comment_request','mawatheeq_chat_request','mawatheeq_case_file_request','mawatheeq_announcement_request','mawatheeq_case_delete_request','mawatheeq_contract_request','mawatheeq_assistant_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
   const args=name==='mawatheeq_local_login'?[body.p_username,body.p_password]:[body.p_token,body.p_action,JSON.stringify(body.p_data||{})];
   try{await route.fulfill({json:await rpc(name,args)})}catch(e){await route.fulfill({status:400,json:{message:e.message,code:e.code||'P0001'}})}
  });
@@ -746,6 +746,22 @@ await lively.close();
  await page.keyboard.press('Escape');await dlg.waitFor({state:'detached'});
  for(const x of (await ann('active',{})).items)await ann('remove',{id:x.id});
  await page.evaluate(()=>dispatchEvent(new Event('focus')));await strip.waitFor({state:'detached'});}
+// The assistant's computer set up with one download that carries its link; the page says what that computer waits for and
+// turns to available by itself (owner, 23 December 2026: «plug and play»).
+{await page.getByRole('button',{name:'المساعد',exact:true}).click();const box=page.getByRole('dialog',{name:'المساعد'});await box.getByText('غير متاح الآن',{exact:true}).waitFor();
+ await box.getByText('جهاز المساعد',{exact:true}).click();
+ // A computer linked before is replaced, once agreed to.
+ await db.query("insert into mawatheeq_private.assistant_stations(name,key_hash,created_by) select 'جهاز قديم','\\x00',id from mawatheeq_private.accounts limit 1").catch(async()=>{await db.exec('reset role');await db.query("insert into mawatheeq_private.assistant_stations(name,key_hash,created_by) select 'جهاز قديم','\\x00',id from mawatheeq_private.accounts limit 1");await db.exec('set role anon')});
+ await box.getByText('جهاز قديم').waitFor({timeout:20000});let asked='';page.once('dialog',d=>{asked=d.message();void d.accept().catch(()=>{})});
+ const [file]=await Promise.all([page.waitForEvent('download'),box.getByRole('button',{name:'تنزيل الإعداد (مرة واحدة)'}).click()]);
+ await box.getByText('جهاز قديم').waitFor({state:'detached'});assert.match(asked,/«جهاز قديم»/);
+ assert.equal(file.suggestedFilename(),'mawatheeq-assistant-setup.cmd');
+ const text=(await import('node:fs')).readFileSync(await file.path(),'utf8');assert.ok(!text.includes('__CODE__')&&!/[^\r]\n/.test(text),'The link in it, Windows line endings kept');
+ const {readCode}=await import('../public/helper/mawatheeq-assistant.mjs'),link=readCode(text.match(/MAWATHEEQ_CODE=([^"]+)"/)[1]);
+ const as=async(action,data={})=>(await db.query('select public.mawatheeq_assistant_station($1,$2,$3) r',[link.key,action,JSON.stringify(data)])).rows[0].r;
+ await as('waiting',{reason:'off'});await box.getByText('الجهاز جاهز. افتح برنامجك عليه ويتصل وحده.').waitFor({timeout:20000});await page.screenshot({path:artifacts+'/assistant-setup.png'});
+ await as('hello',{version:'1.1.0'});await box.getByText('متاح',{exact:true}).waitFor({timeout:20000});await page.screenshot({path:artifacts+'/assistant-connected.png'});
+ await box.getByRole('button',{name:'إغلاق'}).click();}
 // Signing out deletes the stored account and every stored copy of its records from this browser.
 await page.getByRole('button',{name:'حساب tools_owner'}).click();await page.getByRole('menuitem',{name:/خروج/}).or(page.getByRole('button',{name:/^خروج/})).first().click();
 await page.getByRole('button',{name:'فتح مساحة العمل',exact:true}).waitFor();await page.waitForTimeout(300);

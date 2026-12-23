@@ -31,6 +31,8 @@ const browser=await chromium.launch({headless:true,args:['--no-sandbox'],env:{..
 const context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});
 const page=await context.newPage();const errors=[];const calls=[];
 supportFilterSelects(page.locator('body'));
+// While on, the counts of the orders being read are answered as if asked for before or after the reading, never during it.
+let hideCounts=false;
 async function configurePage(page){
 page.on('pageerror',e=>{errors.push(e.message);if(process.env.UI_DEBUG)console.log('PAGEERROR',e.stack)});
 await page.route('**/app-config.json',route=>route.fulfill({json:{supabaseUrl:'https://office-fixture.supabase.co',supabasePublishableKey:'sb_publishable_synthetic'}}));
@@ -42,6 +44,9 @@ await page.route('https://office-fixture.supabase.co/**',async route=>{
  const args=name==='mawatheeq_local_login'?[body.p_username,body.p_password]:name==='mawatheeq_files_bridge'?[body.p_key,body.p_action,JSON.stringify(body.p_data||{})]:[body.p_token,body.p_action,JSON.stringify(body.p_data||{})];
  try{await route.fulfill({json:await rpc(name,args)})}catch(e){await route.fulfill({status:400,json:{message:e.message,code:e.code||'P0001'}})}
 });
+await page.route('https://office-fixture.supabase.co/**',async route=>{const body=route.request().postDataJSON?.call(route.request())||null;
+ if(hideCounts&&body?.p_action==='reading_state'&&!body.p_data?.delivery)return route.fulfill({json:{deliveries:[]},headers:{'access-control-allow-origin':'*'}});
+ return route.fallback()});
 }
 await configurePage(page);
 // The dev server by default; UI_BASE points the same test at a production build (vite preview).
@@ -657,11 +662,13 @@ try{
     // is told as being read (or as not saved), never offered again (owner, 25 November 2026: «now it's recounting?»).
     // They go on the list the office's computers read together (owner, 25 November 2026: «faster to work with»), this
     // computer helping: it takes each in turn, reads it and says how it went; these synthetic PDFs give nothing to read.
+    // Both read before the counts are next asked for: the panel still learns how each went (23 December 2026).
+    hideCounts=true;
     await papers.getByRole('button',{name:'إضافة أمرين إلى التحصيل'}).click();await page.getByText(/^أُضيف أمران إلى القراءة/).first().waitFor({timeout:30000});
     assert.equal(await papers.getByRole('button',{name:/إلى التحصيل$/}).count(),0,'Not offered again while it is in the reading');
     {let rows=[];for(let k=0;k<120;k++){await db.exec('reset role');rows=(await db.query("select status,device from mawatheeq_private.order_readings where delivery='شركة اختبار' order by file_name")).rows;await db.exec('set role anon');if(rows.length===2&&rows.every(r=>r.status==='failed'))break;await page.waitForTimeout(500)}
      assert.deepEqual(rows.map(r=>r.status),['failed','failed'],'Taken, read and told as not read');assert.ok(rows.every(r=>r.device),'By this computer');}
-    await papers.getByRole('button',{name:'إعادة المحاولة (2)'}).waitFor({timeout:30000});await papers.getByText(/^لم تُقرأ أمران: /).waitFor();await screen('file-room-orders-shared');
+    await papers.getByRole('button',{name:'إعادة المحاولة (2)'}).waitFor({timeout:30000});hideCounts=false;await papers.getByText(/^لم تُقرأ أمران: /).waitFor();await screen('file-room-orders-shared');
     await papers.getByRole('button',{name:'إغلاق'}).click();await papers.waitFor({state:'detached'});
     // A payment order renamed in its company's folder (owner, 23 November 2026).
     await line.getByRole('button',{name:'ملفات شركة اختبار'}).click();const orderFiles=page.getByRole('list',{name:'ملفات شركة اختبار'});
