@@ -18,7 +18,7 @@ import { spawn } from 'node:child_process';
 import readline from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = '1.1.0';
+export const VERSION = '1.1.1';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const configPath = process.env.MAWATHEEQ_ASSISTANT_CONFIG || path.join(here, 'mawatheeq-assistant.json');
 const LOCK = Number(process.env.MAWATHEEQ_ASSISTANT_PORT) || 47823;
@@ -96,10 +96,11 @@ async function askKey(base) {
   }
 }
 /** Finds the model program while the person watches: waits for it to be opened, five minutes at most. */
-async function connectModel() {
+async function connectModel(tell = () => {}) {
   let said = '';
   for (let i = 0; i < 100; i++) {
     const m = await findModel(readConfig().model);
+    tell(m.state);
     if (m.state === 'on') { console.log('Found your model program at ' + m.base + '.'); return true; }
     if (m.state === 'key') { if (!await askKey(m.base)) return false; continue; }
     if (said !== m.state) { said = m.state; console.log(m.state === 'empty' ? 'Your model program is open but no model is loaded. Load one now...' : 'Open your model program now, with its local server on. Waiting for it...'); }
@@ -152,7 +153,9 @@ async function install() {
   // A copy running from before: its hidden runner starts the new files in its place.
   const old = await runningCopy();
   if (old) { try { process.kill(old.pid); } catch { /* already gone */ } await sleep(1000); }
-  const found = await connectModel();
+  // The assistant page says what is waited for from now, not only once the hidden copy runs.
+  const station = createStation(readConfig()); let told = '', toldAt = 0;
+  const found = await connectModel(state => { if (state === 'on' || (state === told && Date.now() - toldAt < 20000)) return; told = state; toldAt = Date.now(); station.call('waiting', { reason: state }).catch(() => {}); });
   spawn('wscript.exe', [launcher], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
   console.log(found ? '\nDone. From now on just open your model program: Mawatheeq connects to it by itself.'
     : '\nInstalled. Whenever your model program is opened, Mawatheeq connects to it by itself.');

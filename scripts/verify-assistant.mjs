@@ -151,6 +151,15 @@ const held=await holdPlace(47899);assert.ok(held);assert.equal(await holdPlace(4
 const cmd=fs.readFileSync('public/helper/mawatheeq-assistant-setup.cmd','utf8');
 assert.ok(!/[^\r]\n/.test(cmd)&&/^[\x00-\x7f]*$/.test(cmd)&&!/powershell -|powershell\.exe/i.test(cmd));
 assert.equal(cmd.split('__CODE__').length,2);assert.match(cmd,/mawatheeq-assistant\.mjs" install/);
+// Windows' curl refuses every site while the list of cancelled certificates cannot be reached (the owner's computer, 23
+// December 2026): both setups try again without that list, then through Node.js, the certificate itself always checked.
+for(const f of ['assistant','files']){const t=fs.readFileSync(`public/helper/mawatheeq-${f}-setup.cmd`,'utf8');
+ assert.ok(!/[^\r]\n/.test(t)&&/^[\x00-\x7f]*$/.test(t));assert.equal(t.split('\r\n:get\r\n').length,2);assert.match(t,/call :get "%SITE%\/helper\//);
+ const get=t.slice(t.indexOf('\r\n:get\r\n'));assert.match(get,/--ssl-revoke-best-effort/);assert.ok(!/--ssl-no-revoke|--insecure| -k /.test(get));
+ assert.ok(t.indexOf('--ssl-no-revoke')<t.indexOf('certutil -hashfile'),'Only what the checksum decides on');
+ const js=get.match(/-e "(.*?)" "%~1"/)[1],dir=fs.mkdtempSync('/tmp/mawatheeq-get-'),srv=(await import('node:http')).createServer((q,r)=>{r.statusCode=q.url==='/ok'?200:404;r.end('the station')});
+ await new Promise(r=>srv.listen(0,'127.0.0.1',r));const run=u=>new Promise(r=>import('node:child_process').then(c=>c.execFile(process.execPath,['-e',js,`http://127.0.0.1:${srv.address().port}${u}`,dir+'/out'],e=>r(e?e.code:0))));
+ assert.equal(await run('/ok'),0);assert.equal(fs.readFileSync(dir+'/out','utf8'),'the station');assert.equal(await run('/no'),1);srv.close();fs.rmSync(dir,{recursive:true})}
 const code={url:'https://x.supabase.co',apikey:'k',key:'a'.repeat(64)};
 assert.deepEqual(readCode(Buffer.from(JSON.stringify(code)).toString('base64')),code);assert.throws(()=>readCode('__CODE__'),/not valid/);
 assert.match(runnerCmd(),/mawatheeq-assistant\.mjs run/);assert.match(launcherVbs(),/, 0, False/);assert.match(startupVbs(),/%LOCALAPPDATA%/);

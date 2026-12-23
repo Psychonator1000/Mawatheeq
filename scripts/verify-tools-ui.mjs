@@ -800,6 +800,7 @@ await lively.close();
  const text=(await import('node:fs')).readFileSync(await file.path(),'utf8');assert.ok(!text.includes('__CODE__')&&!/[^\r]\n/.test(text),'The link in it, Windows line endings kept');
  const {readCode}=await import('../public/helper/mawatheeq-assistant.mjs'),link=readCode(text.match(/MAWATHEEQ_CODE=([^"]+)"/)[1]);
  const as=async(action,data={})=>(await db.query('select public.mawatheeq_assistant_station($1,$2,$3) r',[link.key,action,JSON.stringify(data)])).rows[0].r;
+ await box.getByText(/^لم يتصل الجهاز بعد/).waitFor({timeout:20000});
  await as('waiting',{reason:'off'});await box.getByText('الجهاز جاهز. افتح برنامجك عليه ويتصل وحده.').waitFor({timeout:20000});await page.screenshot({path:artifacts+'/assistant-setup.png'});
  await as('hello',{version:'1.1.0'});await box.getByText('متاح',{exact:true}).waitFor({timeout:20000});await page.screenshot({path:artifacts+'/assistant-connected.png'});
  await box.getByRole('button',{name:'إغلاق'}).click();}
