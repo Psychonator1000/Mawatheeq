@@ -18,7 +18,7 @@ export type FactCase = { id?: string; code?: string; autoNumber?: string; client
   sessions?: { date?: string; venue?: string; court?: string; next?: string; time?: string }[] };
 export type FactList = { total: number; cases: FactCase[] };
 export type AnswerRow = { id: string; code: string; client: string; opponent: string; place: string; when: string };
-export type AnswerList = { title: string; total: number; rows: AnswerRow[] };
+export type AnswerList = { title: string; total: number; rows: AnswerRow[]; sum?: string; groups?: { name: string; count: number; sum: string }[]; groupCount?: number };
 const dmy = (iso?: string) => iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10).split('-').reverse().join('/') : '';
 /**
  * The cases an answer is about, shown by the app itself (owner, 23 December 2026: the week's sittings were sent and the
@@ -50,7 +50,7 @@ export function factsToSend(facts: Record<string, unknown>, most = 8): Record<st
 /** «I find nothing» said beside a list that is there. */
 export const saysNothing = (text: string) => /^\s*(?:عذراً[،,]?\s*)?(?:لا أجد|لم أجد|لا توجد? في المعطيات|(?:sorry[,.]?\s*)?i (?:can ?not|can['’]t|could ?n['’]t|do(?:n['’]t| not)|did(?:n['’]t| not)) (?:find|see|have))/i.test(text);
 /** Whether how or where something is done is asked: only then does the app's guide go with the question. */
-export const asksHow = (question: string) => /كيف|طريق|أين|اين|وين|ازاي|إزاي|فين|خطوات|زر |\bhow\b|\bwhere\b|\bsteps?\b|button/i.test(question);
+export const asksHow = (question: string) => /كيف|طريق|أين|اين|وين|ازاي|إزاي|فين|خطوات|زر |\bhow\b(?! (?:many|much|long|old))|\bwhere\b|\bsteps?\b|button/i.test(question);
 /** An article asked for by its number alone while several laws have one: which law is the reader's to say, and the
  *  articles are shown; writing about all of them answers nothing (owner, 23 December 2026: «what is this yapathon»). */
 export const manyLaws = (law: { sure?: boolean; hits: { direct?: boolean; law: { id: string } }[] } | null | undefined) =>
@@ -70,3 +70,9 @@ export const askedLanguage = (question: string): 'ar' | 'en' | '' =>
 /** A case's story or summary asked for: told in sentences, not as a list of its fields (owner, 23 December 2026). */
 export const asksStory = (question: string) =>
   /لخص|لخّص|ملخص|قص[ةه]|احك|إحك|اشرح|ماذا (?:حدث|حصل|جرى)|(?:ايش|شنو|وش|ايه) (?:صار|حصل)|\bsummar|\bstory\b|\bwhat(?:['’]?s| has| is)? happen|\btell me about\b|\bexplain\b|\boverview\b/i.test(question);
+/** The case numbers a question names: a long number is one by itself, a short one after «case» or «القضية» (owner, 23
+ *  December 2026: «what does case 31 say» found nothing). */
+export const caseNumbers = (question: string): string[] => {
+  const q = question.replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+  return [...new Set([...(q.match(/\d{3,12}/g) || []), ...[...q.matchAll(/(?:\bcase\b|\bcode\b|قضي[ةه]|(?:ال)?كود)\s*(?:رقم|كود|number|no\.?|code|#)?\s*(\d{1,2})(?!\d|[-/])/gi)].map(m => m[1])])];
+};

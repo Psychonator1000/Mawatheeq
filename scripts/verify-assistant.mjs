@@ -79,6 +79,8 @@ await db.query('insert into public.mawatheeq_cases(id,payload,revision,archived)
 await db.exec('set role anon');
 {const one=await ask(admin.token,'facts',{q:'7055'});assert.equal(one.total,1);const c=one.cases[0];assert.deepEqual(c.events.map(e=>e.what),['للاطلاع','للمذكرات','للحكم']);assert.equal(c.earlierLevels[0].ruling,'الإلزام');assert.equal(c.outcome,undefined);
  assert.equal((await ask(admin.token,'facts',{q:'705'})).total,2,'A part of a number still searches');
+ const {caseNumbers}=await import('../lib/assistant-ask.ts');
+ assert.deepEqual(['what does case 31 say','لخص القضية رقم ٣١','case code 4096','latest 10 cases','المادة 31 من الدستور','القضية 5 ضد 247055000'].map(caseNumbers),[['31'],['31'],['4096'],[],[],['247055000','5']]);
  const {askedLanguage,asksStory}=await import('../lib/assistant-ask.ts');
  assert.deepEqual(['give me a summary story in arabic of what happened in case code 4096','لخص 4027 بالإنجليزية','لخص 4027','Arabic Bank cases'].map(askedLanguage),['ar','en','','']);
  assert.ok(['give me a summary story in arabic','what happened in case 4096','لخّص القضية رقم 4096','احكِ لي قصة القضية'].every(asksStory)&&!['next session of case 4096','ما جلساتي اليوم؟'].some(asksStory))}
@@ -107,6 +109,35 @@ assert.deepEqual(await ask(admin.token,'facts',{}),{total:0,cases:[]});
 {const {manyLaws,shortOf}=await import('../lib/assistant-ask.ts'),h=(id,direct=true)=>({direct,law:{id}});
  assert.ok(manyLaws({sure:true,hits:[h('a'),h('b')]}));assert.ok(!manyLaws({sure:true,hits:[h('a'),h('a')]})&&!manyLaws({sure:false,hits:[h('a'),h('b')]})&&!manyLaws({sure:true,hits:[h('a'),h('b',false)]})&&!manyLaws(null));
  assert.equal(shortOf('قصيرة.'),'');const cut=shortOf('جملة كاملة هنا. '.repeat(100));assert.ok(cut.length<=600&&cut.endsWith('هنا.'))}
+// One lookup for any question about the records: what the assistant fills in is checked, and the search is the server's.
+{const {readPlan,planTitle,planList,needsLookup,lookupGuide,planFacts}=await import('../lib/assistant-plan.ts');
+ const w=(about,where,rest={})=>readPlan({text:'',open:{page:'lookup',filters:{about,where,...rest}}});
+ assert.deepEqual(w('cases',[['outcome','is','لصالحنا'],['judgmentDate','is','2026']],{groupBy:'lawyer'}),{about:'cases',where:[['outcome','is','لصالحنا'],['judgmentDate','from','2026'],['judgmentDate','to','2026']],groupBy:'lawyer'});
+ assert.deepEqual(w('hearings',[{field:'date',op:'>=',value:'2026-12-23'}]),{about:'sessions',where:[['date','from','2026-12-23']],sort:['date','asc']},'Said another way');
+ assert.equal(w('cases',[['shoeSize','is','4']]),null,'A condition that cannot be searched is not left out');assert.equal(w('salaries',[]),null);assert.equal(w('cases',[['judgmentDate','from','yesterday']]),null);
+ assert.equal(readPlan({text:'none',open:null}),null);assert.equal(readPlan(null),null);assert.equal(readPlan({text:'{"about":"cases","where":[]}'}).about,'cases');
+ assert.deepEqual(w('cases',[['insurance','has','yes']]).where,[['insurance','is','true']]);
+ assert.equal(planTitle(w('cases',[['outcome','is','لصالحنا'],['judgmentDate','is','2026']],{groupBy:'lawyer'}),true),'Cases: outcome «لصالحنا», judgment date 2026, by lawyer');
+ assert.equal(planTitle(w('cases',[['court','has','حولي'],['nextSession','empty','']]),false),'القضايا: المحكمة «حولي»، بلا الجلسة القادمة');
+ for(const [q,ready,want] of [["what's the latest10 added cases",true,false],['okay what about the next coming sittings this week',true,false],['ما جلساتي اليوم وغداً؟',true,false],['ما القضايا التي انتهت مهلة الطعن فيها؟',true,false],['hi',false,false],['شكراً',false,false],
+  ['sittings this week for haitham',true,true],['جلسات هذا الأسبوع في حولي',true,true],['how many cases do we have',true,true],['كم قضية لدينا',true,true],['which clients have the most cases',false,true],['who has file 4027',false,true]])assert.equal(needsLookup(q,ready),want,q);
+ assert.deepEqual(Object.keys(lookupGuide(['cases']).records),['cases','sessions'],'Only the records this person has');
+ await db.exec('reset role');
+ const P=(date,followup,decision)=>({date,kind:'جلسة',text:'x',decision,followup,court:'محكمة الرقعي'});
+ for(const [i,lawyer,court,outcome,procedures] of [['q1','هيثم العليمي','محكمة الرقعي','لصالحنا',[P('2026-01-01','2099-01-05','للاطلاع')]],['q2','هيثم العليمى','محكمة حولي','غير صالحنا',[P('2026-02-01','2026-02-20','للحكم')]],['q3','غيره','محكمة الرقعى','لصالحنا',[]]])
+  await db.query('insert into public.mawatheeq_cases(id,payload,revision,archived) values($1,$2,1,false)',[i,{code:'9'+i.slice(1)+'00',lawyer,court,outcome,client:'موكل البحث',opponent:'خصم '+i,date:'2026-0'+i.slice(1)+'-10',type:'حكم أول درجة',procedures}]);
+ await db.query("insert into mawatheeq_private.work_items(id,payload,revision,created_by,updated_by) select gen_random_uuid(),jsonb_build_object('kind','hearing','title','جلسة','status','open','caseId','q3','dueDate','2099-01-06','assigneeId',id),1,id,id from mawatheeq_private.accounts where username='admin'");
+ await db.exec('set role anon');
+ const mine=['client','is','موكل البحث'],q=s=>ask(admin.token,'lookup',s);
+ assert.deepEqual((await q({about:'cases',where:[mine,['lawyer','has','هيثم العليمي']],sort:['judgmentDate','desc']})).rows.map(r=>r.code),['9200','9100'],'However the name is spelled');
+ const by=await q(w('cases',[mine,['court','has','الرقعي']],{groupBy:'outcome'}));assert.deepEqual([by.total,by.groups],[2,[{name:'لصالحنا',count:2}]]);
+ assert.deepEqual((await q({about:'cases',where:[mine],groupBy:'judgmentDate:month'})).groups.map(g=>g.name),['2026-03','2026-02','2026-01']);
+ assert.equal((await q({about:'cases',where:[mine,['court','not','حولي']]})).total,2);assert.equal((await q({about:'cases',where:[mine,['nextSession','empty','']]})).total,2);
+ const next=await q(w('sessions',[mine,['state','is','قادمة']]));assert.deepEqual(next.rows.map(r=>[r.code,r.date,r.assignee]),[['9100','2099-01-05',undefined],['9300','2099-01-06','admin']],'A session only in the diary counts, with who attends it');
+ assert.equal((await q({about:'sessions',where:[mine,['state','is','لم تُسجل نتيجتها']]})).rows[0].date,'2026-02-20');
+ assert.equal((await q({about:'sessions',where:[mine,['assignee','is','me']]})).total,1);
+ const l=planList(w('sessions',[mine,['state','is','قادمة']]),next,true);assert.equal(l.rows[0].id,'q1');assert.equal(l.rows[0].when,'05/01/2099');assert.equal(planFacts(next).firstRows[0].caseId,undefined);
+ await assert.rejects(()=>q({about:'accounts'}),/غير صالح/);await assert.rejects(()=>q({about:'cases',where:[["x' or 1=1",'is','1']]}),/غير صالح/)}
 // The box follows the language typed (owner, 23 December 2026).
 {const {textDir}=await import('../lib/text-dir.ts');assert.deepEqual(['','okay','مرحبا','123','12 cases','١٢ قضية','#4027 hello','okay مرحبا'].map(textDir),['rtl','ltr','rtl','rtl','ltr','rtl','ltr','ltr'])}
 // A payment order the computer could not read, read from pictures of its pages; the pictures not kept once read.
@@ -129,6 +160,13 @@ await assert.rejects(()=>ask(staff.token,'create_station',{name:'x'}),e=>e.code=
 assert.deepEqual((await ask(staff.token,'state')).messages,[],'Each person their own conversation');
 assert.equal((await ask(staff.token,'facts',{q:'7001'})).total,0,'Only the cases the person may see');
 assert.deepEqual(await ask(staff.token,'facts',{list:{view:'newest'}}),{total:0,addedToday:0,addedLast7Days:0,cases:[]});
+for(const about of ['cases','sessions','staff','collections','archive'])assert.equal((await ask(staff.token,'lookup',{about})).total,0,'Nothing beyond what the person may see: '+about);
+assert.equal((await ask(staff.token,'names')).lawyer,undefined);
+// Someone with one case finds that one, its sessions and nothing of the others.
+{await office(admin.token,'create_member',{username:'one_case',password:'Temporary-password-123',permissions:{...noAccess,sections:['cases'],caseIds:['q1']}});
+ let one=await login('one_case','Temporary-password-123');await local(one.token,'password',{currentPassword:'Temporary-password-123',newPassword:'Fixture-password-456'});one=await login('one_case','Fixture-password-456');
+ assert.deepEqual((await ask(one.token,'lookup',{about:'cases'})).rows.map(r=>r.code),['9100']);assert.deepEqual([...new Set((await ask(one.token,'lookup',{about:'sessions'})).rows.map(r=>r.code))],['9100']);
+ for(const about of ['tasks','clients','collections','archive','staff'])assert.equal((await ask(one.token,'lookup',{about})).total,0,about)}
 await ask(admin.token,'clear');assert.deepEqual((await ask(admin.token,'state')).messages,[]);
 // The program on that computer closed: the station waits and is not counted as available; opened again, it is (23 December 2026).
 await station(key,'hello');assert.equal((await ask(admin.token,'state')).online,true);

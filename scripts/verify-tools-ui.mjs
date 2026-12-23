@@ -817,6 +817,14 @@ await lively.close();
   await box.getByLabel('سؤالك').fill('give me a summary story in arabic of what happened in case code 912');await page.keyboard.press('Enter');
   {const r=await reply('بدأت القضية بين الطرفين.\n\nثم صدر الحكم.');assert.match(r.question,/بالعربية الفصحى/);assert.match(r.question,/احكِ ما جرى/);assert.ok(!/in English/.test(r.question));assert.deepEqual(r.history,[]);assert.equal(r.context.facts['قضايا تطابق «912»'].total,1)}
   await box.getByText('ثم صدر الحكم.').waitFor();assert.equal(await listed.locator('li').count(),1);await page.screenshot({path:artifacts+'/assistant-story.png'});
+  // Any other question: what to look up first, not kept in the conversation, then the result counted and shown by the app.
+  {const next=async()=>{for(let i=0;i<60;i++){const r=(await as('next')).request;if(r)return r;await page.waitForTimeout(250)}throw Error('No question reached the station')};
+   await box.getByLabel('سؤالك').fill('how many cases does each client have');await page.keyboard.press('Enter');
+   const p=await next();assert.equal(p.kind,'plan');assert.match(p.question,/Do not answer the question/);assert.ok(p.context.lookup.records.cases.fields.outcome);
+   await as('answer',{id:p.id,answer:{text:'',open:{page:'lookup',filters:{about:'cases',where:[],groupBy:'client'}}}});
+   const r=await next();assert.equal(r.kind,'ask');assert.ok(r.context.facts['نتيجة البحث'].total>0);assert.ok(r.context.facts['نتيجة البحث'].groups.length>0);
+   await box.getByRole('heading',{name:/^Cases, by client/}).waitFor();await as('answer',{id:r.id,answer:{text:'One client has most of them.'}});await box.getByText('One client has most of them.').waitFor();
+   assert.ok(await box.locator('.asst-groups li').count()>0);await page.screenshot({path:artifacts+'/assistant-lookup.png'})}
   // An article's number that many laws have is shown at once and not written about.
   await box.getByLabel('سؤالك').fill('what about the law 31');await page.keyboard.press('Enter');await box.getByText(/^More than one law has this number/).waitFor();await page.waitForTimeout(600);assert.equal((await as('next')).request,null,'Nothing is sent');await page.screenshot({path:artifacts+'/assistant-many-laws.png'});
   // An answer about the law is asked for in brief, and a long one is opened when wanted.

@@ -2,7 +2,7 @@
 import {textDir} from '@/lib/text-dir';
 import {Fragment,useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {answerLists,aboutOne,askedLanguage,asksHow,asksStory,factsToSend,manyLaws,shortOf,newestAsked,saysNothing,type AnswerList} from '@/lib/assistant-ask';
+import {answerLists,aboutOne,askedLanguage,asksHow,asksStory,caseNumbers,factsToSend,manyLaws,shortOf,newestAsked,saysNothing,type AnswerList} from '@/lib/assistant-ask';
 import {useEscape} from '@/lib/use-escape';
 import {Lightbulb,Send,Trash2,X,ArrowUpLeft,Copy,Download,KeyRound,Scale} from 'lucide-react';
 import {toast} from 'sonner';
@@ -17,6 +17,7 @@ import {cachedAccess} from '@/lib/boot-cache';
 import {canSee,effectiveView,itemGranted} from '@/lib/view-map';
 import {departmentPages,type CollectionRecord} from '@/lib/departments';
 import {missingFieldKeys,COLLECTION_LABELS} from '@/lib/collection-documents';
+import {lookupGuide,needsLookup,planFacts,planList,planTitle,readPlan,type Found,type Spec} from '@/lib/assistant-plan';
 import {openWorkspace,requestOpen} from '@/lib/open-record';
 import {ABSENT_EN,isEnglish,LAW_NAME_EN} from '@/lib/law-english';
 import {checkAnswer,findLaw,inArabic,lawFacts,loadLaws,shortName,type Hit,type LawBook} from '@/lib/law-library';
@@ -83,7 +84,7 @@ async function gatherFacts(asked:string,today:string,name:string){
  const question=inArabic(asked);
  const out:Record<string,unknown>={};
  const tasks:Promise<void>[]=[];
- const terms=[...new Set([...(name?[name]:[]),...(question.match(/\d{3,12}/g)||[]),...(question.match(/(?:ضد|الخصم|الموكل|المدين)\s+([ء-ي]+(?:\s+[ء-ي]+)?)/g)||[]).map(t=>t.replace(/^(?:ضد|الخصم|الموكل|المدين)\s+/,''))])].slice(0,3);
+ const terms=[...new Set([...(name?[name]:[]),...caseNumbers(asked),...(question.match(/(?:ضد|الخصم|الموكل|المدين)\s+([ء-ي]+(?:\s+[ء-ي]+)?)/g)||[]).map(t=>t.replace(/^(?:ضد|الخصم|الموكل|المدين)\s+/,''))])].slice(0,3);
  for(const t of terms)tasks.push(assistantRequest<Facts>('facts',{q:t}).then(r=>{out[`قضايا تطابق «${t}»`]=r}).catch(()=>{}));
  if(/جلس|موعد|مواعيد|متابع|رول|اليوم|غد|أسبوع|اسبوع/.test(question)){
   const week=/أسبوع|اسبوع/.test(question),days=week?[0,1,2,3,4,5,6]:/بعد غد/.test(question)?[2]:/غد/.test(question)&&!/اليوم/.test(question)?[1]:[0,1];
@@ -149,8 +150,9 @@ function headline(q:string){
 export default function Assistant(){
  const slot=useAssistantSlot();
  const [open,setOpen]=useState(false),[state,setState]=useState<State|null>(null),[text,setText]=useState(''),[busy,setBusy]=useState(false),[made,setMade]=useState<{name:string;code:string}|null>(null);
- const [steps,setSteps]=useState<Step[]>([]),[tiles,setTiles]=useState<{label:string;value:number}[]>([]);
+ const [steps,setSteps]=useState<Step[]>([]),[tiles,setTiles]=useState<{label:string;value:number|string}[]>([]);
  // The laws (owner, 22 December 2026): found on this computer from the question's own words, whether the station answers or not.
+ const last=useRef<{question:string;lookup:Spec}|null>(null);
  const [whole,setWhole]=useState('');
  const [lists,setLists]=useState<AnswerList[]>([]);
  const [book,setBook]=useState<LawBook|null>(null),[bookError,setBookError]=useState(''),[local,setLocal]=useState(''),[matched,setMatched]=useState(''),[browse,setBrowse]=useState<{law?:string;k?:string}|null>(null);
@@ -160,6 +162,16 @@ export default function Assistant(){
  useEffect(()=>{if(!open)return;const t=setInterval(()=>{if(!document.hidden&&!busy)void load()},8000);return()=>clearInterval(t)},[open,busy,load]);
  useEffect(()=>{list.current?.scrollTo({top:0})},[state?.messages.length,busy,browse?.law]);
  useEffect(()=>{if(open&&!book)loadLaws().then(b=>{setBook(b);setBookError('')}).catch(e=>setBookError((e as Error).message))},[open,book]);
+ /** What the assistant's computer returned for a request, once it has. */
+ async function answered(id:string){
+  for(let i=0;i<150;i++){
+   await new Promise(r=>setTimeout(r,i<10?1200:2000));
+   const r=await assistantRequest<{status:string;answer?:{text:string;open?:Open|null};error?:string}>('poll',{id});
+   if(r.status==='done')return r.answer||null;
+   if(r.status==='failed')throw new Error(r.error||'تعذرت الإجابة.');
+  }
+  return null;
+ }
  async function ask(q:string){
   const question=q.trim();if(!question||busy)return;
   setBusy(true);setText('');setTiles([]);setLists([]);setMatched('');setBrowse(null);setLocal(question);
@@ -178,9 +190,24 @@ export default function Assistant(){
    const today=todayISO(),facts=await gatherFacts(question,today,name);
    // A word that is no name in the register says nothing about cases.
    if(name&&!(facts[`قضايا تطابق «${name}»`] as Facts|undefined)?.total)delete facts[`قضايا تطابق «${name}»`];
-   for(const k of Object.keys(facts))if(k!=='دليل التطبيق')step(labelIn(eng,k));
-   const shown=answerLists(facts);setLists(shown);
-   setTiles(tilesOf(facts).filter(x=>!(x.value===1&&x.label.startsWith('قضايا تطابق'))).map(x=>({...x,label:labelIn(eng,x.label)})));setMatched(name&&(facts[`قضايا تطابق «${name}»`] as Facts|undefined)?.total?name:'');
+   let shown=answerLists(facts);
+   // Anything else about the records: the assistant says what to look for, and the search and the counting are done here.
+   const known=shown.some(l=>l.title.startsWith('قضايا تطابق')&&l.total===1)||asksHow(question)&&!shown.length||!!name&&shown.length>0;
+   if(online&&!found.length&&!law?.missing&&!known&&needsLookup(question,shown.length>0)){
+    step(t('تحديد ما يُبحث عنه','Working out what to look up'));
+    const names=await assistantRequest<Record<string,string[]>>('names').catch(()=>({}));
+    const {id:planId}=await assistantRequest<{id:string}>('plan',{question,context:{today,lookup:lookupGuide(cachedAccess()?.sections||[]),names,...(last.current?{previous:last.current}:{})}});
+    const spec=readPlan(await answered(planId).catch(()=>null)),r=spec&&await assistantRequest<Found>('lookup',spec).catch(()=>null);
+    if(spec&&r){
+     for(const k of Object.keys(facts))delete facts[k];
+     facts['نتيجة البحث']={searched:planTitle(spec,false),...planFacts(r)};last.current={question,lookup:spec};
+     shown=[planList(spec,r,eng)];
+    }
+   }
+   for(const k of Object.keys(facts))if(k!=='دليل التطبيق'&&k!=='نتيجة البحث')step(labelIn(eng,k));
+   if(facts['نتيجة البحث'])step(shown[0].title);
+   setLists(shown);
+   setTiles(facts['نتيجة البحث']?[{label:t('العدد','Count'),value:shown[0].total},...(shown[0].sum?[{label:t('المجموع (د.ك)','Total (KD)'),value:shown[0].sum}]:[])]:tilesOf(facts).filter(x=>!(x.value===1&&x.label.startsWith('قضايا تطابق'))).map(x=>({...x,label:labelIn(eng,x.label)})));setMatched(name&&(facts[`قضايا تطابق «${name}»`] as Facts|undefined)?.total?name:'');
    // Several laws have the number asked for: they are shown, and the reader names one.
    if(!online||manyLaws(law)&&!shown.length)return;
    setState(s=>s&&{...s,messages:[...s.messages,{role:'user',text:question}]});
@@ -189,20 +216,16 @@ export default function Assistant(){
    const said=askedLanguage(question),reply=said||(eng?'en':'ar'),one=aboutOne(shown);
    const context={today,...(reply==='en'?{lang:'en'}:eng?{lang:'ar'}:{}),...(one&&asksStory(question)?{story:'yes'}:{}),...(found.length||shown.length&&!aboutOne(shown)?{brief:'yes'}:{}),note:'total هو عدد كل القضايا المطابقة، وcases ما أُرسل منها فقط. إن كان total أكبر فاذكر العدد واقترح فتح الصفحة. added هو تاريخ إضافة القضية إلى مواثيق؛ إن طُلبت أحدث القضايا فهي المرسلة. withExperts=true تعني أن القضية كانت لدى الخبراء. اذكر القضايا بأكوادها وتواريخها مما في facts.'+(found.length?' السؤال قانوني: أجب من «نصوص القوانين» في facts وحدها. النصوص كاملة معروضة أمام السائل أسفل إجابتك: لا تنسخها ولا تسرد المواد واحدة واحدة. أعط الجواب نفسه في ثلاث جمل على الأكثر مع رقم المادة واسم القانون، ولا تذكر مادة ليست فيها. تجاهل المواد التي لا تخص السؤال، واذكر التنبيه إن وُجد. إن لم يكن فيها جواب السؤال فقل ذلك صراحة.':'')
      +(shown.length&&!aboutOne(shown)?' القضايا المطابقة معروضة في قائمة أمام السائل فعلاً: لا تعدّدها ولا تقل إنك لا تجدها. اكتب جملتين على الأكثر تلخصانها: عددها وأهم ما يلفت النظر فيها.':'')
+     +(facts['نتيجة البحث']?' «نتيجة البحث» هي جواب السؤال من السجلات نفسها: total العدد كله، وsum المجموع، وgroups العدد لكل اسم، وfirstRows أول السجلات فقط. لا تحسب شيئاً بنفسك. إن كان total صفراً فقل إن البحث المذكور في searched لم يجد شيئاً.':'')
      +(question.split(/\s+/).length<=2?' السؤال كلمة أو كلمتان: افهم المقصود من facts وأجب بما يفيد فيه مباشرة، ولا تطلب توضيحاً.':'')
      +(reply==='en'?' اكتب الإجابة بالإنجليزية استثناءً. اكتب رقم المادة هكذا: Article 31.':''),
     page:location.hash||'',pages:myPages(),filters:FILTERS,facts:factsToSend(facts)};
    const {id}=await assistantRequest<{id:string}>('ask',{question,context});
    step(t('كتابة الإجابة','Writing the answer'));
-   for(let i=0;i<150;i++){
-    await new Promise(r=>setTimeout(r,i<10?1200:2000));
-    const r=await assistantRequest<{status:string;answer?:{text:string;open?:Open|null};error?:string}>('poll',{id});
-    if(r.status==='done'){await load();break}
-    if(r.status==='failed'){toast.error(r.error||'تعذرت الإجابة.');await load();break}
-   }
+   await answered(id).catch(e=>toast.error((e as Error).message));await load();
   }catch(e){toast.error((e as Error).message);await load()}finally{setBusy(false);setSteps(l=>l.map(x=>({...x,done:true})))}
  }
- async function clear(){if(!window.confirm('بدء محادثة جديدة؟ تُمحى المحادثة الحالية.'))return;setLocal('');setBrowse(null);await assistantRequest('clear').catch(()=>{});setSteps([]);setTiles([]);setLists([]);await load()}
+ async function clear(){if(!window.confirm('بدء محادثة جديدة؟ تُمحى المحادثة الحالية.'))return;last.current=null;setLocal('');setBrowse(null);await assistantRequest('clear').catch(()=>{});setSteps([]);setTiles([]);setLists([]);await load()}
  // One download that carries this computer's link: nothing to copy or type (owner, 23 December 2026: «plug and play»).
  async function setupFile(){
   const old=state?.stations||[];
@@ -287,9 +310,12 @@ export default function Assistant(){
       <p className="asst-eyebrow">{busy?t('يعمل على سؤالك','Working on it'):hits.length&&!answer?t('نص القانون','The law'):t('الإجابة','Answer')}</p>
       <h2 className="asst-title" dir="auto">{headline(question)}</h2>
       {tiles.length>0&&<div className="asst-tiles">{tiles.map(t=><div key={t.label} className="asst-tile"><small dir="auto">{t.label}</small><b>{t.value}</b></div>)}</div>}
-      {lists.map(l=><section key={l.title} className="asst-list"><h3>{labelIn(eng,l.title)} <b>{l.total>l.rows.length?t(`${l.rows.length} من ${l.total}`,`${l.rows.length} of ${l.total}`):l.total}</b></h3>
+      {lists.map(l=><section key={l.title} className="asst-list"><h3>{labelIn(eng,l.title)} <b>{!l.groups&&l.total>l.rows.length?t(`${l.rows.length} من ${l.total}`,`${l.rows.length} of ${l.total}`):l.total}</b></h3>
+       {!l.total&&<p className="asst-note">{t('لا نتائج لهذا البحث.','Nothing matches this search.')}</p>}
+       {l.groups&&<ul className="asst-groups">{l.groups.map(g=><li key={g.name}><span dir="auto">{g.name==='—'?t('غير محدد','Not set'):g.name}</span><i><i style={{width:Math.max(1,g.count/Math.max(...l.groups!.map(x=>x.count))*100)+'%'}}/></i><b>{g.count.toLocaleString('en-US')}</b>{g.sum&&<small dir="ltr">{g.sum}</small>}</li>)}</ul>}
+       {l.groups&&(l.groupCount||0)>l.groups.length&&<p className="asst-note">{t(`أول ${l.groups.length} من ${l.groupCount}`,`First ${l.groups.length} of ${l.groupCount}`)}</p>}
        <ul>{l.rows.map((r,i)=><li key={r.id||i}><button type="button" disabled={!r.id} onClick={()=>{setOpen(false);openWorkspace('legal');requestOpen({type:'case',id:r.id})}}><b dir="ltr">{r.code||'—'}</b><span dir="auto">{r.client||'—'}</span><span dir="auto">{r.opponent||'—'}</span><small dir="auto">{r.place}</small><small dir="ltr">{r.when}</small></button></li>)}</ul></section>)}
-      {(busy&&(!!state?.online||!law))||answer&&!(lists.length&&!aboutOne(lists)&&saysNothing(answer.text))?<article className={'asst-answer'+(busy?' waiting':'')}>{busy||!answer?<><i/><i/><i/></>:<>{(brief||answer.text).split(/\n\s*\n/).map((x,i)=><p key={i} dir="auto">{x}</p>)}{brief&&<button type="button" className="asst-open" onClick={()=>setWhole(answer.text)}>{t('عرض الإجابة كاملة','Show the whole answer')}</button>}
+      {(busy&&(!!state?.online||!law))||answer&&!(lists.some(l=>l.total>0)&&!aboutOne(lists)&&saysNothing(answer.text))?<article className={'asst-answer'+(busy?' waiting':'')}>{busy||!answer?<><i/><i/><i/></>:<>{(brief||answer.text).split(/\n\s*\n/).map((x,i)=><p key={i} dir="auto">{x}</p>)}{brief&&<button type="button" className="asst-open" onClick={()=>setWhole(answer.text)}>{t('عرض الإجابة كاملة','Show the whole answer')}</button>}
         {!!check?.foreign.length&&<p className="asst-warn" dir="auto">{t(`ذكرت الإجابة المادة ${check.foreign.join('، ')} وليست في النصوص المرفقة أدناه. راجعها قبل الاعتماد عليها.`,`The answer names article ${check.foreign.join(', ')}, which is not among the texts below. Check it before relying on it.`)}</p>}
         {check?.misquoted&&<p className="asst-warn" dir="auto">{t('في الإجابة عبارة بين علامتي تنصيص ليست مطابقة لنص المواد أدناه. اعتمد على النص نفسه.','The answer quotes words that are not in the articles below. Rely on the text itself.')}</p>}
         {answer.open&&!(aboutOne(lists)&&lists[0].total===1)&&openBtn(answer.open)}</>}</article>
