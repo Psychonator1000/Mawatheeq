@@ -1,9 +1,7 @@
 import {Suspense,lazy,useEffect,useState} from 'react';
 import AccountMenu from '../account-menu';
 import {AssistantSlot,ChatSlot,PaperSlot,PrepSlot,TicketSlot} from '../chat-slot';
-import {Mail} from 'lucide-react';
 import MailBell from '../mail/mail-bell';
-import {OPEN_MAIL_EVENT,peekPendingMail,takePendingMail,useMailAvailable,useMailCounts} from '@/lib/mail';
 import {departmentCases,WORKSPACES,type Department,type CaseSummary} from '@/lib/departments';
 import {WORKSPACE_LABELS,type Permissions} from '@/lib/permissions';
 import {track} from '@/lib/activity-log';
@@ -24,7 +22,6 @@ const FileRoom=lazy(()=>import('./file-room'));
 const Reception=lazy(()=>import('./reception'));
 const ReadyToPrint=lazy(()=>import('./ready-to-print'));
 import {useReadyPapers} from './ready-to-print';
-const MailPage=lazy(()=>import('../mail/mail-page'));
 import BrandLogo from '../brand-logo';
 // Sections laid out to fit one screen, their lists scrolling inside their panels.
 const DESKS:Department[]=['secretary','collections','hr','archive','accounting','files','reception'];
@@ -51,18 +48,14 @@ export default function DepartmentWorkspace({workspace,access}:{workspace:Depart
  // The office computer's Chrome answers other branches while Mawatheeq is open in it, whichever page is shown (lib/file-bridge-browser.ts).
  useEffect(()=>{if(access.sections.includes('files')&&'showDirectoryPicker' in window)void import('@/lib/file-bridge-browser').then(m=>m.startBrowserBridge()).catch(()=>{})},[access.sections]);
  const refresh=()=>setVersion(v=>v+1),meta=WORKSPACES[workspace];
- // «البريد» is a page of every workspace, opened from its tab or from the mail icon.
- // «الملفات» has no mailbox of its own.
- const mailOk=useMailAvailable()&&workspace!=='files'&&workspace!=='reception',counts=useMailCounts(mailOk),[mail,setMail]=useState<{id:string}|null>(()=>peekPendingMail(workspace));
- useEffect(()=>{const on=()=>{const p=takePendingMail(workspace);if(p)setMail(p)};on();addEventListener(OPEN_MAIL_EVENT,on);return()=>removeEventListener(OPEN_MAIL_EVENT,on)},[workspace]);
- const unread=counts?.byWorkspace[workspace]||0,[print,setPrint]=useState(false);
+ const [print,setPrint]=useState(false);
  // The secretaries print every paper of «تحضير الملفات» from «جاهزة للطباعة» (owner, 10 December 2026); the batch
  // print of collection files stays in «التحصيل».
  const {ready,printed,refresh:refreshReady}=useReadyPapers(workspace==='secretary'),waiting=ready?.length||0;
- return <main className={'department-shell theme-'+workspace} dir="rtl"><header className="department-topbar"><div className="department-brand"><BrandLogo/><span>مواثيق <small>{meta.name}</small></span></div><div className="actions"><MailBell workspace={workspace==='files'||workspace==='reception'?undefined:workspace}/><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/><AccountMenu/></div></header>
- <div className={'department-content'+(DESKS.includes(workspace)&&!mail?' desk-page':'')}>{(mailOk||workspace==='secretary')&&<div className="department-tabs view-switch mail-switch" role="group" aria-label="صفحات المساحة"><button className={'btn '+(!mail&&!print?'primary':'')} aria-pressed={!mail&&!print} onClick={()=>{setMail(null);setPrint(false)}}>{meta.name}</button>
- {workspace==='secretary'&&<button className={'btn '+(print&&!mail?'primary':'')} aria-pressed={print&&!mail} onClick={()=>{setMail(null);setPrint(true)}}>جاهزة للطباعة{waiting>0&&<span className="nav-count alert" aria-label={waiting+' بانتظار الطباعة'}>{waiting}</span>}</button>}{mailOk&&<button className={'btn '+(mail?'primary':'')} aria-pressed={!!mail} onClick={()=>{setPrint(false);setMail({id:''})}}><Mail size={15}/> البريد{unread>0&&<span className="nav-count">{unread}</span>}</button>}</div>}
- {mail?<Suspense fallback={<StatusMessage loading error=""/>}><MailPage key={mail.id} workspace={workspace} focusId={mail.id} onClose={()=>setMail(null)}/></Suspense>:<><StatusMessage loading={loading} error={error}/>{!loading&&!error&&<Suspense fallback={<StatusMessage loading error=""/>}>
+ return <main className={'department-shell theme-'+workspace} dir="rtl"><header className="department-topbar"><div className="department-brand"><BrandLogo/><span>مواثيق <small>{meta.name}</small></span></div><div className="actions"><MailBell/><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/><AccountMenu/></div></header>
+ <div className={'department-content'+(DESKS.includes(workspace)?' desk-page':'')}>{workspace==='secretary'&&<div className="department-tabs view-switch mail-switch" role="group" aria-label="صفحات المساحة"><button className={'btn '+(!print?'primary':'')} aria-pressed={!print} onClick={()=>setPrint(false)}>{meta.name}</button>
+ <button className={'btn '+(print?'primary':'')} aria-pressed={print} onClick={()=>setPrint(true)}>جاهزة للطباعة{waiting>0&&<span className="nav-count alert" aria-label={waiting+' بانتظار الطباعة'}>{waiting}</span>}</button></div>}
+ <StatusMessage loading={loading} error={error}/>{!loading&&!error&&<Suspense fallback={<StatusMessage loading error=""/>}>
  {!access.canEdit&&<p className="notice">حسابك للقراءة فقط في هذه المساحة.</p>}
  {workspace==='secretary'&&context&&!print&&<Secretary items={work} context={context} records={cases} onChanged={refresh} onOpenCase={setSelected}/>}
  {workspace==='secretary'&&print&&<ReadyToPrint ready={ready} printed={printed} refresh={refreshReady}/>}
@@ -72,7 +65,7 @@ export default function DepartmentWorkspace({workspace,access}:{workspace:Depart
  {workspace==='archive'&&<ArchiveRoom key={version} cases={cases} access={access}/>}
  {workspace==='files'&&<FileRoom key={version} cases={cases} access={access}/>}
  {workspace==='reception'&&<Reception key={version} access={access}/>}
- </Suspense>}</>}</div><footer className="department-footer">مواثيق · {meta.name}{workspace!=='hr'&&workspace!=='reception'&&' · '+(access.caseScope==='all'?'جميع القضايا':'القضايا المحددة لحسابك')}</footer>
+ </Suspense>}</div><footer className="department-footer">مواثيق · {meta.name}{workspace!=='hr'&&workspace!=='reception'&&' · '+(access.caseScope==='all'?'جميع القضايا':'القضايا المحددة لحسابك')}</footer>
  {selected&&<EditorDialog title="ملخص القضية" description="بيانات تعريف القضية المرتبطة بهذا العمل." busy={false} onClose={()=>setSelected(null)}><dl className="summary-grid"><dt>الكود</dt><dd>{selected.code||'—'}</dd><dt>الرقم الآلي</dt><dd>{selected.autoNumber||'—'}</dd><dt>الموكل</dt><dd>{clientName(selected)}</dd><dt>الخصم</dt><dd>{selected.opponent}</dd><dt>الحالة</dt><dd>{selected.archived?'مؤرشفة':'نشطة'}</dd></dl><button className="btn" onClick={()=>setSelected(null)}>إغلاق</button></EditorDialog>}
  <Toaster position="bottom-left" dir="rtl" theme="light"/></main>;
 }

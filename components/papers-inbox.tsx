@@ -58,7 +58,7 @@ export default function PapersInbox({userId}:{userId:string}){
   <button type="button" className={'icon-btn notice-trigger prep-trigger'+(open?' open':'')} aria-label={n?`تحضير الملفات: ${n} بانتظارك`:'تحضير الملفات'} title="تحضير الملفات"><FileCheck2/>{n>0&&<span key={'p-'+n} className="notice-count urgent" aria-hidden="true">{n>99?'99+':n}</span>}</button></PopoverTrigger>
   <PopoverContent align="end" dir="rtl" className="notice-panel ticket-panel prep-panel" aria-label="تحضير الملفات">
    <div className="notice-head"><b>تحضير الملفات</b><small>{n?'أوراق وأعمال تنتظرك':'لا شيء ينتظرك الآن'}</small></div>
-   {box.handovers.length>0&&<section className="ticket-mine" aria-label="تسليم عمل بانتظار تأكيدك"><h3>تسليم عمل بانتظار تأكيدك</h3><ul>{box.handovers.map(h=><li key={h.id}><div className="ticket-line prep-line"><span className="ticket-line-main"><b>{h.from} يسلمك عمله</b><small>من {paperDate(h.starts)}{h.ends?' إلى '+paperDate(h.ends):''}{h.note?' · '+h.note:''}</small></span>
+   {box.handovers.length>0&&<section className="ticket-mine" aria-label="تسليم عمل بانتظار تأكيدك"><h3>تسليم عمل بانتظار تأكيدك</h3><ul>{box.handovers.map(h=><li key={h.id}><div className="ticket-line prep-line"><span className="ticket-line-main"><b>{h.from} يسلمك عمله</b><small>من {paperDate(h.starts)}{h.ends?' إلى '+paperDate(h.ends):''}{h.mail?' · مع بريده':''}{h.note?' · '+h.note:''}</small></span>
     <span className="prep-acts"><button type="button" className="btn primary" onClick={()=>void answer(h.id,true)}><Check size={14}/> استلام</button><button type="button" className="btn" onClick={()=>void answer(h.id,false)}><X size={14}/> اعتذار</button></span></div></li>)}</ul></section>}
    {group('بانتظار اعتمادك',box.approve)}
    {group('بانتظار مراجعتك',box.review)}
@@ -76,27 +76,31 @@ export default function PapersInbox({userId}:{userId:string}){
 }
 
 const STATUS={pending:'بانتظار تأكيد الزميل',active:'قائم',declined:'اعتذر الزميل',ended:'انتهى'} as const;
+type Handovers={manager:boolean;list:Handover[];people:Person[];mailAdmin?:boolean;mailboxes?:string[]};
 /** An advisor hands his cases and papers to another for his leave; the other confirms before anything changes. */
 function HandoverDialog({userId,onClose}:{userId:string;onClose:()=>void}){
- const [data,setData]=useState<{manager:boolean;list:Handover[];people:Person[]}|null>(null),[busy,setBusy]=useState(false);
- const [form,setForm]=useState({from:userId,to:'',starts:'',ends:'',note:''});
- const load=useCallback(()=>paperRequest<{manager:boolean;list:Handover[];people:Person[]}>('handovers').then(setData).catch(e=>toast.error((e as Error).message)),[]);
+ const [data,setData]=useState<Handovers|null>(null),[busy,setBusy]=useState(false);
+ const [form,setForm]=useState({from:userId,to:'',starts:'',ends:'',note:'',mail:false});
+ const load=useCallback(()=>paperRequest<Handovers>('handovers').then(setData).catch(e=>toast.error((e as Error).message)),[]);
  useEffect(()=>{void load()},[load]);
- async function send(){setBusy(true);try{await paperRequest('handover_create',form);toast.success('أُرسل التسليم. يبدأ حين يؤكده الزميل.');setForm(f=>({...f,to:'',note:''}));void load()}catch(e){toast.error((e as Error).message)}finally{setBusy(false)}}
+ async function send(){setBusy(true);try{await paperRequest('handover_create',form);toast.success('أُرسل التسليم. يبدأ حين يؤكده الزميل.');setForm(f=>({...f,to:'',note:'',mail:false}));void load()}catch(e){toast.error((e as Error).message)}finally{setBusy(false)}}
  async function end(id:number){try{await paperRequest('handover_end',{id});void load()}catch(e){toast.error((e as Error).message)}}
  async function answer(id:number,accept:boolean){try{await paperRequest('handover_answer',{id,accept});toast.success(accept?'استلمت العمل. تظهر لك قضاياه الآن؛ أعد فتح الصفحة لتراها في القوائم.':'اعتذرت عن الاستلام');void load()}catch(e){toast.error((e as Error).message)}}
  const others=(data?.people||[]).filter(p=>p.id!==form.from);
+ // The mail goes with the work only when asked to (owner, 23 December 2026), by the person themselves or the administrator.
+ const self=form.from===userId,canMail=!!data?.mailboxes&&(self||!!data.mailAdmin),noBox=!data?.mailboxes?.includes(form.from);
  return <Dialog open onOpenChange={o=>{if(!o)onClose()}}><DialogContent dir="rtl" className="office-dialog prep-dialog">
   <DialogHeader><DialogTitle><Handshake size={18}/> تسليم العمل لزميل</DialogTitle><DialogDescription>يرى الزميل قضاياك وأوراقها كأنها له طوال المدة، بعد أن يؤكد الاستلام. ينتهي التسليم في تاريخ العودة أو حين تنهيه.</DialogDescription></DialogHeader>
   {!data?<p role="status"><LoaderCircle className="spin" size={15}/> جارٍ التحميل…</p>:<>
    <div className="form-grid prep-form">
-    {data.manager&&<label className="field"><span>المُسلِّم</span><select value={form.from} onChange={e=>setForm(f=>({...f,from:e.target.value,to:''}))}>{[{id:userId,name:'أنا'},...data.people.filter(p=>p.id!==userId)].map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
+    {data.manager&&<label className="field"><span>المُسلِّم</span><select value={form.from} onChange={e=>setForm(f=>({...f,from:e.target.value,to:'',mail:false}))}>{[{id:userId,name:'أنا'},...data.people.filter(p=>p.id!==userId)].map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
     <label className="field"><span>الزميل المستلم</span><select value={form.to} onChange={e=>setForm(f=>({...f,to:e.target.value}))}><option value="">اختر…</option>{others.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
     <DateField label="من" value={form.starts} onChange={v=>setForm(f=>({...f,starts:v||''}))}/><DateField label="إلى (العودة)" value={form.ends} onChange={v=>setForm(f=>({...f,ends:v||''}))}/>
-    <label className="field wide"><span>ملاحظة للزميل</span><input value={form.note} onChange={e=>setForm(f=>({...f,note:e.target.value}))} placeholder="إجازة سنوية، ما يحتاج متابعة…"/></label></div>
+    <label className="field wide"><span>ملاحظة للزميل</span><input value={form.note} onChange={e=>setForm(f=>({...f,note:e.target.value}))} placeholder="إجازة سنوية، ما يحتاج متابعة…"/></label>
+    {canMail&&<label className="checkbox-line wide handover-mail"><input type="checkbox" checked={form.mail} onChange={e=>setForm(f=>({...f,mail:e.target.checked}))}/> <span>افتح له {self?'بريدي':'بريد المُسلِّم'} أيضاً طوال المدة<small>يقرأ الوارد والصادر ويرد من {self?'عنوانك':'العنوان نفسه'}، ويُسجل اسمه على كل رد.{noBox&&` لم يُربط ${self?'بريدك':'بريده'} بعد؛ يُفتح له حين يُربط.`}</small></span></label>}</div>
    <div className="actions"><button type="button" className="btn primary" disabled={busy||!form.to} onClick={()=>void send()}>{busy?<LoaderCircle className="spin" size={15}/>:<Handshake size={15}/>} إرسال للزميل ليؤكد</button>{!form.to&&<small className="muted">اختر الزميل المستلم.</small>}</div>
    {data.list.length>0&&<table className="office-table prep-table"><thead><tr><th>المُسلِّم</th><th>المستلم</th><th>المدة</th><th>الحالة</th><th><span className="sr-only">إنهاء</span></th></tr></thead><tbody>
-    {data.list.map(h=><tr key={h.id}><td>{h.from.name}</td><td>{h.to.name}</td><td className="mono">{paperDate(h.starts)}{h.ends?' — '+paperDate(h.ends):''}</td><td>{h.live?'قائم الآن':STATUS[h.status]}</td>
+    {data.list.map(h=><tr key={h.id}><td>{h.from.name}</td><td>{h.to.name}</td><td className="mono">{paperDate(h.starts)}{h.ends?' — '+paperDate(h.ends):''}</td><td>{h.live?'قائم الآن':STATUS[h.status]}{h.mail&&<small className="muted handover-with-mail">مع البريد</small>}</td>
      <td className="prep-acts">{h.status==='pending'&&h.to.id===userId&&<><button type="button" className="btn primary" onClick={()=>void answer(h.id,true)}><Check size={14}/> استلام</button><button type="button" className="btn" onClick={()=>void answer(h.id,false)}><X size={14}/> اعتذار</button></>}
       {(h.status==='pending'||h.status==='active')&&h.to.id!==userId&&<button type="button" className="btn" onClick={()=>void end(h.id)}>إنهاء</button>}{h.status==='active'&&h.to.id===userId&&<button type="button" className="btn" onClick={()=>void end(h.id)}>إنهاء</button>}</td></tr>)}</tbody></table>}</>}
  </DialogContent></Dialog>;

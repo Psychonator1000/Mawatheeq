@@ -3,8 +3,8 @@ import {createPortal} from 'react-dom';
 import {PenLine,Search,Send,Reply,ReplyAll,Forward,Paperclip,RefreshCw,Settings2,Check,RotateCcw,EyeOff,Image as ImageIcon,X,CornerDownLeft,AlertTriangle} from 'lucide-react';
 import {toast} from 'sonner';
 import {mailRequest} from '@/lib/local-auth';
-import {MAIL_WORKSPACES,addressText,framedHtml,mailChanged,mailFunction,onMailChanged,parseAddresses,personOf,quoteFor,sizeText,syncMail,uploadAttachment,
- type MailAccount,type MailContext,type MailMessage,type MailSummary,type MailWorkspace} from '@/lib/mail';
+import {VIA_HINT,addressText,framedHtml,inWindow,mailChanged,mailFunction,onMailChanged,parseAddresses,personOf,quoteFor,sizeText,syncMail,uploadAttachment,
+ type MailAccount,type MailContext,type MailMessage,type MailSummary} from '@/lib/mail';
 import {Field} from '../shared';
 import {OfficeSelect} from '../office-shared';
 import FilterSelect from '../filter-select';
@@ -19,10 +19,11 @@ const full=(iso:string)=>new Date(iso).toLocaleString('ar-KW',{dateStyle:'medium
 type Draft={accountId:string;to:string;cc:string;subject:string;text:string;replyToId?:string;inReplyTo?:string;references?:string;attachments:{path:string;name:string;mime:string;size:number}[]};
 
 /**
- * «البريد» of a section: the mail of the section's mailboxes that this person may read, incoming and outgoing, with who read
- * each message, who answered it and who follows it up. Replies go out from the section's (or colleague's) address.
+ * «البريد»: one window for all of a person's mail, whichever page it was opened from: their own mailboxes, the ones handed over
+ * to them, the ones they were added to and the shared ones, with who read each message, who answered it and who follows it up.
+ * The office's owner may also choose a colleague's mailbox; it is never mixed into their own list.
  */
-export default function MailPage({workspace,focusId,onClose}:{workspace:MailWorkspace;focusId?:string;onClose:()=>void}){
+export default function MailPage({focusId,onClose}:{focusId?:string;onClose:()=>void}){
  const canvas=useRef<HTMLElement>(null);
  const [ctx,setCtx]=useState<MailContext|null>(null),[error,setError]=useState(''),[rows,setRows]=useState<MailSummary[]|null>(null),[more,setMore]=useState(false);
  const [account,setAccount]=useState(''),[folder,setFolder]=useState<'inbox'|'sent'|'all'>(focusId?'all':'inbox'),[filter,setFilter]=useState(''),[q,setQ]=useState('');
@@ -31,21 +32,22 @@ export default function MailPage({workspace,focusId,onClose}:{workspace:MailWork
  const shown=message&&message.id===selected?message:null;
  const loadCtx=useCallback(()=>mailRequest<MailContext>('context').then(c=>{setCtx(c);setError('')}).catch(e=>setError((e as Error).message)),[]);
  useEffect(()=>{void loadCtx()},[loadCtx]);
- const accounts=useMemo(()=>(ctx?.accounts||[]).filter(a=>(a.workspace===workspace||a.ownerId===ctx?.me)&&a.rights.length>0),[ctx,workspace]);
+ // The person's own window first, then the colleagues' mailboxes the office's owner may choose.
+ const own=(ctx?.accounts||[]).filter(inWindow),accounts=[...own,...(ctx?.accounts||[]).filter(a=>a.via==='admin')];
  const byId=useMemo(()=>new Map((ctx?.accounts||[]).map(a=>[a.id,a])),[ctx]);
  const senders=accounts.filter(a=>a.rights.includes('send')&&a.canSend&&a.active);
  const me=ctx?.members.find(m=>m.id===ctx.me);
  // The list follows the filters and refreshes when new mail arrives.
- useEffect(()=>{if(!ctx)return;let live=true;const t=setTimeout(()=>{mailRequest<MailSummary[]>('list',{workspace,accountId:account,folder,filter,q,limit:60}).then(r=>{if(live){setRows(r);setMore(r.length===60)}}).catch(e=>{if(live)setError((e as Error).message)})},q?250:0);
-  return()=>{live=false;clearTimeout(t)}},[ctx,workspace,account,folder,filter,q,v]);
+ useEffect(()=>{if(!ctx)return;let live=true;const t=setTimeout(()=>{mailRequest<MailSummary[]>('list',{accountId:account,folder,filter,q,limit:60}).then(r=>{if(live){setRows(r);setMore(r.length===60)}}).catch(e=>{if(live)setError((e as Error).message)})},q?250:0);
+  return()=>{live=false;clearTimeout(t)}},[ctx,account,folder,filter,q,v]);
  useEffect(()=>{canvas.current?.scrollTo({top:0})},[selected]);
  useEffect(()=>onMailChanged(()=>setV(x=>x+1)),[]);
  useEffect(()=>{if(!selected)return;let live=true;mailRequest<MailMessage>('get',{id:selected}).then(m=>{if(!live)return;setMessage(m);if(m.folder==='inbox'){setRows(r=>r&&r.map(x=>x.id===m.id?{...x,read:true}:x));mailChanged()}}).catch(e=>{if(live){fail(e);setSelected('')}});return()=>{live=false}},[selected]);
- const loadMore=()=>{if(!rows?.length)return;mailRequest<MailSummary[]>('list',{workspace,accountId:account,folder,filter,q,limit:60,before:rows[rows.length-1].sentAt}).then(r=>{setRows(x=>[...(x||[]),...r]);setMore(r.length===60)},fail)};
+ const loadMore=()=>{if(!rows?.length)return;mailRequest<MailSummary[]>('list',{accountId:account,folder,filter,q,limit:60,before:rows[rows.length-1].sentAt}).then(r=>{setRows(x=>[...(x||[]),...r]);setMore(r.length===60)},fail)};
  const fetchNow=()=>{setFetching(true);void syncMail(true).then(()=>{setV(x=>x+1);return loadCtx()}).finally(()=>setFetching(false))};
  const changed=(m:Partial<MailSummary>&{id:string})=>{setRows(r=>r&&r.map(x=>x.id===m.id?{...x,...m}:x));setMessage(x=>x&&x.id===m.id?{...x,...m}:x)};
  const sign=me?'\n\n'+me.name:'';
- const compose=(d:Partial<Draft>={})=>setDraft({accountId:senders[0]?.id||'',to:'',cc:'',subject:'',text:sign,attachments:[],...d});
+ const compose=(d:Partial<Draft>={})=>setDraft({accountId:(senders.find(s=>s.id===account)||senders[0])?.id||'',to:'',cc:'',subject:'',text:sign,attachments:[],...d});
  function replyTo(m:MailMessage,mode:'reply'|'all'|'forward'){
   const acc=byId.get(m.accountId),own=(acc?.address||'').toLowerCase(),from=senders.some(s=>s.id===m.accountId)?m.accountId:senders[0]?.id||'';
   const re=()=>m.subject.replace(/^((re|fw|fwd|رد|إعادة توجيه)\s*:\s*)+/i,'');
@@ -57,24 +59,26 @@ export default function MailPage({workspace,focusId,onClose}:{workspace:MailWork
  }
  // The whole screen, like «المساعد»: the list on the dark side, one message on a clean page.
  const frame=(inside:ReactNode)=>createPortal(<section className={'mailroom'+(shown?' reading':'')} dir="rtl" aria-label="صفحة البريد">{inside}</section>,document.body);
- const simple=(inside:ReactNode)=>frame(<><aside className="mailroom-side"><header><b>البريد</b><span>{MAIL_WORKSPACES[workspace]}</span><button type="button" className="asst-icon" aria-label="إغلاق البريد" onClick={onClose}><X size={16}/></button></header></aside><main className="mailroom-canvas">{inside}</main></>);
+ const simple=(inside:ReactNode)=>frame(<><aside className="mailroom-side"><header><b>البريد</b><span/><button type="button" className="asst-icon" aria-label="إغلاق البريد" onClick={onClose}><X size={16}/></button></header></aside><main className="mailroom-canvas">{inside}</main></>);
  if(error&&!ctx)return simple(<p className="asst-note" role="alert">{error}</p>);
  if(!ctx)return simple(<p className="asst-note" role="status">جارٍ تحميل البريد…</p>);
- const broken=accounts.filter(a=>a.lastError&&(ctx.admin||a.ownerId===ctx.me)),waiting=(rows||[]).filter(r=>!r.read&&r.folder==='inbox').length;
+ const chosen=account?byId.get(account):null;
+ const broken=(chosen?[chosen]:own).filter(a=>a.lastError&&(ctx.admin||a.ownerId===ctx.me)),waiting=(rows||[]).filter(r=>!r.read&&r.folder==='inbox').length;
  const settingsName=ctx.admin?'إعدادات البريد':'بريدي';
+ if(settings)return frame(<Suspense fallback={null}><MailSettings ctx={ctx} onBack={()=>setSettings(false)} onClose={onClose} onChanged={()=>{setV(x=>x+1);return loadCtx()}}/></Suspense>);
  return frame(<>
   <aside className="mailroom-side">
-   <header><b>البريد</b><span>{MAIL_WORKSPACES[workspace]}</span>
+   <header><b>البريد</b><span/>
     <button type="button" className="asst-icon" aria-label="جلب البريد" title="جلب البريد" onClick={fetchNow} disabled={fetching||!accounts.length}><RefreshCw size={15} className={fetching?'spin':''}/></button>
     <button type="button" className="asst-icon" aria-label={settingsName} title={settingsName} onClick={()=>setSettings(true)}><Settings2 size={15}/></button>
     <button type="button" className="asst-icon" aria-label="إغلاق البريد" title="إغلاق البريد" onClick={onClose}><X size={16}/></button></header>
-   {accounts.length>0&&<><button type="button" className="mailroom-new" disabled={!senders.length} title={senders.length?undefined:'لا يوجد بريد في هذا القسم تملك صلاحية الإرسال منه'} onClick={()=>compose()}><PenLine size={15}/> رسالة جديدة</button>
+   {accounts.length>0&&<><button type="button" className="mailroom-new" disabled={!senders.length} title={senders.length?undefined:'لا يوجد بريد تملك صلاحية الإرسال منه'} onClick={()=>compose()}><PenLine size={15}/> رسالة جديدة</button>
    <div className="mailroom-folders" role="group" aria-label="المجلد">{([['inbox','الوارد'],['sent','الصادر'],['all','الكل']] as const).map(([k,l])=><button type="button" key={k} aria-pressed={folder===k} onClick={()=>setFolder(k)}>{l}</button>)}</div>
    <div className="mailroom-find"><label className="mailroom-search"><Search size={14} aria-hidden/><input value={q} onChange={e=>setQ(e.target.value)} aria-label="بحث في البريد" placeholder="المرسل أو العنوان أو النص"/></label>
     <OfficeSelect label="عرض" value={filter} onChange={setFilter} empty="كل الرسائل" options={[['unread','غير المقروءة'],['open','بانتظار المتابعة'],['mine','المسندة إليّ']]}/>
-    {accounts.length>1&&<FilterSelect label="البريد" value={account} onChange={setAccount} empty="كل الصناديق" options={accounts.map(a=>({value:a.id,label:a.label||a.address,hint:a.ownerId?a.ownerName:'مشترك'}))}/>}</div>
+    {(accounts.length>1||!own.length)&&<FilterSelect label="البريد" value={account} onChange={setAccount} empty={own.length?own.length===accounts.length?'كل الصناديق':'كل صناديقي':'اختر بريداً'} options={accounts.map(a=>({value:a.id,label:a.label||a.address,hint:[a.via==='own'||!a.ownerId?'':a.ownerName,VIA_HINT[a.via]].filter(Boolean).join(' · ')}))}/>}</div>
    {broken.map(a=><p key={a.id} className="mailroom-error"><AlertTriangle size={14}/> {a.address}: {a.lastError}</p>)}
-   <div className="mail-list" role="list" aria-label="الرسائل">{!rows?<p className="mailroom-none" role="status">جارٍ التحميل…</p>:!rows.length?<p className="mailroom-none"><b>لا توجد رسائل</b>{filter||q?'غيّر التصفية أو البحث.':'تظهر هنا الرسائل بعد جلبها من الخادم.'}</p>:<>
+   <div className="mail-list" role="list" aria-label="الرسائل">{!own.length&&!account?<p className="mailroom-none"><b>لم يُربط بريدك بعد</b>اربطه من الإعدادات، أو اختر بريداً من القائمة أعلاه.</p>:!rows?<p className="mailroom-none" role="status">جارٍ التحميل…</p>:!rows.length?<p className="mailroom-none"><b>لا توجد رسائل</b>{filter||q?'غيّر التصفية أو البحث.':'تظهر هنا الرسائل بعد جلبها من الخادم.'}</p>:<>
     {rows.map(r=>{const acc=byId.get(r.accountId);return <button key={r.id} role="listitem" className={'mail-row'+(r.read?'':' unread')+(selected===r.id?' active':'')} onClick={()=>setSelected(r.id)}>
      <span className="mail-row-top"><b>{r.folder==='sent'?'إلى: '+(r.to.map(t=>t.name||t.address).join('، ')||'—'):personOf(r)}</b><time>{stamp(r.sentAt)}</time></span>
      <span className="mail-subject">{r.subject||'(بلا عنوان)'}</span><span className="mail-snippet">{r.snippet}</span>
@@ -82,26 +86,24 @@ export default function MailPage({workspace,focusId,onClose}:{workspace:MailWork
       {r.repliedAt&&<i><CornerDownLeft size={11}/> رد {r.repliedBy}</i>}{r.assignedName&&<i>{r.assignedName}</i>}{r.folder==='inbox'&&r.state==='done'&&!r.repliedAt&&<i>تمت</i>}</span></button>})}
     {more&&<button type="button" className="mail-more" onClick={loadMore}>رسائل أقدم</button>}</>}</div></>}
   </aside>
-  <main className="mailroom-canvas" ref={canvas}>{shown?<Reader key={shown.id} m={shown} account={byId.get(shown.accountId)} ctx={ctx} workspace={workspace} onClose={()=>setSelected('')} onReply={mode=>replyTo(shown,mode)} onChanged={changed}/>
-   :!accounts.length?<div className="asst-empty"><p className="asst-eyebrow">البريد</p><h2>لا يوجد بريد مرتبط بهذا القسم</h2>
-     <p className="asst-note">{ctx.admin?'اربط بريدك أو بريد أحد الموظفين أو بريداً مشتركاً للقسم. يكفي عنوان البريد وكلمة مروره، كما في صفحة Webmail.':'اربط بريدك بعنوانه وكلمة مروره، كما في صفحة Webmail، أو اطلب من مسؤول المكتب ربط بريد القسم أو السماح لك ببريد زملائك.'}</p>
+  <main className="mailroom-canvas" ref={canvas}>{shown?<Reader key={shown.id} m={shown} account={byId.get(shown.accountId)} onClose={()=>setSelected('')} onReply={mode=>replyTo(shown,mode)} onChanged={changed}/>
+   :!own.length&&!account?<div className="asst-empty"><p className="asst-eyebrow">البريد</p><h2>لم يُربط بريدك بعد</h2>
+     <p className="asst-note">{ctx.admin?'اربط بريدك أو بريد أحد الموظفين أو بريداً مشتركاً. يكفي عنوان البريد وكلمة مروره، كما في صفحة Webmail.':'اربط بريدك بعنوانه وكلمة مروره، كما في صفحة Webmail. ويظهر هنا أيضاً بريد الزميل الذي يسلمك عمله أو يضيفك إلى بريده.'}</p>
      <button type="button" className="asst-open" onClick={()=>setSettings(true)}><Settings2 size={14}/> فتح {settingsName}</button></div>
-   :<div className="asst-empty"><p className="asst-eyebrow">بريد {MAIL_WORKSPACES[workspace]}</p><h2>اختر رسالة لقراءتها، <em>أو اكتب رسالة جديدة.</em></h2>
+   :<div className="asst-empty"><p className="asst-eyebrow">{!chosen||chosen.via==='own'?'بريدي':chosen.ownerId?'بريد '+chosen.ownerName:chosen.label||'بريد مشترك'}</p><h2>اختر رسالة لقراءتها، <em>أو اكتب رسالة جديدة.</em></h2>
      <p className="asst-note">{!rows?'جارٍ التحميل…':waiting?`${waiting===1?'رسالة واحدة غير مقروءة':waiting===2?'رسالتان غير مقروءتين':waiting<11?waiting+' رسائل غير مقروءة':waiting+' رسالة غير مقروءة'} في القائمة.`:'لا توجد رسائل غير مقروءة في القائمة.'}</p></div>}</main>
   {draft&&<Composer draft={draft} senders={senders} onClose={()=>setDraft(null)} onSent={()=>{setDraft(null);setFolder(f=>f);setV(x=>x+1);if(selected){const id=selected;setSelected('');setTimeout(()=>setSelected(id))}}}/>}
-  {settings&&<Suspense fallback={null}><MailSettings ctx={ctx} workspace={workspace} onClose={()=>setSettings(false)} onChanged={()=>{void loadCtx();setV(x=>x+1)}}/></Suspense>}
  </>);
 }
 
-function Reader({m,account,ctx,workspace,onClose,onReply,onChanged}:{m:MailMessage;account?:MailAccount;ctx:MailContext;workspace:MailWorkspace;onClose:()=>void;onReply:(mode:'reply'|'all'|'forward')=>void;onChanged:(m:Partial<MailSummary>&{id:string})=>void}){
+function Reader({m,account,onClose,onReply,onChanged}:{m:MailMessage;account?:MailAccount;onClose:()=>void;onReply:(mode:'reply'|'all'|'forward')=>void;onChanged:(m:Partial<MailSummary>&{id:string})=>void}){
  const [images,setImages]=useState(false),[note,setNote]=useState(m.note),[busy,setBusy]=useState(false);
- const people=ctx.members.filter(p=>p.workspaces.includes(workspace));
  const remote=/<img[^>]+src=["']?https?:/i.test(m.html);
  const set=(data:Record<string,unknown>,done:string)=>{setBusy(true);mailRequest<MailSummary&{note:string}>('set_state',{id:m.id,...data}).then(r=>{onChanged(r);if('note' in data)setNote(r.note);toast.success(done)},fail).finally(()=>setBusy(false))};
  const download=(i:number)=>{mailFunction<{url:string}>('attachment',{messageId:m.id,index:i}).then(r=>{const a=document.createElement('a');a.href=r.url;a.rel='noopener';a.click()},fail)};
  const inbox=m.folder==='inbox';
  return <article className="mail-message">
-  <div className="mail-message-head"><p className="asst-eyebrow">{inbox?'الوارد':'الصادر'} · {account?account.ownerId?'بريد '+account.ownerName:account.label||'بريد القسم':MAIL_WORKSPACES[workspace]}</p><button type="button" className="mail-close" aria-label="إغلاق الرسالة" title="إغلاق الرسالة" onClick={onClose}><X size={18}/></button></div>
+  <div className="mail-message-head"><p className="asst-eyebrow">{inbox?'الوارد':'الصادر'} · {account?account.ownerId?'بريد '+account.ownerName:account.label||'بريد مشترك':'البريد'}</p><button type="button" className="mail-close" aria-label="إغلاق الرسالة" title="إغلاق الرسالة" onClick={onClose}><X size={18}/></button></div>
   <h3 className="asst-title" dir="auto">{m.subject||'(بلا عنوان)'}</h3>
   <div className="mail-who"><span className="chat-avatar" aria-hidden>{(m.fromName||m.fromAddr).trim().slice(0,1).toUpperCase()}</span>
    <div><p>{m.fromName?<><b>{m.fromName}</b> <small dir="ltr">{m.fromAddr}</small></>:<b dir="ltr">{m.fromAddr}</b>}{m.sentBy&&<small> · أرسلها {m.sentBy}</small>}</p>
@@ -114,7 +116,7 @@ function Reader({m,account,ctx,workspace,onClose,onReply,onChanged}:{m:MailMessa
    :<div className="mail-text" dir="auto">{m.text||'(رسالة بلا نص)'}</div>}</div>
   {m.attachmentList.length>0&&<ul className="mail-attachments">{m.attachmentList.map((a,i)=><li key={i}><button type="button" className="asst-open" disabled={!a.path} title={a.path?undefined:'المرفق أكبر من 15 ميجابايت؛ افتحه من بريدك مباشرة'} onClick={()=>download(i)}><Paperclip size={14}/> <span dir="auto">{a.name}</span> <small>{sizeText(a.size)}</small></button></li>)}</ul>}
   <div className="mail-follow">
-   <OfficeSelect label="المتابِع" value={m.assignedTo} onChange={v=>set({assignedTo:v},v?'أُسندت الرسالة':'أُلغي الإسناد')} empty="بلا إسناد" options={people.map(p=>[p.id,p.name])}/>
+   <OfficeSelect label="المتابِع" value={m.assignedTo} onChange={v=>set({assignedTo:v},v?'أُسندت الرسالة':'أُلغي الإسناد')} empty="بلا إسناد" options={m.people.map(p=>[p.id,p.name])}/>
    <label className="field mail-note"><span>ملاحظة داخلية</span><span className="mail-note-row"><input value={note} onChange={e=>setNote(e.target.value)} placeholder="لا تُرسل مع البريد"/>{note!==m.note&&<button type="button" className="btn" disabled={busy} onClick={()=>set({note},'حُفظت الملاحظة')}>حفظ</button>}</span></label>
    {(m.repliedAt||m.readBy.length>0)&&<small>{m.repliedAt&&<>رد عليها {m.repliedBy} · {full(m.repliedAt)}. </>}{m.readBy.length>0&&<>قرأها: {m.readBy.map(r=>`${r.name} (${stamp(r.at)})`).join('، ')}</>}</small>}</div>
  </article>;

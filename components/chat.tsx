@@ -221,8 +221,8 @@ function NewChat({group,onCancel,onCreated}:{group:boolean;onCancel:()=>void;onC
   <header className="chat-head"><button type="button" className="icon-btn" onClick={onCancel} aria-label="رجوع"><ArrowRight size={18}/></button><div className="chat-title"><b>{group?'مجموعة جديدة':'محادثة جديدة'}</b><small>{group?'اختر اسماً وأعضاء':'اختر زميلاً'}</small></div></header>
   {group&&<label className="field chat-field"><span>اسم المجموعة</span><input value={title} onChange={e=>setTitle(e.target.value)} maxLength={80} placeholder="مثلاً: قضايا زين"/></label>}
   <div className="chat-search searchbox"><Search size={15}/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="ابحث باسم الزميل" aria-label="بحث عن زميل"/></div>
-  <div className="chat-scroll">{!people&&<p className="chat-empty" role="status">جارٍ التحميل…</p>}
-   {shown.map(p=>group?<label key={p.id} className="chat-row"><input type="checkbox" checked={chosen.includes(p.id)} onChange={e=>setChosen(c=>e.target.checked?[...c,p.id]:c.filter(x=>x!==p.id))}/><span className="chat-row-text"><b>{p.name}</b><small dir="ltr">@{p.username}</small></span></label>
+  <div className="chat-scroll chat-setup">{!people&&<p className="chat-empty" role="status">جارٍ التحميل…</p>}
+   {shown.map(p=>group?<label key={p.id} className="chat-row"><input type="checkbox" checked={chosen.includes(p.id)} onChange={e=>setChosen(c=>e.target.checked?[...c,p.id]:c.filter(x=>x!==p.id))}/><span className="chat-avatar" aria-hidden>{p.name.replace(/^ا[/.]\s*/,'').slice(0,1)}</span><span className="chat-row-text"><b>{p.name}</b><small dir="ltr">@{p.username}</small></span></label>
     :<button type="button" key={p.id} className="chat-row" disabled={busy} onClick={()=>void start(p.id)}><span className="chat-avatar" aria-hidden>{p.name.replace(/^ا[/.]\s*/,'').slice(0,1)}</span><span className="chat-row-text"><b>{p.name}</b><small dir="ltr">@{p.username}</small></span></button>)}</div>
   {group&&<footer className="chat-foot"><button type="button" className="btn primary" disabled={busy||!title.trim()||!chosen.length} onClick={()=>void start()}>إنشاء المجموعة ({chosen.length})</button></footer>}
  </>;
@@ -236,10 +236,10 @@ function GroupInfo({conv,me,onBack,onChanged}:{conv:ChatConversation;me:string;o
  return <>
   <header className="chat-head"><button type="button" className="icon-btn" onClick={onBack} aria-label="رجوع"><ArrowRight size={18}/></button><div className="chat-title"><b>إدارة المجموعة</b><small>{conv.members.length} أعضاء</small></div></header>
   <div className="chat-scroll chat-info">
-   <form className="chat-inline" onSubmit={e=>{e.preventDefault();if(title.trim()&&title!==conv.title)void run('rename',{title})}}><label className="field chat-field"><span>اسم المجموعة</span><input value={title} onChange={e=>setTitle(e.target.value)} maxLength={80}/></label><button className="btn" disabled={busy||!title.trim()||title===conv.title}>حفظ الاسم</button></form>
-   <h3 className="chat-section">الأعضاء</h3><ul className="chat-members">{conv.members.map(m=><li key={m.id}>{m.name}{m.id===me?' (أنت)':''}</li>)}</ul>
-   {others.length>0&&<><h3 className="chat-section">إضافة أعضاء</h3>{others.map(p=><label key={p.id} className="chat-row"><input type="checkbox" checked={adding.includes(p.id)} onChange={e=>setAdding(a=>e.target.checked?[...a,p.id]:a.filter(x=>x!==p.id))}/><span className="chat-row-text"><b>{p.name}</b></span></label>)}
-    <button type="button" className="btn primary" disabled={busy||!adding.length} onClick={()=>void run('add_members',{memberIds:adding})}><UserPlus size={15}/> إضافة ({adding.length})</button></>}
+   <form className="asst-answer chat-inline" onSubmit={e=>{e.preventDefault();if(title.trim()&&title!==conv.title)void run('rename',{title})}}><label className="field chat-field"><span>اسم المجموعة</span><input value={title} onChange={e=>setTitle(e.target.value)} maxLength={80}/></label><button className="btn" disabled={busy||!title.trim()||title===conv.title}>حفظ الاسم</button></form>
+   <section className="asst-answer"><h3 className="chat-section">الأعضاء</h3><ul className="chat-members">{conv.members.map(m=><li key={m.id}>{m.name}{m.id===me?' (أنت)':''}</li>)}</ul></section>
+   {others.length>0&&<section className="asst-answer"><h3 className="chat-section">إضافة أعضاء</h3><div className="chat-setup">{others.map(p=><label key={p.id} className="chat-row"><input type="checkbox" checked={adding.includes(p.id)} onChange={e=>setAdding(a=>e.target.checked?[...a,p.id]:a.filter(x=>x!==p.id))}/><span className="chat-avatar" aria-hidden>{p.name.replace(/^ا[/.]\s*/,'').slice(0,1)}</span><span className="chat-row-text"><b>{p.name}</b></span></label>)}</div>
+    <button type="button" className="btn primary" disabled={busy||!adding.length} onClick={()=>void run('add_members',{memberIds:adding})}><UserPlus size={15}/> إضافة ({adding.length})</button></section>}
    <button type="button" className="btn chat-leave" disabled={busy} onClick={()=>{if(window.confirm('مغادرة المجموعة؟ لن ترى رسائلها بعد ذلك.'))void run('leave',{},true)}}><LogOut size={15}/> مغادرة المجموعة</button>
   </div>
  </>;

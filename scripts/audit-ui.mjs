@@ -95,9 +95,11 @@ try{
   await click('فتح '+ws);await settle();await settle();
   if(ws==='القضايا'){
    const navs=await page.locator('[data-sidebar=sidebar] .nav-button').allInnerTexts();
-   for(const n of navs.map(x=>x.replace(/\s*\d+$/,'').trim()).filter(Boolean)){await page.locator('[data-sidebar=sidebar] .nav-button').filter({hasText:n}).first().click().catch(()=>{});await settle();await audit('القضايا › '+n);}
+   for(const n of navs.map(x=>x.replace(/\s*\d+$/,'').trim()).filter(Boolean)){await page.locator('[data-sidebar=sidebar] .nav-button').filter({hasText:n}).first().click().catch(()=>{});await settle();await audit('القضايا › '+n);
+    // The mail opens over the page and covers the list of pages: it is closed before the next one.
+    if(await page.locator('.mailroom').count()){await page.getByRole('button',{name:'إغلاق البريد',exact:true}).click();await settle()}}
   }else{await audit(ws);await tabs(ws);
-   for(const t of ['طباعة مستندات التحصيل','البريد']){const b=page.getByRole('group',{name:'صفحات المساحة'}).getByRole('button',{name:new RegExp('^'+t)});if(await b.count()){await b.first().click();await settle();await audit(ws+' › '+t)}}}
+   for(const t of ['جاهزة للطباعة']){const b=page.getByRole('group',{name:'صفحات المساحة'}).getByRole('button',{name:new RegExp('^'+t)});if(await b.count()){await b.first().click();await settle();await audit(ws+' › '+t)}}}
   await toChooser();
  }
 }catch(e){runtime.push({where:current,msg:'AUDIT STOPPED: '+e.message.slice(0,300)})}

@@ -1,8 +1,9 @@
 import {Suspense,lazy,useContext,useEffect,useState} from 'react';
-import {EMPTY_WORKSPACE_EVENT,OPEN_EVENT,OPEN_MAIL_EVENT,OPEN_WORKSPACE_EVENT,pendingOpen} from '@/lib/open-record';
+import {EMPTY_WORKSPACE_EVENT,OPEN_EVENT,OPEN_WORKSPACE_EVENT,pendingOpen} from '@/lib/open-record';
 import {flushSync} from 'react-dom';
 import AccountMenu,{AccountContext} from './account-menu';
 import MailBell from './mail/mail-bell';
+import {Toaster} from './ui/sonner';
 import {AssistantSlot,ChatSlot,PaperSlot,PrepSlot,TicketSlot} from './chat-slot';
 import {withViewTransition} from '@/lib/appearance';
 import {type Permissions} from '@/lib/permissions';
@@ -27,8 +28,6 @@ export default function WorkspaceHub({access,owner}:{access:Permissions;owner:bo
  function choose(id:HubId|null){withViewTransition(()=>flushSync(()=>setSelected(id)));if(id)sessionStorage.setItem(workspaceStorageKey,id);else sessionStorage.removeItem(workspaceStorageKey);}
  // A record opened from chat or elsewhere is shown in the case workspace.
  useEffect(()=>{const on=()=>{if(pendingOpen()&&allowed.includes('legal')&&selected!=='legal')choose('legal')};addEventListener(OPEN_EVENT,on);return()=>removeEventListener(OPEN_EVENT,on)});
- // Mail from another workspace (from the mail icon) opens in that workspace.
- useEffect(()=>{const on=(e:Event)=>{const w=(e as CustomEvent<{workspace:HubId}>).detail?.workspace;if(w&&allowed.includes(w)&&selected!==w)choose(w)};addEventListener(OPEN_MAIL_EVENT,on);return()=>removeEventListener(OPEN_MAIL_EVENT,on)});
  // A page's own button to another workspace («فريق المكتب» from an empty team list, for example).
  useEffect(()=>{const on=(e:Event)=>{const w=(e as CustomEvent<{workspace:HubId}>).detail?.workspace;if(w&&allowed.includes(w)&&selected!==w)choose(w)};addEventListener(OPEN_WORKSPACE_EVENT,on);return()=>removeEventListener(OPEN_WORKSPACE_EVENT,on)});
  // An opened workspace with nothing to show for this account: the next one the account uses opens instead.
@@ -41,5 +40,5 @@ export default function WorkspaceHub({access,owner}:{access:Permissions;owner:bo
  return <main className="workspace-chooser" dir="rtl"><div className="chooser-account"><MailBell/><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/><AccountMenu/></div><header><BrandLogo full/><span className="eyebrow">مواثيق / مكتب واحد</span><h1>اختر مساحة عملك</h1><p>كل فريق يعمل بأدواته، وجميع السجلات مترابطة.</p></header>
  <WorkspaceCards ids={allowed} onChoose={choose}/>
  {!allowed.length&&<section className="panel"><h2>لم تُحدد مساحة عمل لحسابك بعد</h2><p>اطلب من مسؤول المكتب تحديد المساحات والقضايا المسموحة لك.</p></section>}
- <p className="workspace-footnote">تظهر المساحات التي أتاحها مسؤول المكتب لحسابك. صلاحيات القضايا والتعديل والتصدير محفوظة في كل مساحة.</p></main>;
+ <p className="workspace-footnote">تظهر المساحات التي أتاحها مسؤول المكتب لحسابك. صلاحيات القضايا والتعديل والتصدير محفوظة في كل مساحة.</p><Toaster position="bottom-left" dir="rtl" theme="light"/></main>;
 }

@@ -1,51 +1,59 @@
-import {useMemo,useState} from 'react';
-import {Plus,Plug,Trash2,Pause,Play,RefreshCw,ShieldCheck} from 'lucide-react';
+import {useState} from 'react';
+import {ArrowRight,Pause,Pencil,Play,Plug,Plus,RefreshCw,Search,Trash2,Users,X} from 'lucide-react';
 import {toast} from 'sonner';
 import {mailRequest} from '@/lib/local-auth';
-import {MAIL_WORKSPACES,PROVIDERS,hostName,isAddress,providerOf,serversFor,mailFunction,mailChanged,type MailAccount,type MailContext,type MailVisibility,type MailWorkspace,type Provider} from '@/lib/mail';
-import {Field,Empty} from '../shared';
+import {MAIL_WORKSPACES,PROVIDERS,hostName,isAddress,providerOf,serversFor,mailFunction,mailChanged,type MailAccount,type MailContext,type MailWorkspace,type Provider} from '@/lib/mail';
+import {Field} from '../shared';
 import {OfficeSelect} from '../office-shared';
 import Needs from '../needs';
-import {EditorDialog} from '../departments/shared';
+import {normalizeSearch} from '@/lib/case-browse';
+import {formatDate} from '@/lib/domain';
 
 const fail=(e:unknown)=>toast.error((e as Error).message);
+const initialOf=(name:string)=>name.replace(/^ا[/.]\s*/,'').slice(0,1);
 const ago=(iso:string|null)=>iso?new Date(iso).toLocaleString('ar-KW',{dateStyle:'short',timeStyle:'short'}):'لم يُجلب بعد';
-type Edit=Partial<MailAccount>&{workspace:MailWorkspace;ownerId:string;provider:Provider;address:string;password:string};
+type Edit=Partial<MailAccount>&{workspace:MailWorkspace|'';ownerId:string;provider:Provider;address:string;password:string};
 
-/** Mailboxes (all for the administrator, one's own for others) and, for the administrator, who sees whose mail in each section. */
-export default function MailSettings({ctx,workspace,onClose,onChanged}:{ctx:MailContext;workspace:MailWorkspace;onClose:()=>void;onChanged:()=>void}){
- const [tab,setTab]=useState<'boxes'|'access'>('boxes'),[edit,setEdit]=useState<Edit|null>(null),[confirm,setConfirm]=useState(''),[busy,setBusy]=useState('');
+/** The mail's setup inside the mail window itself, never a window over it (owner, 23 December 2026: «the setup menu should be in
+ * the chat not a separate window»): the mailboxes down the side (all for the administrator, one's own for others), and the chosen
+ * one on the page beside them, with the people added to read it. */
+export default function MailSettings({ctx,onBack,onClose,onChanged}:{ctx:MailContext;onBack:()=>void;onClose:()=>void;onChanged:()=>Promise<unknown>|void}){
+ const [picked,setPicked]=useState(''),[editing,setEditing]=useState(false),[confirm,setConfirm]=useState(''),[busy,setBusy]=useState('');
  const mine=ctx.admin?ctx.accounts:ctx.accounts.filter(a=>a.ownerId===ctx.me);
- const blank=(ws:MailWorkspace):Edit=>({workspace:ws,ownerId:ctx.workspaces.length?ctx.me:'',provider:'custom',address:'',displayName:'',label:'',username:'',password:'',imapHost:'',imapPort:993,imapSecurity:'ssl',smtpHost:'',smtpPort:465,sinceDays:30,markSeen:true});
- const act=(id:string,fn:()=>Promise<unknown>,done:string)=>{setBusy(id);fn().then(()=>{toast.success(done);onChanged();mailChanged()},fail).finally(()=>setBusy(''))};
- return <EditorDialog title={ctx.admin?'إعدادات البريد':'بريدي'} description={ctx.admin?'صناديق البريد في كل قسم، ومن يرى بريد زملائه.':'اربط بريدك مرة واحدة فيظهر لك في كل أقسامك. يراه المسؤول أيضاً، ومن يسمح له من زملائك.'} busy={!!busy} onClose={onClose}>
-  {ctx.admin&&<div className="department-tabs view-switch" role="group" aria-label="إعدادات البريد">{([['boxes','صناديق البريد'],['access','من يرى بريد من']] as const).map(([k,l])=><button key={k} className={'btn '+(tab===k?'primary':'')} aria-pressed={tab===k} onClick={()=>setTab(k)}>{l}</button>)}</div>}
-  {tab==='boxes'&&<>
-   <div className="actions"><button className="btn primary" onClick={()=>setEdit(blank(ctx.workspaces.includes(workspace)?workspace:ctx.workspaces[0]))}><Plus size={15}/> {ctx.admin?'ربط بريد':'ربط بريدي'}</button></div>
-   {!mine.length?<Empty title="لا يوجد بريد مرتبط" text={ctx.admin?'اربط بريد القسم المشترك (مثل secretary@النطاق) أو بريد كل موظف في قسمه.':'اربط بريدك ليظهر في صفحة البريد في قسمك.'}/>:
-   <div className="table-wrap"><table className="office-table mail-boxes"><thead><tr><th>البريد</th><th>القسم</th><th>لمن</th><th>آخر جلب</th><th></th></tr></thead>
-    <tbody>{mine.map(a=><tr key={a.id} className={a.active?'':'ledger-void'}><td><b dir="ltr">{a.address}</b>{a.label&&<small> · {a.label}</small>}{!a.canSend&&<small className="muted"> · عرض فقط</small>}</td><td>{a.ownerId?'كل أقسامه':MAIL_WORKSPACES[a.workspace]}</td><td>{a.ownerId?a.ownerName:'مشترك للقسم'}</td>
-     <td>{a.lastError?<span className="tag" title={a.lastError}>خطأ: {a.lastError.slice(0,60)}</span>:a.active?ago(a.lastSyncAt):<span className="tag amber">موقوف</span>}</td>
-     <td><div className="actions">
-      <button className="btn" onClick={()=>setEdit({...a,password:''} as Edit)}>تعديل</button>
-      <button className="btn" disabled={!!busy||!a.active} onClick={()=>act(a.id,()=>mailFunction('sync',{force:true,accountId:a.id}),'جُلب البريد')}><RefreshCw size={14}/> جلب الآن</button>
-      <button className="btn" disabled={!!busy} onClick={()=>act(a.id,()=>mailRequest('set_active',{id:a.id,active:!a.active}),a.active?'أُوقف الجلب':'استؤنف الجلب')}>{a.active?<><Pause size={14}/> إيقاف</>:<><Play size={14}/> تفعيل</>}</button>
-      {confirm===a.id?<button className="btn danger" disabled={!!busy} onClick={()=>act(a.id,()=>mailRequest('delete_account',{id:a.id}),'حُذف البريد ورسائله من التطبيق')}>تأكيد الحذف</button>
-       :<button className="btn" title="يحذف الرسائل المحفوظة في التطبيق فقط؛ لا يمس البريد على الخادم" onClick={()=>setConfirm(a.id)}><Trash2 size={14}/> حذف</button>}</div></td></tr>)}</tbody></table></div>}
-   <p className="muted">لا يحذف التطبيق شيئاً من البريد الأصلي. ما يُفتح في التطبيق يظهر مقروءاً في البريد الأصلي خلال دقيقة تقريباً، ما لم يُطفأ هذا الخيار في إعدادات الصندوق. كلمات المرور محفوظة مشفّرة في الخادم ولا تُعرض مرة أخرى.</p></>}
-  {tab==='access'&&ctx.admin&&<Visibility ctx={ctx} initial={workspace} onChanged={onChanged}/>}
-  {edit&&<BoxEditor ctx={ctx} initial={edit} onClose={()=>setEdit(null)} onSaved={()=>{setEdit(null);onChanged();mailChanged()}}/>}
- </EditorDialog>;
+ const box=picked==='new'?undefined:mine.find(a=>a.id===picked)||mine[0],name=ctx.admin?'إعدادات البريد':'بريدي',connect=ctx.admin?'ربط بريد':'ربط بريدي';
+ const pick=(id:string)=>{setPicked(id);setEditing(false);setConfirm('')};
+ const act=(id:string,fn:()=>Promise<unknown>,done:string)=>{setBusy(id);fn().then(()=>{toast.success(done);mailChanged();return onChanged()},fail).finally(()=>setBusy(''))};
+ const whose=(a:MailAccount)=>a.ownerId?a.ownerName:a.workspace?'مشترك لقسم '+MAIL_WORKSPACES[a.workspace]:'مشترك لمن أُضيف إليه';
+ return <>
+  <aside className="mailroom-side"><header><button type="button" className="asst-icon" aria-label="رجوع إلى البريد" title="رجوع إلى البريد" onClick={onBack}><ArrowRight size={16}/></button><b>{name}</b><span/><button type="button" className="asst-icon" aria-label="إغلاق البريد" title="إغلاق البريد" onClick={onClose}><X size={16}/></button></header>
+   <button type="button" className="mailroom-new" onClick={()=>pick('new')}><Plus size={15}/> {connect}</button>
+   {mine.length>0&&<div className="mail-list" role="list" aria-label="صناديق البريد">{mine.map(a=><button key={a.id} role="listitem" className={'mail-row'+(box?.id===a.id?' active':'')} onClick={()=>pick(a.id)}>
+    <span className="mail-row-top"><b dir="ltr">{a.address}</b></span><span className="mail-snippet">{whose(a)}{a.label&&' · '+a.label}</span>
+    <span className="mail-tags">{a.lastError&&<i>تعذر الجلب</i>}{!a.active&&<i>موقوف</i>}{!a.canSend&&<i>عرض فقط</i>}{!!a.members?.length&&<i><Users size={11}/> {a.members.length}</i>}{!!a.handedTo?.length&&<i>مع تسليم العمل</i>}</span></button>)}</div>}
+  </aside>
+  <main className={'mailroom-canvas'+(picked||editing?' setup-open':'')}>{!box?<BoxEditor key="new" ctx={ctx} title={connect} initial={{workspace:'',ownerId:ctx.me,provider:'custom',address:'',displayName:'',label:'',username:'',password:'',imapHost:'',imapPort:993,imapSecurity:'ssl',smtpHost:'',smtpPort:465,sinceDays:30,markSeen:true}} onClose={mine.length?()=>pick(''):onBack} onSaved={a=>{mailChanged();void Promise.resolve(onChanged()).then(()=>pick(a.id))}}/>
+   :editing?<BoxEditor key={box.id} ctx={ctx} title="تعديل البريد" initial={{...box,password:''}} onClose={()=>setEditing(false)} onSaved={()=>{mailChanged();void Promise.resolve(onChanged()).then(()=>setEditing(false))}}/>
+   :<section className="mail-message mail-setup" aria-label={box.address}>
+    <div className="mail-message-head"><p className="asst-eyebrow">{whose(box)}</p>{picked&&<button type="button" className="mail-close setup-back" aria-label="رجوع إلى الصناديق" onClick={()=>pick('')}><X size={18}/></button>}</div>
+    <h3 className="asst-title" dir="ltr">{box.address}</h3>
+    <p className="asst-note">{box.lastError?<span className="setup-error">تعذر الجلب: {box.lastError}</span>:box.active?'آخر جلب: '+ago(box.lastSyncAt):'الجلب موقوف'}</p>
+    <div className="mail-actions">
+     <button type="button" className="asst-open" onClick={()=>setEditing(true)}><Pencil size={14}/> تعديل</button>
+     <button type="button" className="asst-open" disabled={!!busy||!box.active} onClick={()=>act(box.id,()=>mailFunction('sync',{force:true,accountId:box.id}),'جُلب البريد')}><RefreshCw size={14} className={busy===box.id?'spin':''}/> جلب الآن</button>
+     <button type="button" className="asst-open" disabled={!!busy} onClick={()=>act(box.id,()=>mailRequest('set_active',{id:box.id,active:!box.active}),box.active?'أُوقف الجلب':'استؤنف الجلب')}>{box.active?<><Pause size={14}/> إيقاف</>:<><Play size={14}/> تفعيل</>}</button>
+     {confirm===box.id?<button type="button" className="asst-open danger" disabled={!!busy} onClick={()=>act(box.id,()=>mailRequest('delete_account',{id:box.id}),'حُذف البريد ورسائله من التطبيق')}>تأكيد الحذف</button>
+      :<button type="button" className="asst-open" title="يحذف الرسائل المحفوظة في التطبيق فقط؛ لا يمس البريد على الخادم" onClick={()=>setConfirm(box.id)}><Trash2 size={14}/> حذف</button>}</div>
+    <Readers key={box.id+box.revision+(box.members||[]).join()} box={box} ctx={ctx} onSaved={()=>{mailChanged();void onChanged()}}/>
+    <p className="asst-note">{ctx.admin?'':'يستطيع مسؤول المكتب قراءة بريدك أيضاً. '}لا يحذف التطبيق شيئاً من البريد الأصلي. كلمات المرور محفوظة مشفّرة في الخادم ولا تُعرض مرة أخرى.</p>
+   </section>}</main>
+ </>;
 }
 
-function BoxEditor({ctx,initial,onClose,onSaved}:{ctx:MailContext;initial:Edit;onClose:()=>void;onSaved:()=>void}){
+function BoxEditor({ctx,title,initial,onClose,onSaved}:{ctx:MailContext;title:string;initial:Edit;onClose:()=>void;onSaved:(a:MailAccount)=>void}){
  const [e,setE]=useState<Edit>(initial),[busy,setBusy]=useState(false),[tested,setTested]=useState(''),[picked,setPicked]=useState(!!initial.id);
  const set=(p:Partial<Edit>)=>{setE(x=>({...x,...p}));setTested('')};
  const preset=(p:Provider,address=e.address):Partial<Edit>=>({provider:p,...serversFor(p,address),imapPort:PROVIDERS[p].imapPort,smtpPort:PROVIDERS[p].smtpPort,imapSecurity:'ssl'});
- const workspaces=ctx.admin?(Object.keys(MAIL_WORKSPACES) as MailWorkspace[]):ctx.workspaces;
- const owners=useMemo(()=>ctx.members.filter(m=>m.workspaces.length),[ctx.members]);
- // A person's own mailbox follows them to every section; only a shared one belongs to a section.
- const forOwner=(id:string):Partial<Edit>=>{const w=ctx.members.find(m=>m.id===id)?.workspaces||[];return {ownerId:id,workspace:!id||w.includes(e.workspace)?e.workspace:w[0]||e.workspace}};
+ const SHARED:MailWorkspace[]=['legal','secretary','collections','accounting','hr','archive'];
  const typeAddress=(address:string)=>{const same=!e.username||e.username===e.address,username=same?address:e.username;
   // The provider follows the address until it is chosen by hand; a server typed by hand is left alone.
   if(!picked)return set({address,username,...preset(providerOf(address),address)});
@@ -58,13 +66,15 @@ function BoxEditor({ctx,initial,onClose,onSaved}:{ctx:MailContext;initial:Edit;o
  const account=()=>({id:e.id||'',revision:e.revision||0,workspace:e.workspace,ownerId:e.ownerId,label:e.label||'',address:e.address.trim(),displayName:e.displayName||'',provider:e.provider,
   imapHost:(e.imapHost||'').trim(),imapPort:Number(e.imapPort)||993,imapSecurity:e.imapSecurity||'ssl',smtpHost:(e.smtpHost||'').trim(),smtpPort:Number(e.smtpPort)||465,username:(e.username||e.address).trim().replace(/^.*@.*$/,x=>e.provider==='custom'?x.toLowerCase():x),sentFolder:e.sentFolder||'',sinceDays:Number(e.sinceDays)||30,markSeen:e.markSeen!==false});
  const test=()=>{setBusy(true);mailFunction<{sentFolder:string}>('test',{account:account(),password:e.password}).then(r=>{setTested(r.sentFolder||'—');toast.success('نجح الاتصال')},fail).finally(()=>setBusy(false))};
- const save=()=>{setBusy(true);mailFunction<MailAccount>('save',{account:account(),password:e.password}).then(a=>{toast.success('حُفظ البريد؛ يبدأ جلب رسائل آخر '+(a.sinceDays||30)+' يوماً');void mailFunction('sync',{force:true,accountId:a.id}).then(()=>mailChanged()).catch(()=>{});onSaved()},fail).finally(()=>setBusy(false))};
+ const save=()=>{setBusy(true);mailFunction<MailAccount>('save',{account:account(),password:e.password}).then(a=>{toast.success('حُفظ البريد؛ يبدأ جلب رسائل آخر '+(a.sinceDays||30)+' يوماً');void mailFunction('sync',{force:true,accountId:a.id}).then(()=>mailChanged()).catch(()=>{});onSaved(a)},fail).finally(()=>setBusy(false))};
  const num=(label:string,value:number|undefined,on:(n:number)=>void)=><label className="field"><span>{label}</span><input dir="ltr" inputMode="numeric" value={value??''} onChange={x=>on(Number(x.target.value.replace(/\D/g,''))||0)}/></label>;
- return <EditorDialog title={e.id?'تعديل البريد':'ربط بريد'} description="يُختبر الاتصال بالخادم قبل الحفظ." busy={busy} onClose={onClose}>
+ return <section className="mail-message mail-setup" aria-label={title}>
+  <div><p className="asst-eyebrow">{title}</p><h3 className="asst-title">{e.address||'عنوان البريد وكلمة مروره'}</h3><p className="asst-note">يُختبر الاتصال بالخادم قبل الحفظ.</p></div>
+  <div className="asst-answer setup-card">
   <div className="form-grid">
-   {ctx.admin&&<OfficeSelect label="لمن هذا البريد" value={e.ownerId} onChange={v=>set(forOwner(v))} empty="مشترك لكل من في القسم" options={owners.map(m=>[m.id,'بريد '+m.name])}/>}
-   {ctx.admin&&!e.ownerId&&<OfficeSelect label="القسم" value={e.workspace} onChange={v=>set({workspace:v as MailWorkspace})} options={workspaces.map(w=>[w,MAIL_WORKSPACES[w]])}/>}
-   <label className="field"><span>عنوان البريد</span><input dir="ltr" aria-label="عنوان البريد" value={e.address} onChange={x=>typeAddress(x.target.value)} placeholder="secretary@example.com"/>{!!e.ownerId&&<small className="muted">يظهر في صفحة البريد في كل قسم {e.ownerId===ctx.me?'تعمل فيه':'يعمل فيه صاحبه'}.</small>}</label>
+   {ctx.admin&&<OfficeSelect label="لمن هذا البريد" value={e.ownerId} onChange={v=>set({ownerId:v})} empty="بريد مشترك" options={ctx.members.map(m=>[m.id,'بريد '+m.name])}/>}
+   {ctx.admin&&!e.ownerId&&<OfficeSelect label="لمن يُفتح" value={e.workspace} onChange={v=>set({workspace:v as MailWorkspace|''})} empty="من تضيفهم بعد الحفظ فقط" options={SHARED.map(w=>[w,'كل من في قسم '+MAIL_WORKSPACES[w]])}/>}
+   <label className="field"><span>عنوان البريد</span><input dir="ltr" aria-label="عنوان البريد" value={e.address} onChange={x=>typeAddress(x.target.value)} placeholder="secretary@example.com"/></label>
    <OfficeSelect label="مزود البريد" value={e.provider} onChange={v=>{setPicked(true);set(preset(v as Provider))}} options={(['custom',...(Object.keys(PROVIDERS) as Provider[]).filter(p=>p!=='custom')] as Provider[]).map(p=>[p,PROVIDERS[p].label])}/>
    <Field label="الاسم الظاهر للمستلم" value={e.displayName||''} onChange={v=>set({displayName:v})} placeholder="مثل: مكتب مواثيق — السكرتارية"/>
    <Field label="وصف داخلي" value={e.label||''} onChange={v=>set({label:v})} placeholder="اختياري"/>
@@ -76,29 +86,25 @@ function BoxEditor({ctx,initial,onClose,onSaved}:{ctx:MailContext;initial:Edit;o
    <label className="field"><span>خادم الوارد (IMAP)</span><input dir="ltr" value={e.imapHost||''} onChange={x=>{const h=/[/:]|^webmail\./i.test(x.target.value)?hostName(x.target.value):x.target.value;set({imapHost:h,...(e.provider==='custom'&&e.smtpHost===e.imapHost?{smtpHost:h}:{})})}}/></label>{num('منفذ الوارد',e.imapPort,n=>set({imapPort:n}))}
    <OfficeSelect label="تشفير الوارد" value={e.imapSecurity||'ssl'} onChange={v=>set({imapSecurity:v as 'ssl'|'starttls'})} options={[['ssl','SSL/TLS'],['starttls','STARTTLS']]}/>
    <label className="field"><span>خادم الإرسال (SMTP)، اتركه فارغاً للعرض فقط</span><input dir="ltr" value={e.smtpHost||''} onChange={x=>set({smtpHost:/[/:]|^webmail\./i.test(x.target.value)?hostName(x.target.value):x.target.value})}/></label>{num('منفذ الإرسال',e.smtpPort,n=>set({smtpPort:n}))}
-   {ctx.admin&&!!e.ownerId&&<OfficeSelect label="القسم الذي قد يُسمح لزملائه به" value={e.workspace} onChange={v=>set({workspace:v as MailWorkspace})} options={(ctx.members.find(m=>m.id===e.ownerId)?.workspaces||[e.workspace]).map(w=>[w,MAIL_WORKSPACES[w]])}/>}
    {num('جلب رسائل آخر (يوماً) عند الربط',e.sinceDays,n=>set({sinceDays:Math.min(365,Math.max(1,n))}))}</div></details>
   {tested&&<p className="notice ok" role="status">نجح الاتصال{tested!=='—'?` · مجلد الصادر: ${tested}`:' · لم يُعثر على مجلد الصادر، فيظهر الوارد فقط'}</p>}
   <Needs items={needs}/>
-  <div className="actions"><button className="btn" disabled={busy||needs.some(Boolean)} onClick={test}><Plug size={15}/> اختبار الاتصال</button><button className="btn primary" disabled={busy||needs.some(Boolean)} onClick={save}>{busy?'جارٍ الاتصال…':'حفظ'}</button><button className="btn" disabled={busy} onClick={onClose}>إلغاء</button></div>
- </EditorDialog>;
+  <div className="mail-actions"><button type="button" className="asst-open solid" disabled={busy||needs.some(Boolean)} onClick={save}>{busy?'جارٍ الاتصال…':'حفظ'}</button><button type="button" className="asst-open" disabled={busy||needs.some(Boolean)} onClick={test}><Plug size={14}/> اختبار الاتصال</button><button type="button" className="asst-open" disabled={busy} onClick={onClose}>إلغاء</button></div></div>
+ </section>;
 }
 
-function Visibility({ctx,initial,onChanged}:{ctx:MailContext;initial:MailWorkspace;onChanged:()=>void}){
- const [ws,setWs]=useState<MailWorkspace>(initial),[rows,setRows]=useState<MailVisibility[]>(ctx.visibility),[busy,setBusy]=useState('');
- const people=ctx.members.filter(m=>m.workspaces.includes(ws)&&m.id!==ctx.me);
- const personal=ctx.accounts.filter(a=>a.workspace===ws&&a.ownerId);
- const get=(userId:string)=>rows.find(r=>r.userId===userId&&r.workspace===ws)||{userId,workspace:ws,inbox:false,sent:false,send:false};
- const toggle=(userId:string,key:'inbox'|'sent'|'send')=>{const cur=get(userId),next={...cur,[key]:!cur[key]};setBusy(userId);
-  const put=(v:MailVisibility)=>setRows(r=>[...r.filter(x=>!(x.userId===userId&&x.workspace===ws)),v]);
-  put(next);mailRequest('set_visibility',next).then(onChanged,e=>{put(cur);fail(e)}).finally(()=>setBusy(''))};
- return <section className="mail-access">
-  <p className="muted"><ShieldCheck size={15}/> في كل قسم يرى كل من يدخله البريد المشترك وبريده الخاص. أما البريد الخاص بزملائه في القسم فلا يراه إلا من تسمح له هنا: الوارد والصادر كلٌّ على حدة، والرد والإرسال منه. مثال: موظف يغطي إجازة السكرتيرة يُمنح «الوارد» و«الإرسال» في قسم السكرتارية.</p>
-  <OfficeSelect label="القسم" value={ws} onChange={v=>setWs(v as MailWorkspace)} options={(Object.keys(MAIL_WORKSPACES) as MailWorkspace[]).map(w=>[w,MAIL_WORKSPACES[w]])}/>
-  <p className="muted">البريد الخاص في هذا القسم: {personal.length?personal.map(a=>`${a.ownerName} (${a.address})`).join('، '):'لا يوجد بعد'}</p>
-  {!people.length?<Empty title="لا يوجد موظفون في هذا القسم" text="امنح الموظفين صفحة القسم من «فريق المكتب» أولاً."/>:
-  <div className="table-wrap"><table className="office-table mail-access-table"><thead><tr><th>الموظف</th><th>يرى وارد زملائه</th><th>يرى صادر زملائه</th><th>يرد ويرسل من بريدهم</th></tr></thead>
-   <tbody>{people.map(p=>{const r=get(p.id);return <tr key={p.id}><td>{p.name} <small className="muted">@{p.username}</small></td>
-    {(['inbox','sent','send'] as const).map(k=><td key={k}><label className="check"><input type="checkbox" checked={r[k]} aria-busy={busy===p.id} aria-label={`${p.name}: ${k==='inbox'?'الوارد':k==='sent'?'الصادر':'الإرسال'}`} onChange={()=>toggle(p.id,k)}/> {r[k]?'مسموح':'لا'}</label></td>)}</tr>})}</tbody></table></div>}
+/** Who reads a mailbox's incoming mail besides its owner (owner, 23 December 2026: «add people into the same email to read the
+ * incoming ones»). They read it in their own mail window; they do not answer from it, see what it sent, or mark it read. */
+function Readers({box,ctx,onSaved}:{box:MailAccount;ctx:MailContext;onSaved:()=>void}){
+ const [picked,setPicked]=useState<string[]>(box.members||[]),[q,setQ]=useState(''),[busy,setBusy]=useState(false);
+ const term=normalizeSearch(q.trim()),people=ctx.members.filter(m=>m.id!==box.ownerId),shown=people.filter(m=>!term||normalizeSearch(m.name+' '+m.username).includes(term));
+ const was=box.members||[],changed=was.length!==picked.length||was.some(x=>!picked.includes(x));
+ const save=()=>{setBusy(true);mailRequest('set_members',{id:box.id,users:picked}).then(()=>{toast.success(picked.length?'حُفظ. يظهر الوارد في نافذة البريد عند من اخترتهم.':'حُفظ. لا يقرأ هذا البريد أحد غير صاحبه.');onSaved()},fail).finally(()=>setBusy(false))};
+ return <section className="asst-answer setup-card" aria-label="من يقرأ وارد هذا البريد">
+  <h4>من يقرأ وارد هذا البريد</h4><p className="asst-note">يظهر الوارد في نافذة البريد عند من تختارهم. لا يرون الصادر ولا يرسلون منه، وقراءتهم لا تجعل الرسالة مقروءة عند صاحبها.</p>
+  {!!box.handedTo?.length&&<p className="asst-note">مفتوح الآن مع تسليم العمل: {box.handedTo.map(h=>h.name+(h.ends?' حتى '+formatDate(h.ends):'')).join('، ')}.</p>}
+  <label className="setup-find"><Search size={14} aria-hidden/><input value={q} onChange={e=>setQ(e.target.value)} aria-label="بحث عن موظف" placeholder="ابحث باسم الموظف"/></label>
+  <div className="people-pick" role="group" aria-label="الموظفون">{shown.map(p=><label key={p.id}><input type="checkbox" checked={picked.includes(p.id)} onChange={e=>setPicked(x=>e.target.checked?[...x,p.id]:x.filter(y=>y!==p.id))}/><span className="chat-avatar" aria-hidden>{initialOf(p.name)}</span><b>{p.name}</b></label>)}{!shown.length&&<p className="asst-note">لا يوجد موظف بهذا الاسم.</p>}</div>
+  <div className="mail-actions"><button type="button" className="asst-open solid" disabled={busy||!changed} onClick={save}>{busy?'جارٍ الحفظ…':picked.length?`حفظ (${picked.length})`:'حفظ'}</button></div>
  </section>;
 }

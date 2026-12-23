@@ -1,6 +1,7 @@
-// Synthetic end-to-end test of section mail in the browser: the administrator connects the secretary's mailbox (tested against a
-// fake IMAP/SMTP server), mail arrives and is announced by the mail icon, a reply goes out, and the stand-in secretary sees the
-// secretary's mail only after being allowed. Run the Pages dev server on 127.0.0.1:4175 first; run with --experimental-strip-types.
+// Synthetic end-to-end test of the mail window in the browser: opened from the envelope anywhere, it holds the person's own mail.
+// The administrator connects the secretary's mailbox (tested against a fake IMAP/SMTP server), mail arrives and is announced by
+// the envelope, a reply goes out, a colleague added to it reads the incoming mail only, and one who takes her work over with the
+// mail option answers from it until the handover ends. Run the Pages dev server on 127.0.0.1:4175 first; run with --experimental-strip-types.
 // Needs postal-mime (installed, or MAIL_TEST_MODULES) and Playwright (PLAYWRIGHT_MODULES_PATH).
 import {supportFilterSelects} from './filter-select-helper.mjs';
 import assert from 'node:assert/strict';
@@ -72,14 +73,15 @@ try{
  const {page}=await open('ui_owner');
  // The mail icon is in the workspace chooser too (owner, 23 December 2026).
  await page.locator('.chooser-account').getByRole('button',{name:'البريد',exact:true}).waitFor();await screen(page,'mail-chooser');
- await click(page,'فتح السكرتارية');
- await page.getByRole('button',{name:/^البريد/}).first().waitFor();await page.getByRole('group',{name:'صفحات المساحة'}).getByRole('button',{name:/البريد/}).click();
- await page.getByRole('heading',{name:'لا يوجد بريد مرتبط بهذا القسم'}).waitFor();
- await click(page,'إعدادات البريد');await click(page,'ربط بريد');
- {const d=page.getByRole('dialog',{name:'ربط بريد'});
+ // It opens the mail at once, over the chooser, with no section to choose (owner, 23 December 2026: «open like the chat one»).
+ await page.locator('.chooser-account').getByRole('button',{name:'البريد',exact:true}).click();
+ await page.getByRole('heading',{name:'لم يُربط بريدك بعد'}).waitFor();await screen(page,'mail-empty');
+ // The setup is a page of the same window (owner, 23 December 2026: «in the chat not a separate window»); with no mailbox yet it opens on connecting one.
+ await click(page,'إعدادات البريد');
+ {const d=page.getByRole('region',{name:'ربط بريد'});await d.waitFor();assert.equal(await page.getByRole('dialog').count(),0,'No window over the mail');
   await d.getByLabel('لمن هذا البريد',{exact:true}).selectOption({label:'بريد أمل'});
   // The address is enough (owner, 23 December 2026: «why must I tell what branch?»): no section, and the servers filled in.
-  assert.equal(await d.getByLabel('القسم',{exact:true}).count(),0,'A personal mailbox asks for no section');
+  assert.equal(await d.getByLabel('لمن يُفتح',{exact:true}).count(),0,'A personal mailbox asks for no section');
   const address=d.getByLabel('عنوان البريد',{exact:true}),provider=d.getByLabel('مزود البريد',{exact:true}),imap=d.getByLabel('خادم الوارد (IMAP)',{exact:true}),smtp=d.getByLabel('خادم الإرسال (SMTP)، اتركه فارغاً للعرض فقط',{exact:true});
   await address.fill('someone@gmail.com');assert.equal(await provider.inputValue(),'gmail');
   await address.fill('amal@example.test');assert.equal(await provider.inputValue(),'custom');assert.equal(await imap.inputValue(),'mail.example.test');assert.equal(await smtp.inputValue(),'mail.example.test');
@@ -96,23 +98,30 @@ try{
   await d.getByLabel('كلمة مرور البريد',{exact:true}).fill('synthetic-app-pass');
   await d.getByRole('button',{name:'اختبار الاتصال',exact:true}).click();await d.getByText('نجح الاتصال · مجلد الصادر: Sent Items').waitFor();
   await screen(page,'mail-connect');await d.getByRole('button',{name:'حفظ',exact:true}).click();await d.waitFor({state:'detached'});}
- await page.getByRole('dialog',{name:'إعدادات البريد'}).locator('.mail-boxes').getByText('amal@example.test').waitFor();
- await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'detached'});
+ await page.getByRole('region',{name:'amal@example.test'}).waitFor();await screen(page,'mail-boxes-admin');await click(page,'رجوع إلى البريد');
  // Existing mail is fetched as already read; new mail is announced by the mail icon.
+ // Her mail is not mixed into the administrator's own window: it is chosen.
+ await page.getByRole('heading',{name:'لم يُربط بريدك بعد'}).waitFor();
+ await page.locator('.mailroom-find').getByLabel('البريد',{exact:true}).selectOption({label:'amal@example.test'});
  await page.locator('.mail-row').filter({hasText:'إعلان بموعد جلسة'}).waitFor();
  assert.equal(await page.locator('.mail-row.unread').count(),0,'Mail already in the mailbox is not counted as new');
  fake.add('INBOX',buildMessage({from:{name:'الموكل',address:'client@example.test'},to:[{address:'amal@example.test'}],subject:'استفسار عن القضية',text:'متى الجلسة القادمة؟',html:'<p dir="rtl">متى <b>الجلسة</b> القادمة؟</p><img src="https://tracker.example/p.png">',messageId:'<new-1@example.test>'}));
  await click(page,'جلب البريد');
- await page.getByRole('button',{name:'البريد: 1 غير مقروءة',exact:true}).waitFor();
  await page.locator('.mail-row.unread').filter({hasText:'استفسار عن القضية'}).waitFor();await screen(page,'mail-list');
  await click(page,'إغلاق البريد');await page.locator('.mailroom').waitFor({state:'detached'});
- await page.getByRole('button',{name:'البريد: 1 غير مقروءة',exact:true}).click();
- await page.locator('.mail-panel').getByRole('button',{name:/استفسار عن القضية/}).click();
+ await page.locator('.workspace-chooser').waitFor();
+ // Her own envelope announces it, in the case workspace or any other, and opens her window.
+ const {page:hers,context:hersCtx}=await open('amal');
+ await hers.getByRole('button',{name:'البريد: 1 غير مقروءة',exact:true}).click();
+ await hers.locator('.mail-row.unread').filter({hasText:'استفسار عن القضية'}).waitFor();await screen(hers,'mail-own');
+ assert.equal(await hers.getByRole('group',{name:'صفحات المساحة'}).getByRole('button',{name:/البريد/}).count(),0,'No mail tab inside a section');
+ await page.locator('.chooser-account').getByRole('button',{name:'البريد',exact:true}).click();
+ await page.locator('.mailroom-find').getByLabel('البريد',{exact:true}).selectOption({label:'amal@example.test'});
+ await page.locator('.mail-row').filter({hasText:'استفسار عن القضية'}).click();
  const reader=page.locator('.mail-message');await reader.getByRole('heading',{name:'استفسار عن القضية'}).waitFor();
  assert.match(await reader.locator('iframe.mail-frame').getAttribute('srcdoc'),/img-src data:;/,'Outside pictures are blocked until asked for');
  await reader.getByRole('button',{name:'عرض الصور الخارجية',exact:true}).click();
  assert.match(await reader.locator('iframe.mail-frame').getAttribute('srcdoc'),/img-src data: https:/);
- await page.getByLabel('البريد',{exact:true}).waitFor();
  await reader.getByText(/قرأها: المسؤول/).waitFor();await screen(page,'mail-reading');
  // Reply from the secretary's address.
  await reader.getByRole('button',{name:'رد',exact:true}).click();
@@ -121,8 +130,10 @@ try{
   const body=d.locator('textarea.mail-body');await body.fill('الجلسة الأحد القادم.\n\nالمسؤول');await screen(page,'mail-reply');
   await d.getByRole('button',{name:'إرسال',exact:true}).click();await d.waitFor({state:'detached'});}
  await page.getByText('أُرسلت الرسالة').waitFor();
- // The message opened in the app is marked read on the server at the next fetch.
- assert.equal(fake.folders.INBOX.msgs.find(x=>x.uid===2).seen,false,'Not before the next fetch');
+ // Opened by the administrator, it stays unread in her own mailbox; opened by her, it is read there at the next fetch.
+ await click(page,'جلب البريد');await page.waitForTimeout(1500);
+ assert.equal(fake.folders.INBOX.msgs.find(x=>x.uid===2).seen,false,'The administrator\'s look does not mark her mail');
+ await hers.locator('.mail-row').filter({hasText:'استفسار عن القضية'}).click();await hers.locator('.mail-message').getByText(/قرأها:.*أمل/).waitFor();
  await click(page,'جلب البريد');
  for(let i=0;i<50&&!fake.folders.INBOX.msgs.find(x=>x.uid===2).seen;i++)await new Promise(r=>setTimeout(r,200));
  assert.equal(fake.folders.INBOX.msgs.find(x=>x.uid===2).seen,true,'Opened in the app, read on the server');
@@ -131,34 +142,44 @@ try{
  assert.equal((await PostalMime.parse(fake.smtpSent[0].raw)).from.name,'مكتب مواثيق — السكرتارية');
  await reader.getByText(/رد عليها المسؤول/).waitFor();
  await page.getByRole('group',{name:'المجلد'}).getByRole('button',{name:'الصادر',exact:true}).click();await page.locator('.mail-row').filter({hasText:'رد: استفسار عن القضية'}).waitFor();
- // The stand-in sees the secretary's mail only once allowed.
+ // She adds a colleague to her mailbox: the colleague reads the incoming mail, and only that.
  const {page:temp,context:tempCtx}=await open('badr');
- // A single-workspace account opens it directly.
- await temp.getByRole('group',{name:'صفحات المساحة'}).getByRole('button',{name:/البريد/}).click();
- await temp.getByRole('heading',{name:'لا يوجد بريد مرتبط بهذا القسم'}).waitFor();
- await click(page,'إعدادات البريد');await click(page,'من يرى بريد من');
- {const d=page.getByRole('dialog',{name:'إعدادات البريد'});await d.getByLabel('بدر: الوارد',{exact:true}).check();await d.getByLabel('بدر: الإرسال',{exact:true}).check();
-  await d.getByLabel('بدر: الإرسال',{exact:true}).isChecked();await screen(page,'mail-access');}
- await page.keyboard.press('Escape');
- await temp.reload();
- await temp.getByRole('group',{name:'صفحات المساحة'}).getByRole('button',{name:/البريد/}).click();
- await temp.locator('.mail-row').filter({hasText:'استفسار عن القضية'}).click();
- await temp.locator('.mail-message').getByRole('button',{name:'رد',exact:true}).waitFor();
- await temp.getByRole('group',{name:'المجلد'}).getByRole('button',{name:'الصادر',exact:true}).click();
- await temp.getByText('لا توجد رسائل').waitFor();
+ const envelope=p=>p.locator('.mail-trigger').click();
+ await envelope(temp);await temp.getByRole('heading',{name:'لم يُربط بريدك بعد'}).waitFor();await click(temp,'إغلاق البريد');
+ await click(hers,'بريدي');
+ {const d=hers.getByRole('region',{name:'من يقرأ وارد هذا البريد'});await d.getByLabel('بحث عن موظف',{exact:true}).fill('بدر');await d.getByRole('checkbox',{name:'بدر',exact:true}).check();
+  await d.getByLabel('بحث عن موظف',{exact:true}).fill('');await screen(hers,'mail-readers');await d.getByRole('button',{name:'حفظ (1)',exact:true}).click();}
+ await hers.locator('.mail-list .mail-tags i').filter({hasText:'1'}).waitFor();assert.equal(await hers.getByRole('dialog').count(),0);await click(hers,'رجوع إلى البريد');
+ await temp.reload();await envelope(temp);await temp.locator('.mail-row').filter({hasText:'استفسار عن القضية'}).click();
+ await temp.locator('.mail-message').getByRole('heading',{name:'استفسار عن القضية'}).waitFor();
+ assert.equal(await temp.locator('.mail-message').getByRole('button',{name:'رد',exact:true}).count(),0,'A reader does not answer from it');await screen(temp,'mail-reader');
+ // She goes on leave and hands her work over with the mail; it opens fully once the colleague accepts, and closes with the handover.
+ await click(hers,'إغلاق البريد');await click(hers,'تسليم العمل لزميل');
+ {const d=hers.getByRole('dialog',{name:'تسليم العمل لزميل'});await d.getByLabel('الزميل المستلم').selectOption({label:'بدر'});
+  const mail=d.getByRole('checkbox',{name:/افتح له بريدي أيضاً/});assert.equal(await mail.isChecked(),false,'The mail goes only when asked');await mail.check();await screen(hers,'mail-handover');
+  await d.getByRole('button',{name:'إرسال للزميل ليؤكد'}).click();await d.getByText('مع البريد',{exact:true}).waitFor();}
+ await temp.reload();await temp.getByRole('button',{name:/^تسليم العمل لزميل: 1/}).click();
+ {const d=temp.getByRole('dialog',{name:'تسليم العمل لزميل'});await d.getByText('مع البريد',{exact:true}).waitFor();await screen(temp,'mail-handover-answer');await d.getByRole('button',{name:'استلام',exact:true}).click();await d.getByText('قائم الآن').waitFor();}
+ await temp.reload();await envelope(temp);
+ await temp.locator('.mail-row').filter({hasText:'استفسار عن القضية'}).click();await temp.locator('.mail-message').getByRole('button',{name:'رد',exact:true}).waitFor();
+ await temp.getByRole('group',{name:'المجلد'}).getByRole('button',{name:'الصادر',exact:true}).click();await temp.locator('.mail-row').filter({hasText:'رد: استفسار عن القضية'}).waitFor();
  await screen(temp,'mail-stand-in');
+ await hers.getByRole('dialog',{name:'تسليم العمل لزميل'}).getByRole('button',{name:'إنهاء',exact:true}).click();await hers.getByRole('dialog',{name:'تسليم العمل لزميل'}).getByText('انتهى').waitFor();
+ await temp.reload();await envelope(temp);await temp.locator('.mail-row').filter({hasText:'استفسار عن القضية'}).click();await temp.locator('.mail-message').getByRole('heading',{name:'استفسار عن القضية'}).waitFor();
+ assert.equal(await temp.locator('.mail-message').getByRole('button',{name:'رد',exact:true}).count(),0,'Back to reading only once the handover ends');
  // Phone width: list then message, no sideways scrolling.
  await page.setViewportSize({width:390,height:844});
  // An open message takes the whole width on a phone; closing it shows the list again.
  if(await page.locator('.mail-message').count())await page.getByRole('button',{name:'إغلاق الرسالة',exact:true}).click();
  await page.getByRole('group',{name:'المجلد'}).getByRole('button',{name:'الوارد',exact:true}).click();
  await screen(page,'mail-mobile-list');await page.locator('.mail-row').first().click();await page.locator('.mail-message').waitFor();await screen(page,'mail-mobile');
+ await click(page,'إغلاق الرسالة');await click(page,'إعدادات البريد');await screen(page,'mail-mobile-boxes');await page.locator('.mail-row').first().click();await page.getByRole('region',{name:'amal@example.test'}).waitFor();await screen(page,'mail-mobile-setup');await click(page,'رجوع إلى الصناديق');await click(page,'رجوع إلى البريد');
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true,'Mail fits a phone');
- await tempCtx.close();
- // From the chooser, the icon opens the section that has the mail.
- await page.setViewportSize({width:1440,height:1000});await page.evaluate(k=>sessionStorage.removeItem(k),'mawatheeq.workspace.v1');await page.reload();
- if(await page.locator('.chooser-account').count()===0)await page.locator('.chooser-account').waitFor();
- await page.locator('.chooser-account').getByRole('button',{name:/^البريد/}).click();await page.locator('.mail-panel').getByRole('button',{name:/بريد السكرتارية/}).click();await page.locator('.mailroom .mail-row').first().waitFor();
+ await tempCtx.close();await hersCtx.close();
+ // The same window over a workspace, and the case workspace's page list opens it too, leaving its page underneath.
+ await page.setViewportSize({width:1440,height:1000});await click(page,'إغلاق البريد');await click(page,'فتح القضايا');
+ await page.locator('.mail-trigger').click();await page.locator('.mailroom').waitFor();await screen(page,'mail-over-cases');await click(page,'إغلاق البريد');await page.locator('.mailroom').waitFor({state:'detached'});
+ await page.locator('[data-sidebar=sidebar]').getByRole('button',{name:/^البريد/}).click();await page.locator('.mailroom').waitFor();
  assert.deepEqual(errors,[]);
- console.log('Passed mail UI: connecting a mailbox with a connection test (wrong password and blocked port explained), first fetch as read, new mail on the mail icon and in the list, outside pictures blocked until asked, opened mail marked read on the server, reply from the section address recorded as answered, stand-in sees the secretary\'s mail only once allowed (incoming but not outgoing), phone layout, no runtime errors.');
+ console.log('Passed mail UI: connecting a mailbox with a connection test (wrong password and blocked port explained), first fetch as read, the mail window opened from the envelope over the chooser and any workspace, her mail on her own envelope and chosen by the administrator without marking it read, outside pictures blocked until asked, reply recorded as answered, a colleague added to read the incoming mail only, the mail handed over with the work until it ends, phone layout, no runtime errors.');
 }finally{await browser.close();fake.close()}

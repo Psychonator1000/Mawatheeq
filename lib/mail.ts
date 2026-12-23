@@ -9,13 +9,19 @@ import { toolOff } from './view-map';
 export type MailWorkspace = WorkspaceId;
 export type MailRight = 'inbox' | 'sent' | 'send';
 export type MailAccount = {
-  id: string; workspace: MailWorkspace; ownerId: string; ownerName: string; label: string; address: string; displayName: string;
-  provider: Provider; active: boolean; canSend: boolean; markSeen: boolean; lastSyncAt: string | null; lastError: string; lastErrorAt: string | null; revision: number; rights: MailRight[];
+  id: string; workspace: MailWorkspace | ''; ownerId: string; ownerName: string; label: string; address: string; displayName: string;
+  provider: Provider; active: boolean; canSend: boolean; markSeen: boolean; lastSyncAt: string | null; lastError: string; lastErrorAt: string | null; revision: number; rights: MailRight[]; via: MailVia;
   imapHost?: string; imapPort?: number; imapSecurity?: 'ssl' | 'starttls'; smtpHost?: string; smtpPort?: number; username?: string; sentFolder?: string; sinceDays?: number;
+  /** For its owner and the administrator: who was added to read it, and who has it with a handover now. */
+  members?: string[]; handedTo?: { name: string; ends: string | null }[];
 };
-export type MailPerson = { id: string; name: string; username: string; workspaces: MailWorkspace[] };
-export type MailVisibility = { userId: string; workspace: MailWorkspace; inbox: boolean; sent: boolean; send: boolean };
-export type MailContext = { me: string; admin: boolean; workspaces: MailWorkspace[]; accounts: MailAccount[]; members: MailPerson[]; visibility: MailVisibility[] };
+/** Why a mailbox opens for this person; «admin» is a colleague's, which only the office's owner may choose to read. */
+export type MailVia = '' | 'own' | 'handover' | 'shared' | 'member' | 'admin';
+export const VIA_HINT: Record<MailVia, string> = { '': '', own: 'بريدي', handover: 'مسلَّم إليّ', shared: 'مشترك', member: 'أقرأ وارده', admin: 'بريد موظف' };
+/** Mailboxes in this person's own window: all but the colleagues' ones the office's owner may look into. */
+export const inWindow = (a: MailAccount) => a.rights.length > 0 && a.via !== 'admin';
+export type MailPerson = { id: string; name: string; username: string };
+export type MailContext = { me: string; admin: boolean; on: boolean; accounts: MailAccount[]; members: MailPerson[] };
 export type MailAddress = { name?: string; address: string };
 export type MailSummary = {
   id: string; accountId: string; folder: 'inbox' | 'sent'; fromName: string; fromAddr: string; to: MailAddress[]; subject: string; sentAt: string; snippet: string;
@@ -23,9 +29,9 @@ export type MailSummary = {
 };
 export type MailMessage = MailSummary & {
   cc: MailAddress[]; replyTo: string; messageId: string; inReplyTo: string; text: string; html: string; note: string; canSend: boolean;
-  attachmentList: { name: string; size: number; mime: string; path: string }[]; readBy: { name: string; at: string }[];
+  attachmentList: { name: string; size: number; mime: string; path: string }[]; readBy: { name: string; at: string }[]; people: { id: string; name: string }[];
 };
-export type MailCounts = { total: number; byWorkspace: Partial<Record<MailWorkspace, number>>; latest: { id: string; workspace: MailWorkspace; accountId: string; fromName: string; fromAddr: string; subject: string; sentAt: string }[]; errors: { id: string; address: string; error: string }[] };
+export type MailCounts = { total: number; latest: { id: string; accountId: string; fromName: string; fromAddr: string; subject: string; sentAt: string }[]; errors: { id: string; address: string; error: string }[] };
 
 export const MAIL_WORKSPACES: Record<MailWorkspace, string> = { legal: 'القضايا', secretary: 'السكرتارية', collections: 'التحصيل', accounting: 'المحاسبة', hr: 'الموارد البشرية', archive: 'الأرشيف', files: 'الملفات', reception: 'الاستقبال' };
 
@@ -62,25 +68,10 @@ export const hostName = (v: string) => v.trim().toLowerCase().replace(/^[a-z]+:\
 const MAIL_EVENT = 'mawatheeq-mail-changed';
 import { OPEN_MAIL_EVENT } from './open-record';
 export { OPEN_MAIL_EVENT };
-const pendingKey = 'mawatheeq.mail-open';
 export const mailChanged = () => window.dispatchEvent(new Event(MAIL_EVENT));
 export function onMailChanged(fn: () => void) { window.addEventListener(MAIL_EVENT, fn); return () => window.removeEventListener(MAIL_EVENT, fn); }
-/** Asks the hub to show a workspace's mail page (switching workspace if needed), optionally with one message open. */
-export function openMail(workspace: MailWorkspace, id = '') {
-  try { sessionStorage.setItem(pendingKey, JSON.stringify({ workspace, id })); } catch { /* the event still carries it */ }
-  window.dispatchEvent(new CustomEvent(OPEN_MAIL_EVENT, { detail: { workspace, id } }));
-}
-/** Read without removing it: a page still being prepared may be drawn more than once before it shows. */
-export function peekPendingMail(workspace: MailWorkspace): { id: string } | null {
-  try { const p = JSON.parse(sessionStorage.getItem(pendingKey) || 'null'); return p?.workspace === workspace ? { id: p.id || '' } : null; } catch { return null; }
-}
-export function takePendingMail(workspace: MailWorkspace): { id: string } | null {
-  try {
-    const p = JSON.parse(sessionStorage.getItem(pendingKey) || 'null');
-    if (p?.workspace !== workspace) return null;
-    sessionStorage.removeItem(pendingKey); return { id: p.id || '' };
-  } catch { return null; }
-}
+/** Opens the mail window over the page that is showing (the envelope in its header holds it), optionally with one message open. */
+export function openMail(id = '') { window.dispatchEvent(new CustomEvent(OPEN_MAIL_EVENT, { detail: { id } })); }
 
 let available: Promise<boolean> | null = null, notInstalled = false;
 /** Mail appears once its migration is applied; until then nothing about it shows. */
@@ -170,7 +161,7 @@ export function framedHtml(html: string, images: boolean) {
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><base target="_blank"><style>body{font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:1.6;margin:12px;color:#222;background:#fff;word-wrap:break-word}img{max-width:100%;height:auto}</style></head><body>${body}</body></html>`;
 }
 
-// One poller per window, shared by the bell and the page tabs: fetch mail every two minutes while someone uses the window (and on returning to it), then read the counts.
+// One poller per window, shared by the envelope and the case workspace's list of pages: fetch mail every two minutes while someone uses the window (and on returning to it), then read the counts.
 let counts: MailCounts | null = null, timer = 0, stopChange: (() => void) | null = null;
 const subscribers = new Set<(c: MailCounts | null) => void>();
 async function readCounts() { try { counts = await mailRequest<MailCounts>('counts'); subscribers.forEach(fn => fn(counts)); } catch { /* keep the last counts */ } }
