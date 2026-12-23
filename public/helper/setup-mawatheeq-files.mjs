@@ -168,17 +168,31 @@ function listener() {
   for (const line of out.split(/\r?\n/)) { const m = line.trim().split(/\s+/); if (m.length >= 5 && m[1] === '127.0.0.1:' + PORT && /LISTEN/i.test(m[3])) return m[4]; }
   return '';
 }
-/** Stops a copy of the program already running (a task from before, or the black window of start-mawatheeq-files.bat). */
+/** The version of the program's file in its folder (its own `VERSION` line). */
+const installedVersion = () => { try { return fs.readFileSync(path.join(HOME, 'mawatheeq-files.mjs'), 'utf8').match(/export const VERSION = '([^']+)'/)?.[1] || ''; } catch { return ''; } };
+/**
+ * Stops a copy of the program already running, so the new files are the ones that run. A copy installed before is
+ * started again by its own hidden runner within seconds, from the files just put in place: that is the update done, not
+ * a copy to close (owner, 23 December 2026: asked to close a black window that did not exist, «where??»). Only a copy
+ * that comes back at another version (start-mawatheeq-files.bat left open, in another folder) is asked about.
+ */
+export async function replaceRunning({ want, listener, kill, status, ask, wait = sleep }) {
+  for (let round = 0; round < 3; round++) {
+    await wait(1500);
+    const pid = listener(); if (!pid) return 'stopped';
+    kill(pid);
+    await wait(8000);
+    if (!listener()) return 'stopped';
+    let now = null;
+    for (let i = 0; i < 5 && !now; i++) { now = await status().catch(() => null); if (!now) await wait(1000); }
+    if (want && now?.version === want) return 'updated';
+    await ask('An older copy of Mawatheeq Files is still running. If a black window named start-mawatheeq-files is open, close it; if there is none, restart this PC and run this again. Then press Enter here. ');
+  }
+  return 'running';
+}
 async function stopRunning() {
   if (taskExists()) run('schtasks', ['/end', '/tn', TASK]);
-  for (let round = 0; round < 3; round++) {
-    await sleep(1500);
-    const pid = listener(); if (!pid) return;
-    run('taskkill', ['/pid', pid, '/f', '/t']);
-    await sleep(7000);
-    if (!listener()) return;
-    await ask('Mawatheeq Files is still running in another window (start-mawatheeq-files.bat). Close that black window, then press Enter here. ');
-  }
+  return replaceRunning({ want: installedVersion(), listener, kill: pid => run('taskkill', ['/pid', pid, '/f', '/t']), status, ask });
 }
 
 async function install() {
