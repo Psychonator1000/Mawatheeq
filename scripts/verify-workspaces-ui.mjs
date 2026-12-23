@@ -366,6 +366,47 @@ try{
  await page.getByRole('button',{name:/^الملفات/}).click();await page.locator('.archive-table').waitFor();assert.equal(await page.locator('.archive-missing').count(),0,'No case is left without a paper file');
  {const papers=(await dept('archive','records_page')).filter(r=>r.kind==='file'),cases=await rpc('mawatheeq_local_request',[login.token,'cases_page','{"offset":0}']);
   assert.ok(cases.every(c=>papers.some(r=>r.payload.number==='ARC-'+(c.payload?.code||c.code))),'One paper file per case');assert.ok(papers.some(r=>r.payload.number==='ARC-TEST-0'&&r.caseId==='ui-case-0'),'Numbered from the office code');}
+ // The archive works alone (owner, 23 December 2026): a day's sittings fill the sheet, a wrong number is corrected on its line,
+ // the hand-out is recorded without the recipient pressing, and the file comes back in one press. Shelves carry their month.
+ {const today=await page.evaluate(()=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kuwait'}).format(new Date());return p}),ownerId=(await dept('archive','people')).find(p=>p.username==='ui_owner').id,hearing=crypto.randomUUID();
+  const saved=await rpc('mawatheeq_office_request',[login.token,'save_work',JSON.stringify({item:{id:hearing,revision:0,caseId:'ui-case-0',title:'جلسة تجريبية',kind:'hearing',dueDate:today,dueTime:'09:30',assigneeId:ownerId,priority:'normal',status:'open',location:'قاعة 5',notes:'',completionNote:''}})]);
+  // A shelf for this month's sittings.
+  await page.getByRole('button',{name:/^خريطة الحفظ/}).click();await click('مكان حفظ جديد');
+  {const dlg=page.getByRole('dialog',{name:'مكان حفظ جديد'});await dlg.getByLabel('رمز المكان',{exact:true}).fill('S-1');await dlg.getByLabel('الغرفة',{exact:true}).fill('غرفة الأرشيف');await dlg.getByLabel('الخزانة',{exact:true}).fill('S');await dlg.getByLabel('الدرج أو الرف',{exact:true}).fill('رف 1');
+   await dlg.getByRole('button',{name:'جلسات بتاريخها'}).click();await dlg.locator('.shelf-name').getByText(/^جلسات /).waitFor();await screen('shelf-new');await dlg.getByRole('button',{name:'حفظ المكان'}).click();await dlg.waitFor({state:'detached'});}
+  await page.locator('.map-slot.dated .map-slot-period').getByText(/^جلسات /).waitFor();
+  // Searching by the sitting's date lights the shelf and lists the file; the shelf offers it and takes it.
+  await page.getByRole('button',{name:/^ابحث بتاريخ الجلسة/}).click();await page.locator('.date-popover').getByRole('button',{name:'اليوم',exact:true}).click();
+  await page.locator('.map-dayfiles').getByText('ARC-TEST-0').waitFor();await page.locator('.map-slot.day').waitFor();await page.locator('.map-slot.dated').click();
+  await page.getByRole('button',{name:'وضع ARC-TEST-0 هنا'}).waitFor();await screen('shelf-map');await page.getByRole('button',{name:'وضع ARC-TEST-0 هنا'}).click();await page.getByText(/وُضع ARC-TEST-0 في S-1/).first().waitFor();
+  await page.locator('.map-slot.dated .map-slot-count').getByText('1',{exact:true}).waitFor();
+  // The sheet: a wrong number first, corrected in place; its shelf and sitting fill in by themselves.
+  await page.getByRole('button',{name:/^كشف التسليم/}).click();await page.getByLabel('رقم الأرشيف أو كود القضية',{exact:true}).fill('ARC-TEST-1');await page.keyboard.press('Enter');
+  await page.getByLabel('غرض ARC-TEST-1',{exact:true}).fill('تجربة الغرض');await page.getByRole('button',{name:'تصحيح ARC-TEST-1'}).click();await page.getByLabel('الرقم الصحيح بدلاً من ARC-TEST-1').fill('TEST-0');await page.keyboard.press('Enter');
+  await page.getByLabel('غرض ARC-TEST-0',{exact:true}).waitFor();assert.equal(await page.getByLabel('غرض ARC-TEST-0',{exact:true}).inputValue(),'تجربة الغرض','A corrected line keeps its purpose');
+  assert.equal(await page.getByRole('group',{name:'مصدر ARC-TEST-0'}).getByRole('button',{name:'رف الجلسات'}).getAttribute('aria-pressed'),'true','The shelf it is kept on is filled in');
+  await page.getByRole('button',{name:'حذف ARC-TEST-0 من الكشف'}).click();
+  await page.locator('.dispatch-day').getByRole('button',{name:'إضافة ARC-TEST-0'}).click();assert.equal(await page.getByLabel('غرض ARC-TEST-0',{exact:true}).inputValue(),'حضور جلسة');
+  assert.equal(await page.getByLabel('مستلم ARC-TEST-0',{exact:true}).inputValue(),ownerId,'The sitting goes to who attends it');await screen('dispatch-sittings');
+  await page.getByRole('button',{name:/^سلّمتها بنفسي \(1\)/}).click();await page.getByText(/سُجّل تسليم كشف/).waitFor();
+  const out=(await dept('archive','records_page')).filter(r=>r.kind==='movement'&&r.payload.sittingDate===today);assert.equal(out.length,1);
+  assert.deepEqual([out[0].payload.receipt,out[0].payload.fromShelf,!!out[0].payload.receivedBy],['received','sittings',true],'Recorded as handed over, by the archive');
+  await page.getByRole('button',{name:/^العهدة/}).click();await page.locator('.custody-lines').getByText(/من رف الجلسات/).waitFor();await screen('custody-alone');
+  await page.locator('.custody-lines li').filter({hasText:'ARC-TEST-0'}).getByRole('button',{name:'عاد الملف'}).click();await page.getByText('ARC-TEST-0 عاد إلى الأرشيف').first().waitFor();
+  // Sent the usual way, then confirmed by the archive instead of its recipient.
+  await page.getByRole('button',{name:/^كشف التسليم/}).click();await page.locator('.dispatch-day').getByRole('button',{name:'إضافة ARC-TEST-0'}).click();await page.getByRole('button',{name:/^إرسال وإشعار المستلمين \(1\)/}).click();await page.getByText(/أُرسل كشف/).waitFor();
+  await page.getByRole('button',{name:/^العهدة/}).click();const row=page.locator('.custody-lines li').filter({hasText:'ARC-TEST-0'});await row.getByRole('button',{name:'سلّمته'}).click();await page.getByText(/سُجّل تسليم ARC-TEST-0/).first().waitFor();await row.getByRole('button',{name:'سلّمته'}).waitFor({state:'detached'});
+  await row.getByRole('button',{name:'عاد الملف'}).click();await row.waitFor({state:'detached'});
+  // The month is over: the shelf takes the next one, and the file with no sitting in it leaves.
+  await page.getByRole('button',{name:/^خريطة الحفظ/}).click();await page.locator('.map-slot.dated').click();await page.getByRole('button',{name:'تغيير الشهر'}).click();
+  {const dlg=page.getByRole('dialog',{name:/^تسمية الرف بالتاريخ/});await dlg.getByRole('button',{name:'الشهر التالي'}).click();await dlg.locator('.shelf-leaving').getByText('ARC-TEST-0').waitFor();await screen('shelf-rotate');await dlg.getByRole('button',{name:'حفظ اسم الرف'}).click();await dlg.waitFor({state:'detached'});}
+  await page.locator('.map-slot.dated .map-slot-count').getByText('0',{exact:true}).waitFor();
+  // The quick buttons of the paper file's window show their whole names.
+  await page.getByRole('button',{name:/^الملفات/}).click();await page.locator('.archive-table').getByText('ARC-TEST-0').click();await page.locator('.case-quick .btn').first().waitFor();
+  assert.deepEqual(await page.locator('.case-quick .btn').evaluateAll(bs=>bs.filter(b=>b.scrollWidth>b.clientWidth+1||b.getBoundingClientRect().left<b.closest('.case-pin').getBoundingClientRect().left).map(b=>b.textContent)),[],'No quick button is cut');await screen('archive-window');
+  await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'detached'});
+  await rpc('mawatheeq_office_request',[login.token,'save_work',JSON.stringify({item:{...saved,status:'cancelled'}})]);
+ }
  // import (synthetic): files without a case, an automatic link by court number, then manual links from the file and from the case.
  await rpc('mawatheeq_local_request',[login.token,'save_case',JSON.stringify({case:{id:'ui-case-auto',code:'AUTO-1',autoNumber:'260000001',client:'شركة اختبار الواجهة',clientGroup:'شركة اختبار الواجهة',opponent:'خصم آلي',date:'2026-09-01',type:'حكم أول درجة',outcome:'لصالحنا',procedures:[],revision:0}})]);
  await db.exec('reset role');

@@ -223,4 +223,54 @@ const { clears, canClear } = await arc(keeper, 'log_clears');
 assert.equal(canClear, false); assert.equal((await arc(owner, 'log_clears')).canClear, true, 'Only the owner is offered the clearing');
 assert.equal(clears.length, 1); assert.equal(clears[0].from, '2026-10-01'); assert.equal(clears[0].by, 'المسؤول'); assert.equal(clears[0].removed, cleared.removed);
 assert.equal((await arc(owner, 'clear_log', { from: '2026-10-01', to: '2026-10-31' })).removed, 0, 'Clearing the same range again removes nothing more');
+// The archive confirms by itself (owner, 23 December 2026): it handed the file over in a meeting, or it came back with someone else.
+const f7 = await file('ARC-H-7', c1.id), f8 = await file('ARC-H-8', c2.id), f9 = await file('ARC-H-9', c1.id);
+const sent7 = await arc(keeper, 'dispatch', { date: '2026-11-02', items: [{ fileId: f7.id, holderId: ids.lawyer, fromShelf: 'sittings', sittingDate: '2026-11-03' }, { fileId: f8.id, holderId: ids.other, fromShelf: 'cases', sittingDate: '2026-11-03' }] });
+assert.deepEqual(sent7.movements.map(m => [m.payload.receipt, m.payload.fromShelf, m.payload.sittingDate]), [['pending', 'sittings', '2026-11-03'], ['pending', 'cases', '']], 'Each file keeps the kind of shelf it came from');
+await refused(() => arc(keeper, 'dispatch', { date: '2026-11-02', items: [{ fileId: f9.id, holderId: ids.lawyer, fromShelf: 'sittings', sittingDate: 'x' }] }), '');
+await refused(() => arc(keeper, 'dispatch', { date: '2026-11-02', items: [{ fileId: f9.id, holderId: ids.lawyer, fromShelf: 'other' }] }), 'مصدر الملف');
+const both = sent7.movements.map(m => m.id);
+await denied(() => arc(lawyer, 'confirm_handover', { movementIds: [both[0]] }));
+await denied(() => arc(other, 'confirm_handover', { movementIds: both }));
+await refused(() => arc(keeper, 'confirm_handover', { movementIds: [] }), 'ملفاً واحداً');
+const given = await arc(keeper, 'confirm_handover', { movementIds: both });
+assert.equal(given.length, 2);
+for (const m of given) { assert.equal(m.payload.receipt, 'received'); assert.equal(m.payload.receivedBy, 'أمين الأرشيف', 'The record says the archive confirmed it, not the holder'); assert.match(m.payload.receivedAt, /^\d{4}-/); }
+await refused(() => arc(keeper, 'confirm_handover', { movementIds: [both[0]] }), 'ARC-H-7');
+const with7 = (await arc(lawyer, 'desk_mine')).holding.find(h => h.number === 'ARC-H-7');
+assert.deepEqual([with7.receipt, with7.receivedBy, with7.fromShelf, with7.sittingDate], ['received', 'أمين الأرشيف', 'sittings', '2026-11-03'], 'The holder sees who recorded it');
+await arc(lawyer, 'desk_return', { movementId: with7.movementId });
+// Handed over in person: the sheet is recorded as delivered at once, and the file comes back with no report from its holder.
+const now = await arc(keeper, 'dispatch', { date: '2026-11-02', delivered: true, items: [{ fileId: f9.id, holderId: ids.lawyer }] });
+assert.equal(now.movements[0].payload.receipt, 'received'); assert.equal(now.movements[0].payload.receivedBy, 'أمين الأرشيف');
+const home = await arc(keeper, 'approve_return', { fileId: f9.id, broughtBy: 'زميل من الاجتماع' });
+assert.equal(home.payload.returnCheck, 'complete'); assert.equal(home.payload.broughtBy, 'زميل من الاجتماع'); assert.equal(home.payload.toState, 'in'); assert.ok(!(await arc(lawyer, 'desk_mine')).holding.some(h => h.number === 'ARC-H-9'), 'No longer with the holder');
+const nine = (await arc(lawyer, 'desk_journeys')).handouts.find(h => h.number === 'ARC-H-9');
+assert.equal(nine.receivedBy, 'أمين الأرشيف'); assert.equal(nine.steps.at(-1).broughtBy, 'زميل من الاجتماع');
+const seven = (await arc(keeper, 'history', { id: both[0] }));
+assert.ok(seven.some(h => h.after.payload.receivedBy === 'أمين الأرشيف'), 'The confirmation is in the change log');
+// Shelves held by the dates of their sittings, renamed for the next month when theirs ends.
+const place = (p, base = {}) => arc(keeper, 'save_record', { record: { id: uuid(), kind: 'location', caseId: '', subjectId: '', revision: 0, ...base, payload: { code: 'HS-1', name: 'غرفة الأرشيف', cabinet: 'S', shelf: 'رف 1', box: '', capacity: '', notes: '', ...p } } });
+const jan = await place({ shelfKind: 'sittings', dateFrom: '2027-01-01', dateTo: '2027-01-31' });
+assert.deepEqual([jan.payload.shelfKind, jan.payload.dateFrom, jan.payload.dateTo], ['sittings', '2027-01-01', '2027-01-31']);
+const feb = await place({ shelfKind: 'sittings', dateFrom: '2027-02-01', dateTo: '2027-02-28' }, { id: jan.id, revision: jan.revision });
+assert.equal(feb.payload.dateFrom, '2027-02-01');
+const plain = await place({ shelfKind: '', dateFrom: '2027-02-01', dateTo: '2027-02-28' }, { id: jan.id, revision: feb.revision });
+assert.equal(plain.payload.dateFrom, '', 'An ordinary shelf has no dates');
+await refused(() => place({ code: 'HS-2', shelfKind: 'sittings', dateFrom: '2027-02-10', dateTo: '2027-02-01' }), 'تسبق');
+await assert.rejects(() => place({ code: 'HS-2', shelfKind: 'sittings', dateFrom: '', dateTo: '' }));
+await refused(() => place({ code: 'HS-2', shelfKind: 'x' }), 'نوع الرف');
+// Sittings: the latest sitting's next date and the office calendar, only for the cases the account sees.
+await local(owner, 'save_case', { case: { ...c1, id: 'handover-s1', code: 'H-S1', autoNumber: '11', lawyer: 'المحامي', court: 'محكمة تجريبية', revision: 0, procedures: [
+  { id: 'a', kind: 'جلسة', date: '2027-01-05', text: 'تأجيل', followup: '2027-01-12', court: 'الدائرة 3', nextTime: '09:00' }, { id: 'b', kind: 'جلسة', date: '2026-12-20', text: 'تأجيل', followup: '2027-01-05' }] } });
+await local(owner, 'save_case', { case: { ...c1, id: 'handover-s2', code: 'H-S2', autoNumber: '12', lawyer: '', revision: 0, procedures: [] } });
+await office(owner, 'save_work', { item: { id: uuid(), revision: 0, caseId: 'handover-s2', title: 'جلسة', kind: 'hearing', dueDate: '2027-01-10', dueTime: '10:30', assigneeId: ids.owner, priority: 'normal', status: 'open', location: 'قاعة 5', notes: '', completionNote: '' } });
+const days = await arc(keeper, 'sittings', { from: '2027-01-01', to: '2027-01-31' });
+assert.deepEqual(days.map(d => [d.caseId, d.date, d.time, d.court, d.lawyer, d.assigneeId]), [['handover-s2', '2027-01-10', '10:30', 'قاعة 5', '', ids.owner], ['handover-s1', '2027-01-12', '09:00', 'الدائرة 3', 'المحامي', '']],
+  'An earlier sitting already held (5 January) is not listed again');
+assert.equal((await arc(keeper, 'sittings', { from: '2027-02-01', to: '2027-02-28' })).length, 0);
+await denied(() => arc(lawyer, 'sittings', { from: '2027-01-01', to: '2027-01-31' }));
+const part = await grant('clerk', { sections: ['archive'], caseScope: 'selected', caseIds: ['handover-s2'], canEdit: false, canExport: false });
+assert.deepEqual((await arc(part, 'sittings', { from: '2027-01-01', to: '2027-01-31' })).map(d => d.caseId), ['handover-s2'], 'Only the cases this account sees');
+await denied(() => arc(part, 'confirm_handover', { movementIds: [both[0]] }));
 console.log('Archive handover database checks passed.');

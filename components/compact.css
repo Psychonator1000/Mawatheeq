@@ -2688,3 +2688,27 @@ html:has(.mailroom,.chat-window),body:has(.mailroom,.chat-window){overflow:hidde
 .pdf-pages-list:empty{flex:0;padding:0}.pdf-pages-list canvas{width:100%;flex:none;background:#fff;box-shadow:0 1px 4px #0002;user-select:none}
 .pdf-pages-frame{overflow:hidden}:root:root .case-docs .case-files-frame:has(.pdf-pages){overflow:hidden;place-items:stretch}
 @media print{.pdf-pages{display:none!important}}
+/* The archive: the handover sheet's sittings and shelves, and shelves named by date (owner, 23 December 2026). */
+.dispatch-sheet .dispatch-add{grid-template-columns:minmax(300px,1.5fr) repeat(4,minmax(130px,1fr))}
+@media(max-width:1200px){.dispatch-sheet .dispatch-add{grid-template-columns:repeat(2,minmax(0,1fr))}.dispatch-add .archive-scan{grid-column:1/-1}}
+@media(max-width:650px){.dispatch-sheet .dispatch-add{grid-template-columns:minmax(0,1fr)}}
+.dispatch-day{border:1px solid var(--border);border-radius:12px;padding:8px 12px;margin-bottom:12px;background:color-mix(in srgb,var(--brand) 3%,var(--card))}
+.dispatch-day-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.dispatch-day-head>svg{color:var(--brand)}.dispatch-day-head>.btn{margin-inline-start:auto;min-height:30px;padding:3px 10px}
+.dispatch-day .muted{margin:6px 0 0;font-size:12.5px}
+.dispatch-day ul{list-style:none;margin:8px 0 0;padding:0;max-height:190px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));gap:0 18px}
+.dispatch-day li{display:flex;align-items:center;gap:10px;padding:5px 2px;border-bottom:1px dashed var(--border);font-size:12.5px}.dispatch-day li>span:not(.tag){flex:1;min-width:0;display:grid}.dispatch-day li small{color:var(--muted-foreground);font-size:11.5px}.dispatch-day li .btn{min-height:28px;padding:2px 10px}
+.dispatch-code{display:inline-flex;align-items:center;gap:4px}.dispatch-code .icon-btn{width:24px;height:24px}:root .dispatch-table .dispatch-fix{min-width:0;width:130px;min-height:30px}
+.dispatch-from{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.dispatch-from .work-chips{flex-wrap:nowrap}.dispatch-from .work-chip,.shelf-dates .work-chip{white-space:nowrap}
+.custody-sure{align-self:center;font-weight:600;font-size:13px}
+.archive-map .map-find{max-width:none}.map-find-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.map-find-row .paper-search{flex:1 1 320px;max-width:560px}.map-hits{max-width:560px}
+.map-day{display:inline-flex;align-items:center;gap:6px}.map-day small{color:var(--muted-foreground)}
+.map-dayfiles{border:1px solid var(--border);border-radius:12px;padding:8px 12px;margin-bottom:12px}.map-dayfiles p{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0}.map-dayfiles p svg{color:var(--brand)}
+.map-dayfiles ul{list-style:none;margin:6px 0 0;padding:0;max-height:200px;overflow:auto}.map-dayfiles li button{display:flex;align-items:center;gap:12px;width:100%;border:0;border-bottom:1px dashed var(--border);background:none;padding:6px 2px;font:inherit;font-size:12.5px;color:inherit;text-align:start;cursor:pointer}.map-dayfiles li button:hover{background:color-mix(in srgb,var(--brand) 6%,transparent)}.map-dayfiles .map-file-name{flex:1;min-width:0;display:grid}.map-dayfiles li small{color:var(--muted-foreground)}
+.map-ended{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.map-ended .btn{min-height:30px;padding:3px 10px}
+.map-slot-period{grid-column:1/-1;font-style:normal;font-size:11.5px;font-weight:600;color:var(--brand)}
+.map-slot.day{border-color:#c98a1a;box-shadow:0 0 0 2px color-mix(in srgb,#c98a1a 35%,transparent)}.map-slot.ended .map-slot-period{color:#a32e38}
+.map-due{border-top:1px solid var(--border);padding-top:8px;display:grid;gap:6px}.map-due>div{display:flex;align-items:center;gap:8px;justify-content:space-between}.map-due .btn{min-height:28px;padding:2px 10px;font-size:12.5px}.map-due .map-files{max-height:30vh}
+.shelf-dates{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0}.shelf-dates .form-grid{flex:1 1 100%}
+.month-step{display:inline-flex;align-items:center;gap:6px}.month-step b{min-width:104px;text-align:center}.month-step .icon-btn{width:30px;height:30px}
+.shelf-name{display:flex;align-items:center;gap:6px;margin:4px 0 10px}.shelf-name svg{color:var(--brand)}
+.shelf-leaving{list-style:none;margin:8px 0;padding:0;max-height:180px;overflow:auto}.shelf-leaving li{display:flex;gap:10px;align-items:baseline;padding:4px 0;border-bottom:1px dashed var(--border);font-size:12.5px}.shelf-leaving li span{flex:1;min-width:0}.shelf-leaving small{color:var(--muted-foreground)}

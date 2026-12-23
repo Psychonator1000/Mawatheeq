@@ -1,9 +1,12 @@
 /** «الأرشيف»: physical files, where each one is kept, who holds it, and the custody log behind that. */
 import type {DepartmentRecord} from './departments';
+import {shelfPeriod,type ShelfSource} from './archive-shelves.ts';
 
 export type LocationData = {code:string;name:string;cabinet:string;shelf:string;box:string;capacity:string;notes:string;
  /** The cabinet's place in its room on the storage map; empty keeps the order by code. */
- position?:string};
+ position?:string;
+ /** A shelf that holds files by the dates of their sittings, and its period; empty is an ordinary cases shelf. */
+ shelfKind?:''|'sittings';dateFrom?:string;dateTo?:string};
 export type FileData = {number:string;title:string;type:string;volume:string;pages:string;locationId:string;originals:'yes'|'no';confidential:'yes'|'no';intakeDate:string;retentionUntil:string;notes:string;
  /** Important items, one per line (chiefly originals); checked out with the file and checked again on its return. */
  contents?:string;
@@ -14,9 +17,11 @@ export type CustodyState = 'in'|'staff'|'court'|'client';
 export type MovementData = {type:MovementType;date:string;holder:string;holderId:string;purpose:string;dueDate:string;locationId:string;notes:string;status:'posted'|'void';voidReason:string;fromState:CustodyState;toState:CustodyState;
  /** Set by the server on a hand-out to an account: the recipient confirms receipt, then reports the return the archive approves. */
  receipt?:''|'pending'|'received';receivedAt?:string;returnClaimedAt?:string;batchId?:string;
+ /** The archive's own confirmation that it handed the file over (its name), and the kind of shelf the file came from. */
+ receivedBy?:string;fromShelf?:ShelfSource;sittingDate?:string;
  unplaced?:''|'yes';contents?:string;pages?:string;receivedMissing?:string;rejections?:{at:string;by:string;reason:string;claimedAt:string}[];
  /** On a return: whether it came back whole, what was missing, and how that was settled. */
- returnCheck?:''|'complete'|'missing';missing?:string;pagesBack?:string;fromHolder?:string;fromHolderId?:string;missingResolvedAt?:string;missingResolution?:string;missingResolvedBy?:string};
+ returnCheck?:''|'complete'|'missing';missing?:string;pagesBack?:string;fromHolder?:string;fromHolderId?:string;broughtBy?:string;missingResolvedAt?:string;missingResolution?:string;missingResolvedBy?:string};
 export type RequestStatus = 'pending'|'ready'|'done'|'declined';
 export type RequestData = {requester:string;requesterId:string;neededBy:string;purpose:string;status:RequestStatus;notes:string;decisionNote:string};
 export type ArchiveLocation = DepartmentRecord<LocationData>;
@@ -70,7 +75,9 @@ export function nextNumber(files:ArchiveFile[],prefix='ARC-') {
 }
 /** A cabinet's name as shown: a short code (a number or a letter or two) reads «خزانة 3»; any other name is shown as written. */
 export const cabinetLabel = (name:string) => !name?'':/^[0-9A-Za-z\u0660-\u0669]{1,4}$/.test(name)?'خزانة '+name:name;
-export const locationLabel = (l?:ArchiveLocation) => l?[l.payload.code,l.payload.name,l.payload.cabinet&&cabinetLabel(l.payload.cabinet),l.payload.shelf&&(/^\d/.test(l.payload.shelf)?'رف '+l.payload.shelf:l.payload.shelf),l.payload.box&&'صندوق '+l.payload.box].filter(Boolean).join(' · '):'';
+/** A place without its period, for history: a shelf renamed for a new month must not rename what happened on it before. */
+export const placeLabel = (l?:ArchiveLocation) => l?[l.payload.code,l.payload.name,l.payload.cabinet&&cabinetLabel(l.payload.cabinet),l.payload.shelf&&(/^\d/.test(l.payload.shelf)?'رف '+l.payload.shelf:l.payload.shelf),l.payload.box&&'صندوق '+l.payload.box].filter(Boolean).join(' · '):'';
+export const locationLabel = (l?:ArchiveLocation) => l?[placeLabel(l),shelfPeriod(l.payload)].filter(Boolean).join(' · '):'';
 export const retentionDue = (f:ArchiveFile,today:string) => !!f.payload.retentionUntil&&f.payload.retentionUntil<=today;
 
 // Code 39: the barcode most handheld scanners read out of the box. Each character is 9 elements (bar, space, …),
@@ -110,7 +117,7 @@ export const HANDOVER_LABELS: Record<'awaiting-receipt'|'return-reported',string
 
 /** A file as its holder or a colleague sees it, outside the archive section. */
 export type DeskFile = {fileId:string;number:string;title:string;type:string;volume:string;caseId:string;caseCode:string;client:string;opponent:string};
-export type HeldFile = DeskFile & {movementId:string;date:string;dueDate:string;purpose:string;receipt:''|'pending'|'received';receivedAt:string;returnClaimedAt:string;sentBy:string;sentAt:string};
+export type HeldFile = DeskFile & {movementId:string;date:string;dueDate:string;purpose:string;receipt:''|'pending'|'received';receivedAt:string;returnClaimedAt:string;sentBy:string;sentAt:string;receivedBy?:string;fromShelf?:ShelfSource;sittingDate?:string};
 export type MyRequest = DeskFile & {id:string;neededBy:string;purpose:string;status:RequestStatus;decisionNote:string;createdAt:string;updatedAt:string};
 export type MyPaperFiles = {holding:HeldFile[];requests:MyRequest[]};
 export type CasePaperFile = DeskFile & {state:CustodyState;holder:string;mine:boolean;receipt:string;returnClaimedAt:string;movementId:string|null;dueDate:string;request:{id:string;status:RequestStatus;neededBy:string}|null};

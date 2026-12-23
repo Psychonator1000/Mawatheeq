@@ -19,7 +19,7 @@ The owner always retains every workspace. HR employee profiles are separate from
 
 ## Shared data and boundaries
 
-All workspaces use the same private database and stable case IDs. A department grant alone allows only minimal case identity (code, automatic number, displayed parties, archive status and revision), and its own department records. It does not grant case narratives, court rulings, PDFs, client profiles, financial entries or employee information from other areas.
+All workspaces use the same private database and stable case IDs. A department grant alone allows only minimal case identity (code, automatic number, displayed parties, archive status and revision), and its own department records. The archive also reads the date, time, court and lawyer of the coming sittings of the cases it sees, to prepare their files. It does not grant case narratives, court rulings, PDFs, client profiles, financial entries or employee information from other areas.
 
 Assigned-case scope applies to secretary work, collections, and case-linked accounting. General accounting entries require all-case access. HR records require HR access and are independent of case assignments. Read-only accounts cannot save, approve, cancel or archive records. Export grants control the app's export/generation operations; they cannot prevent someone copying information they are authorized to read.
 

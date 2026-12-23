@@ -9,7 +9,7 @@ import {formatDate,todayISO} from '@/lib/domain';
 import {officeTime} from './office-shared';
 import {Empty} from './shared';
 
-type Step={id:string;type:string;date:string;holder:string;toState:string;purpose:string;notes:string;at:string;by:string;location:string;returnCheck?:string;missing?:string;missingResolvedAt?:string;missingResolution?:string};
+type Step={id:string;type:string;date:string;holder:string;toState:string;purpose:string;notes:string;at:string;by:string;location:string;returnCheck?:string;missing?:string;missingResolvedAt?:string;missingResolution?:string;broughtBy?:string};
 type Handout=HeldFile&{current:boolean;steps:Step[];contents?:string;pages?:string;receivedMissing?:string;rejections?:{at:string;by:string;reason:string;claimedAt:string}[]};
 type Req=MyRequest&{removed?:boolean;movementId?:string|null};
 type Journeys={handouts:Handout[];requests:Req[]};
@@ -49,7 +49,7 @@ function pointsOf(j:Journey,today:string):Point[]{
  const late=!!h.dueDate&&h.dueDate<today&&j.stage!=='complete';
  p.push({label:'أرسله الأرشيف إليك',when:formatDate(h.date),detail:['من '+h.sentBy,h.purpose,h.dueDate&&(late?`متأخر ${daysBetween(h.dueDate,today)} يوم عن موعد الإعادة`:'الإعادة '+formatDate(h.dueDate))].filter(Boolean).join(' · '),state:'done'});
  const sent=[h.pages&&h.pages+' ورقة',contentItems(h.contents).join('، ')].filter(Boolean).join(' · ');
- p.push(h.receivedAt?{label:'استلمتَه',when:officeTime(h.receivedAt),detail:[sent&&'مع: '+sent,h.receivedMissing&&'أفدت بنقص: '+h.receivedMissing].filter(Boolean).join(' · '),state:h.receivedMissing?'warn':'done'}
+ p.push(h.receivedAt?{label:h.receivedBy?'سُلّم إليك':'استلمتَه',when:officeTime(h.receivedAt),detail:[h.receivedBy&&'أكّد التسليم '+h.receivedBy,sent&&'مع: '+sent,h.receivedMissing&&'أفدت بنقص: '+h.receivedMissing].filter(Boolean).join(' · '),state:h.receivedMissing?'warn':'done'}
   :h.receipt==='pending'&&h.current?{label:'بانتظار استلامك',when:'',detail:(sent?'خرج مع: '+sent+'. ':'')+'اضغط «استلمت» عند تسلّم الأوراق، أو «ناقص شيء؟» إن نقص منها شيء.',state:'now'}:{label:'استلمتَه',when:'سُلّم دون تأكيد',state:'done'});
  const back=h.steps.find(s=>s.toState==='in');
  for(const s of h.steps)if(s!==back)p.push({label:(ON[s.type]||'حركة')+(s.type==='court'||s.type==='checkout'?' '+s.holder:''),when:formatDate(s.date),detail:['سجّلها '+s.by,s.purpose].filter(Boolean).join(' · '),state:'done'});
@@ -57,7 +57,7 @@ function pointsOf(j:Journey,today:string):Point[]{
  if(h.returnClaimedAt)p.push({label:'أبلغتَ بإرجاعه',when:officeTime(h.returnClaimedAt),state:'done'});
  else if(!back&&j.stage==='with')p.push({label:'تُرجعه للأرشيف',when:'',detail:'اضغط «أرجعت الملف» عند تسليم الأوراق.',state:'next'});
  p.push(back?{label:back.returnCheck==='missing'?'عاد ناقصاً: '+back.missing:back.returnCheck==='complete'?'عاد إلى الأرشيف كاملاً':'عاد إلى الأرشيف',when:formatDate(back.date),
-  detail:['استلمه '+back.by,back.location,back.returnCheck==='missing'?(back.missingResolvedAt?'سُوّيت: '+back.missingResolution:'تبقى النواقص عليك حتى تُسوّى مع الأرشيف'):''].filter(Boolean).join(' · '),state:back.returnCheck==='missing'&&!back.missingResolvedAt?'warn':'done'}
+  detail:['استلمه '+back.by,back.broughtBy&&'أحضره '+back.broughtBy,back.location,back.returnCheck==='missing'?(back.missingResolvedAt?'سُوّيت: '+back.missingResolution:'تبقى النواقص عليك حتى تُسوّى مع الأرشيف'):''].filter(Boolean).join(' · '),state:back.returnCheck==='missing'&&!back.missingResolvedAt?'warn':'done'}
   :{label:'يعود إلى الأرشيف',when:'',detail:j.stage==='reported'?'بانتظار تأكيد الأرشيف لعودة الأوراق.':'',state:j.stage==='reported'?'now':'next'});
  return p;
 }

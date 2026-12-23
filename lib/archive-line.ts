@@ -11,7 +11,7 @@ export function archiveLine(c: Custody, today: string, flags: { lost?: boolean; 
   const late = c.state !== 'in' && !!c.dueDate && c.dueDate < today;
   const parts = c.state === 'in'
     ? [c.since ? 'منذ ' + short(c.since) : '', c.lastAudit ? 'آخر جرد ' + short(c.lastAudit) : 'لم يُجرد بعد']
-    : [(c.holder ? 'مع ' + c.holder : 'خارج الأرشيف') + (c.since ? ' منذ ' + short(c.since) : ''), c.purpose, c.dueDate ? (late ? lateBy(dayN(today) - dayN(c.dueDate)) : 'يعود ' + short(c.dueDate)) : 'بلا موعد إعادة'];
+    : [(c.holder ? 'مع ' + c.holder : 'خارج الأرشيف') + (c.since ? ' منذ ' + short(c.since) : ''), c.purpose, c.last?.payload.fromShelf ? 'من ' + (c.last.payload.fromShelf === 'sittings' ? 'رف الجلسات' + (c.last.payload.sittingDate ? ' ' + short(c.last.payload.sittingDate) : '') : 'رف القضايا') : '', c.dueDate ? (late ? lateBy(dayN(today) - dayN(c.dueDate)) : 'يعود ' + short(c.dueDate)) : 'بلا موعد إعادة'];
   if (flags.lost) parts.unshift('مفقود');
   if (flags.missing) parts.push('نواقص مفتوحة');
   const edge: 'red' | 'amber' | 'green' | 'grey' = flags.archived ? 'grey' : late || flags.lost || flags.missing ? 'red' : c.state !== 'in' || flags.awaiting ? 'amber' : 'green';
