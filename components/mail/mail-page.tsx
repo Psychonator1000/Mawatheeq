@@ -10,6 +10,7 @@ import {OfficeSelect} from '../office-shared';
 import FilterSelect from '../filter-select';
 import Needs from '../needs';
 import {EditorDialog} from '../departments/shared';
+import {useEscape} from '@/lib/use-escape';
 
 const MailSettings=lazy(()=>import('./mail-settings'));
 const fail=(e:unknown)=>toast.error((e as Error).message);
@@ -28,6 +29,8 @@ export default function MailPage({focusId,onClose}:{focusId?:string;onClose:()=>
  const [ctx,setCtx]=useState<MailContext|null>(null),[error,setError]=useState(''),[rows,setRows]=useState<MailSummary[]|null>(null),[more,setMore]=useState(false);
  const [account,setAccount]=useState(''),[folder,setFolder]=useState<'inbox'|'sent'|'all'>(focusId?'all':'inbox'),[filter,setFilter]=useState(''),[q,setQ]=useState('');
  const [selected,setSelected]=useState(focusId||''),[message,setMessage]=useState<MailMessage|null>(null),[draft,setDraft]=useState<Draft|null>(null),[settings,setSettings]=useState(false),[fetching,setFetching]=useState(false),[v,setV]=useState(0);
+ // Escape leaves the mail; from its settings it goes back to the messages first, so a box being typed in is not lost with the page.
+ useEscape(!draft,()=>{if(settings)setSettings(false);else onClose()});
  // The open message (kept until the next one loads, hidden once nothing is selected).
  const shown=message&&message.id===selected?message:null;
  const loadCtx=useCallback(()=>mailRequest<MailContext>('context').then(c=>{setCtx(c);setError('')}).catch(e=>setError((e as Error).message)),[]);

@@ -11,7 +11,7 @@ import {mayDownload} from '@/lib/view-map';
 import PdfPages from './pdf-pages';
 import {PLACE,placeOf,type CasePart,type Home} from '@/lib/case-folders';
 
-type State={step:'looking'}|{step:'away'}|{step:'found';folders:string[];jasim:Reading;wafi:Reading;files:FileItem[]};
+type State={step:'looking'}|{step:'away';off?:boolean}|{step:'found';folders:string[];jasim:Reading;wafi:Reading;files:FileItem[]};
 type Reading='reading'|'read'|'missing';
 type Kind='pdf'|'image'|'word'|'excel'|'text'|'other';
 type Shown={item:FileItem;kind:Kind;url?:string;blob?:Blob;rows?:string[][];sheets?:string[];sheet?:number;text?:string;error?:string;loading?:boolean;read?:(i:number)=>string[][]};
@@ -40,10 +40,14 @@ export default function CaseShareFolder({caseId,code,wafi,autoNumber,caseNumber,
   (async()=>{
    const fr=await import('@/lib/file-room');
    const s=await fr.reachFiles((a,d)=>filesRequest(a,d),'cases').catch(()=>null);
-   if(!live)return;if(!s){setState({step:'away'});return}
-   setStore(s);
+   if(!live)return;
+   // Not reached from here, or no «الملفات» for this account: the case's own papers alone, as the server allows (lib/case-folders.ts).
+   const folders=await import('@/lib/case-folders'),call=<T,>(a:string,d?:Record<string,unknown>)=>filesRequest<T>(a,d);
+   const own=s?null:await folders.casePapers(call,caseId).catch(()=>null);
+   if(!live)return;const use=s||own?.store;if(!use){setState({step:'away',off:!!own});return}
+   setStore(use);
    // Al Jasim's folder and Wafi's, each shown as soon as it is read, in one list (lib/case-folders.ts).
-   const {casePart}=await import('@/lib/case-folders'),keys={code,wafi,autoNumber,caseNumber},none:CasePart={folders:[],files:[]};
+   const {casePart,shareNames}=folders,keys={code,wafi,autoNumber,caseNumber},none:CasePart={folders:[],files:[]};
    // What came so far of each, and whether it is all of it.
    const got:Record<Home,CasePart>={jasim:none,wafi:none},how:Record<Home,Reading>={jasim:'reading',wafi:'reading'};
    const show=()=>{if(!live)return;
@@ -51,11 +55,12 @@ export default function CaseShareFolder({caseId,code,wafi,autoNumber,caseNumber,
     setState({step:'found',folders:got.jasim.folders,jasim:how.jasim,wafi:how.wafi,files})};
    show();
    await Promise.all((['jasim','wafi'] as const).map(async h=>{
-    try{got[h]=await casePart(s,h,keys,round>0,p=>{got[h]=p;show()});how[h]='read'}catch{how[h]='missing'}
+    try{got[h]=own?await own.part(h):await casePart(use,h,keys,round>0,p=>{got[h]=p;show()});how[h]='read'}catch{how[h]='missing'}
     show()}));
    if(how.jasim==='missing'&&how.wafi==='missing')throw new Error('away');
+   if(s&&how.jasim==='read'&&how.wafi==='read')void shareNames(s,call).catch(()=>undefined);
   })().catch(()=>{if(live)setState({step:'away'})});
-  return()=>{live=false}},[code,wafi,autoNumber,caseNumber,round]);
+  return()=>{live=false}},[code,wafi,autoNumber,caseNumber,round,caseId]);
  useEffect(()=>{if(state.step==='found')onCount?.(state.files.length)},[state,onCount]);
  // Papers still kept in the database from the old upload area: only to move them into the folder.
  useEffect(()=>{let live=true;caseFileRequest<{files:CaseFile[]}>('list',{caseId}).then(r=>{if(live)setOld(r.files)}).catch(()=>undefined);return()=>{live=false}},[caseId,round]);
@@ -123,12 +128,12 @@ export default function CaseShareFolder({caseId,code,wafi,autoNumber,caseNumber,
   onDragOver={writable?e=>{e.preventDefault();setDragging(true)}:undefined} onDragLeave={writable?e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setDragging(false)}:undefined}
   onDrop={writable?e=>{e.preventDefault();setDragging(false);if(e.dataTransfer.files.length)void add(e.dataTransfer.files)}:undefined}>
   <header className="share-folder-head"><HardDrive size={17} aria-hidden/><div><b>مستندات القضية</b>
-   <small>{state.step==='looking'?'جارٍ البحث في «ملفات القضايا»…':state.step==='away'?'لا يصل هذا الجهاز إلى مجلدات المكتب الآن':<>{state.folders.length?<bdi>ملفات القضايا / {state.folders.join('، ')}</bdi>:state.jasim==='reading'?'جارٍ قراءة مجلد الجاسم…':state.jasim==='missing'?'تعذرت قراءة مجلد الجاسم':`لا يوجد بعد مجلد باسم الكود ${code||'—'} في «ملفات القضايا»`} · {files.length} {files.length===1?'ملف':'ملفات'}{wafiCount>0&&<> ({files.length-wafiCount} من الجاسم، {wafiCount} من الوافي)</>}
+   <small>{state.step==='looking'?'جارٍ البحث في «ملفات القضايا»…':state.step==='away'?(state.off?'جهاز المكتب غير متصل الآن':'لا يصل هذا الجهاز إلى مجلدات المكتب الآن'):<>{state.folders.length?<bdi>ملفات القضايا / {state.folders.join('، ')}</bdi>:state.jasim==='reading'?'جارٍ قراءة مجلد الجاسم…':state.jasim==='missing'?'تعذرت قراءة مجلد الجاسم':`لا يوجد بعد مجلد باسم الكود ${code||'—'} في «ملفات القضايا»`} · {files.length} {files.length===1?'ملف':'ملفات'}{wafiCount>0&&<> ({files.length-wafiCount} من الجاسم، {wafiCount} من الوافي)</>}
     {state.wafi==='reading'?' · جارٍ قراءة مجلد الوافي…':state.wafi==='missing'?' · تعذرت قراءة مجلد الوافي':!wafi?' · لا كود وافي مسجل للقضية (ترقيم 2)':''}</>}</small></div>
    {writable&&state.step==='found'&&<><button type="button" className="btn primary" disabled={!!adding} onClick={()=>picker.current?.click()}>{adding?<><LoaderCircle className="spin" size={15}/> جارٍ الحفظ…</>:<><Upload size={15}/> إضافة مستندات</>}</button>
     <input ref={picker} type="file" multiple hidden aria-label="اختيار ملفات للقضية" onChange={e=>{if(e.target.files)void add(e.target.files);e.target.value=''}}/></>}
    <button type="button" className="icon-btn" title="إعادة البحث" aria-label="إعادة البحث في مجلدات المكتب" disabled={state.step==='looking'||reading} onClick={()=>{setState({step:'looking'});setRound(r=>r+1)}}>{state.step==='looking'||reading?<LoaderCircle className="spin" size={15}/>:<RefreshCw size={15}/>}</button></header>
-  {state.step==='away'&&<p className="muted share-folder-note">شغّل «برنامج الملفات» على جهاز المكتب، أو اسمح بمجلداته من صفحة «الملفات»، ثم أعد البحث.</p>}
+  {state.step==='away'&&<p className="muted share-folder-note">{state.off?'تصل مستندات القضية من جهاز المكتب، وهو غير متصل الآن. أعد البحث عندما يعمل.':'شغّل «برنامج الملفات» على جهاز المكتب، أو اسمح بمجلداته من صفحة «الملفات»، ثم أعد البحث.'}</p>}
   {old.length>0&&<p className="share-folder-old" role="status"><b>{old.length} {old.length===1?'مستند قديم محفوظ':'مستندات قديمة محفوظة'} في قاعدة البيانات</b><span>تُنقل إلى مجلد القضية على الشبكة ثم تُحذف من قاعدة البيانات.</span>
    {writable&&state.step==='found'?<button type="button" className="btn" disabled={!!moving} onClick={()=>void moveOld()}>{moving?<><LoaderCircle className="spin" size={15}/> <bdi>{moving}</bdi></>:'نقلها إلى مجلد القضية'}</button>:<small className="muted">يتم النقل من جهاز يصل إلى مجلدات المكتب.</small>}</p>}
   {state.step==='found'&&<div className="share-folder-body">

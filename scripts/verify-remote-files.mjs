@@ -11,7 +11,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { createFilesServer, CHUNK, VERSION } from '../public/helper/mawatheeq-files.mjs';
 import { WAFI_DIR, remoteStore, filesIn, folderSummaries, dailyCounts, autoDaily, dayParts, findOrderPdfs, endsWithCode, keptCopy, keepsFromAfar, batchesFromAfar, runBatch, helperAdvice, HELPER_VERSION } from '../lib/file-room.ts';
-import { casePart } from '../lib/case-folders.ts';
+import { casePart, casePapers, shareNames } from '../lib/case-folders.ts';
 
 // The download offered from another branch names the program's own version, and says which computer it is for.
 assert.equal(HELPER_VERSION, VERSION);
@@ -132,6 +132,39 @@ try {
    assert.ok(first.every(f => f.join() === 'م قرار كود 1015.pdf'));
    assert.deepEqual((await store.now('inbox', [...WAFI_DIR, '2000'])).map(e => e.name), ['م قرار كود 2000.pdf']);
    assert.equal(await (await store.read('inbox', [...part.files[0].dir, part.files[0].name])).text().then(t => t.startsWith('%PDF')), true);
+   // A case's papers for whoever may open the case, without «الملفات» (owner, 23 December 2026: «Open documents by case»).
+   const put = (folder, name) => { fs.mkdirSync(path.join(roots.cases, folder), { recursive: true }); fs.writeFileSync(path.join(roots.cases, folder, name), '%PDF-1.4 ' + folder); };
+   put('4027', 'حكم كود 4027.pdf'); put('4028', 'حكم كود 4028.pdf'); put('ملف 4027 قديم', 'قديم.pdf'); put('ت-4028', 'تأمين.pdf');
+   await db.exec('reset role');
+   for (const [id, payload] of [['mine', { code: '4027', code2: '1015', code2Letter: 'و' }], ['theirs', { code: '4028', code2: '2000' }], ['insured', { code: '4028', insurance: true }], ['copied', { code: '4028', code2: '2000' }], ['bare', { code: '' }]])
+    await db.query('insert into public.mawatheeq_cases(id,payload,revision,archived) values($1,$2,1,false)', [id, payload]);
+   await db.exec('set role anon');
+   const lawyer = await member('case_lawyer', { sections: ['cases'], caseScope: 'selected', caseIds: ['mine', 'insured', 'copied', 'bare'], canEdit: true, canExport: true });
+   const all = await member('all_cases', { sections: ['cases'], caseScope: 'all', caseIds: [], canEdit: false, canExport: true });
+   const spin = async () => { await helper.tick(); await new Promise(r => setTimeout(r, 5)); }, by = who => (a, d) => files(who.token, a, d);
+   const read = async (who, id) => { const c = await casePapers(by(who), id, spin); return [...(await c.part('jasim')).files, ...(await c.part('wafi')).files].map(f => f.name).sort(); };
+   assert.deepEqual(await read(lawyer, 'mine'), ['حكم كود 4027.pdf', 'م قرار كود 1015.pdf'], 'Its folders by its two codes, before any names are known');
+   await shareNames(store, by(egypt));
+   assert.deepEqual(await read(lawyer, 'mine'), ['حكم كود 4027.pdf', 'قديم.pdf', 'م قرار كود 1015.pdf', 'م نوتة كود 1015.pdf'], 'And the folders and loose papers carrying them');
+   assert.deepEqual(await read(lawyer, 'insured'), ['تأمين.pdf'], 'An insurance number is not the ordinary case of that number');
+   assert.deepEqual(await read(lawyer, 'bare'), []);
+   assert.deepEqual(await read(lawyer, 'copied'), [], 'Another case\'s number typed on one of their own opens nothing');
+   assert.deepEqual(await read(all, 'theirs'), ['حكم كود 4028.pdf', 'م قرار كود 2000.pdf']);
+   const id = bridges[0].id, w = WAFI_DIR.join('/'), ask = (who, d) => files(who.token, 'ask', { bridgeId: id, kind: 'list', root: 'cases', path: '4027', caseId: 'mine', ...d });
+   await refused(ask(lawyer, { caseId: undefined })); await refused(ask(lawyer, { caseId: 'theirs', path: '4028' })); await refused(files(lawyer.token, 'case_folder', { caseId: 'theirs' }));
+   await refused(files(lawyer.token, 'bridges')); await refused(files(other.token, 'case_folder', { caseId: 'mine' })); await refused(files(lawyer.token, 'names', { place: 'jasim', hash: 'a'.repeat(64), rows: [] }));
+   for (const d of [{ path: '4028' }, { path: 'WS-1' }, { root: 'inbox', path: w }, { root: 'inbox', path: w + '/2000' }, { root: 'inbox', path: 'scan-0001.pdf', kind: 'read' }, { root: 'daily', path: '4027' }, { root: 'orders', path: '4027' },
+     { kind: 'read', path: '4028/حكم كود 4028.pdf' }, { kind: 'read', path: '4027' }, { path: '4027/داخل' }]) await refused(ask(lawyer, d));
+   await refused(ask(lawyer, { path: '' }), /مسار/); await refused(ask(lawyer, { path: '4027/../4028' }), /مسار/); await refused(ask(lawyer, { kind: 'read', path: '4027//x' }), /مسار/);
+   for (const kind of ['rename', 'copy', 'keep', 'write', 'move', 'batch']) await refused(ask(lawyer, { kind, to: 'x', data: 'eA==' }));
+   const q = await ask(lawyer, {}); await refused(files(all.token, 'poll', { id: q.id })); await spin();
+   const c = await casePapers(by(lawyer), 'mine', spin); assert.equal(c.store.writes, false); assert.equal(c.store.write, undefined);
+   assert.equal(await (await c.store.read('cases', ['4027', 'حكم كود 4027.pdf'])).text(), '%PDF-1.4 4027');
+   // The case taken away: what was asked for before is no longer given.
+   await db.exec('reset role'); await db.query("update mawatheeq_private.member_access set permissions=jsonb_set(permissions,'{caseIds}','[]') where user_id=(select id from mawatheeq_private.accounts where username='case_lawyer')"); await db.exec('set role anon');
+   await refused(files(lawyer.token, 'poll', { id: q.id })); await refused(ask(lawyer, {}));
+   await db.exec('reset role'); await db.query('delete from mawatheeq_private.file_chunks where request_id=$1', [q.id]); await db.exec('set role anon');
+   for (const f of ['4027', '4028', 'ملف 4027 قديم', 'ت-4028']) fs.rmSync(path.join(roots.cases, f), { recursive: true });
    fs.rmSync(path.join(roots.inbox, WAFI_DIR[0]), { recursive: true });}
   const days = await dailyCounts(store);
   assert.deepEqual([...days.entries()].map(([d, v]) => [d, v.count]).sort(), [['2026-11-14', 1], ['2026-11-15', 1]]);

@@ -3,7 +3,7 @@
 // Al Jasim code) and Wafi's («أكواد متداول الوافي» inside the scanner's share: a folder per Wafi code, and thousands of
 // papers lying loose beside the folders with the code in their names). Read only: nothing is moved or renamed for it.
 import { WAFI_LETTER, code2Parts } from './domain.ts';
-import { WAFI_DIR, caseFolderMatches, filesIn, papersOf, type Entry, type FileItem, type Folder, type Store } from './file-room.ts';
+import { WAFI_DIR, caseFolderMatches, filesIn, papersOf, remoteStore, type Bridge, type Entry, type FileItem, type FilesCall, type Folder, type Store } from './file-room.ts';
 
 export type Home = 'jasim' | 'wafi';
 export const PLACE: Record<Home, string> = { jasim: 'الجاسم', wafi: 'وافي' };
@@ -105,6 +105,61 @@ export async function casePart(store: Store, home: Home, k: CaseKeys, fresh = fa
   whole = true;
   if (onPart) void newer.then(async later => { if (later) onPart(await gather(later)); }).catch(() => {});
   return part;
+}
+
+/**
+ * The keys a name is found by on the server (`case_paper_names`): «j:» Al Jasim, «t:» an insurance number («ت-120», never the
+ * ordinary case's 120), «w:» Wafi, «n:» an automated number in a folder's name.
+ */
+export function nameKeys(name: string, home: Home, folder: boolean) {
+  const t = plain(name).match(/^ت\s*-?\s*(\d{1,9})(?!\d)/);
+  if (folder && home === 'jasim' && t) return ['t:' + Number(t[1])];
+  const c = codesIn(name, home, folder);
+  return [...c.jasim.map(n => 'j:' + n), ...c.wafi.map(n => 'w:' + n), ...(folder ? (plain(name).match(/\d+/g) || []).filter(n => n.length >= 6 && n.length <= 12).map(n => 'n:' + n) : [])];
+}
+type NameRow = { k: string[]; n: string; d?: 1; s?: number; m?: number };
+/** What lies in one of the two places, by code: its folders, and Wafi's loose papers. A folder named by its code alone needs no line. */
+export function nameRows(entries: Entry[], home: Home): NameRow[] {
+  const dirs = entries.filter(e => e.kind === 'dir' && !e.name.startsWith('.') && !/^\d+$/.test(e.name)).map(e => ({ k: nameKeys(e.name, home, true), n: e.name, d: 1 as const }));
+  const loose = home === 'wafi' ? papersOf(entries, 'inbox', WAFI_DIR).map(f => ({ k: nameKeys(f.name, home, false), n: f.name, s: f.size, m: Math.round(f.modified) })) : [];
+  return [...dirs, ...loose].filter(r => r.k.length);
+}
+/**
+ * The names told to the server when they changed, by someone who has «الملفات», so a colleague who may open a case but not
+ * the folders finds its papers (owner, 23 December 2026). Quietly: the page never waits for it or fails with it.
+ */
+export async function shareNames(store: Store, call: FilesCall) {
+  const { names } = await call<{ names?: Partial<Record<Home, { hash: string; recent: boolean }>> }>('bridges');
+  if (!names) return;
+  for (const home of ['jasim', 'wafi'] as const) {
+    if (names[home]?.recent) continue;
+    const { entries, newer } = await top(store, home, false), rows = nameRows(await newer || entries, home).sort((a, b) => a.n < b.n ? -1 : 1);
+    // An empty reading says nothing: the share was away, or the place is not there.
+    if (!rows.length && home === 'wafi') continue;
+    const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(rows))))].map(b => b.toString(16).padStart(2, '0')).join('');
+    if (hash !== names[home]?.hash) await call('names', { place: home, hash, rows });
+  }
+}
+
+/**
+ * A case's papers for someone who may open the case but has not «الملفات»: the server names the case's own folders and loose
+ * papers, and lets nothing else be asked for. To read only. A null store: no office computer answers now.
+ */
+export async function casePapers(call: FilesCall, caseId: string, wait?: (ms: number) => Promise<void>): Promise<{ store: Store | null; part: (home: Home) => Promise<CasePart> }> {
+  const c = await call<{ bridge: Bridge | null; folders: { place: Home; name: string; sure: boolean }[]; loose: { name: string; size: number; modified: number }[] }>('case_folder', { caseId });
+  const whole = c.bridge && remoteStore(c.bridge, (action, data) => call(action, { ...data, caseId }), wait);
+  const store: Store | null = whole ? { ...whole, keeps: false, writes: false, moves: false, write: undefined, rename: undefined, move: undefined, batch: undefined } : null;
+  return { store, part: async home => {
+    if (!store?.now) throw new Error('away');
+    const root = home === 'jasim' ? 'cases' as const : 'inbox' as const, base = home === 'jasim' ? [] : WAFI_DIR, folders: string[] = [], files: FileItem[] = [];
+    if (home === 'wafi') files.push(...papersOf(c.loose.map(f => ({ ...f, kind: 'file' as const })), root, base));
+    for (const f of c.folders.filter(x => x.place === home)) {
+      try { files.push(...papersOf(await store.now(root, [...base, f.name]), root, [...base, f.name])); folders.push(f.name); }
+      // A folder that was never made for the case (or was renamed since) is no failure.
+      catch (e) { if (!/غير موجود/.test((e as Error).message)) throw e; }
+    }
+    return { folders, files };
+  } };
 }
 
 /** A folder of the Wafi place, or loose papers of one code there. */

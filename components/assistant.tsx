@@ -1,6 +1,7 @@
 'use client';
 import {Fragment,useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
+import {useEscape} from '@/lib/use-escape';
 import {Lightbulb,Send,Trash2,X,ArrowUpLeft,Copy,Download,KeyRound,Scale} from 'lucide-react';
 import {toast} from 'sonner';
 import {assistantRequest} from '@/lib/local-auth';
@@ -145,6 +146,7 @@ export default function Assistant(){
  // The laws (owner, 22 December 2026): found on this computer from the question's own words, whether the station answers or not.
  const [book,setBook]=useState<LawBook|null>(null),[bookError,setBookError]=useState(''),[local,setLocal]=useState(''),[matched,setMatched]=useState(''),[browse,setBrowse]=useState<{law?:string;k?:string}|null>(null);
  const list=useRef<HTMLDivElement>(null);
+ useEscape(open,()=>setOpen(false));
  const load=useCallback(async()=>{try{setState(await assistantRequest<State>('state'))}catch{/* not installed yet */}},[]);
  useEffect(()=>{if(!open)return;const t=setInterval(()=>{if(!document.hidden&&!busy)void load()},8000);return()=>clearInterval(t)},[open,busy,load]);
  useEffect(()=>{list.current?.scrollTo({top:0})},[state?.messages.length,busy,browse?.law]);

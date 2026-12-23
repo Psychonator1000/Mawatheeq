@@ -178,7 +178,9 @@ try{
  await tempCtx.close();await hersCtx.close();
  // The same window over a workspace, and the case workspace's page list opens it too, leaving its page underneath.
  await page.setViewportSize({width:1440,height:1000});await click(page,'إغلاق البريد');await click(page,'فتح القضايا');
- await page.locator('.mail-trigger').click();await page.locator('.mailroom').waitFor();await screen(page,'mail-over-cases');await click(page,'إغلاق البريد');await page.locator('.mailroom').waitFor({state:'detached'});
+ await page.locator('.mail-trigger').click();await page.locator('.mailroom').waitFor();await screen(page,'mail-over-cases');await page.keyboard.press('Escape');await page.locator('.mailroom').waitFor({state:'detached'});
+ // From the settings, Escape goes back to the messages first, then out.
+ await page.locator('.mail-trigger').click();await click(page,'إعدادات البريد');await page.locator('.mail-row').first().waitFor();await page.keyboard.press('Escape');await page.locator('.mail-row').first().waitFor({state:'detached'});await page.locator('.mailroom').waitFor();await page.keyboard.press('Escape');await page.locator('.mailroom').waitFor({state:'detached'});
  await page.locator('[data-sidebar=sidebar]').getByRole('button',{name:/^البريد/}).click();await page.locator('.mailroom').waitFor();
  assert.deepEqual(errors,[]);
  console.log('Passed mail UI: connecting a mailbox with a connection test (wrong password and blocked port explained), first fetch as read, the mail window opened from the envelope over the chooser and any workspace, her mail on her own envelope and chosen by the administrator without marking it read, outside pictures blocked until asked, reply recorded as answered, a colleague added to read the incoming mail only, the mail handed over with the work until it ends, phone layout, no runtime errors.');

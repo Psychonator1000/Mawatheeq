@@ -4,6 +4,10 @@ import {supportFilterSelects} from './filter-select-helper.mjs';
 import {handle as passkeyHandle} from '../supabase/functions/passkey/core.ts';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {createFilesServer} from '../public/helper/mawatheeq-files.mjs';
+import {WAFI_DIR} from '../lib/file-room.ts';
 import {createRequire} from 'node:module';
 import {PGlite} from '@electric-sql/pglite';
 import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto';
@@ -80,7 +84,7 @@ async function wireFixture(ctx){
    try{const r=await rpc('mawatheeq_chat_request',[body.sessionToken,upload?'file_upload':'file_download',JSON.stringify(upload?{conversationId:body.conversationId,name:body.name,size:body.size,mime:body.mime}:{path:body.path})]);
     return route.fulfill({json:upload?{path:r.path,token:'synthetic'}:{path:r.path,url:'https://office-fixture.supabase.co/storage/v1/object/sign/mawatheeq-chat/'+r.path+'?token=synthetic'}})}
    catch(e){return route.fulfill({json:{error:e.message}})}}
-  if(!['mawatheeq_local_login','mawatheeq_appearance_request','mawatheeq_ticket_request','mawatheeq_passkey_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_department_request','mawatheeq_finance_request','mawatheeq_comment_request','mawatheeq_chat_request','mawatheeq_case_file_request','mawatheeq_announcement_request','mawatheeq_case_delete_request','mawatheeq_contract_request','mawatheeq_assistant_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
+  if(!['mawatheeq_local_login','mawatheeq_appearance_request','mawatheeq_ticket_request','mawatheeq_passkey_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_department_request','mawatheeq_finance_request','mawatheeq_comment_request','mawatheeq_chat_request','mawatheeq_case_file_request','mawatheeq_announcement_request','mawatheeq_case_delete_request','mawatheeq_contract_request','mawatheeq_assistant_request','mawatheeq_files_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
   const args=name==='mawatheeq_local_login'?[body.p_username,body.p_password]:[body.p_token,body.p_action,JSON.stringify(body.p_data||{})];
   try{await route.fulfill({json:await rpc(name,args)})}catch(e){await route.fulfill({status:400,json:{message:e.message,code:e.code||'P0001'}})}
  });
@@ -662,6 +666,29 @@ await lively.close();
  await rpc('mawatheeq_chat_request',[clerkSession.token,'send',JSON.stringify({conversationId:withOwner.id,clientId:crypto.randomUUID(),body:'رسالة بعد الإغلاق'})]);
  await rows.filter({hasText:'رسالة بعد الإغلاق'}).waitFor({timeout:15000});assert.equal(await rows.count(),before,'A new message brings a closed conversation back');
  await page.keyboard.press('Escape');await panel.waitFor({state:'hidden'});
+ // Its papers open with the case (owner, 23 December 2026: «Open documents by case»): this account has no «الملفات» and no
+ // folders on its computer; the office computer answers for this case's papers alone, to read only.
+ {const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'mawatheeq-case-')),dirs={};for(const k of ['inbox','daily','cases','orders'])fs.mkdirSync(dirs[k]=path.join(tmp,k));
+  const wafi=path.join(dirs.inbox,...WAFI_DIR);for(const [d,f] of [[path.join(dirs.cases,'9100'),'حكم كود 9100.pdf'],[path.join(wafi,'1030'),'م حافظة كود 1030.pdf'],[path.join(dirs.cases,'9101'),'حكم كود 9101.pdf']]){fs.mkdirSync(d,{recursive:true});fs.writeFileSync(path.join(d,f),'%PDF-1.4 '+f)}
+  const inDb=async sql=>{await db.exec('reset role');try{return (await db.query(sql)).rows}finally{await db.exec('set role anon')}};
+  const before=(await inDb("select payload from public.mawatheeq_cases where id='tools-case-0'"))[0].payload,at=async()=>(await inDb("select revision from public.mawatheeq_cases where id='tools-case-0'"))[0].revision;
+  await local('save_case',{case:{...before,id:'tools-case-0',code:'9100',code2:'1030',code2Letter:'و',revision:await at()}});
+  const openCase=async()=>{await cp.reload();await cp.locator('.cmdk-trigger, .topbar').first().waitFor().catch(()=>{});await cp.keyboard.press('Control+k');const q=cp.getByRole('dialog',{name:'بحث سريع'});await q.getByRole('combobox').fill('9100');await q.getByRole('option',{name:/9100/}).first().click({timeout:20000});
+   await cp.locator('[data-record-window]').getByRole('tab',{name:/^المستندات/}).click();return cp.locator('[data-record-window] .case-docs')};
+  // No office computer answers: said as it is, and never as something to set up on this computer.
+  let docs=await openCase();await docs.getByText('جهاز المكتب غير متصل الآن').waitFor({timeout:20000});assert.equal(await docs.getByText(/شغّل «برنامج الملفات»/).count(),0);
+  const toServer=async(_u,init)=>{const b=JSON.parse(init.body);try{return {ok:true,status:200,text:async()=>JSON.stringify(await rpc('mawatheeq_files_bridge',[b.p_key,b.p_action,JSON.stringify(b.p_data)]))}}catch(e){return {ok:false,status:400,text:async()=>JSON.stringify({message:e.message,code:e.code})}}};
+  const helper=createFilesServer({configPath:path.join(tmp,'mawatheeq-files.json'),port:0,fetchImpl:toServer,bridgeLoop:false}),port=await helper.listen();let on=true,loop;
+  try{const setup=(url,body)=>import('node:http').then(({default:http})=>new Promise((ok,no)=>{const r=http.request({host:'127.0.0.1',port,method:'PUT',path:url,headers:{Host:`127.0.0.1:${port}`,Origin:'https://app.mawatheeq.net','Content-Type':'application/json'}},x=>{x.resume();x.on('end',()=>ok(x.statusCode))});r.on('error',no);r.end(JSON.stringify(body))}));
+   assert.equal(await setup('/roots',dirs),200);const made=await rpc('mawatheeq_files_request',[login.token,'create_bridge',JSON.stringify({name:'جهاز المكتب'})]);
+   assert.equal(await setup('/bridge',{url:'https://synthetic.supabase.co',apikey:'sb_publishable_x',key:made.key,id:made.id}),200);
+   await helper.tick();loop=(async()=>{while(on){await helper.tick().catch(()=>{});await new Promise(r=>setTimeout(r,150))}})();
+   docs=await openCase();await docs.getByText('م حافظة كود 1030.pdf').waitFor({timeout:30000});await docs.getByText('حكم كود 9100.pdf').waitFor({timeout:30000});
+   assert.equal(await docs.locator('.share-folder-list li').count(),2,'The case\'s two papers and no other');
+   assert.equal(await docs.getByLabel('اختيار ملفات للقضية').count(),0,'Nothing is added from here');
+   await docs.getByText('حكم كود 9100.pdf').click();await docs.locator('iframe').first().waitFor({timeout:30000});await cp.screenshot({path:artifacts+'/case-papers-by-case.png'});
+  }finally{on=false;await loop;helper.stop();helper.server.close();fs.rmSync(tmp,{recursive:true,force:true})}
+  await local('save_case',{case:{...before,id:'tools-case-0',revision:await at()}});}
  await clerkCtx.close();}
 // Automatic light mode on a strong PC: the old permanent "slow" flag is ignored; a fresh one explains itself and can be cleared.
 {const strong=await context.newPage();
@@ -761,6 +788,8 @@ await lively.close();
 // The assistant's computer set up with one download that carries its link; the page says what that computer waits for and
 // turns to available by itself (owner, 23 December 2026: «plug and play»).
 {await page.getByRole('button',{name:'المساعد',exact:true}).click();const box=page.getByRole('dialog',{name:'المساعد'});await box.getByText('غير متاح الآن',{exact:true}).waitFor();
+ // Escape leaves the page, from the question box too.
+ await box.locator('textarea').click();await page.keyboard.press('Escape');await box.waitFor({state:'detached'});await page.getByRole('button',{name:'المساعد',exact:true}).click();await box.getByText('غير متاح الآن',{exact:true}).waitFor();
  await box.getByText('جهاز المساعد',{exact:true}).click();
  // A computer linked before is replaced, once agreed to.
  await db.query("insert into mawatheeq_private.assistant_stations(name,key_hash,created_by) select 'جهاز قديم','\\x00',id from mawatheeq_private.accounts limit 1").catch(async()=>{await db.exec('reset role');await db.query("insert into mawatheeq_private.assistant_stations(name,key_hash,created_by) select 'جهاز قديم','\\x00',id from mawatheeq_private.accounts limit 1");await db.exec('set role anon')});
