@@ -24,6 +24,17 @@ assert.deepEqual(find({ year: '2026', month: '09', code: '١٠٥٠', client: 'ا
 assert.deepEqual(find({ code: '۱۰۵۰' }), ['current', 'previous-year']);
 assert.deepEqual(find({ code: '105' }), ['current', 'previous-year', 'different-opponent']);
 assert.deepEqual(find({ search: '٠٠٩٩٠٠' }), ['current']);
+{ // A civil ID finds the case of its client or opponent, whole or from six figures on; a short code never matches inside one.
+  const withId = [fixture('opp-id', { code: '1', opponentCivilId: '123456789012' }), fixture('client-id', { code: '2', clientCivilId: '223344556677' }), fixture('no-id', { code: '3' })];
+  const byId = search => withId.filter(c => matchesCaseFilters(c, { ...EMPTY_CASE_FILTERS, search })).map(c => c.id);
+  assert.deepEqual(byId('123456789012'), ['opp-id']);
+  assert.deepEqual(byId('١٢٣٤٥٦٧٨٩٠١٢'), ['opp-id']);
+  assert.deepEqual(byId('1234 5678-9012'), ['opp-id']);
+  assert.deepEqual(byId('789012'), ['opp-id']);
+  assert.deepEqual(byId('223344556677'), ['client-id']);
+  assert.deepEqual(byId('5678'), []);
+  assert.deepEqual(byId('999999999999'), []);
+}
 assert.deepEqual(find({ code: '009900' }), []); // The dedicated code filter must not search the automatic number.
 assert.deepEqual(find({ client: 'EXAMPLE' }), ['december']);
 assert.deepEqual(find({ client: 'محمد' }), []); // Opponents must not match the client field.

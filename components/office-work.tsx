@@ -19,7 +19,7 @@ import {officeRequest} from '@/lib/local-auth';
 import {todayISO,formatDate} from '@/lib/domain';
 import type {CaseSummary} from '@/lib/departments';
 import {clientName} from '@/lib/clients';
-import {normalizeSearch} from '@/lib/case-browse';
+import {matchesCivilId,normalizeSearch} from '@/lib/case-browse';
 import {WorkChecklist,WorkFiles} from './work-extras';
 import {type OfficeContext,type WorkItem,type Change,REMIND_OPTIONS,checkProgress,WORK_STATUSES,WORK_BUCKETS,workBucket,workNoteLabel,workNoteNeeded,monthGrid,shiftMonth} from '@/lib/office';
 
@@ -88,7 +88,7 @@ function WorkEditor({hints,canModerate=false,item,records,context,onClose,onSave
  const set=<K extends keyof WorkItem>(key:K,value:WorkItem[K])=>setDraft(old=>({...old,[key]:value}));
  const commentsOn=useCommentsAvailable(),canEdit=context.permissions.canEdit,dirty=JSON.stringify(draft)!==JSON.stringify(item);
  useEffect(()=>{if(item.revision)officeRequest<Change[]>('work_history',{id:item.id}).then(setHistory).catch(e=>setHistoryError(e.message))},[item.id,item.revision]);
- const cases=records.filter(c=>c.id===draft.caseId||(!c.archived&&normalizeSearch([c.code,c.autoNumber,clientName(c),c.opponent].join(' ')).includes(normalizeSearch(search))));
+ const cases=records.filter(c=>c.id===draft.caseId||(!c.archived&&(normalizeSearch([c.code,c.autoNumber,clientName(c),c.opponent].join(' ')).includes(normalizeSearch(search))||matchesCivilId(c,search))));
  const linked=records.find(c=>c.id===draft.caseId),member=(id?:string)=>memberName(context.members.find(m=>m.id===id))||'';
  const ready=!!draft.title.trim()&&!!draft.dueDate&&(!!draft.assigneeId||draft.kind==='hearing')&&(draft.kind!=='hearing'||!!draft.caseId)&&(!workNoteNeeded(draft.status)||!!draft.completionNote.trim());
  async function save(){if(!canEdit||!ready)return;setBusy(true);setError('');try{await officeRequest('save_work',{item:draft});toast.success('حُفظ العمل في سجل المكتب');onSaved()}catch(e){setError((e as Error).message)}finally{setBusy(false)}}

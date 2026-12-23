@@ -111,6 +111,18 @@ export function needsAutoNumber(record: CaseRecord) {
   return !String(record.autoNumber ?? '').trim();
 }
 
+/**
+ * Whether a search is the civil ID of the case's client or opponent (owner, 23 December 2026: «if I search via ID
+ * number, results should show up as well»). From six figures on, since a short code sits inside many civil IDs;
+ * spaces and dashes between the figures are ignored.
+ */
+export function matchesCivilId(record: Partial<CaseRecord>, search: string) {
+  const term = normalizeSearch(search);
+  if (!/^\d[\d\s-]*$/.test(term)) return false;
+  const digits = term.replace(/\D/g, '');
+  return digits.length >= 6 && [record.opponentCivilId, record.clientCivilId].some(id => !!id && normalizeSearch(id).replace(/\D/g, '').includes(digits));
+}
+
 // Normalizing is the costly part: it runs again only when a record's searchable text changes.
 const haystacks = new WeakMap<CaseRecord, { raw: string; text: string }>();
 // A case's text is fixed for that case object (a changed case is a new object), so it is looked up before being built.
@@ -154,7 +166,7 @@ export function matchesCaseFilters(record: CaseRecord, filters: CaseFilters, boo
     && (!filters.sessions || sessionsMatch(record, filters.sessions, todayISO(), booked))
     && adminWorkMatch(record, filters)
     && matchesExtraFilters(record, filters, rules)
-    && (!filters.search || searchText(record).includes(normalizeSearch(filters.search)));
+    && (!filters.search || searchText(record).includes(normalizeSearch(filters.search)) || matchesCivilId(record, filters.search));
 }
 /**
  * A case's next session from today: what its latest sitting was adjourned to, or a hearing of the court's roll in the

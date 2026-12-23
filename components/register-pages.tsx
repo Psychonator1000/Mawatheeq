@@ -9,7 +9,7 @@ import { isSession } from '@/lib/sessions';
 import { EXPERTS, rollSittings, shiftDays } from '@/lib/case-desk';
 import { attendsCourt, type Member, type WorkItem } from '@/lib/office';
 import { judgmentRollHtml, printHtml } from '@/lib/print';
-import { normalizeSearch } from '@/lib/case-browse';
+import { matchesCivilId, normalizeSearch } from '@/lib/case-browse';
 import { clampPage } from '@/lib/pagination';
 import { Choice, Empty, api } from './shared';
 import PageNavigation from './page-navigation';
@@ -102,7 +102,7 @@ export function SittingsRegister(p: Props) {
     if (lawyer && String(s.c.lawyer || '') !== lawyer) return false;
     if (need && s.required !== need) return false;
     const q = normalizeSearch(search);
-    return !q || normalizeSearch([s.c.autoNumber, caseCode(s.c), clientName(s.c), s.c.opponent, s.court, s.required, s.lastText].join(' ')).includes(q);
+    return !q || normalizeSearch([s.c.autoNumber, caseCode(s.c), clientName(s.c), s.c.opponent, s.court, s.required, s.lastText].join(' ')).includes(q) || matchesCivilId(s.c, q);
   });
   const rows = base.filter(s => inSpan(s.date, span) && (!venue || (venue === 'experts') === (s.venue === EXPERTS)) && (!attend || (attend === 'yes') === !!s.staff));
   const key = (s: typeof rows[number]) => t.sort.key === 'date' ? s.date + ' ' + s.time : t.sort.key === 'number' ? String(s.c.autoNumber || '') : t.sort.key === 'client' ? clientName(s.c) || '' : t.sort.key === 'court' ? s.court : String(s.c.lawyer || '');
@@ -167,7 +167,7 @@ export function AdminRegister(p: Props) {
   const base = all.filter(({ c, w }) => {
     if (who && String(w.lawyer || '').trim() !== who) return false;
     const q = normalizeSearch(search);
-    return !q || normalizeSearch([c.autoNumber, caseCode(c), clientName(c), c.opponent, w.text, w.lawyer].join(' ')).includes(q);
+    return !q || normalizeSearch([c.autoNumber, caseCode(c), clientName(c), c.opponent, w.text, w.lawyer].join(' ')).includes(q) || matchesCivilId(c, q);
   });
   const inSpan = (d: string) => !span || (span === 'today' ? d === today : span === 'week' ? d >= weekAgo && d <= today : d >= monthStart && d <= today);
   const late = (w: Procedure) => !!w.followup && w.followup < today && statusOf(w) !== 'منجز';
