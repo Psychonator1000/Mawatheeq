@@ -68,9 +68,20 @@ await db.query('insert into public.mawatheeq_cases(id,payload,revision,archived)
 await db.exec('set role anon');
 const byCode=await ask(admin.token,'facts',{q:'7001'});
 assert.equal(byCode.total,1);assert.equal(byCode.cases[0].code,'7001');assert.equal(byCode.cases[0].opponent,'خصم تجريبي');
-assert.equal(byCode.cases[0].sessions[0].next,'2026-11-30');assert.equal(byCode.cases[0].notes,undefined,'Internal notes are not sent');
+assert.deepEqual(byCode.cases[0].events,[{date:'2026-11-20',kind:'جلسة',what:'أُجّلت'}]);assert.equal(byCode.cases[0].alert,undefined);assert.equal(byCode.cases[0].notes,undefined,'Internal notes are not sent');
 const day=await ask(admin.token,'facts',{list:{view:'deadlines',deadlineFilter:'followup',reportDate:'2026-11-30',limit:'5'}});
 assert.equal(day.total,1,'The case with a session that day');
+// A case named by its number is that case alone, whole and in order, its earlier level included, whatever else holds the number.
+await db.exec('reset role');
+await db.query('insert into public.mawatheeq_cases(id,payload,revision,archived) values($1,$2,1,false),($3,$4,1,false)',['f2',{code:'7055',client:'موكل ب',opponent:'خصم ب',outcome:'غير محدد',ruling:'التأييد',date:'2025-05-01',
+ stages:[{level:'ابتدائي',date:'2024-02-01',ruling:'الإلزام',procedures:[{date:'2024-01-01',kind:'جلسة',text:'أول جلسة',decision:'للاطلاع'},{date:'',kind:'بيانات القضية من PDF',text:'س'}]}],
+ procedures:[{date:'2025-04-01',kind:'جلسة',text:'للاطلاع',decision:'للحكم'},{date:'2025-03-01',kind:'جلسة',text:'أول جلسة استئناف',decision:'للمذكرات'}]},'f3',{code:'7056',client:'موكل ج',opponent:'خصم ج',autoNumber:'247055000'}]);
+await db.exec('set role anon');
+{const one=await ask(admin.token,'facts',{q:'7055'});assert.equal(one.total,1);const c=one.cases[0];assert.deepEqual(c.events.map(e=>e.what),['للاطلاع','للمذكرات','للحكم']);assert.equal(c.earlierLevels[0].ruling,'الإلزام');assert.equal(c.outcome,undefined);
+ assert.equal((await ask(admin.token,'facts',{q:'705'})).total,2,'A part of a number still searches');
+ const {askedLanguage,asksStory}=await import('../lib/assistant-ask.ts');
+ assert.deepEqual(['give me a summary story in arabic of what happened in case code 4096','لخص 4027 بالإنجليزية','لخص 4027','Arabic Bank cases'].map(askedLanguage),['ar','en','','']);
+ assert.ok(['give me a summary story in arabic','what happened in case 4096','لخّص القضية رقم 4096','احكِ لي قصة القضية'].every(asksStory)&&!['next session of case 4096','ما جلساتي اليوم؟'].some(asksStory))}
 // The app shows the list itself, and an answer of «I find nothing» beside it is not shown (owner, 23 December 2026).
 {const {answerLists,factsToSend,saysNothing,asksHow}=await import('../lib/assistant-ask.ts');const facts={'جلسات ومتابعات يوم 2026-11-30':day,'دليل التطبيق':['x']},[l]=answerLists(facts);
  assert.equal(answerLists(facts).length,1);assert.deepEqual([l.total,l.rows[0].id,l.rows[0].code,l.rows[0].opponent],[1,'f1','7001','خصم تجريبي']);

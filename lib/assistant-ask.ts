@@ -63,3 +63,10 @@ export function shortOf(text: string, most = 600): string {
 }
 /** A case named by its number or a name: its summary is wanted in full, and «none» may be the true answer. */
 export const aboutOne = (lists: AnswerList[]) => lists.some(l => l.title.startsWith('قضايا تطابق'));
+/** The language asked for in so many words («in arabic», «بالإنجليزية»), else '' for the question's own. */
+export const askedLanguage = (question: string): 'ar' | 'en' | '' =>
+  /\b(?:in|to|into|using)\s+(?:the\s+)?arabic\b|بالعربي|باللغ[ةه] العربي/i.test(question) ? 'ar'
+    : /\b(?:in|to|into|using)\s+(?:the\s+)?english\b|ب(?:ال)?[إا]نجليزي|باللغ[ةه] ال[إا]نجليزي/i.test(question) ? 'en' : '';
+/** A case's story or summary asked for: told in sentences, not as a list of its fields (owner, 23 December 2026). */
+export const asksStory = (question: string) =>
+  /لخص|لخّص|ملخص|قص[ةه]|احك|إحك|اشرح|ماذا (?:حدث|حصل|جرى)|(?:ايش|شنو|وش|ايه) (?:صار|حصل)|\bsummar|\bstory\b|\bwhat(?:['’]?s| has| is)? happen|\btell me about\b|\bexplain\b|\boverview\b/i.test(question);

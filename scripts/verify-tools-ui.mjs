@@ -813,6 +813,10 @@ await lively.close();
   assert.equal(await box.getByText('لا أجد في المعطيات').count(),0);assert.ok(await listed.locator('li').count()>0);await page.screenshot({path:artifacts+'/assistant-list.png'});
   await box.getByLabel('سؤالك').fill('sittings this week');await page.keyboard.press('Enter');await reply('Here is the week.');await box.getByText('Here is the week.').waitFor();await page.screenshot({path:artifacts+'/assistant-week.png'});
   await box.getByLabel('سؤالك').fill('latest cases');await page.keyboard.press('Enter');await reply('Five cases.');await box.getByText('Five cases.').waitFor();
+  // A case's story: that case alone, in the language asked for.
+  await box.getByLabel('سؤالك').fill('give me a summary story in arabic of what happened in case code 912');await page.keyboard.press('Enter');
+  {const r=await reply('بدأت القضية بين الطرفين.\n\nثم صدر الحكم.');assert.match(r.question,/بالعربية الفصحى/);assert.match(r.question,/احكِ ما جرى/);assert.ok(!/in English/.test(r.question));assert.deepEqual(r.history,[]);assert.equal(r.context.facts['قضايا تطابق «912»'].total,1)}
+  await box.getByText('ثم صدر الحكم.').waitFor();assert.equal(await listed.locator('li').count(),1);await page.screenshot({path:artifacts+'/assistant-story.png'});
   // An article's number that many laws have is shown at once and not written about.
   await box.getByLabel('سؤالك').fill('what about the law 31');await page.keyboard.press('Enter');await box.getByText(/^More than one law has this number/).waitFor();await page.waitForTimeout(600);assert.equal((await as('next')).request,null,'Nothing is sent');await page.screenshot({path:artifacts+'/assistant-many-laws.png'});
   // An answer about the law is asked for in brief, and a long one is opened when wanted.

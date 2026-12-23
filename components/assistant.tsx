@@ -2,7 +2,7 @@
 import {textDir} from '@/lib/text-dir';
 import {Fragment,useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {answerLists,aboutOne,asksHow,factsToSend,manyLaws,shortOf,newestAsked,saysNothing,type AnswerList} from '@/lib/assistant-ask';
+import {answerLists,aboutOne,askedLanguage,asksHow,asksStory,factsToSend,manyLaws,shortOf,newestAsked,saysNothing,type AnswerList} from '@/lib/assistant-ask';
 import {useEscape} from '@/lib/use-escape';
 import {Lightbulb,Send,Trash2,X,ArrowUpLeft,Copy,Download,KeyRound,Scale} from 'lucide-react';
 import {toast} from 'sonner';
@@ -180,16 +180,17 @@ export default function Assistant(){
    if(name&&!(facts[`قضايا تطابق «${name}»`] as Facts|undefined)?.total)delete facts[`قضايا تطابق «${name}»`];
    for(const k of Object.keys(facts))if(k!=='دليل التطبيق')step(labelIn(eng,k));
    const shown=answerLists(facts);setLists(shown);
-   setTiles(tilesOf(facts).map(x=>({...x,label:labelIn(eng,x.label)})));setMatched(name&&(facts[`قضايا تطابق «${name}»`] as Facts|undefined)?.total?name:'');
+   setTiles(tilesOf(facts).filter(x=>!(x.value===1&&x.label.startsWith('قضايا تطابق'))).map(x=>({...x,label:labelIn(eng,x.label)})));setMatched(name&&(facts[`قضايا تطابق «${name}»`] as Facts|undefined)?.total?name:'');
    // Several laws have the number asked for: they are shown, and the reader names one.
    if(!online||manyLaws(law)&&!shown.length)return;
    setState(s=>s&&{...s,messages:[...s.messages,{role:'user',text:question}]});
    if(laws&&found.length)facts['نصوص القوانين']=lawFacts(laws,found);
    step(t('إرسال السؤال إلى جهاز المساعد','Sending the question'));
-   const context={today,...(eng?{lang:'en'}:{}),...(found.length||shown.length&&!aboutOne(shown)?{brief:'yes'}:{}),note:'total هو عدد كل القضايا المطابقة، وcases ما أُرسل منها فقط. إن كان total أكبر فاذكر العدد واقترح فتح الصفحة. added هو تاريخ إضافة القضية إلى مواثيق؛ إن طُلبت أحدث القضايا فهي المرسلة. withExperts=true تعني أن القضية كانت لدى الخبراء. اذكر القضايا بأكوادها وتواريخها مما في facts.'+(found.length?' السؤال قانوني: أجب من «نصوص القوانين» في facts وحدها. النصوص كاملة معروضة أمام السائل أسفل إجابتك: لا تنسخها ولا تسرد المواد واحدة واحدة. أعط الجواب نفسه في ثلاث جمل على الأكثر مع رقم المادة واسم القانون، ولا تذكر مادة ليست فيها. تجاهل المواد التي لا تخص السؤال، واذكر التنبيه إن وُجد. إن لم يكن فيها جواب السؤال فقل ذلك صراحة.':'')
+   const said=askedLanguage(question),reply=said||(eng?'en':'ar'),one=aboutOne(shown);
+   const context={today,...(reply==='en'?{lang:'en'}:eng?{lang:'ar'}:{}),...(one&&asksStory(question)?{story:'yes'}:{}),...(found.length||shown.length&&!aboutOne(shown)?{brief:'yes'}:{}),note:'total هو عدد كل القضايا المطابقة، وcases ما أُرسل منها فقط. إن كان total أكبر فاذكر العدد واقترح فتح الصفحة. added هو تاريخ إضافة القضية إلى مواثيق؛ إن طُلبت أحدث القضايا فهي المرسلة. withExperts=true تعني أن القضية كانت لدى الخبراء. اذكر القضايا بأكوادها وتواريخها مما في facts.'+(found.length?' السؤال قانوني: أجب من «نصوص القوانين» في facts وحدها. النصوص كاملة معروضة أمام السائل أسفل إجابتك: لا تنسخها ولا تسرد المواد واحدة واحدة. أعط الجواب نفسه في ثلاث جمل على الأكثر مع رقم المادة واسم القانون، ولا تذكر مادة ليست فيها. تجاهل المواد التي لا تخص السؤال، واذكر التنبيه إن وُجد. إن لم يكن فيها جواب السؤال فقل ذلك صراحة.':'')
      +(shown.length&&!aboutOne(shown)?' القضايا المطابقة معروضة في قائمة أمام السائل فعلاً: لا تعدّدها ولا تقل إنك لا تجدها. اكتب جملتين على الأكثر تلخصانها: عددها وأهم ما يلفت النظر فيها.':'')
      +(question.split(/\s+/).length<=2?' السؤال كلمة أو كلمتان: افهم المقصود من facts وأجب بما يفيد فيه مباشرة، ولا تطلب توضيحاً.':'')
-     +(eng?' السؤال بالإنجليزية: اكتب الإجابة بالإنجليزية استثناءً. اكتب رقم المادة هكذا: Article 31.':''),
+     +(reply==='en'?' اكتب الإجابة بالإنجليزية استثناءً. اكتب رقم المادة هكذا: Article 31.':''),
     page:location.hash||'',pages:myPages(),filters:FILTERS,facts:factsToSend(facts)};
    const {id}=await assistantRequest<{id:string}>('ask',{question,context});
    step(t('كتابة الإجابة','Writing the answer'));
@@ -291,7 +292,7 @@ export default function Assistant(){
       {(busy&&(!!state?.online||!law))||answer&&!(lists.length&&!aboutOne(lists)&&saysNothing(answer.text))?<article className={'asst-answer'+(busy?' waiting':'')}>{busy||!answer?<><i/><i/><i/></>:<>{(brief||answer.text).split(/\n\s*\n/).map((x,i)=><p key={i} dir="auto">{x}</p>)}{brief&&<button type="button" className="asst-open" onClick={()=>setWhole(answer.text)}>{t('عرض الإجابة كاملة','Show the whole answer')}</button>}
         {!!check?.foreign.length&&<p className="asst-warn" dir="auto">{t(`ذكرت الإجابة المادة ${check.foreign.join('، ')} وليست في النصوص المرفقة أدناه. راجعها قبل الاعتماد عليها.`,`The answer names article ${check.foreign.join(', ')}, which is not among the texts below. Check it before relying on it.`)}</p>}
         {check?.misquoted&&<p className="asst-warn" dir="auto">{t('في الإجابة عبارة بين علامتي تنصيص ليست مطابقة لنص المواد أدناه. اعتمد على النص نفسه.','The answer quotes words that are not in the articles below. Rely on the text itself.')}</p>}
-        {answer.open&&openBtn(answer.open)}</>}</article>
+        {answer.open&&!(aboutOne(lists)&&lists[0].total===1)&&openBtn(answer.open)}</>}</article>
        :many&&!busy?<article className="asst-answer"><p dir="auto">{t('هذا الرقم موجود في أكثر من قانون. المواد أدناه، وللحصول على واحدة اكتب اسم القانون مع الرقم، مثل «المادة 31 من الدستور».','More than one law has this number. They are below. For just one, add the law’s name, like “article 31 of the constitution”.')}</p></article>
        :!busy&&!hits.length&&!lists.length&&<article className="asst-answer"><p dir="auto">{law?.missing?t(`${law.missing} ليس في مكتبة القوانين، فلا أستطيع نقل نصه.`,`${ABSENT_EN[law.missing]||'That law'} is not in the library, so its text cannot be shown.`)
          :law?.noArticle?t('لا توجد مادة بهذا الرقم في القانون المذكور.','That law has no article with this number.'):bookError||(tiles.length?t('هذه الأعداد من السجلات التي يحق لك رؤيتها.','These figures come from the records you may see.')
