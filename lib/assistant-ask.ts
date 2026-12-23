@@ -51,5 +51,15 @@ export function factsToSend(facts: Record<string, unknown>, most = 8): Record<st
 export const saysNothing = (text: string) => /^\s*(?:عذراً[،,]?\s*)?(?:لا أجد|لم أجد|لا توجد? في المعطيات|(?:sorry[,.]?\s*)?i (?:can ?not|can['’]t|could ?n['’]t|do(?:n['’]t| not)|did(?:n['’]t| not)) (?:find|see|have))/i.test(text);
 /** Whether how or where something is done is asked: only then does the app's guide go with the question. */
 export const asksHow = (question: string) => /كيف|طريق|أين|اين|وين|ازاي|إزاي|فين|خطوات|زر |\bhow\b|\bwhere\b|\bsteps?\b|button/i.test(question);
+/** An article asked for by its number alone while several laws have one: which law is the reader's to say, and the
+ *  articles are shown; writing about all of them answers nothing (owner, 23 December 2026: «what is this yapathon»). */
+export const manyLaws = (law: { sure?: boolean; hits: { direct?: boolean; law: { id: string } }[] } | null | undefined) =>
+  !!law?.sure && law.hits.every(h => h.direct) && new Set(law.hits.map(h => h.law.id)).size > 1;
+/** The start of a long answer, cut where a sentence ends; '' when it is short enough to stand whole. */
+export function shortOf(text: string, most = 600): string {
+  if (text.length <= most * 1.3) return '';
+  const cut = text.slice(0, most), end = Math.max(...['. ', '؟ ', '? ', '\n', '.» '].map(x => cut.lastIndexOf(x)));
+  return (end > most / 3 ? cut.slice(0, end + 1) : cut.slice(0, cut.lastIndexOf(' ')) + '…').trim();
+}
 /** A case named by its number or a name: its summary is wanted in full, and «none» may be the true answer. */
 export const aboutOne = (lists: AnswerList[]) => lists.some(l => l.title.startsWith('قضايا تطابق'));

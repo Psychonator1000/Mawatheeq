@@ -813,6 +813,12 @@ await lively.close();
   assert.equal(await box.getByText('لا أجد في المعطيات').count(),0);assert.ok(await listed.locator('li').count()>0);await page.screenshot({path:artifacts+'/assistant-list.png'});
   await box.getByLabel('سؤالك').fill('sittings this week');await page.keyboard.press('Enter');await reply('Here is the week.');await box.getByText('Here is the week.').waitFor();await page.screenshot({path:artifacts+'/assistant-week.png'});
   await box.getByLabel('سؤالك').fill('latest cases');await page.keyboard.press('Enter');await reply('Five cases.');await box.getByText('Five cases.').waitFor();
+  // An article's number that many laws have is shown at once and not written about.
+  await box.getByLabel('سؤالك').fill('what about the law 31');await page.keyboard.press('Enter');await box.getByText(/^More than one law has this number/).waitFor();await page.waitForTimeout(600);assert.equal((await as('next')).request,null,'Nothing is sent');await page.screenshot({path:artifacts+'/assistant-many-laws.png'});
+  // An answer about the law is asked for in brief, and a long one is opened when wanted.
+  await box.getByLabel('سؤالك').fill('article 31 of the constitution');await page.keyboard.press('Enter');assert.match((await reply('No one may be arrested unlawfully. '.repeat(60))).question,/three short sentences/);
+  const more=box.getByRole('button',{name:'Show the whole answer'});await more.waitFor();await page.screenshot({path:artifacts+'/assistant-brief.png'});await more.click();await more.waitFor({state:'detached'});
+  await box.getByLabel('سؤالك').fill('latest 3 cases');await page.keyboard.press('Enter');await reply('Three cases.');await box.getByText('Three cases.').waitFor();
   await listed.locator('li button').first().click();await box.waitFor({state:'detached'});await page.locator('.case-dialog,[role=dialog]').first().waitFor();await page.waitForTimeout(800);await page.screenshot({path:artifacts+'/assistant-opened.png'});
   await page.keyboard.press('Escape');await page.locator('[role=dialog]').first().waitFor({state:'detached'});await page.getByRole('button',{name:'المساعد',exact:true}).click();await box.waitFor()}
  await box.getByRole('button',{name:'إغلاق'}).click();}

@@ -56,7 +56,7 @@ await db.exec('set role anon');
 // The next question carries the conversation so far, oldest first after the station turns it round.
 const second=(await ask(admin.token,'ask',{question:'وغداً؟',context:{lang:'en'}})).id;
 const t2=(await station(key,'next')).request;
-assert.equal(t2.question,'وغداً؟\n\nIMPORTANT: the question is in English, so the value of "text" must be written in English, not Arabic. Names stay as they are.','A question in English is handed over with its language');
+assert.equal(t2.question,'وغداً؟\n\nIMPORTANT: the question is in English, so the value of "text" must be written in English, not Arabic. Names stay as they are. Do not mention this note.','A question in English is handed over with its language');
 assert.equal(t2.id,second);assert.deepEqual(t2.history,[],'Without the Arabic answers before it');
 await station(key,'fail',{id:second,error:'تعذر'});
 assert.equal((await ask(admin.token,'poll',{id:second})).status,'failed');
@@ -92,6 +92,10 @@ assert.deepEqual(await ask(admin.token,'facts',{}),{total:0,cases:[]});
  const got=await ask(admin.token,'facts',{list:{view:'newest',limit:2}});
  assert.deepEqual(got.cases.map(c=>c.code),['8003','8001'],'Newest first; a later change or an archived case does not count');assert.match(got.cases[0].added,/^\d{4}-\d{2}-\d{2}$/);
  assert.equal(got.total,2);assert.equal(got.addedLast7Days,2);assert.equal(got.cases[0].ruling,undefined)}
+// Several laws with the number asked for are shown, not written about; a long answer is cut at a sentence.
+{const {manyLaws,shortOf}=await import('../lib/assistant-ask.ts'),h=(id,direct=true)=>({direct,law:{id}});
+ assert.ok(manyLaws({sure:true,hits:[h('a'),h('b')]}));assert.ok(!manyLaws({sure:true,hits:[h('a'),h('a')]})&&!manyLaws({sure:false,hits:[h('a'),h('b')]})&&!manyLaws({sure:true,hits:[h('a'),h('b',false)]})&&!manyLaws(null));
+ assert.equal(shortOf('قصيرة.'),'');const cut=shortOf('جملة كاملة هنا. '.repeat(100));assert.ok(cut.length<=600&&cut.endsWith('هنا.'))}
 // The box follows the language typed (owner, 23 December 2026).
 {const {textDir}=await import('../lib/text-dir.ts');assert.deepEqual(['','okay','مرحبا','123','12 cases','١٢ قضية','#4027 hello','okay مرحبا'].map(textDir),['rtl','ltr','rtl','rtl','ltr','rtl','ltr','ltr'])}
 // A payment order the computer could not read, read from pictures of its pages; the pictures not kept once read.

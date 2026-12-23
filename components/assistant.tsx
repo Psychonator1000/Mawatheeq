@@ -2,7 +2,7 @@
 import {textDir} from '@/lib/text-dir';
 import {Fragment,useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {answerLists,aboutOne,asksHow,factsToSend,newestAsked,saysNothing,type AnswerList} from '@/lib/assistant-ask';
+import {answerLists,aboutOne,asksHow,factsToSend,manyLaws,shortOf,newestAsked,saysNothing,type AnswerList} from '@/lib/assistant-ask';
 import {useEscape} from '@/lib/use-escape';
 import {Lightbulb,Send,Trash2,X,ArrowUpLeft,Copy,Download,KeyRound,Scale} from 'lucide-react';
 import {toast} from 'sonner';
@@ -151,6 +151,7 @@ export default function Assistant(){
  const [open,setOpen]=useState(false),[state,setState]=useState<State|null>(null),[text,setText]=useState(''),[busy,setBusy]=useState(false),[made,setMade]=useState<{name:string;code:string}|null>(null);
  const [steps,setSteps]=useState<Step[]>([]),[tiles,setTiles]=useState<{label:string;value:number}[]>([]);
  // The laws (owner, 22 December 2026): found on this computer from the question's own words, whether the station answers or not.
+ const [whole,setWhole]=useState('');
  const [lists,setLists]=useState<AnswerList[]>([]);
  const [book,setBook]=useState<LawBook|null>(null),[bookError,setBookError]=useState(''),[local,setLocal]=useState(''),[matched,setMatched]=useState(''),[browse,setBrowse]=useState<{law?:string;k?:string}|null>(null);
  const list=useRef<HTMLDivElement>(null);
@@ -180,14 +181,15 @@ export default function Assistant(){
    for(const k of Object.keys(facts))if(k!=='دليل التطبيق')step(labelIn(eng,k));
    const shown=answerLists(facts);setLists(shown);
    setTiles(tilesOf(facts).map(x=>({...x,label:labelIn(eng,x.label)})));setMatched(name&&(facts[`قضايا تطابق «${name}»`] as Facts|undefined)?.total?name:'');
-   if(!online)return;
+   // Several laws have the number asked for: they are shown, and the reader names one.
+   if(!online||manyLaws(law)&&!shown.length)return;
    setState(s=>s&&{...s,messages:[...s.messages,{role:'user',text:question}]});
    if(laws&&found.length)facts['نصوص القوانين']=lawFacts(laws,found);
    step(t('إرسال السؤال إلى جهاز المساعد','Sending the question'));
-   const context={today,...(eng?{lang:'en'}:{}),note:'total هو عدد كل القضايا المطابقة، وcases ما أُرسل منها فقط. إن كان total أكبر فاذكر العدد واقترح فتح الصفحة. added هو تاريخ إضافة القضية إلى مواثيق؛ إن طُلبت أحدث القضايا فهي المرسلة. withExperts=true تعني أن القضية كانت لدى الخبراء. اذكر القضايا بأكوادها وتواريخها مما في facts.'+(found.length?' السؤال قانوني: أجب من «نصوص القوانين» في facts وحدها. انقل عبارة النص كما هي بين علامتي تنصيص «» واذكر رقم المادة واسم القانون، ولا تذكر مادة ليست فيها. تجاهل المواد التي لا تخص السؤال، واذكر التنبيه إن وُجد. إن لم يكن فيها جواب السؤال فقل ذلك صراحة.':'')
+   const context={today,...(eng?{lang:'en'}:{}),...(found.length||shown.length&&!aboutOne(shown)?{brief:'yes'}:{}),note:'total هو عدد كل القضايا المطابقة، وcases ما أُرسل منها فقط. إن كان total أكبر فاذكر العدد واقترح فتح الصفحة. added هو تاريخ إضافة القضية إلى مواثيق؛ إن طُلبت أحدث القضايا فهي المرسلة. withExperts=true تعني أن القضية كانت لدى الخبراء. اذكر القضايا بأكوادها وتواريخها مما في facts.'+(found.length?' السؤال قانوني: أجب من «نصوص القوانين» في facts وحدها. النصوص كاملة معروضة أمام السائل أسفل إجابتك: لا تنسخها ولا تسرد المواد واحدة واحدة. أعط الجواب نفسه في ثلاث جمل على الأكثر مع رقم المادة واسم القانون، ولا تذكر مادة ليست فيها. تجاهل المواد التي لا تخص السؤال، واذكر التنبيه إن وُجد. إن لم يكن فيها جواب السؤال فقل ذلك صراحة.':'')
      +(shown.length&&!aboutOne(shown)?' القضايا المطابقة معروضة في قائمة أمام السائل فعلاً: لا تعدّدها ولا تقل إنك لا تجدها. اكتب جملتين على الأكثر تلخصانها: عددها وأهم ما يلفت النظر فيها.':'')
      +(question.split(/\s+/).length<=2?' السؤال كلمة أو كلمتان: افهم المقصود من facts وأجب بما يفيد فيه مباشرة، ولا تطلب توضيحاً.':'')
-     +(eng?' السؤال بالإنجليزية: اكتب الإجابة بالإنجليزية استثناءً. انقل نص المادة بالعربية كما هو بين «» ثم اشرح معناه بالإنجليزية، واكتب رقمها هكذا: Article 31.':''),
+     +(eng?' السؤال بالإنجليزية: اكتب الإجابة بالإنجليزية استثناءً. اكتب رقم المادة هكذا: Article 31.':''),
     page:location.hash||'',pages:myPages(),filters:FILTERS,facts:factsToSend(facts)};
    const {id}=await assistantRequest<{id:string}>('ask',{question,context});
    step(t('كتابة الإجابة','Writing the answer'));
@@ -229,12 +231,15 @@ export default function Assistant(){
  const kept=lastUser===undefined?'':messages[lastUser].text;
  // A question asked while the station is off is not in the conversation: it stands here with its articles alone.
  const question=local||kept,alone=!!local&&local!==kept;
- const answer=alone||lastUser===undefined?undefined:messages.slice(lastUser+1).find(m=>m.role==='assistant');
- const earlier=alone?messages:lastUser===undefined?[]:messages.slice(0,lastUser);
  const law=useMemo(()=>book&&question?findLaw(book,question):null,[book,question]);
+ const many=manyLaws(law)&&!lists.length;
+ const answer=alone||many||lastUser===undefined?undefined:messages.slice(lastUser+1).find(m=>m.role==='assistant');
+ const earlier=alone?messages:lastUser===undefined?[]:messages.slice(0,lastUser);
  const check=useMemo(()=>answer&&law?.hits.length?checkAnswer(answer.text,law.hits):null,[answer,law]);
  // The articles the answer relied on come first; the rest keep their order.
  const hits:Hit[]=law?check?.used.length?[...law.hits.filter(h=>check.used.includes(h.id)),...law.hits.filter(h=>!check.used.includes(h.id))]:law.hits:[];
+ // An answer about the law stands above its articles: a long one is opened when wanted.
+ const brief=answer&&hits.length&&whole!==answer.text?shortOf(answer.text):'';
  // A question in English is answered in English; the law's own text stays as issued.
  const eng=isEnglish(question),t=(ar:string,en:string)=>eng?en:ar;
  const opens:Open[]=busy||!question?[]:matched?[{page:'cases',filters:{search:matched}}]:law?.sure?[]:pagesFor(question);
@@ -283,10 +288,11 @@ export default function Assistant(){
       {tiles.length>0&&<div className="asst-tiles">{tiles.map(t=><div key={t.label} className="asst-tile"><small dir="auto">{t.label}</small><b>{t.value}</b></div>)}</div>}
       {lists.map(l=><section key={l.title} className="asst-list"><h3>{labelIn(eng,l.title)} <b>{l.total>l.rows.length?t(`${l.rows.length} من ${l.total}`,`${l.rows.length} of ${l.total}`):l.total}</b></h3>
        <ul>{l.rows.map((r,i)=><li key={r.id||i}><button type="button" disabled={!r.id} onClick={()=>{setOpen(false);openWorkspace('legal');requestOpen({type:'case',id:r.id})}}><b dir="ltr">{r.code||'—'}</b><span dir="auto">{r.client||'—'}</span><span dir="auto">{r.opponent||'—'}</span><small dir="auto">{r.place}</small><small dir="ltr">{r.when}</small></button></li>)}</ul></section>)}
-      {(busy&&(!!state?.online||!law))||answer&&!(lists.length&&!aboutOne(lists)&&saysNothing(answer.text))?<article className={'asst-answer'+(busy?' waiting':'')}>{busy||!answer?<><i/><i/><i/></>:<>{answer.text.split(/\n\s*\n/).map((x,i)=><p key={i} dir="auto">{x}</p>)}
+      {(busy&&(!!state?.online||!law))||answer&&!(lists.length&&!aboutOne(lists)&&saysNothing(answer.text))?<article className={'asst-answer'+(busy?' waiting':'')}>{busy||!answer?<><i/><i/><i/></>:<>{(brief||answer.text).split(/\n\s*\n/).map((x,i)=><p key={i} dir="auto">{x}</p>)}{brief&&<button type="button" className="asst-open" onClick={()=>setWhole(answer.text)}>{t('عرض الإجابة كاملة','Show the whole answer')}</button>}
         {!!check?.foreign.length&&<p className="asst-warn" dir="auto">{t(`ذكرت الإجابة المادة ${check.foreign.join('، ')} وليست في النصوص المرفقة أدناه. راجعها قبل الاعتماد عليها.`,`The answer names article ${check.foreign.join(', ')}, which is not among the texts below. Check it before relying on it.`)}</p>}
         {check?.misquoted&&<p className="asst-warn" dir="auto">{t('في الإجابة عبارة بين علامتي تنصيص ليست مطابقة لنص المواد أدناه. اعتمد على النص نفسه.','The answer quotes words that are not in the articles below. Rely on the text itself.')}</p>}
         {answer.open&&openBtn(answer.open)}</>}</article>
+       :many&&!busy?<article className="asst-answer"><p dir="auto">{t('هذا الرقم موجود في أكثر من قانون. المواد أدناه، وللحصول على واحدة اكتب اسم القانون مع الرقم، مثل «المادة 31 من الدستور».','More than one law has this number. They are below. For just one, add the law’s name, like “article 31 of the constitution”.')}</p></article>
        :!busy&&!hits.length&&!lists.length&&<article className="asst-answer"><p dir="auto">{law?.missing?t(`${law.missing} ليس في مكتبة القوانين، فلا أستطيع نقل نصه.`,`${ABSENT_EN[law.missing]||'That law'} is not in the library, so its text cannot be shown.`)
          :law?.noArticle?t('لا توجد مادة بهذا الرقم في القانون المذكور.','That law has no article with this number.'):bookError||(tiles.length?t('هذه الأعداد من السجلات التي يحق لك رؤيتها.','These figures come from the records you may see.')
          :opens.length?t('افتح الصفحة التي تخص سؤالك.','Open the page this is about.'):t('لم أجد في مكتبة القوانين مادة تخص سؤالك.','No article in the library matches this.'))}{!state?.online&&(tiles.length?t(' المساعد غير متاح الآن لكتابة الإجابة.',' The assistant is not available now to write an answer.'):t(' المساعد غير متاح الآن للإجابة عن القضايا والملفات.',' The assistant is not available now for questions about cases and files.'))}</p>
