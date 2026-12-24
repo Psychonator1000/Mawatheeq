@@ -122,7 +122,8 @@ export function SittingsRegister(p: Props) {
       ['المطلوب للجلسة', topNeeds.map(([n, c]) => [n, c, need === n, toggle(need, setNeed, n)] as [string, number, boolean, () => void])],
       ['الحضور', [['مكلف بالحضور', base.filter(s => s.staff).length, attend === 'yes', toggle(attend, setAttend, 'yes')], ['دون مكلف', base.filter(s => !s.staff).length, attend === 'no', toggle(attend, setAttend, 'no')]]],
     ]}/>
-    <section className="panel list-desk-panel">
+    <section className="panel list-desk-panel body-boxes">
+      <i className="body-title" data-title="البحث والتصفية" aria-hidden/>
       <div className="toolbar">
         <div className="searchbox"><Search/><input placeholder="ابحث بالكود، الرقم الآلي، الموكل، المحكمة…" value={search} onChange={e => { setSearch(e.target.value); t.setPage(1); }} aria-label="بحث في الجلسات"/></div>
         <Choice className="filter" label="كل المحاكم" empty="كل المحاكم" value={court} onChange={v => { setCourt(v); t.setPage(1); }} options={[...new Set(all.map(s => s.court))].filter(Boolean).sort(compare)}/>
@@ -130,6 +131,7 @@ export function SittingsRegister(p: Props) {
         <Choice className="filter" label="كل المطلوب" empty="كل المطلوب" value={need} onChange={v => { setNeed(v); t.setPage(1); }} options={needs.sort(compare)}/>
         {p.onRoll && <button type="button" className="icon-btn" title="رول الجلسات للطباعة" aria-label="رول الجلسات للطباعة" onClick={p.onRoll}><Printer/></button>}
       </div>
+      <i className="body-title" data-title="الجلسات" aria-hidden/>
       {!shown.length ? <Empty title="لا جلسات قادمة" text="غيّر البحث أو التصفية."/> : <div className="table-wrap">
         {t.picked.size > 0 && <div className="pick-bar" role="status"><b>تم تحديد {t.picked.size} جلسة</b>{p.canExport && <button className="btn primary" onClick={printPicked}><Printer/> طباعة المحدد</button>}<button className="btn" onClick={() => t.setPicked(new Set())}>إلغاء التحديد</button></div>}
         <Table className="case-table case-table-rows register-rows">
@@ -149,6 +151,7 @@ export function SittingsRegister(p: Props) {
           </TableRow>)}</TableBody>
         </Table>
       </div>}
+      <i className="body-title" data-title="الصفحات" aria-hidden/>
       <PageNavigation page={current} pages={pages} total={sorted.length} onChange={t.setPage}/>
     </section>
   </>;
@@ -193,13 +196,15 @@ export function AdminRegister(p: Props) {
       ['تاريخ العمل', [['اليوم', base.filter(({ w }) => w.date === today).length, span === 'today', toggle(span, setSpan, 'today')], ['آخر أسبوع', base.filter(({ w }) => String(w.date || '') >= weekAgo && String(w.date || '') <= today).length, span === 'week', toggle(span, setSpan, 'week')], ['هذا الشهر', base.filter(({ w }) => String(w.date || '') >= monthStart && String(w.date || '') <= today).length, span === 'month', toggle(span, setSpan, 'month')], ['كلها', base.length, !span, () => { setSpan(''); t.setPage(1); }]]],
       ['المتابعة', [['متابعات اليوم', base.filter(({ w }) => w.followup === today).length, follow === 'today', toggle(follow, setFollow, 'today')], ['متأخرة', base.filter(({ w }) => late(w)).length, follow === 'late', toggle(follow, setFollow, 'late')], ['قادمة', base.filter(({ w }) => !!w.followup && w.followup > today).length, follow === 'ahead', toggle(follow, setFollow, 'ahead')]]],
     ]}/>
-    <section className="panel list-desk-panel">
+    <section className="panel list-desk-panel body-boxes">
+      <i className="body-title" data-title="البحث والتصفية" aria-hidden/>
       <div className="toolbar">
         <div className="searchbox"><Search/><input placeholder="ابحث بالكود، الرقم الآلي، الموكل، العمل…" value={search} onChange={e => { setSearch(e.target.value); t.setPage(1); }} aria-label="بحث في الأعمال الإدارية"/></div>
         <Choice className="filter" label="كل المسؤولين" empty="كل المسؤولين" value={who} onChange={v => { setWho(v); t.setPage(1); }} options={[...new Set(all.map(({ w }) => String(w.lawyer || '').trim()))].filter(Boolean).sort(compare)}/>
         <Choice className="filter" label="كل الحالات" empty="كل الحالات" value={status === '-' ? '' : status} onChange={v => { setStatus(v); t.setPage(1); }} options={[...ADMIN_STATUSES]}/>
         {p.canExport && <button type="button" className="icon-btn" title="طباعة الأعمال المعروضة" aria-label="طباعة الأعمال المعروضة" disabled={!sorted.length} onClick={() => doPrint(sorted, `${sorted.length} عمل`)}><Printer/></button>}
       </div>
+      <i className="body-title" data-title="الأعمال الإدارية" aria-hidden/>
       {!shown.length ? <Empty title="لا أعمال إدارية" text="غيّر البحث أو التصفية."/> : <div className="table-wrap">
         {t.picked.size > 0 && <div className="pick-bar" role="status"><b>تم تحديد {t.picked.size} عمل</b>{p.canExport && <button className="btn primary" onClick={() => doPrint(sorted.filter(r => t.picked.has(r.id)), `${t.picked.size} عمل محدد`)}><Printer/> طباعة المحدد</button>}<button className="btn" onClick={() => t.setPicked(new Set())}>إلغاء التحديد</button></div>}
         <Table className="case-table case-table-rows register-rows">
@@ -220,6 +225,7 @@ export function AdminRegister(p: Props) {
           </TableRow>)}</TableBody>
         </Table>
       </div>}
+      <i className="body-title" data-title="الصفحات" aria-hidden/>
       <PageNavigation page={current} pages={pages} total={sorted.length} onChange={t.setPage}/>
     </section>
   </>;

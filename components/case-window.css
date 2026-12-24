@@ -413,3 +413,78 @@
 :root .float-size.right{right:0;cursor:nwse-resize}:root .float-size.left{left:0;cursor:nesw-resize}
 :root .float-size::after{content:'';position:absolute;bottom:3px;width:9px;height:9px;border-bottom:2px solid var(--brand);opacity:.55}
 :root .float-size.right::after{right:3px;border-right:2px solid var(--brand);border-end-end-radius:4px}:root .float-size.left::after{left:3px;border-left:2px solid var(--brand)}
+
+/* The body of a register drawn as the summary strip above it (owner, 24 December 2026: «see the top bar? make the body
+   part follow the same style»): the search, the list and the pages each in an outlined box with its name on the top edge,
+   and the records as small framed tiles inside. */
+:root:root:root .list-desk>.body-boxes{padding:14px 10px 8px;gap:0;border-radius:14px;overflow:hidden}
+:root .body-title{display:block;align-self:flex-start;position:relative;z-index:4;height:18px;margin:0 0 -9px;margin-inline-start:12px;padding:0 6px;border-radius:6px;background:var(--card);font:700 12px/18px var(--font-body);color:var(--brand);pointer-events:none}
+:root .body-title::before{content:attr(data-title)}
+:root .body-boxes>.body-title:first-child{margin-top:-9px}
+:root:root:root .body-boxes>:is(.toolbar,.table-wrap,.pagination){margin:0;border:1px solid color-mix(in srgb,var(--brand) 22%,var(--border));border-radius:12px;background:color-mix(in srgb,var(--brand) 2%,var(--card))}
+:root:root:root .body-boxes>.toolbar{padding:12px 10px 8px;margin-bottom:5px}
+:root:root:root .body-boxes>.table-wrap{padding:8px 8px 4px;margin-bottom:5px}
+:root:root:root .body-boxes>.pagination{padding:11px 10px 7px}
+:root:root:root .body-boxes :is(.searchbox,.filter-select-box,.filter-select-box>input,.more-filters,.toolbar>.icon-btn,.pagination .btn,.page-jump input){border-radius:8px;border-color:var(--border);background-color:var(--card);box-shadow:none}
+:root:root:root .body-boxes :is(.more-filters,.toolbar>.icon-btn,.pagination .btn):hover:not(:disabled){border-color:var(--brand);background-color:color-mix(in srgb,var(--brand) 6%,var(--card))}
+:root:root:root:root .body-boxes .pagination .btn.primary{background:var(--brand);border-color:var(--brand);color:var(--primary-foreground,#fff)}
+@media(min-width:701px){
+ :root:root:root:root .list-desk .body-boxes .case-table-rows{border-collapse:separate;border-spacing:0 5px;margin-top:-5px}
+ :root:root:root:root .list-desk .body-boxes .case-table-rows thead th{background:color-mix(in srgb,var(--brand) 2%,var(--card));box-shadow:none;border:0!important;color:var(--brand);font-size:12px;font-weight:700;padding-block:4px!important;height:auto}
+ :root:root:root:root .list-desk .body-boxes .case-table-rows>tbody>tr.case-row{border:0}
+ :root:root:root:root .list-desk .body-boxes .case-table-rows>tbody>tr.case-row>td{background:var(--card);border:solid var(--border)!important;border-width:1px 0!important;border-radius:0!important;padding-block:6px!important}
+ :root:root:root:root .list-desk .body-boxes .case-table-rows>tbody>tr.case-row>td:first-child{border-inline-start-width:1px!important;border-start-start-radius:10px!important;border-end-start-radius:10px!important}
+ :root:root:root:root .list-desk .body-boxes .case-table-rows>tbody>tr.case-row>td:last-child{border-inline-end-width:1px!important;border-start-end-radius:10px!important;border-end-end-radius:10px!important}
+ :root:root:root:root .list-desk .body-boxes .case-table-rows>tbody>tr.case-row:hover>td{border-color:var(--brand)!important;background:color-mix(in srgb,var(--brand) 5%,var(--card))}
+ :root:root:root:root .list-desk .body-boxes .case-table-rows>tbody>tr.case-row.picked>td{background:color-mix(in srgb,var(--brand) 9%,var(--card))}
+ :root:root:root:root .list-desk .body-boxes .case-table-rows .case-when .mono{font-weight:800;font-size:15px}
+ /* Two lines a record: the number with its two buttons beside it, the codes under it on one line. */
+ :root:root:root:root .list-desk .body-boxes .case-table-rows td.case-id{position:relative;padding-inline:8px 58px!important;white-space:nowrap}
+ :root:root:root:root .list-desk .body-boxes .case-table-rows td.case-id .number-link{display:block}
+ :root:root:root:root .list-desk .body-boxes .case-table-rows td.case-id small{display:inline-block;margin:0 0 0 8px}
+ :root:root:root:root .list-desk .body-boxes .case-table-rows td.case-id .portal-pair{position:absolute;inset-inline-end:4px;top:50%;transform:translateY(-50%);margin:0;gap:4px}
+ :root:root:root:root .list-desk .body-boxes .case-table-rows:has(td.case-step) :is(th,td):nth-child(2){width:164px}
+ :root:root:root:root .list-desk .body-boxes .case-table-rows :is(td.case-step,td.case-when,td.case-remaining,td.case-status):has(.cell-tile){padding-inline:4px!important}
+ :root:root:root:root .list-desk .body-boxes .case-table-rows .cell-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:44px;padding:3px 8px;border:1px solid var(--border);border-radius:8px;background:color-mix(in srgb,var(--brand) 2%,var(--card));text-align:center}
+ :root:root:root:root .list-desk .body-boxes .case-table-rows .cell-tile .line-meter{width:100%}
+ :root:root:root:root .list-desk .body-boxes .case-table-rows .cell-tile .tag{margin:0;font-size:13px}
+ :root:root:root:root .list-desk .body-boxes .case-table-rows .line-story{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;line-height:1.4}
+}
+@media(min-width:701px) and (max-width:1400px){
+ :root:root:root:root .list-desk .body-boxes .case-table-rows :is(th,td){padding-inline:6px!important}
+}
+@media(max-height:760px){
+ :root:root:root .list-desk>.body-boxes{padding:12px 8px 6px}
+ :root:root:root .body-boxes>.toolbar{padding:9px 8px 5px;margin-bottom:2px}
+ :root:root:root .body-boxes>.table-wrap{padding:6px 6px 2px;margin-bottom:2px}
+ :root:root:root .body-boxes>.pagination{padding:8px 8px 4px}
+ :root:root:root .body-boxes .pagination :is(.btn,input){min-height:30px;height:30px}
+}
+@media(min-width:701px) and (max-width:1000px){
+ :root:root:root .list-desk-panel.body-boxes>.toolbar{flex-wrap:wrap}
+ :root:root:root .list-desk-panel.body-boxes>.table-wrap{overflow-x:auto}
+}
+:root:root:root .body-boxes>.case-filters{padding:0;border:0}
+:root:root:root .body-boxes>.case-filters:has(>.case-filter-summary){padding:4px 10px 6px}
+/* No dots, step lines or bars in the list (owner, 24 December 2026: «remove the dots and bars … easy on the eye»): the
+   word alone, and a soft tint of its tile where it matters (won, lost, a deadline close); a case not yet reviewed shows no mark. */
+:root:root:root:root .body-boxes .case-table-rows :is(.line-steps-dots,.line-meter i){display:none}
+:root:root:root:root .body-boxes .case-table-rows .tag::before{display:none}
+:root:root:root:root .body-boxes .case-table-rows .review-dot.unreviewed{display:none}
+:root:root:root:root .list-desk .body-boxes .case-table-rows .tag.green{color:#2f7a4f}
+:root:root:root:root .list-desk .body-boxes .case-table-rows .tag.red{color:#a3361f}
+:root:root:root:root .list-desk .body-boxes .case-table-rows .tag.amber{color:#8a5a00}
+:root:root:root:root .list-desk .body-boxes .case-table-rows .line-meter.m-red b{color:#a3361f}
+@media(min-width:701px){
+ :root:root:root:root .list-desk .body-boxes .case-table-rows .cell-tile:has(.tag.green){background:color-mix(in srgb,#2f7a4f 7%,var(--card));border-color:color-mix(in srgb,#2f7a4f 28%,var(--border))}
+ :root:root:root:root .list-desk .body-boxes .case-table-rows .cell-tile:is(:has(.tag.red),:has(.m-red)){background:color-mix(in srgb,#a3361f 6%,var(--card));border-color:color-mix(in srgb,#a3361f 28%,var(--border))}
+ :root:root:root:root .list-desk .body-boxes .case-table-rows:has(td.case-step) :is(th,td):nth-child(4){width:96px}
+ :root:root:root:root .list-desk .body-boxes .case-table-rows:has(td.case-step) :is(th,td):nth-child(7){width:140px}
+ :root:root:root:root .list-desk .body-boxes .case-table-rows:has(td.case-step) thead th:is(:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7)){text-align:center!important;padding-inline:4px!important}
+ :root:root:root:root .list-desk .body-boxes .case-table-rows:has(td.case-step) thead th .sort-head{margin-inline:auto}
+ :root:root:root:root .list-desk .body-boxes .register-rows td.party{min-width:230px}
+ :root:root:root:root .list-desk .body-boxes .register-rows td.case-lawyer{white-space:nowrap}
+}
+:root:is([data-mode=dark],[data-theme=noir]):root:root:root .list-desk .body-boxes .case-table-rows .tag.green{color:#8fd0a8}
+:root:is([data-mode=dark],[data-theme=noir]):root:root:root .list-desk .body-boxes .case-table-rows :is(.tag.red,.line-meter.m-red b){color:#f0a08c}
+:root:is([data-mode=dark],[data-theme=noir]):root:root:root .list-desk .body-boxes .case-table-rows .tag.amber{color:#e2b866}
