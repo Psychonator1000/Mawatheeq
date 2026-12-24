@@ -40,7 +40,7 @@ await page.route('https://office-fixture.supabase.co/**',async route=>{
  const req=route.request();const url=new URL(req.url());
  if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'}});
  const name=url.pathname.split('/').pop();const body=req.postDataJSON();calls.push({name,action:body?.p_action});
- if(!['mawatheeq_local_login','mawatheeq_appearance_request','mawatheeq_ticket_request','mawatheeq_passkey_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_paper_request','mawatheeq_department_request','mawatheeq_books_request','mawatheeq_finance_request','mawatheeq_files_request','mawatheeq_files_bridge','mawatheeq_night_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
+ if(!['mawatheeq_local_login','mawatheeq_appearance_request','mawatheeq_ticket_request','mawatheeq_passkey_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_paper_request','mawatheeq_department_request','mawatheeq_books_request','mawatheeq_finance_request','mawatheeq_files_request','mawatheeq_files_bridge','mawatheeq_night_request','mawatheeq_reception_request','mawatheeq_consultation_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
  const args=name==='mawatheeq_local_login'?[body.p_username,body.p_password]:name==='mawatheeq_files_bridge'?[body.p_key,body.p_action,JSON.stringify(body.p_data||{})]:[body.p_token,body.p_action,JSON.stringify(body.p_data||{})];
  try{await route.fulfill({json:await rpc(name,args)})}catch(e){await route.fulfill({status:400,json:{message:e.message,code:e.code||'P0001'}})}
 });
@@ -73,7 +73,18 @@ try{
  await page.goto(base);await page.getByLabel('اسم المستخدم',{exact:true}).fill('ui_owner');await page.getByLabel('كلمة المرور',{exact:true}).fill('Synthetic-password-123');await click('فتح مساحة العمل');
  await page.getByRole('heading',{name:'اختر مساحة عملك',exact:true}).waitFor();assert.equal(await page.locator('.workspace-option').count(),9,'Eight workspaces (reception included) and the owner-only «فريق المكتب» page');
  await screen('chooser-desktop');await page.setViewportSize({width:390,height:844});await screen('chooser-mobile');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);await page.setViewportSize({width:1440,height:1000});
- await enter('السكرتارية');await click('إضافة مهمة');await field('عنوان العمل','تنسيق موعد تجريبي');await click('حفظ العمل');await page.getByText('تنسيق موعد تجريبي',{exact:true}).first().waitFor();
+ // «الاستشارات» (owner, 24 December 2026): written with the office form's lines, answered, printed, and counted in the report.
+ await enter('الاستقبال');await click('الاستشارات');await page.getByText('لا استشارات مسجلة بعد').waitFor();
+ await click('استشارة جديدة');await field('اسم العميل','عميل استشارة تجريبي');await field('موضوع الاستشارة','مراجعة عقد توريد تجريبي');assert.equal(await page.getByRole('dialog').getByLabel('رقم الاستشارة',{exact:true}).getAttribute('placeholder'),'450');
+ await field('المكلف بالاستشارة','أ. سالم');await field('وقت الاستشارة (ساعات)','1.5');await click('حفظ');
+ {const line=page.locator('.consult-lines .story-row',{hasText:'عميل استشارة تجريبي'});await line.getByText('جديدة',{exact:true}).waitFor();
+  await line.getByRole('button',{name:'رد المكلف'}).click();await click('حفظ');await line.getByText('قيد المتابعة',{exact:true}).waitFor();
+  await line.getByRole('button',{name:'رُد على العميل'}).click();await click('حفظ');await line.getByText('رُد في اليوم نفسه').waitFor();
+  await page.evaluate(()=>{window.__mawatheeqPrint=h=>{window.__consult=h}});await line.getByRole('button',{name:'طباعة استمارة 450'}).click();
+  const form=await page.evaluate(()=>window.__consult);assert.ok(['استمارة استشارة قانونية','عميل استشارة تجريبي','ساعة ونصف','450'].every(x=>form.includes(x)),'The form is filled');
+  await click('تقرير الاستشارات');await page.locator('.consult-box[aria-label="المكلفون بالاستشارات"]').getByText('سالم',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+2),true,'The report fits the screen');await screen('consultations-report');await page.evaluate(()=>{delete window.__mawatheeqPrint});}
+ await switchTo('السكرتارية');await click('إضافة مهمة');await field('عنوان العمل','تنسيق موعد تجريبي');await click('حفظ العمل');await page.getByText('تنسيق موعد تجريبي',{exact:true}).first().waitFor();
  await screen('secretary-desktop');
  // The secretary's desk fits one screen: the page itself does not scroll, the lists scroll inside their panels.
  assert.equal(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+2),true,'Secretary desk fits the screen');

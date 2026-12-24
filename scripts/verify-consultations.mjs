@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { PGlite } from '@electric-sql/pglite';
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
+import { bareName, consultationReport, countBy, guessKind, hoursLabel, isLate, stateOf, timeLabel, workingDays } from '../lib/consultations.ts';
+import { consultationFormHtml, consultationReportHtml } from '../lib/consultation-print.ts';
+
+// What the register and the report count.
+const c = p => ({ id: 'x', number: 1, client_name: 'شركة تجريبية', received_on: '2026-01-05', subject: 'مراجعة عقد توريد', kind: '', received_via: 'email info', assignee: 'أ. سالم', second_assignee: '', assignee_replied_on: null, assignee_replied_via: '', client_replied_on: null, client_replied_via: '', minutes: null, second_minutes: null, follow_on: null, closed: false, notes: '', box: '', revision: 1, ...p });
+assert.deepEqual([stateOf(c()), stateOf(c({ assignee_replied_on: '2026-01-06' })), stateOf(c({ client_replied_on: '2026-01-06' })), stateOf(c({ closed: true }))], ['new', 'prog', 'done', 'done']);
+assert.equal(workingDays('2026-12-24', '2026-12-28'), 2, 'Friday and Saturday are off');
+assert.equal(isLate(c({ received_on: '2026-12-24' }), '2026-12-28'), false); assert.equal(isLate(c({ received_on: '2026-12-24' }), '2026-12-29'), true);
+assert.equal(isLate(c({ received_on: '2026-12-01', follow_on: '2026-12-30' }), '2026-12-29'), false, 'Its follow-up day has not passed');
+assert.equal(isLate(c({ received_on: '2026-12-01', client_replied_on: '2026-12-20' }), '2026-12-29'), false);
+assert.deepEqual(['ابداء الرأي على عقد بيع', 'إعداد مسودة اتفاقية سرية', 'احتساب نهاية الخدمة لموظف', 'الاستفسار عن معاملات عقارية', 'Reviewing of supply agreement', ''].map(guessKind), ['contracts', 'drafting', 'labour', 'opinion', 'contracts', '']);
+assert.deepEqual([15, 30, 60, 90, 120, 210, 720, 0].map(hoursLabel), ['ربع ساعة', 'نصف ساعة', 'ساعة', 'ساعة ونصف', 'ساعتان', '3 ساعات ونصف', '12 ساعة', '']);
+assert.equal(timeLabel(c({ minutes: 180, second_assignee: 'أ. نورة', second_minutes: 60 })), '3 ساعات (أ. سالم) + ساعة (أ. نورة)');
+assert.equal(bareName('أ.سالم'), 'سالم'); assert.equal(bareName('أحمد'), 'أحمد');
+assert.deepEqual(countBy(['شركة أ', 'شركه ا', 'شركة أ', 'ب', '']), [['شركة أ', 3], ['ب', 1]]);
+const rows = [c({ client_replied_on: '2026-01-06', minutes: 60 }), c({ client_replied_on: '2026-01-10', client_name: 'مؤسسة ثانية' }), c({ received_on: '2026-02-01', second_assignee: 'أ. نورة' }), c({ received_on: '2026-04-02', client_replied_on: '2026-04-04' }), c({ received_on: '2025-03-01' }), c({ received_on: null })];
+const rep = consultationReport(rows, 2026, 0, '2026-05-01');
+assert.deepEqual(rep.quarters.map(q => [q.count, q.clients, q.median, q.within, q.open, q.change, q.lastYear, q.ahead]), [[3, 2, 3, 50, 1, null, 1, false], [1, 1, 2, 100, 0, -67, 0, false], [0, 0, null, null, 0, null, 0, true], [0, 0, null, null, 0, null, 0, true]]);
+assert.equal(rep.total.count, 4); assert.equal(rep.months[0].value, 2); assert.deepEqual(rep.people, [['سالم', 4, 0], ['نورة', 1, 1]]);
+assert.equal(consultationReport(rows, 2026, 2, '2026-05-01').total.count, 1, 'One quarter');
+// The printed form carries the office form's lines in their order, escaped; the report its figures.
+const form = consultationFormHtml(c({ number: 451, client_name: '<b>شركة</b>', minutes: 60 }), '24/12/2026');
+let at = -1; for (const line of ['استمارة استشارة قانونية', 'اسم العميل', 'تاريخ ورود الاستشارة', 'موضوع الاستشارة', 'وردت إليكم من خلال', 'المكلف بالاستشارة', 'تاريخ الرد من المكلف بالاستشارة', 'تاريخ الرد على العميل', 'تم الرد من خلال', 'وقت الاستشارة']) { const i = form.indexOf(line + (line.startsWith('است') ? '' : ''), at + 1); assert.ok(i > at, line); at = i; }
+assert.ok(form.includes('451') && form.includes('&lt;b&gt;شركة') && !form.includes('<b>شركة'));
+assert.ok(consultationReportHtml(rep, 2026, 0, '24/12/2026').includes('الربع الأول'));
+
+const db = new PGlite({ extensions: { pgcrypto } });
+await db.exec(`
+create role anon; create role authenticated; create role service_role bypassrls;
+create schema auth; create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+grant usage on schema auth to anon,authenticated,service_role;
+create schema storage;
+create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text references storage.buckets(id),name text);
+alter table storage.objects enable row level security;
+grant usage on schema storage to anon,authenticated,service_role;
+grant select,insert,update,delete on storage.objects to anon,authenticated;
+`);
+for (const file of fs.readdirSync('supabase/migrations').filter(x => x.endsWith('.sql')).sort()) await db.exec(fs.readFileSync('supabase/migrations/' + file, 'utf8'));
+await db.exec(fs.readFileSync('supabase/migrations/20270221000000_consultations.sql', 'utf8'));
+await db.query("insert into mawatheeq_private.accounts(username,password_hash,must_change_password) values('admin',extensions.crypt($1,extensions.gen_salt('bf',4)),false)", ['Fixture-password-123']);
+await db.exec("insert into public.mawatheeq_members(user_id,role) select id,'owner' from mawatheeq_private.accounts;set role anon");
+const rpc = async (name, args) => (await db.query(`select public.${name}(${args.map((_, i) => '$' + (i + 1)).join(',')}) result`, args)).rows[0].result;
+const local = (t, a, d = {}) => rpc('mawatheeq_local_request', [t, a, JSON.stringify(d)]), ask = (t, a, d = {}) => rpc('mawatheeq_consultation_request', [t, a, JSON.stringify(d)]);
+const login = (u, p = 'Fixture-password-123') => rpc('mawatheeq_local_login', [u, p]), admin = await login('admin');
+const create = async (username, permissions) => { await rpc('mawatheeq_office_request', [admin.token, 'create_member', JSON.stringify({ username, password: 'Temporary-password-123', permissions: { caseScope: 'selected', caseIds: [], canEdit: true, canExport: true, ...permissions } })]);
+  const t = await login(username, 'Temporary-password-123'); await local(t.token, 'password', { currentPassword: 'Temporary-password-123', newPassword: 'Fixture-password-456' }); return (await login(username, 'Fixture-password-456')).token; };
+const desk = await create('front_desk', { sections: ['reception'] }), other = await create('clerk_one', { sections: ['cases'] }), viewer = await create('front_view', { sections: ['reception'], canEdit: false });
+for (const [a, d] of [['list', {}], ['save', { consultation: { client_name: 'س', subject: 'ص' } }], ['delete', {}]]) await assert.rejects(() => ask(other, a, d), e => e.code === '42501', 'Only the reception');
+let list = await ask(desk, 'list'); assert.deepEqual([list.rows.length, list.next, list.canEdit], [0, 450, true], 'After the sheet\'s last number');
+const save = (consultation, t = desk) => ask(t, 'save', { consultation });
+const a = await save({ client_name: ' شركة تجريبية ', subject: 'مراجعة عقد', received_on: '2026-12-24', kind: 'contracts', assignee: 'سالم', minutes: '', number: '' });
+assert.deepEqual([a.number, a.client_name, a.minutes, a.revision], [450, 'شركة تجريبية', null, 1]);
+assert.equal((await save({ client_name: 'مؤسسة', subject: 'رأي', number: 120 })).number, 120, 'A number may be typed, for an old one');
+await assert.rejects(() => save({ client_name: 'مؤسسة', subject: 'رأي', number: 450 }), /مستخدم/, 'No two share a number');
+const b = await save({ client_name: 'مؤسسة', subject: 'رأي', second_minutes: 30 }); assert.equal(b.number, 451); assert.equal(b.second_minutes, null, 'No second person, no second time');
+const a2 = await save({ ...a, client_replied_on: '2026-12-26', closed: false }); assert.deepEqual([a2.revision, a2.client_replied_on, a2.number], [2, '2026-12-26', 450]);
+await assert.rejects(() => save({ ...a, notes: 'x' }), e => e.code === 'PT409', 'A stale copy is refused');
+await assert.rejects(() => save({ ...a2, client_replied_on: '2026-12-20' }), /قبل تاريخ ورود/);
+await assert.rejects(() => save({ client_name: '', subject: 'x' }), /اسم العميل/); await assert.rejects(() => save({ client_name: 'x', subject: ' ' }), /موضوع/);
+assert.equal((await ask(viewer, 'list')).canEdit, false); await assert.rejects(() => save({ client_name: 'x', subject: 'y' }, viewer), e => e.code === '42501');
+await assert.rejects(() => ask(desk, 'delete', { id: a.id, revision: 1 }), e => e.code === 'PT409'); await ask(desk, 'delete', { id: a.id, revision: 2 });
+await assert.rejects(() => save(a2), e => e.code === 'PT409', 'A deleted one is not written back');
+assert.deepEqual((await ask(desk, 'list')).rows.map(r => r.number), [451, 120]);
+await db.close();
+console.log('Passed «الاستشارات»: numbers after 449 or typed and never shared, stale copies and dates out of order refused, only the reception; states, late ones, hours, kinds and the quarterly report; the printed form.');

@@ -11,10 +11,12 @@ import {OfficeSelect} from '../office-shared';
 import PageNavigation from '../page-navigation';
 import {PulseStrip,PulseTile} from '../pulse';
 import {EditorDialog,StatusMessage} from './shared';
+import Consultations from './consultations';
 
 type Person={id:string;name:string};
 type Visit={id:string;day:string;name:string;phone:string;host_id:string|null;host_name:string;host?:string;purpose:string;time_in:string;time_out:string;notes:string;booking_id:string|null;revision:number};
 type Booking={id:string;advisor_id:string;advisor?:string;day:string;start_time:string;minutes:number;client_name:string;phone:string;purpose:string;status:Status;notes:string;revision:number};
+type Tab='moves'|'bookings'|'consult'|'report';
 type Status='booked'|'arrived'|'done'|'cancelled'|'noshow';
 type Day={date:string;canEdit:boolean;visits:Visit[];bookings:Booking[];advisors:Person[];people:Person[]};
 const STATUS:Record<Status,[string,string]>={booked:['محجوز','blue'],arrived:['وصل','amber'],done:['انتهى','green'],cancelled:['أُلغي','grey'],noshow:['لم يحضر','red']};
@@ -33,7 +35,7 @@ const esc=(s:string)=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
  * «انتهى» writes the time out.
  */
 export default function Reception({access}:{access:Permissions}){
- const [tab,setTab]=useKeptState<'moves'|'bookings'>('reception-tab','moves'),[date,setDate]=useState(todayISO()),[day,setDay]=useState<Day|null>(null),[error,setError]=useState('');
+ const [tab,setTab]=useKeptState<Tab>('reception-tab','moves'),[date,setDate]=useState(todayISO()),[day,setDay]=useState<Day|null>(null),[error,setError]=useState('');
  const [visit,setVisit]=useState<Visit|null>(null),[booking,setBooking]=useState<Booking|null>(null),[busy,setBusy]=useState(false),[page,setPage]=useState(1),[filter,setFilter]=useState(''),[advisor,setAdvisor]=useState('');
  const [version,setVersion]=useState(0),load=async()=>{setVersion(v=>v+1)};
  useEffect(()=>{let live=true;receptionRequest<Day>('day',{date}).then(d=>{if(live){setDay(d);setError('')}}).catch(e=>{if(live)setError((e as Error).message)});return()=>{live=false}},[date,version]);
@@ -52,13 +54,15 @@ export default function Reception({access}:{access:Permissions}){
  const visits=(day?.visits||[]).filter(v=>!filter||(filter==='in'?!v.time_out:filter==='out'?!!v.time_out:filter==='booked'?!!v.booking_id:true));
  const bookings=(day?.bookings||[]).filter(b=>(!advisor||b.advisor_id===advisor)&&(!filter||b.status===filter));
  const list=tab==='moves'?visits:bookings,pages=Math.max(1,Math.ceil(list.length/PER_PAGE)),current=Math.min(page,pages);
- const pick=(t:'moves'|'bookings')=>{setTab(t);setFilter('');setPage(1)};
+ const pick=(t:Tab)=>{setTab(t);setFilter('');setPage(1)};
  const inside=(day?.visits||[]).filter(v=>!v.time_out).length,live=(day?.bookings||[]).filter(b=>b.status!=='cancelled');
+ const chip=(t:Tab,label:string,n?:number)=><button className={'work-chip'+(tab===t?' on':'')} aria-pressed={tab===t} onClick={()=>pick(t)}>{label}{n!==undefined&&<b>{n}</b>}</button>;
+ const chips=<div className="work-chips" role="group" aria-label="سجلات الاستقبال">{chip('moves','الحركة اليومية',day?.visits.length)}{chip('bookings','الحجوزات',day?live.length:undefined)}{chip('consult','الاستشارات')}{chip('report','تقرير الاستشارات')}</div>;
+ if(tab==='consult'||tab==='report')return <div className="work-desk-grid solo"><Consultations access={access} view={tab} chips={chips}/></div>;
  return <div className="work-desk-grid solo">
   <section className="panel work-desk reception-desk">
    <div className="work-desk-head"><h2>الاستقبال</h2>
-    <div className="work-chips" role="group" aria-label="سجلات الاستقبال"><button className={'work-chip'+(tab==='moves'?' on':'')} aria-pressed={tab==='moves'} onClick={()=>pick('moves')}>الحركة اليومية{day?<b>{day.visits.length}</b>:null}</button>
-     <button className={'work-chip'+(tab==='bookings'?' on':'')} aria-pressed={tab==='bookings'} onClick={()=>pick('bookings')}>الحجوزات{day?<b>{live.length}</b>:null}</button></div>
+    {chips}
     <div className="actions">
      <button className="icon-btn" aria-label="اليوم السابق" title="اليوم السابق" onClick={()=>{setDate(shift(date,-1));setPage(1)}}><ChevronRight size={16}/></button>
      <DateField label="اليوم" value={date} onChange={v=>{if(v){setDate(v);setPage(1)}}}/>

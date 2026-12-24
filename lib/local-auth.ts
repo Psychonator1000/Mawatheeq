@@ -66,6 +66,7 @@ export const sessionToken = () => token || localStorage.getItem(storageKey) || '
 /** «المساعد»: the person's conversation, a question with what they may see, its answer (components/assistant.tsx). */
 export const activityRequest = <T = unknown>(action: string, data: Record<string, unknown> = {}) => sessionRequest<T>('mawatheeq_activity_request', action, data);
 export const receptionRequest = <T = unknown>(action: string, data: Record<string, unknown> = {}) => sessionRequest<T>('mawatheeq_reception_request', action, data);
+export const consultationRequest = <T = unknown>(action: string, data: Record<string, unknown> = {}) => sessionRequest<T>('mawatheeq_consultation_request', action, data);
 /** The accountant's additions: contracts and payments, staff affairs, cheques, the trees, attachments, search. */
 export const financeRequest = <T = unknown>(action: string, data: Record<string, unknown> = {}) => sessionRequest<T>('mawatheeq_finance_request', action, data);
 export const assistantRequest = <T = unknown>(action: string, data: Record<string, unknown> = {}) => sessionRequest<T>('mawatheeq_assistant_request', action, data);

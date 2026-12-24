@@ -41,6 +41,7 @@
     "test:files": "node --experimental-strip-types scripts/verify-case-folders.mjs && node scripts/verify-files-helper.mjs && node scripts/verify-files-setup.mjs && node --experimental-strip-types scripts/verify-files-window.mjs && node --experimental-strip-types scripts/verify-remote-files.mjs",
     "test:books": "node --experimental-strip-types scripts/verify-books.mjs && node --experimental-strip-types scripts/verify-bank-import.mjs && node scripts/verify-books-db.mjs && node scripts/verify-books-invoicing-db.mjs && node scripts/verify-books-bank-db.mjs && node scripts/verify-books-reports-db.mjs && node scripts/verify-books-advanced-db.mjs && node scripts/verify-books-links-db.mjs && node scripts/verify-books-controls-db.mjs",
     "test:fixed-filter": "node scripts/verify-fixed-filter.mjs",
+    "test:consultations": "node scripts/verify-consultations.mjs",
     "test:reception": "node scripts/verify-reception.mjs",
     "test:papers": "node scripts/verify-case-papers.mjs",
     "test:devices": "node scripts/verify-device-access.mjs",
