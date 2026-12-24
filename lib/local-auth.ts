@@ -15,7 +15,7 @@ function announce() { window.dispatchEvent(new Event(sessionEvent)); }
 function saveToken(value: string) {
   token = value;
   if (!value) { device = null; deviceNow = null; }
-  if (value) localStorage.setItem(storageKey, value); else { localStorage.removeItem(storageKey); clearBoot(); }
+  if (value) localStorage.setItem(storageKey, value); else { localStorage.removeItem(storageKey); clearBoot(); try { sessionStorage.removeItem('mawatheeq.assistant-law.v1'); } catch { /* private window */ } }
   announce();
 }
 export async function sessionRequest<T = unknown>(endpoint: string, action: string, data: Record<string, unknown> = {}): Promise<T> {

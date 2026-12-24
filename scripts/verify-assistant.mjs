@@ -121,7 +121,7 @@ assert.deepEqual(await ask(admin.token,'facts',{}),{total:0,cases:[]});
  assert.equal(planTitle(w('cases',[['court','has','حولي'],['nextSession','empty','']]),false),'القضايا: المحكمة «حولي»، بلا الجلسة القادمة');
  for(const [q,ready,want] of [["what's the latest10 added cases",true,false],['okay what about the next coming sittings this week',true,false],['ما جلساتي اليوم وغداً؟',true,false],['ما القضايا التي انتهت مهلة الطعن فيها؟',true,false],['hi',false,false],['شكراً',false,false],
   ['sittings this week for haitham',true,true],['جلسات هذا الأسبوع في حولي',true,true],['how many cases do we have',true,true],['كم قضية لدينا',true,true],['which clients have the most cases',false,true],['who has file 4027',false,true]])assert.equal(needsLookup(q,ready),want,q);
- assert.deepEqual(Object.keys(lookupGuide(['cases']).records),['cases','sessions'],'Only the records this person has');
+ assert.deepEqual(Object.keys(lookupGuide(['cases']).records),['laws','cases','sessions'],'The laws, and only the records this person has');assert.equal(readPlan({open:{page:'lookup',filters:{about:'laws',where:[['text','has','غياب الخصوم']]}}}),null,'The laws are no records');
  await db.exec('reset role');
  const P=(date,followup,decision)=>({date,kind:'جلسة',text:'x',decision,followup,court:'محكمة الرقعي'});
  for(const [i,lawyer,court,outcome,procedures] of [['q1','هيثم العليمي','محكمة الرقعي','لصالحنا',[P('2026-01-01','2099-01-05','للاطلاع')]],['q2','هيثم العليمى','محكمة حولي','غير صالحنا',[P('2026-02-01','2026-02-20','للحكم')]],['q3','غيره','محكمة الرقعى','لصالحنا',[]]])

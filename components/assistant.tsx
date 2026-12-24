@@ -23,7 +23,7 @@ import {NightSwitch} from './night';
 import {openWorkspace,requestOpen} from '@/lib/open-record';
 import {ABSENT_EN,isEnglish,LAW_NAME_EN} from '@/lib/law-english';
 import {caseLaws as lawsForCase,type CaseForLaws} from '@/lib/case-laws';
-import {articleName,checkAnswer,findLaw,inArabic,lawFacts,loadLaws,shortName,type Hit,type LawAnswer,type LawBook} from '@/lib/law-library';
+import {articleName,checkAnswer,findLaw,inArabic,lawFacts,loadLaws,shortName,type Hit,type LawAnswer,type LawBook,findByTerms,keepLaw,keptLaw,LAW_TERMS,readLawTerms} from '@/lib/law-library';
 import {saveBlob} from './shared';
 import {LawCards,LawLibrary} from './law-library';
 
@@ -184,7 +184,7 @@ export default function Assistant(){
   const before=(state?.messages||[]).filter(m=>m.role==='user').map(m=>m.text).reverse(),said0=(state?.messages||[]).filter(m=>m.role==='assistant').pop()?.text||'';
   // «Try again» is the question before it, asked once more.
   const question=followUp(typed)==='again'?carry.current?.question||before.find(x=>followUp(x)!=='again')||typed:typed,back=followUp(question);
-  setBusy(true);setText('');setTiles([]);setLists([]);setMatched('');setBrowse(null);setLaws(null);setLocal(question);setReading([]);setFresh(true);
+  setBusy(true);setText('');setTiles([]);setLists([]);setMatched('');setBrowse(null);setLaws(null);keepLaw('',null);setLocal(question);setReading([]);setFresh(true);
   // The work shown as it goes (owner, 21 December 2026): each step, then what was gathered, then the writing.
   const online=!!state?.online,eng=isEnglish(question),t=(ar:string,en:string)=>eng?en:ar;
   const step=(label:string)=>setSteps(l=>[...l.map(x=>({...x,done:true})),{label,done:false}]);
@@ -195,6 +195,11 @@ export default function Assistant(){
    const laws=await loadLaws().catch(()=>null);if(laws)setBook(laws);
    const law=laws&&back!=='restate'?findLaw(laws,question):null;let found=law?.hits||[];const name=law?.sure||law?.missing?'':shortName(question);
    if(found.length)step(eng?`${found.length} article${found.length===1?'':'s'} on your question`:found.length===1?'مادة واحدة تخص سؤالك':found.length===2?'مادتان تخصان سؤالك':`${found.length} مواد تخص سؤالك`);
+   // A question asked in one's own words: the assistant first says it in the law's terms, and the articles are found by
+   // those (owner, 24 December 2026: only «court» was understood of «if someone didn't come to their court day»).
+   const inLawTerms=async(q:string)=>{step(t('صياغة السؤال بمصطلحات القانون','Putting it in the law’s terms'));
+    const {id}=await assistantRequest<{id:string}>('plan',{question:q,context:{lookup:LAW_TERMS}});return readLawTerms(await answered(id).catch(()=>null))};
+   const byTerms=(terms:{terms:string[];laws:string[]}|null)=>{const r=laws&&terms&&findByTerms(laws,terms,law);if(!r||!r.hits.length)return;found=r.hits;setLaws(r);keepLaw(question,r);step(eng?`${found.length} articles on your question`:`مواد تخص سؤالك: ${found.length}`)};
    // The facts: the cases this person may see that match the numbers or words asked about (at most three searches).
    step(t('جمع ما يخص سؤالك مما يحق لك رؤيته','Gathering what you may see'));
    const today=todayISO(),hello=smallTalk(question);
@@ -209,11 +214,13 @@ export default function Assistant(){
    let shown=kept&&carry.current?.facts?carry.current.shown:answerLists(facts);
    // Anything else about the records: the assistant says what to look for, and the search and the counting are done here.
    const known=shown.some(l=>l.title.startsWith('قضايا تطابق')&&(l.total===1||l.total<=5&&caseNumbers(question).length>0))||asksHow(question)&&!shown.length||!!name&&shown.length>0;
+   if(online&&!back&&!hello&&found.length&&!law?.missing&&!found[0].direct&&!storiesIn(facts).length&&question.split(/\s+/).length>=4)byTerms(await inLawTerms(question).catch(()=>null));
    if(online&&!kept&&!hello&&!found.length&&!law?.missing&&!known&&needsLookup(question,shown.length>0)){
     step(t('تحديد ما يُبحث عنه','Working out what to look up'));
     const names=await assistantRequest<Record<string,string[]>>('names').catch(()=>({}));
     const {id:planId}=await assistantRequest<{id:string}>('plan',{question,context:{today,lookup:lookupGuide(cachedAccess()?.sections||[]),names,...(last.current?{previous:last.current}:{})}});
-    const spec=readPlan(await answered(planId).catch(()=>null)),r=spec&&await assistantRequest<Found>('lookup',spec).catch(()=>null);
+    const plan=await answered(planId).catch(()=>null);if(!shown.length)byTerms(readLawTerms(plan));
+    const spec=found.length?null:readPlan(plan),r=spec&&await assistantRequest<Found>('lookup',spec).catch(()=>null);
     if(spec&&r){
      for(const k of Object.keys(facts))delete facts[k];
      facts['نتيجة البحث']={searched:planTitle(spec,false),...planFacts(r,spec)};last.current={question,lookup:spec};
@@ -261,7 +268,7 @@ export default function Assistant(){
    await answered(id).catch(e=>toast.error((e as Error).message));await load();
   }catch(e){toast.error((e as Error).message);await load()}finally{setBusy(false);setSteps(l=>l.map(x=>({...x,done:true})))}
  }
- async function clear(){if(!window.confirm('بدء محادثة جديدة؟ تُمحى المحادثة الحالية.'))return;last.current=null;carry.current=null;setLaws(null);setLocal('');setBrowse(null);await assistantRequest('clear').catch(()=>{});setSteps([]);setTiles([]);setLists([]);await load()}
+ async function clear(){if(!window.confirm('بدء محادثة جديدة؟ تُمحى المحادثة الحالية.'))return;last.current=null;carry.current=null;setLaws(null);keepLaw('',null);setLocal('');setBrowse(null);await assistantRequest('clear').catch(()=>{});setSteps([]);setTiles([]);setLists([]);await load()}
  // One download that carries this computer's link: nothing to copy or type (owner, 23 December 2026: «plug and play»).
  async function setupFile(){
   const old=state?.stations||[];
@@ -291,7 +298,7 @@ export default function Assistant(){
  const kept=lastUser===undefined?'':messages[lastUser].text;
  // A question asked while the station is off is not in the conversation: it stands here with its articles alone.
  const question=local||kept,alone=!!local&&local!==kept;
- const law=useMemo(()=>caseLaws||(book&&question?findLaw(book,question):null),[book,question,caseLaws]);
+ const law=useMemo(()=>caseLaws||(book&&question?keptLaw(book,question)||findLaw(book,question):null),[book,question,caseLaws]);
  const many=manyLaws(law)&&!lists.length;
  const answer=alone||many||lastUser===undefined?undefined:messages.slice(lastUser+1).find(m=>m.role==='assistant');
  const earlier=alone?messages:lastUser===undefined?[]:messages.slice(0,lastUser);
@@ -364,7 +371,7 @@ export default function Assistant(){
         {opens.map((o,i)=><Fragment key={i}>{openBtn(o)} </Fragment>)}<button type="button" className="asst-open" onClick={()=>setBrowse({})}><Scale size={14}/> {t('تصفح مكتبة القوانين','Browse the law library')}</button></article>}
       {hits.length>0&&!busy&&(opens.length>0||!!law?.law)&&<div className="asst-opens">{opens.map((o,i)=><Fragment key={i}>{openBtn(o)}</Fragment>)}
        {!!law?.law&&<button type="button" className="asst-open" onClick={()=>setBrowse({law:law.law})}><Scale size={14}/> {eng?`Open the whole ${LAW_NAME_EN[law.law]}`:`افتح ${book?.laws.find(l=>l.id===law.law)?.short||'القانون'} كاملاً`}</button>}</div>}
-      {book&&law&&hits.length>0&&<LawCards key={question} book={book} hits={hits} more={law.more} typed={law.typed} en={eng} words={law.words} missing={law.missing} used={check?.used||[]} open={(id,k)=>setBrowse({law:id,k})}/>}
+      {book&&law&&hits.length>0&&<LawCards key={question} book={book} hits={hits} more={law.more} typed={law.typed} terms={law.terms} en={eng} words={law.words} missing={law.missing} used={check?.used||[]} open={(id,k)=>setBrowse({law:id,k})}/>}
       {earlier.length>0&&<details className="asst-earlier"><summary>{t('ما سبق في المحادثة','Earlier')} ({Math.ceil(earlier.length/2)})</summary>
        {earlier.map((m,i)=><div key={i} className={'asst-old '+m.role}><p>{m.text}</p>{m.open&&openBtn(m.open)}</div>)}</details>}
      </>}

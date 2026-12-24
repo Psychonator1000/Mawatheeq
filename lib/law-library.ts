@@ -17,6 +17,7 @@ export type LawBook={edition:string;laws:Law[]};
 export type Hit={law:Law;article:Article;id:string;direct:boolean};
 export type LawAnswer={hits:Hit[];words:string[];missing:string;noArticle:string;
  /** What to show as typed, when it is not what the articles say (English). */ typed?:string[];
+ /** The legal terms searched for, when the assistant put the question in them. */ terms?:string[];
  /** A short question's other articles, past the first ones. */ more:Hit[];
  /** The law a short question names, to open whole. */ law:string;
  /** Found by a known word or a number, not only by the words of the articles. */ sure:boolean};
@@ -108,8 +109,12 @@ const TOPICS:{re:RegExp;at:string}[]=[
  {re:/دفاع (?:ال)?شرعي|دفاع عن (?:ال)?نفس/,at:'penal:32,33,34,35,36'},{re:/(?<![ء-ي])(?:ال)?شروع(?![ء-ي])/,at:'penal:45,46'},{re:/(?:ال)?شريك (?:في )?(?:ال)?جريمه|اشتراك في|فاعل اصلي|تحريض/,at:'penal:47,48,49,50,52'},{re:/وقف (?:ال)?(?:تنفيذ|نفاذ) (?:ال)?(?:عقوبه|حبس)|الامتناع عن النطق/,at:'penal:81,82'},{re:/ظروف مخففه|تخفيف (?:ال)?(?:عقوبه|حكم)|رافه/,at:'penal:83,81,82'},{re:/افراج تحت شرط|افراج مشروط/,at:'penal:87,88,89,90,91'},{re:/جنون|مجنون|مرض عقلي/,at:'penal:22,23 civil:85,98,99'},
  {re:/(?:سقوط|تقادم|انقضا[ءئؤ]) (?:ال)?(?:دعوي (?:ال)?جزائيه|جنايه|جنح|جنحه|جريمه|عقوبه)/,at:'penal:4,5,6,7,8'},{re:/(?<![ء-ي])(?:ال)?اعدام(?![ء-ي])/,at:'crim:217,218 penal:57,58,59'},{re:/حدث (?:ال)?جانح|(?<![ء-ي])(?:ال)?احداث(?![ء-ي])|سن المس[ءئؤ]وليه الجزا[ءئؤ]يه/,at:'juv:1,2,5,6,15,16 labor:19'},
  {re:/مخدر|مخدرات|حشيش|تعاطي|متعاطي/,at:'drugs:31,32,33,34,35,37'},{re:/م[ءئؤ]ثرات عقليه|حبوب (?:ال)?(?:مخدره|هلوسه)/,at:'psych:37,38,39,40'},{re:/(?:جرائم|جرا[ءئؤ]م) (?:ال)?(?:تقنيه|الكترونيه|معلوماتيه)|اختراق|تهكير|هكر/,at:'cyber:2,3,4,5,6,8,9'},{re:/غسل (?:ال)?اموال|غسيل (?:ال)?اموال|تمويل (?:ال)?ارهاب/,at:'aml:2,3,28,29,30,12'},{re:/اتجار (?:بال|ب)(?:اشخاص|بشر)|تهريب (?:ال)?مهاجر/,at:'traffick:1,2,3,8'},{re:/عنف (?:ال)?اسري/,at:'dv:1,8,16,2'},{re:/(?<![ء-ي])(?:ال)?(?:سلاح|اسلحه|ذخيره|ذخا[ءئؤ]ر|مسدس)(?![ء-ي])/,at:'weapons:2,3,4,21,22'},{re:/مفرقعات|متفجرات/,at:'explos:1,2,3,5'},{re:/كراهيه|طا[ءئؤ]في|وحده وطنيه|الوحده الوطنيه/,at:'unity:1,2,3'},
- {re:/حبس (?:ال)?احتياطي/,at:'crim:69,70,71,72'},{re:/اخلا[ءئؤ] (?:ال)?سبيل|كفاله (?:ال)?(?:متهم|ماليه)/,at:'crim:72,73,74'},{re:/تلبس/,at:'crim:54,55,56,43'},{re:/صلح (?:ال)?جزا[ءئؤ]ي|تنازل عن (?:ال)?(?:شكوي|قضيه)|عفو (?:ال)?(?:مجني|فردي)/,at:'crim:240,241,242,110'},{re:/رد (?:ال)?اعتبار/,at:'crim:244,245,246,247,248,249'},{re:/معارضه|حكم غيابي/,at:'crim:187,188,189 proc:59,60'},{re:/شكوي (?:ال)?جزا[ءئؤ]يه|شكوي (?:ال)?مجني/,at:'crim:109,110,107'},
+ {re:/حبس (?:ال)?احتياطي/,at:'crim:69,70,71,72'},{re:/اخلا[ءئؤ] (?:ال)?سبيل|كفاله (?:ال)?(?:متهم|ماليه)/,at:'crim:72,73,74'},{re:/تلبس/,at:'crim:54,55,56,43'},{re:/صلح (?:ال)?جزا[ءئؤ]ي|تنازل عن (?:ال)?(?:شكوي|قضيه)|عفو (?:ال)?(?:مجني|فردي)/,at:'crim:240,241,242,110'},{re:/رد (?:ال)?اعتبار/,at:'crim:244,245,246,247,248,249'},{re:/معارضه|(?:حكم|احكام) (?:ال)?غيابي/,at:'crim:187,188,189 proc:59,60'},{re:/شكوي (?:ال)?جزا[ءئؤ]يه|شكوي (?:ال)?مجني/,at:'crim:109,110,107'},
  // المرافعات والإثبات
+ // Someone who did not come (owner, 24 December 2026: «what would happen if someone didn't come to their court day»).
+ {re:/(?:غياب|تخلف|عدم حضور|هروب|هرب|(?:لم|لا|ما) (?:يحضر|يحضروا|حضر|حضرت|احضر|اروح|راح)) (?:ال)?متهم|متهم (?:غا[ءئ]ب|هارب)|متهم.*(?:لم|لا|ما) (?:يحضر|حضر)/,at:'crim:122,121,187,188,123,204'},
+ {re:/(?:غياب|تخلف|عدم حضور|(?:لم|لا|ما) (?:يحضر|حضر)) (?:ال)?(?:شاهد|شهود)|شاهد.*(?:لم|لا|ما) يحضر/,at:'evid:46,47 crim:165'},
+ {re:/(?:غياب|غيبه) (?:احد )?(?:ال)?(?:خصوم|خصم|مدعي|مست[اءئ]نف|طرف|اطراف|موكل)|(?:تخلف\S*|عدم|غياب\S*) .*(?:ال)?(?:حضور|جلس\S*|محكمه)|(?:لم|لا|ما|لن) (?:[اينت]?حضر\S*|[اينت]?روح|رحت|راح|جا[ءئ]?|اجي|يجي).*(?:جلس|محكم|محاكم|قاضي|دعوي)|(?:جلس|محكم|خصم|مدعي).*(?:لم|لا|ما|لن) (?:[اينت]?حضر\S*|[اينت]?روح|راح)|(?:فوت|فاتت|فاتتن|فات)\S* .*(?:جلس|محكم)|^(?:ال)?غياب$/,at:'proc:59,60,62,63 crim:122,187,188'},
  {re:/(?:ميعاد|مواعيد|مهله|مده) (?:ال)?(?:است[ءئؤ]ناف)|(?<![ء-ي])(?:ال)?است[ءئؤ]ناف(?![ء-ي])/,at:'proc:141,137,138,139,144 crim:199,200,201'},{re:/(?<![ء-ي])(?:ال)?تمييز(?! (?:بين|بسبب|العنصري))(?![ء-ي])/,at:'proc:153,152,154,155,156'},{re:/التماس/,at:'proc:148,149,150 crim:213 مكرر'},{re:/(?:مهله|مده|ميعاد) (?:ال)?طعن(?! (?:ب|في )?(?:ال)?تمييز)|مواعيد (?:ال)?طعن|طرق (?:ال)?طعن/,at:'proc:129,127,141,149,153'},
  {re:/اوامر (?:ال)?ادا[ءئؤ]|امر (?:ال)?ادا[ءئؤ]/,at:'proc:166,167,168,169,170,171,172'},{re:/امر علي عريضه|اوامر علي عرائض|اوامر علي عرا[ءئؤ]ض/,at:'proc:163,164,165'},{re:/منع (?:من )?(?:ال)?سفر|ممنوع من السفر/,at:'proc:297,298 crim:69'},{re:/حبس (?:ال)?مدين|ضبط (?:و)?احضار/,at:'proc:292,293,294,295,296'},{re:/حجز (?:ال)?تحفظي/,at:'proc:222,223,224,172'},{re:/حجز ما (?:ل|لل)|حجز (?:ال)?(?:راتب|بنك|حساب)/,at:'proc:227,228,229,216'},{re:/(?:ما لا يجوز )?حجز|حجوز/,at:'proc:216,217,218,222,227'},{re:/اشكال (?:في )?(?:ال)?(?:تنفيذ|وقتي)|(?<![ء-ي])(?:ال)?اشكال(?![ء-ي])/,at:'proc:211,212,213'},
  {re:/سند (?:ال)?تنفيذي|تنفيذ (?:ال)?(?:جبري|حكم|احكام)|ملف (?:ال)?تنفيذ/,at:'proc:190,191,192,204,189'},{re:/نفاذ (?:ال)?معجل/,at:'proc:192,193,194,195'},{re:/حكم اجنبي|احكام اجنبيه|تنفيذ حكم (?:اجنبي|خارج)/,at:'proc:199,200,201,202,203'},{re:/بيع (?:ال)?(?:عقار|عقارات) (?:ال)?(?:جبري|بالمزاد)|مزاد/,at:'proc:265,266,267,276 civil:78,79'},
@@ -225,7 +230,7 @@ const ABSENT:{re:RegExp;name:string}[]=[
  {re:/(?:قانون )?(?:ال)?تجاره (?:ال)?بحريه|القانون البحري/,name:'قانون التجارة البحرية'},{re:/حقوق (?:ال)?طفل/,name:'قانون حقوق الطفل'},{re:/قانون (?:ال)?مناقصات/,name:'قانون المناقصات العامة'},{re:/قانون (?:ال)?جمارك/,name:'قانون الجمارك'},{re:/قانون (?:ال)?وكالات (?:ال)?تجاريه/,name:'قانون الوكالات التجارية'},{re:/قانون (?:حمايه )?(?:ال)?مستهلك/,name:'قانون حماية المستهلك'},{re:/قانون (?:حمايه )?(?:ال)?منافسه/,name:'قانون حماية المنافسة'},
 ];
 /** Questions about the office's own work: answered from its records, not from the laws, unless a law is named. */
-const OFFICE=/قضيتي|قضاياي|قضايا|القضيه رقم|جلساتي|جلسات (?:اليوم|غد|الاسبوع|يوم)|مهله الطعن|مهل الطعن|تحصيل|موكل|تقرير|لخص|افتح|رول|مهام|مهمه|ترحيل (?:ال)?جلس|سجل الاحكام|كيف (?:اضيف|اسجل|اطبع|ارسل|ارفع)|حافظه|عقد الاتعاب|الكود/;
+const OFFICE=/(?:ال)?جلسات التي|قضيتي|قضاياي|قضايا|القضيه رقم|جلساتي|جلسات (?:اليوم|غد|الاسبوع|يوم)|مهله الطعن|مهل الطعن|تحصيل|موكل|تقرير|(?<![ء-ي])لخص|افتح|رول|مهام|مهمه|ترحيل (?:ال)?جلس|سجل الاحكام|كيف (?:اضيف|اسجل|اطبع|ارسل|ارفع)|حافظه|عقد الاتعاب|الكود/;
 
 const UNITS:Record<string,number>={اولي:1,ثانيه:2,ثالثه:3,رابعه:4,خامسه:5,سادسه:6,سابعه:7,ثامنه:8,تاسعه:9,عاشره:10,حاديه:1};
 const TENS:Record<string,number>={عشر:10,عشره:10,عشرون:20,عشرين:20,ثلاثون:30,ثلاثين:30,اربعون:40,اربعين:40,خمسون:50,خمسين:50,ستون:60,ستين:60,سبعون:70,سبعين:70,ثمانون:80,ثمانين:80,تسعون:90,تسعين:90,مائه:100,المائه:100};
@@ -387,6 +392,50 @@ function search(b:LawBook,question:string,given:string[]=[],brief=true):LawAnswe
  out.words=out.hits.length?[...new Set([...used].flatMap(u=>u.split(/\s+/)).map(u=>typed.find(x=>stem(x)===stem(u)||norm(x).includes(u))).filter((x):x is string=>!!x&&!STOP.has(norm(x))))]:[];
  return out;
 }
+/** The question in the laws' own terms, as the assistant put it («غياب المدعى عليه», «الحكم الغيابي»), with the laws it
+ * expects. The fixed list of words cannot hold every way a thing is asked; the articles are still found and shown here,
+ * word for word, and only those the terms lead to. */
+export function readLawTerms(answer:{text?:unknown;open?:unknown}|null|undefined):{terms:string[];laws:string[]}|null{
+ let raw=answer?.open as Record<string,unknown>|null|undefined;
+ for(let i=0;i<3&&raw&&typeof raw==='object'&&!('about' in raw);i++)raw=(raw.filters||raw.open||raw.lookup||null) as Record<string,unknown>|null;
+ if(!raw||typeof raw!=='object'||!/^laws?$/i.test(String(raw.about||'').trim()))return null;
+ const terms:string[]=[],laws:string[]=[];
+ const add=(field:unknown,v:unknown)=>{if(Array.isArray(v)){for(const x of v)add(field,x);return}const s=String(v??'').trim();if(!/[ء-ي]{3}/.test(s))return;
+  if(/^laws?$/i.test(String(field))){const id=lawOf(norm(s),true)?.id;if(id&&!laws.includes(id))laws.push(id)}else if(s.length<=80&&!terms.includes(s))terms.push(s)};
+ for(const g of Array.isArray(raw.where)?raw.where:[]){if(typeof g==='string')add('text',g);else if(Array.isArray(g))add(g[0],g[g.length-1]);else if(g&&typeof g==='object')add((g as {field?:unknown}).field,(g as {value?:unknown}).value)}
+ return terms.length?{terms:terms.slice(0,8),laws:laws.slice(0,3)}:null;
+}
+export function findByTerms(b:LawBook,asked:{terms:string[];laws:string[]},before:LawAnswer|null):LawAnswer{
+ const ix=indexOf(b),n=ix.docs.length,total=new Map<string,number>(),idf=(w:string)=>Math.log(1+(n-ix.df.get(w)!+.5)/(ix.df.get(w)!+.5));
+ // Each term gives its own order of articles; an article several terms lead to rises above one that only one does.
+ const give=(ids:string[],most:number,weight=1)=>ids.slice(0,most).forEach((k,i)=>total.set(k,(total.get(k)||0)+weight*(asked.laws.includes(k.slice(0,k.indexOf(':')))?2.5:1)/(i+2)));
+ for(const term of asked.terms){
+  give(search(b,term).hits.map(h=>h.id),6,1.4);
+  const qs=[...new Set(words(term).map(stem))],known=qs.filter(w=>ix.df.has(w));if(!known.length||known.length<qs.length*.6)continue;
+  const list:[string,number][]=[];
+  for(const d of ix.docs){let s=0,hit=0;for(const w of known){const f=d.tf.get(w);if(!f)continue;hit++;s+=idf(w)*(f*2.2)/(f+1.2*(.4+.6*d.len/ix.avg))}
+   if(hit>=Math.max(1,Math.ceil(known.length*.6)))list.push([d.law.id+':'+d.article.k,s*(hit/known.length)])}
+  give(list.sort((x,y)=>y[1]-x[1]).map(([k])=>k),6);
+ }
+ // What the words of the question itself found counts as one more term; one English word of it («court») hardly does.
+ if(before?.hits.length)give(before.hits.map(h=>h.id),6,before.sure&&(before.typed||[]).length!==1?.9:.3);
+ const best=[...total].sort((x,y)=>y[1]-x[1]),hits=best.slice(0,MAX).map(([k])=>ix.at.get(k)!).filter(Boolean),said=asked.terms.flatMap(t=>t.split(/\s+/)).filter(w=>w.length>2&&!STOP.has(norm(w)));
+ return {hits,words:[...new Set(said)],terms:asked.terms,missing:before?.missing||'',noArticle:'',more:[],law:'',sure:hits.length>0};
+}
+/** The articles found this way stay under their answer when the page is reloaded; gone with the browser tab. */
+const KEPT='mawatheeq.assistant-law.v1';
+export function keepLaw(question:string,a:LawAnswer|null){try{if(a)sessionStorage.setItem(KEPT,JSON.stringify({question,ids:a.hits.map(h=>h.id),words:a.words,terms:a.terms}));else sessionStorage.removeItem(KEPT)}catch{/* private window */}}
+export function keptLaw(b:LawBook,question:string):LawAnswer|null{
+ try{const k=JSON.parse(sessionStorage.getItem(KEPT)||'null') as {question:string;ids:string[];words:string[];terms:string[]}|null;if(!k||k.question!==question)return null;
+  const at=indexOf(b).at,hits=k.ids.map(id=>at.get(id)).filter((h):h is Hit=>!!h);return hits.length?{hits,words:k.words,terms:k.terms,missing:'',noArticle:'',more:[],law:'',sure:true}:null}catch{return null}
+}
+/** How the assistant is asked for those terms. */
+export const LAW_TERMS={
+ records:{laws:{what:'the text of Kuwait’s laws: civil and commercial procedure, criminal procedure, civil, penal, commercial, labour, personal status, rent, companies, the constitution and others',fields:{text:'a short term as the law itself words it, in formal Arabic, two to four words',law:'the Arabic name of a law it is surely in, such as «قانون المرافعات»'}}},
+ how:'The question is about the law. Set about to "laws". In where, give four to seven items ["text","has","…"]: the different legal terms, in formal Arabic, under which Kuwait’s laws would regulate exactly what is asked, the closest first, covering each side it may mean (claimant, defendant, accused). Add one or two ["law","is","…"] when sure. Never give article numbers, and never answer.',
+ examples:[['what happens if someone skips their trial',{about:'laws',where:[['text','has','تخلف المدعى عليه عن الحضور'],['text','has','غياب الخصوم'],['text','has','شطب الدعوى'],['text','has','تخلف المتهم عن الحضور'],['text','has','الحكم الغيابي'],['law','is','قانون المرافعات']]}],
+  ['صاحب البيت يبي يطلعني قبل ما يخلص العقد',{about:'laws',where:[['text','has','إخلاء العين المؤجرة'],['text','has','انتهاء عقد الإيجار'],['text','has','امتداد عقد الإيجار'],['law','is','قانون الإيجار']]}]]};
+
 /** What the constitution's memorandum says of one of its articles. */
 export function memoOf(b:LawBook,h:Hit):Article[]{
  return b.laws.find(l=>l.of===h.law.id&&l.arts.some(a=>a.on))?.arts.filter(a=>h.article.k&&a.on?.includes(h.article.k))||[];

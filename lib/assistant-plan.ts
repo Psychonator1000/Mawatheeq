@@ -4,6 +4,7 @@
  * searches and counts through the person's own access, and the app shows the result with what was searched for in words.
  */
 import type { AnswerList } from './assistant-ask.ts';
+import { LAW_TERMS } from './law-library.ts';
 
 export type About = 'cases' | 'sessions' | 'tasks' | 'clients' | 'collections' | 'archive' | 'staff';
 export type How = 'is' | 'has' | 'not' | 'from' | 'to' | 'empty' | 'filled';
@@ -38,11 +39,13 @@ export function lookupGuide(sections: string[]): Record<string, unknown> {
   const has = (...s: string[]) => s.some(x => sections.includes(x)), legal = has('overview', 'cases', 'clients', 'deadlines', 'analytics', 'verification', 'work', 'conflicts');
   const mine = (Object.keys(FIELDS) as About[]).filter(a => ({ cases: legal, sessions: legal, tasks: has('work', 'secretary'), clients: has('clients'), collections: has('collections'), archive: has('archive'), staff: has('hr') })[a]);
   return {
-    records: Object.fromEntries(mine.map(a => [a, { what: NAMES[a][2], fields: Object.fromEntries(Object.entries(FIELDS[a]).map(([f, [, en, note]]) => [f, note ? en + '; ' + note : en])) }])),
+    records: { ...LAW_TERMS.records, ...Object.fromEntries(mine.map(a => [a, { what: NAMES[a][2], fields: Object.fromEntries(Object.entries(FIELDS[a]).map(([f, [, en, note]]) => [f, note ? en + '; ' + note : en])) }])) },
     how: 'where is a list of [field, how, value], all of them must hold. how: is (exactly) | has (contains these words) | not (does not contain) | from (this or later/more) | to (this or earlier/less) | empty | filled. Dates are YYYY-MM-DD, or YYYY-MM, or YYYY. The records are in Arabic: write names and values in Arabic, and use the spelling in "names" when one fits. «my», «لي» or «عندي» is the value "me". '
       + '"How many … per/by …" and "who has the most …" need groupBy: a field, or a date field with :month or :year. A total of money needs sum. "Latest/oldest/biggest" need sort and limit. Leave out what the question does not say. '
-      + 'If the question continues the previous one, start from the previous lookup.',
+      + 'If the question continues the previous one, start from the previous lookup. '
+      + 'A question about a rule or a right, not about the office’s own records, has about "laws": in where, four to seven ["text","has","…"], each a legal term in formal Arabic as Kuwait’s laws word it, the closest first.',
     examples: [
+      LAW_TERMS.examples[0],
       ['how many cases did we win in 2026 per lawyer', { about: 'cases', where: [['outcome', 'is', 'لصالحنا'], ['judgmentDate', 'is', '2026']], groupBy: 'lawyer' }],
       ['قضايا بيت التمويل في حولي التي ليس لها جلسة قادمة', { about: 'cases', where: [['client', 'has', 'بيت التمويل'], ['court', 'has', 'حولي'], ['nextSession', 'empty', '']] }],
       ...(mine.includes('collections') ? [['total amount we are collecting for zain', { about: 'collections', where: [['company', 'has', 'zain']], sum: 'amount' }]] : []),

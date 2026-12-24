@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {findLaw,articleNumbers,checkAnswer,inArabic,GROUPS,lawFacts,lawStatus,memoOf,mergeLaws,textDate,shortName,stem} from '../lib/law-library.ts';
+import {findByTerms,findLaw,readLawTerms,articleNumbers,checkAnswer,inArabic,GROUPS,lawFacts,lawStatus,memoOf,mergeLaws,textDate,shortName,stem} from '../lib/law-library.ts';
 import {ABSENT_EN,LAW_NAME_EN,LAW_STATUS_EN,isEnglish} from '../lib/law-english.ts';
 
 // The laws of the assistant's page (owner, 22 December 2026).
@@ -115,4 +115,14 @@ assert.deepEqual(checkAnswer('«لا يجوز القبض على إنسان أو 
 assert.deepEqual(checkAnswer('المادة ٩٩ تقول «يجوز القبض على كل إنسان دائماً».',hits),{used:[],foreign:['99'],misquoted:true});
 assert.deepEqual(checkAnswer('المادة ١٣ من الدستور تكفل التعليم.',findLaw(book,'13').hits).used,['const:13']);
 assert.equal(stem('القبض'),stem('قبض'));
+// Someone who did not come (owner, 24 December 2026), however it is said; «لخص» inside «الخصوم» is not a request.
+for(const q of ["answer in arabic, what would happen if someone didn't come to their court day, and what the law says",'what if someone didnt show up to court','what happens if I miss my court date','what if the plaintiff does not show up','I skipped court','غياب الخصوم','ماذا يحدث إذا لم يحضر الشخص جلسة المحكمة','ما رحت المحكمة شو يصير','تخلف المدعي عن الحضور']){const r=ids(q);assert.equal(r[0],'proc:59',q);assert.ok(r.includes('crim:122'),q)}
+assert.equal(ids('تخلف المتهم عن الحضور')[0],'crim:122');assert.equal(ids('الحكم الغيابي')[0],'crim:187');assert.equal(ids('تخلف الشاهد عن الحضور')[0],'evid:46');
+for(const q of ['which hearings did we miss this week','which cases are missing a next hearing','ما الجلسات التي لم يحضرها المحامي','القضايا التي لم يحضر فيها الخصم','my employee is absent from work'])assert.ok(!ids(q).includes('proc:59'),q);assert.equal(ids('غياب العامل')[0],'labor:42');
+// Put in the law's terms by the assistant: read, searched, and only the library's own articles come of it.
+{const plan=where=>readLawTerms({text:'',open:{page:'lookup',filters:{about:'laws',where}}}),t=plan([['text','has','نقل العامل إلى عمل آخر'],['text','has','تغيير طبيعة العمل'],['text','has','تكليف العامل بعمل غير المتفق عليه'],['text','has','job'],['law','is','قانون العمل']]);
+ assert.deepEqual(t,{terms:['نقل العامل إلى عمل آخر','تغيير طبيعة العمل','تكليف العامل بعمل غير المتفق عليه'],laws:['labor']});assert.equal(plan([]),null);assert.equal(readLawTerms({text:'none',open:null}),null);assert.equal(readLawTerms({open:{page:'lookup',filters:{about:'cases',where:[['client','has','زين']]}}}),null);
+ const q='my boss changed my job without asking',r=findByTerms(book,t,findLaw(book,q));assert.equal(r.hits[0].law.id,'labor');assert.ok(r.hits.slice(0,3).some(h=>h.id==='labor:28'),r.hits.map(h=>h.id).join());assert.ok(r.hits.length<=8);assert.deepEqual(r.terms,t.terms);
+ const none=findByTerms(book,{terms:['زقزقة'],laws:[]},null);assert.deepEqual(none.hits,[]);
+ const junk=findByTerms(book,{terms:['تخلف المدعى عليه عن الحضور','غياب الخصوم','شطب الدعوى','الحكم الغيابي'],laws:['proc']},findLaw(book,'court'));assert.equal(junk.hits[0].id,'proc:59');assert.ok(!junk.hits.slice(0,4).some(h=>h.law.id==='const'))}
 console.log('law library ok');

@@ -23,10 +23,10 @@ function ArticleBody({book,hit,words=[],en}:{book:LawBook;hit:Hit;words?:string[
 const copy=(h:Hit)=>void copyText(`«${h.article.p.join('\n')}»\n(${citation(h)})`).then(()=>toast.success('نُسخت المادة'));
 
 /** The articles that answer a question: the text itself, its number and its law, nothing reworded. */
-export function LawCards({book,hits:first,more=[],words,typed,missing,used,en,open}:{book:LawBook;hits:Hit[];more?:Hit[];words:string[];typed?:string[];missing:string;used:string[];en?:boolean;open:(law:string,k?:string)=>void}){
- const [all,setAll]=useState(false),hits=all?[...first,...more]:first,chips=typed||words;
+export function LawCards({book,hits:first,more=[],words,typed,terms,missing,used,en,open}:{book:LawBook;hits:Hit[];more?:Hit[];words:string[];typed?:string[];terms?:string[];missing:string;used:string[];en?:boolean;open:(law:string,k?:string)=>void}){
+ const [all,setAll]=useState(false),hits=all?[...first,...more]:first,chips=terms||typed||words;
  return <section className="law-hits" aria-label="نصوص القانون">
-  <p className="law-found">{chips.length>0&&<>{en?'In your question:':'وردت في سؤالك:'} {chips.map(w=><span key={w}>{w}</span>)}</>}<small dir="auto">{en?'Text as issued; each law shows how new its text is. Check for later amendments.':'النص كما صدر، وتاريخه عند كل قانون. تأكد من آخر تعديل.'}</small></p>
+  <p className="law-found">{chips.length>0&&<>{terms?en?'Searched for:':'بُحث عن:':en?'In your question:':'وردت في سؤالك:'} {chips.map(w=><span key={w}>{w}</span>)}</>}<small dir="auto">{en?'Text as issued; each law shows how new its text is. Check for later amendments.':'النص كما صدر، وتاريخه عند كل قانون. تأكد من آخر تعديل.'}</small></p>
   {missing&&<p className="law-status" dir="auto">{en?`${ABSENT_EN[missing]||'That law'} is not in the library. These are related articles from the laws that are.`:`${missing} ليس في المكتبة. هذه مواد قريبة من القوانين الموجودة فيها.`}</p>}
   {hits.map((h,i)=><article key={h.id} className={'law-card'+(used.includes(h.id)?' used':'')} dir="rtl">
    <header><h3>{articleName(h.article)}</h3><span>{h.law.short}</span>{en&&<span dir="ltr">{LAW_NAME_EN[h.law.id]}{h.article.k?`, art. ${h.article.k.replace(' مكرر',' bis').replace(' أ',' (a)').replace(' ب',' (b)')}`:''}</span>}<small className="law-date" dir="auto">{en?h.law.asOf?'Text to 1 July 2025':'February 2011 edition':textDate(book,h.law)}</small>{used.includes(h.id)&&<em>{en?'Used in the answer':'اعتمدت عليها الإجابة'}</em>}
