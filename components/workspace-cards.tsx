@@ -9,7 +9,7 @@ import {WORKSPACES,type WorkspaceId} from '@/lib/departments';
 
 export type HubId=WorkspaceId|'team';
 // The case workspace's pages: with every one hidden in the account's page settings, it is not offered (owner, 18 November 2026).
-const LEGAL_PAGES=['overview','cases','study','consultations','stayed','noContract','verification','conflicts','daily','postingErrors','clients','summary','analytics','deadlines','work','mail','paper'];
+const LEGAL_PAGES=['overview','cases','study','consultations','stayed','noContract','verification','conflicts','daily','postingErrors','look','clients','summary','analytics','deadlines','work','mail','paper'];
 const icons={legal:Scale,secretary:CalendarDays,collections:Files,accounting:Wallet,hr:UsersRound,archive:ArchiveDrawer,files:FolderTree,reception:DoorOpen,team:UserCog};
 // Staff accounts and permissions are an admin page of their own, not part of any workspace.
 export const TEAM={name:'فريق المكتب',description:'الموظفون وأعمالهم وصفحاتهم وقضاياهم وصلاحيات الإدارة'};

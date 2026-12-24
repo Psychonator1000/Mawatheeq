@@ -28,6 +28,7 @@
     "test:mail": "node scripts/verify-mail-db.mjs",
     "test:case-files": "node scripts/verify-case-files-db.mjs",
     "test:permissions": "node scripts/verify-permissions.mjs",
+    "test:night": "node scripts/verify-night.mjs",
     "test:assistant": "node scripts/verify-assistant.mjs && node --experimental-strip-types scripts/verify-law-library.mjs",
     "test:departments": "node scripts/verify-departments.mjs && node scripts/verify-fast-case-reads.mjs && node --experimental-strip-types scripts/verify-case-list.mjs && node scripts/verify-daily-reports.mjs && node scripts/verify-team-lines.mjs && node --experimental-strip-types scripts/verify-org-layout.mjs && node scripts/verify-archive-handover-db.mjs && node scripts/verify-archive-sync.mjs && node --experimental-strip-types scripts/verify-collection-printed.mjs",
     "test:comments": "node scripts/verify-comments.mjs && node --experimental-strip-types scripts/verify-work-outcomes.mjs && node scripts/verify-task-tools.mjs && node scripts/verify-fast-work-page.mjs && node --experimental-strip-types scripts/verify-team-performance.mjs && node scripts/verify-staff-activity.mjs && node scripts/verify-activity-log.mjs",

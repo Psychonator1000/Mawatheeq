@@ -3,6 +3,8 @@ import {createPortal} from 'react-dom';
 import {PenLine,Search,Send,Reply,ReplyAll,Forward,Paperclip,RefreshCw,Settings2,Check,RotateCcw,EyeOff,Image as ImageIcon,X,CornerDownLeft,AlertTriangle} from 'lucide-react';
 import {toast} from 'sonner';
 import {mailRequest} from '@/lib/local-auth';
+import {nightRequest,type MailLabel} from '@/lib/night';
+import {openWorkspace,requestOpen} from '@/lib/open-record';
 import {VIA_HINT,addressText,framedHtml,inWindow,mailChanged,mailFunction,onMailChanged,parseAddresses,personOf,quoteFor,sizeText,syncMail,uploadAttachment,
  type MailAccount,type MailContext,type MailMessage,type MailSummary} from '@/lib/mail';
 import {Field} from '../shared';
@@ -27,6 +29,7 @@ type Draft={accountId:string;to:string;cc:string;subject:string;text:string;repl
 export default function MailPage({focusId,onClose}:{focusId?:string;onClose:()=>void}){
  const canvas=useRef<HTMLElement>(null);
  const [ctx,setCtx]=useState<MailContext|null>(null),[error,setError]=useState(''),[rows,setRows]=useState<MailSummary[]|null>(null),[more,setMore]=useState(false);
+ const [labels,setLabels]=useState<Record<string,MailLabel>>({});
  const [account,setAccount]=useState(''),[folder,setFolder]=useState<'inbox'|'sent'|'all'>(focusId?'all':'inbox'),[filter,setFilter]=useState(''),[q,setQ]=useState('');
  const [selected,setSelected]=useState(focusId||''),[message,setMessage]=useState<MailMessage|null>(null),[draft,setDraft]=useState<Draft|null>(null),[settings,setSettings]=useState(false),[fetching,setFetching]=useState(false),[v,setV]=useState(0);
  // Escape leaves the mail; from its settings it goes back to the messages first, so a box being typed in is not lost with the page.
@@ -44,6 +47,9 @@ export default function MailPage({focusId,onClose}:{focusId?:string;onClose:()=>
  useEffect(()=>{if(!ctx)return;let live=true;const t=setTimeout(()=>{mailRequest<MailSummary[]>('list',{accountId:account,folder,filter,q,limit:60}).then(r=>{if(live){setRows(r);setMore(r.length===60)}}).catch(e=>{if(live)setError((e as Error).message)})},q?250:0);
   return()=>{live=false;clearTimeout(t)}},[ctx,account,folder,filter,q,v]);
  useEffect(()=>{canvas.current?.scrollTo({top:0})},[selected]);
+ // The case each letter is about and what it asks for, when the assistant has read it.
+ const shownIds=(rows||[]).filter(r=>r.folder==='inbox').map(r=>r.id).slice(0,200).join(',');
+ useEffect(()=>{if(!shownIds)return;let live=true;nightRequest<Record<string,MailLabel>>('mail',{ids:shownIds.split(',')}).then(r=>{if(live)setLabels(r)},()=>{});return()=>{live=false}},[shownIds]);
  useEffect(()=>onMailChanged(()=>setV(x=>x+1)),[]);
  useEffect(()=>{if(!selected)return;let live=true;mailRequest<MailMessage>('get',{id:selected}).then(m=>{if(!live)return;setMessage(m);if(m.folder==='inbox'){setRows(r=>r&&r.map(x=>x.id===m.id?{...x,read:true}:x));mailChanged()}}).catch(e=>{if(live){fail(e);setSelected('')}});return()=>{live=false}},[selected]);
  const loadMore=()=>{if(!rows?.length)return;mailRequest<MailSummary[]>('list',{accountId:account,folder,filter,q,limit:60,before:rows[rows.length-1].sentAt}).then(r=>{setRows(x=>[...(x||[]),...r]);setMore(r.length===60)},fail)};
@@ -85,11 +91,12 @@ export default function MailPage({focusId,onClose}:{focusId?:string;onClose:()=>
     {rows.map(r=>{const acc=byId.get(r.accountId);return <button key={r.id} role="listitem" className={'mail-row'+(r.read?'':' unread')+(selected===r.id?' active':'')} onClick={()=>setSelected(r.id)}>
      <span className="mail-row-top"><b>{r.folder==='sent'?'إلى: '+(r.to.map(t=>t.name||t.address).join('، ')||'—'):personOf(r)}</b><time>{stamp(r.sentAt)}</time></span>
      <span className="mail-subject">{r.subject||'(بلا عنوان)'}</span><span className="mail-snippet">{r.snippet}</span>
-     <span className="mail-tags">{accounts.length>1&&acc&&<i>{acc.ownerId?acc.ownerName:acc.label||'مشترك'}</i>}{r.folder==='sent'&&<i>صادر{r.sentBy?' · '+r.sentBy:''}</i>}{r.attachments>0&&<Paperclip size={12} aria-label="مرفقات"/>}
+     {labels[r.id]?.ask&&<span className="mail-ask">المطلوب: {labels[r.id].ask}</span>}
+     <span className="mail-tags">{labels[r.id]?.case&&<i>قضية {labels[r.id].case!.code}</i>}{accounts.length>1&&acc&&<i>{acc.ownerId?acc.ownerName:acc.label||'مشترك'}</i>}{r.folder==='sent'&&<i>صادر{r.sentBy?' · '+r.sentBy:''}</i>}{r.attachments>0&&<Paperclip size={12} aria-label="مرفقات"/>}
       {r.repliedAt&&<i><CornerDownLeft size={11}/> رد {r.repliedBy}</i>}{r.assignedName&&<i>{r.assignedName}</i>}{r.folder==='inbox'&&r.state==='done'&&!r.repliedAt&&<i>تمت</i>}</span></button>})}
     {more&&<button type="button" className="mail-more" onClick={loadMore}>رسائل أقدم</button>}</>}</div></>}
   </aside>
-  <main className="mailroom-canvas" ref={canvas}>{shown?<Reader key={shown.id} m={shown} account={byId.get(shown.accountId)} onClose={()=>setSelected('')} onReply={mode=>replyTo(shown,mode)} onChanged={changed}/>
+  <main className="mailroom-canvas" ref={canvas}>{shown?<Reader key={shown.id} m={shown} label={labels[shown.id]} onCase={id=>{onClose();openWorkspace('legal');requestOpen({type:'case',id})}} account={byId.get(shown.accountId)} onClose={()=>setSelected('')} onReply={mode=>replyTo(shown,mode)} onChanged={changed}/>
    :!own.length&&!account?<div className="asst-empty"><p className="asst-eyebrow">البريد</p><h2>لم يُربط بريدك بعد</h2>
      <p className="asst-note">{ctx.admin?'اربط بريدك أو بريد أحد الموظفين أو بريداً مشتركاً. يكفي عنوان البريد وكلمة مروره، كما في صفحة Webmail.':'اربط بريدك بعنوانه وكلمة مروره، كما في صفحة Webmail. ويظهر هنا أيضاً بريد الزميل الذي يسلمك عمله أو يضيفك إلى بريده.'}</p>
      <button type="button" className="asst-open" onClick={()=>setSettings(true)}><Settings2 size={14}/> فتح {settingsName}</button></div>
@@ -99,7 +106,7 @@ export default function MailPage({focusId,onClose}:{focusId?:string;onClose:()=>
  </>);
 }
 
-function Reader({m,account,onClose,onReply,onChanged}:{m:MailMessage;account?:MailAccount;onClose:()=>void;onReply:(mode:'reply'|'all'|'forward')=>void;onChanged:(m:Partial<MailSummary>&{id:string})=>void}){
+function Reader({m,label,onCase,account,onClose,onReply,onChanged}:{m:MailMessage;label?:MailLabel;onCase:(id:string)=>void;account?:MailAccount;onClose:()=>void;onReply:(mode:'reply'|'all'|'forward')=>void;onChanged:(m:Partial<MailSummary>&{id:string})=>void}){
  const [images,setImages]=useState(false),[note,setNote]=useState(m.note),[busy,setBusy]=useState(false);
  const remote=/<img[^>]+src=["']?https?:/i.test(m.html);
  const set=(data:Record<string,unknown>,done:string)=>{setBusy(true);mailRequest<MailSummary&{note:string}>('set_state',{id:m.id,...data}).then(r=>{onChanged(r);if('note' in data)setNote(r.note);toast.success(done)},fail).finally(()=>setBusy(false))};
@@ -111,6 +118,7 @@ function Reader({m,account,onClose,onReply,onChanged}:{m:MailMessage;account?:Ma
   <div className="mail-who"><span className="chat-avatar" aria-hidden>{(m.fromName||m.fromAddr).trim().slice(0,1).toUpperCase()}</span>
    <div><p>{m.fromName?<><b>{m.fromName}</b> <small dir="ltr">{m.fromAddr}</small></>:<b dir="ltr">{m.fromAddr}</b>}{m.sentBy&&<small> · أرسلها {m.sentBy}</small>}</p>
     <p><small>إلى <span dir="auto">{addressText(m.to)||'—'}</span>{m.cc.length>0&&<> · نسخة <span dir="auto">{addressText(m.cc)}</span></>}</small></p></div><time>{full(m.sentAt)}</time></div>
+  {label&&(label.ask||label.case)&&<p className="mail-read">{label.ask&&<span>المطلوب: {label.ask}</span>}{label.case&&<button type="button" className="asst-open" onClick={()=>onCase(label.case!.id)}>قد تخص القضية {label.case.code}</button>}</p>}
   <div className="mail-actions">{m.canSend&&<><button type="button" className="asst-open solid" onClick={()=>onReply('reply')}><Reply size={14}/> رد</button><button type="button" className="asst-open" onClick={()=>onReply('all')}><ReplyAll size={14}/> رد على الكل</button><button type="button" className="asst-open" onClick={()=>onReply('forward')}><Forward size={14}/> إعادة توجيه</button></>}
    {inbox&&<button type="button" className="asst-open" onClick={()=>{mailRequest('mark',{ids:[m.id],read:false}).then(()=>{onChanged({id:m.id,read:false});mailChanged();onClose()},fail)}}><EyeOff size={14}/> غير مقروءة</button>}
    {inbox&&<button type="button" className="asst-open" disabled={busy} onClick={()=>set({state:m.state==='done'?'open':'done'},m.state==='done'?'أُعيد فتح الرسالة':'عُلّمت الرسالة منتهية')}>{m.state==='done'?<><RotateCcw size={14}/> إعادة فتح</>:<><Check size={14}/> تمت المتابعة</>}</button>}

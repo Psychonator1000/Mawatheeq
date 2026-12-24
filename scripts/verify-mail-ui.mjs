@@ -117,8 +117,12 @@ try{
  assert.equal(await hers.getByRole('group',{name:'صفحات المساحة'}).getByRole('button',{name:/البريد/}).count(),0,'No mail tab inside a section');
  await page.locator('.chooser-account').getByRole('button',{name:'البريد',exact:true}).click();
  await page.locator('.mailroom-find').getByLabel('البريد',{exact:true}).selectOption({label:'amal@example.test'});
+ // What the assistant read in the letter shows under its title, to whoever may read the mailbox.
+ await db.exec('reset role');await db.query("insert into mawatheeq_private.night_notes(kind,ref,source,body) select 'mail',id::text,'x','إرسال صورة الحكم.' from mawatheeq_private.mail_messages where subject like '%استفسار عن القضية%' and folder='inbox'");await db.exec('set role anon');
+ await page.getByRole('group',{name:'المجلد'}).getByRole('button',{name:'الكل',exact:true}).click();await page.getByRole('group',{name:'المجلد'}).getByRole('button',{name:'الوارد',exact:true}).click();
  await page.locator('.mail-row').filter({hasText:'استفسار عن القضية'}).click();
  const reader=page.locator('.mail-message');await reader.getByRole('heading',{name:'استفسار عن القضية'}).waitFor();
+ await page.locator('.mail-row .mail-ask').filter({hasText:'إرسال صورة الحكم.'}).waitFor();
  assert.match(await reader.locator('iframe.mail-frame').getAttribute('srcdoc'),/img-src data:;/,'Outside pictures are blocked until asked for');
  await reader.getByRole('button',{name:'عرض الصور الخارجية',exact:true}).click();
  assert.match(await reader.locator('iframe.mail-frame').getAttribute('srcdoc'),/img-src data: https:/);

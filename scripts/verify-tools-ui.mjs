@@ -84,7 +84,7 @@ async function wireFixture(ctx){
    try{const r=await rpc('mawatheeq_chat_request',[body.sessionToken,upload?'file_upload':'file_download',JSON.stringify(upload?{conversationId:body.conversationId,name:body.name,size:body.size,mime:body.mime}:{path:body.path})]);
     return route.fulfill({json:upload?{path:r.path,token:'synthetic'}:{path:r.path,url:'https://office-fixture.supabase.co/storage/v1/object/sign/mawatheeq-chat/'+r.path+'?token=synthetic'}})}
    catch(e){return route.fulfill({json:{error:e.message}})}}
-  if(!['mawatheeq_local_login','mawatheeq_appearance_request','mawatheeq_ticket_request','mawatheeq_passkey_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_paper_request','mawatheeq_department_request','mawatheeq_finance_request','mawatheeq_comment_request','mawatheeq_chat_request','mawatheeq_case_file_request','mawatheeq_announcement_request','mawatheeq_case_delete_request','mawatheeq_contract_request','mawatheeq_assistant_request','mawatheeq_files_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
+  if(!['mawatheeq_local_login','mawatheeq_appearance_request','mawatheeq_ticket_request','mawatheeq_passkey_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_paper_request','mawatheeq_department_request','mawatheeq_finance_request','mawatheeq_comment_request','mawatheeq_chat_request','mawatheeq_case_file_request','mawatheeq_announcement_request','mawatheeq_case_delete_request','mawatheeq_contract_request','mawatheeq_assistant_request','mawatheeq_night_request','mawatheeq_files_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
   const args=name==='mawatheeq_local_login'?[body.p_username,body.p_password]:[body.p_token,body.p_action,JSON.stringify(body.p_data||{})];
   try{await route.fulfill({json:await rpc(name,args)})}catch(e){await route.fulfill({status:400,json:{message:e.message,code:e.code||'P0001'}})}
  });
@@ -477,6 +477,11 @@ await page.keyboard.press('Escape');await lv.waitFor({state:'hidden'});
   await first.getByRole('button',{name:'إغلاق العرض'}).click();await first.waitFor({state:'detached'});
   // Escape closes the floating file in hand, not the case under it.
   await second.focus();await page.keyboard.press('Escape');await second.waitFor({state:'detached'});assert.equal(await sw.isVisible(),true,'The case stays open');
+  // What the assistant wrote by itself about the case: its story, the cases like it, the articles (owner, 24 December 2026).
+  await db.exec('reset role');await db.query("insert into mawatheeq_private.night_notes(kind,ref,source,facts,body,data,words) select 'story',c.id,c.revision::text,'x',case when c.id='tools-case-1' then E'نزاع عن عقد مقاولة.\\nصدر الحكم في 2026-10-01.' else 'قصة أخرى' end,'{\"topic\":\"مستحقات عقد مقاولة\"}',array['مستحقات','عقد','مقاوله'] from public.mawatheeq_cases c where c.id in ('tools-case-1','tools-case-0')");await db.exec('set role anon');
+  await sw.getByRole('tab',{name:'ملخص القضية'}).click();await sw.getByText('صدر الحكم في 01/10/2026.').waitFor();
+  await sw.locator('.night-list button').filter({hasText:'TOOL-0'}).waitFor();assert.equal(await sw.locator('.night-list li').count(),1,'Not the case itself');
+  await page.screenshot({path:artifacts+'/case-summary.png'});
   await sw.getByRole('tab',{name:/^المستندات/}).click();await docs.getByText('مذكرة دفاع TOOL-1.pdf').waitFor();}
  await docs.getByRole('button',{name:'نقلها إلى مجلد القضية'}).click();await docs.getByText('مذكرة قديمة TOOL-1.pdf').waitFor();
  await docs.locator('.share-folder-old').waitFor({state:'detached'});assert.equal(caseRemoved.length,1,'The moved paper is taken out of the database');

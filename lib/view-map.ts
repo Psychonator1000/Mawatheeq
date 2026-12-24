@@ -33,6 +33,7 @@ export const VIEW_ITEMS: ViewItem[] = [
   page('work', 'المهام والجلسات', 'الجلسات والمواعيد', 'work'),
   page('posting', 'ترحيل الجلسات', 'الجلسات والمواعيد', 'cases'),
   page('postingErrors', 'أخطاء الترحيل', 'الجلسات والمواعيد', 'cases'),
+  page('look', 'يستحق نظرة', 'الجلسات والمواعيد', 'cases'),
   page('followup', 'متابعة الجلسات', 'الجلسات والمواعيد', 'cases'),
   page('deadlines', 'المواعيد والمتابعة', 'الجلسات والمواعيد', 'deadlines'),
   page('roll', 'سجل الجلسات', 'الجلسات والمواعيد', 'cases'),
@@ -56,6 +57,7 @@ export const VIEW_ITEMS: ViewItem[] = [
   { id: 'ws:chat', label: 'المحادثات', kind: 'workspace' },
   // The case window: its tabs…
   { id: 'tab:case', label: 'بيانات القضية', kind: 'tab' },
+  { id: 'tab:summary', label: 'ملخص القضية', kind: 'tab' },
   { id: 'tab:sessions', label: 'الجلسات', kind: 'tab' },
   { id: 'tab:stages', label: 'درجات التقاضي', kind: 'tab' },
   { id: 'tab:execution', label: 'الطعن والتنفيذ', kind: 'tab' },
@@ -155,7 +157,7 @@ export const VIEW_TEMPLATES: { id: string; label: string; hint: string; view: Vi
   { id: 'readonly', label: 'اطلاع فقط', hint: 'يرى كل ما يُسمح له به دون أي تعديل.', view: Object.fromEntries(VIEW_ITEMS.filter(i => i.kind === 'tab').map(i => [i.id, 'read'])) as ViewSettings },
   { id: 'client', label: 'موكل', hint: 'يرى قضاياه للاطلاع: بيانات القضية والجلسات ودرجات التقاضي والسير الزمني، دون المالية والتحصيل والملاحظات الداخلية والتحقق والنقاش.',
     view: { ...Object.fromEntries(VIEW_ITEMS.filter(i => i.kind === 'tab').map(i => [i.id, 'read'])) as ViewSettings,
-      ...hideAll([...FINANCE, 'tab:history', 'tab:verification', 'tab:discussion', 'tab:files', 'card:classify', 'card:stay', 'field:lawyer',
+      ...hideAll([...FINANCE, 'tab:summary', 'page:look', 'tab:history', 'tab:verification', 'tab:discussion', 'tab:files', 'card:classify', 'card:stay', 'field:lawyer',
         'page:study', 'page:consultations', 'page:stayed', 'page:verification', 'page:conflicts', 'page:work', 'page:posting', 'page:postingErrors',
         'page:followup', 'page:deadlines', 'page:roll', 'page:judgments', 'page:adminWork', 'page:statements', 'page:clients', 'page:summary', 'page:analytics',
         'ws:secretary', 'ws:collections', 'ws:accounting', 'ws:hr', 'ws:archive', 'ws:reception']) } },
@@ -163,7 +165,7 @@ export const VIEW_TEMPLATES: { id: string; label: string; hint: string; view: Vi
 export const DEFAULT_TEMPLATE: Record<AccountKind, string> = { staff: 'all', lawyer: 'all', counsel: 'all', client: 'client' };
 
 /** Parts a client account never has, whatever its view map says: the server refuses them to client accounts. */
-const CLIENT_NEVER = ['ws:reception', 'tab:files', 'tab:discussion', 'tab:verification', 'tab:finance', 'tab:collections', 'page:paper', 'page:mail', 'ws:secretary', 'ws:collections', 'ws:accounting', 'ws:hr', 'ws:archive'];
+const CLIENT_NEVER = ['tab:summary', 'page:look', 'ws:reception', 'tab:files', 'tab:discussion', 'tab:verification', 'tab:finance', 'tab:collections', 'page:paper', 'page:mail', 'ws:secretary', 'ws:collections', 'ws:accounting', 'ws:hr', 'ws:archive'];
 /** The view map the app applies: the account's own, plus what its kind never sees. */
 /** Whether mail or chat is switched off for this account (the owner, with no view map, always has both). */
 export const toolOff = (access: { view?: ViewSettings; accountKind?: AccountKind } | null | undefined, tool: 'mail' | 'chat') => !!access && effectiveView(access)['ws:' + tool] === 'hide';

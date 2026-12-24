@@ -22,6 +22,7 @@ import ExtraFilterFields from './case-extra-filters';
 import {PulseStrip,PulseTile,type PulsePart} from './pulse';
 import {ageOf,consultationLine,sinceAr,stayLine,type When} from '@/lib/desk-line';
 import {daysAr} from '@/lib/case-line';
+import {WorthLook} from './night';
 
 type Props={page:DeskPage;records:CaseRecord[];rules?:Rules;clients:ClientEntity[];work:WorkItem[];members:Member[];canEdit:boolean;canCreate:boolean;canExport:boolean;printedBy:string;
  onOpen:(c:CaseRecord)=>void;onSaved:(c:CaseRecord)=>void;onNew:(c:CaseRecord)=>void;
@@ -45,6 +46,7 @@ function DeskPageView(p:Props){
  switch(p.page){
   case 'posting':return <Posting {...p}/>;
   case 'postingErrors':return <PostingErrors {...p}/>;
+  case 'look':return <WorthLook canEdit={p.canEdit} onOpen={id=>{const c=p.records.find(x=>x.id===id);if(c)p.onOpen(c);else toast.info('القضية غير محمّلة. حدّث الصفحة.')}}/>;
   case 'roll':return <Roll {...p}/>;
   case 'followup':return <Followup {...p}/>;
   case 'statements':return <Statements {...p}/>;

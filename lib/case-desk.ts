@@ -188,10 +188,11 @@ export const CONSULTATION_STATUSES: [ConsultationStatus, string][] = [['new', '�
 export const CONSULTATION_TYPES = ['شفهية', 'مكتوبة', 'مراجعة عقد', 'صياغة عقد', 'رأي قانوني', 'أخرى'];
 
 /** The pages of the cases desk, with their sidebar label and a one-line description. */
-export type DeskPage='adminWork'|'posting'|'postingErrors'|'roll'|'followup'|'statements'|'summary'|'consultations'|'judgments'|'noContract'|'study'|'stayed';
+export type DeskPage='adminWork'|'posting'|'postingErrors'|'look'|'roll'|'followup'|'statements'|'summary'|'consultations'|'judgments'|'noContract'|'study'|'stayed';
 export const DESK_PAGES:[DeskPage,string,string][]=[
  ['posting','ترحيل الجلسات','سجّل قرار كل جلسة وموعد الجلسة التالية.'],
  ['postingErrors','أخطاء الترحيل','جلسات لم تُرحَّل، أو رُحّلت بموعد ناقص أو غير صحيح.'],
+ ['look','يستحق نظرة','أحكام لا توافق نتيجتها المسجلة، وتواريخ تبدو غير صحيحة.'],
  ['roll','سجل الجلسات','جلسات الفترة مرتبة بالتاريخ والمحكمة، جاهزة للطباعة.'],
  ['followup','متابعة الجلسات','الجلسات القادمة وما طلبته المحكمة، والمكلف بحضورها.'],
  ['statements','كشوف القضايا','كشف قضايا موكل أو محامٍ أو محكمة، للطباعة أو الإرسال.'],

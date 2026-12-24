@@ -14,6 +14,7 @@ import {dailyRequest,officeRequest} from '@/lib/local-auth';
 import {printHtml} from '@/lib/print';
 import {LINE_EXAMPLES,duplicateLines,reportGaps,splitDone,MISSION_FILTERS,MISSION_KINDS,REPORT_PARTS,STATUS_LABELS,cleanReport,emptyReport,memberLabel,missionsFor,namesPerson,performance,periods,performanceHtml,type PersonStats,daySummary,lineText,ORDINALS,NOTES,type ReportPart,datesAhead,DATES_FILTERS,passesDates,agendaBetween,type DatesFilter,type AgendaDay,passesFilter,readReport,lineCase,ref as caseRef,type LineField,reportCount,reportText,reportsHtml,teamDay,type TeamDayRow,withDone,
  type DailyPayload,type Mission,type MissionFilter,type Person,type ReportLine,type StoredReport} from '@/lib/daily-report';
+import {MorningCard} from './night';
 import {DateField,api} from './shared';
 import {CompactDate} from './date-picker';
 import {FilterBox,SelectList} from './filter-select';
@@ -175,6 +176,7 @@ export default function DayDesk(p:Props){
     {reviewer&&mode!=='posting'&&mode!=='perf'&&(p.missionsOn||mode!=='calendar')&&<SelectList className="day-who" aria-label="تقرير من" value={self?'me':who} onChange={e=>pick(e.target.value)}><option value="me">أنا</option><option value="team">{lead?'فريقي':'الفريق (كل التقارير)'}</option>{people.map(m=><option key={m.id} value={m.id}>{memberLabel(m)}</option>)}</SelectList>}
    </div></div>
   {purpose}
+  {mode==='day'&&self&&date===today&&p.missionsOn&&<MorningCard wordsOnly onOpen={()=>{}}/>}
   <div className="day-grid solo">{mainCol}</div>
  </div>;
 }

@@ -18,7 +18,7 @@ function saveToken(value: string) {
   if (value) localStorage.setItem(storageKey, value); else { localStorage.removeItem(storageKey); clearBoot(); }
   announce();
 }
-async function sessionRequest<T = unknown>(endpoint: string, action: string, data: Record<string, unknown> = {}): Promise<T> {
+export async function sessionRequest<T = unknown>(endpoint: string, action: string, data: Record<string, unknown> = {}): Promise<T> {
   const current = token || localStorage.getItem(storageKey) || '';
   if (!current) throw new Error('يرجى تسجيل الدخول أولاً.');
   const { data: result, error } = await rpc(endpoint, { p_token: current, p_action: action, p_data: data });

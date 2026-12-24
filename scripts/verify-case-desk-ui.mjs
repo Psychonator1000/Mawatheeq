@@ -47,7 +47,7 @@ await page.route('https://office-fixture.supabase.co/**',async route=>{
  const req=route.request();const url=new URL(req.url());
  if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'}});
  const name=url.pathname.split('/').pop();const body=req.postDataJSON();calls.push({name,action:body?.p_action});
- if(!['mawatheeq_local_login','mawatheeq_appearance_request','mawatheeq_ticket_request','mawatheeq_passkey_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_paper_request','mawatheeq_department_request','mawatheeq_finance_request','mawatheeq_daily_request','mawatheeq_reception_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
+ if(!['mawatheeq_local_login','mawatheeq_appearance_request','mawatheeq_ticket_request','mawatheeq_passkey_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_paper_request','mawatheeq_department_request','mawatheeq_finance_request','mawatheeq_daily_request','mawatheeq_reception_request','mawatheeq_night_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
  const args=name==='mawatheeq_local_login'?[body.p_username,body.p_password]:[body.p_token,body.p_action,JSON.stringify(body.p_data||{})];
  try{await route.fulfill({json:await rpc(name,args)})}catch(e){await route.fulfill({status:400,json:{message:e.message,code:e.code||'P0001'}})}
 });
@@ -104,7 +104,7 @@ try{
  await nav('ترحيل الجلسات');await page.locator('tr',{hasText:'DESK-STUDY'}).waitFor();
 
  // «مهام اليوم والتقرير»: the owner sees the whole team's missions, posts a sitting from the list, and writes a report.
- await nav('مهام اليوم والتقرير');assert.equal(await page.locator('.nav-section',{hasText:'الجلسات والمواعيد'}).locator('xpath=following-sibling::*[1]').locator('.nav-button').count(),2,'One page for the day, plus posting errors');
+ await nav('مهام اليوم والتقرير');assert.equal(await page.locator('.nav-section',{hasText:'الجلسات والمواعيد'}).locator('xpath=following-sibling::*[1]').locator('.nav-button').count(),3,'One page for the day, plus posting errors and what is worth a look');
  const mission=code=>page.locator('.mission',{hasText:code});await mission('DESK-STUDY').waitFor();
  assert.match(await mission('DESK-MISSED').getAttribute('class'),/late/,'A sitting not posted is late');assert.match(await mission('DESK-DUE').getAttribute('class'),/done/,'A sitting posted today is done');
  await page.getByText('لا أحد مكلف بالتقرير اليومي').waitFor({state:'detached'}).catch(()=>{});await page.locator('.team-story',{hasText:'ui_reporter'}).waitFor();await screen('daily-team');
@@ -204,7 +204,7 @@ try{
   await db.query("insert into mawatheeq_private.accounts(username,password_hash,must_change_password) values ('ui_hidden',extensions.crypt('Synthetic-password-123',extensions.gen_salt('bf',4)),false)");
   await db.exec("insert into public.mawatheeq_members(user_id,role) select id,'editor' from mawatheeq_private.accounts where username='ui_hidden';set role anon");
   const id=(await rpc('mawatheeq_office_request',[login.token,'context','{}'])).members.find(m=>m.username==='ui_hidden').id;
-  const pages=['overview','cases','study','consultations','stayed','noContract','verification','conflicts','daily','postingErrors','clients','summary','analytics','deadlines','work','mail','paper','settings'];
+  const pages=['overview','cases','study','consultations','stayed','noContract','verification','conflicts','daily','postingErrors','look','clients','summary','analytics','deadlines','work','mail','paper','settings'];
   await rpc('mawatheeq_office_request',[login.token,'set_member_access',JSON.stringify({id,revision:0,permissions:{sections:['cases','collections'],caseScope:'all',caseIds:[],canEdit:true,canExport:false,view:Object.fromEntries(pages.map(p=>['page:'+p,'hide']))}})]);
   const ctx=await context.browser().newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});await ctx.addInitScript(()=>sessionStorage.setItem('mawatheeq.workspace.v1','legal'));
   const p4=await ctx.newPage();await configurePage(p4);

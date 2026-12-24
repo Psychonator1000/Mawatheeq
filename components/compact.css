@@ -2724,3 +2724,19 @@ html:has(.mailroom,.chat-window),body:has(.mailroom,.chat-window){overflow:hidde
 .month-step{display:inline-flex;align-items:center;gap:6px}.month-step b{min-width:104px;text-align:center}.month-step .icon-btn{width:30px;height:30px}
 .shelf-name{display:flex;align-items:center;gap:6px;margin:4px 0 10px}.shelf-name svg{color:var(--brand)}
 .shelf-leaving{list-style:none;margin:8px 0;padding:0;max-height:180px;overflow:auto}.shelf-leaving li{display:flex;gap:10px;align-items:baseline;padding:4px 0;border-bottom:1px dashed var(--border);font-size:12.5px}.shelf-leaving li span{flex:1;min-width:0}.shelf-leaving small{color:var(--muted-foreground)}
+/* What the assistant writes by itself (components/night.tsx): the morning, a case's summary, what is worth a look. */
+.night-text p{margin:0 0 4px;line-height:1.9;font-size:14px}.night-card .night-text{margin-bottom:12px}
+.night-card.words{padding:12px 16px;margin-bottom:10px;border-inline-start:3px solid var(--brand)}.night-card.words .night-text{margin:0}
+.night-card h2{display:flex;align-items:center;gap:7px}
+.night-day{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px 18px}.night-day h3{font-size:12.5px;font-weight:650;color:var(--muted-foreground);margin:0 0 5px}.night-day h3 b{color:var(--brand)}
+.night-day ul,.night-list{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.night-day li>button,.night-list li>button{width:100%;text-align:start;background:none;border:1px solid var(--border);border-radius:9px;padding:6px 10px;font-size:13px;line-height:1.7;color:var(--foreground)}
+.night-day li>button:hover,.night-list li>button:hover{background:var(--brand-soft,color-mix(in srgb,var(--brand) 7%,transparent))}
+.night-day small,.night-list small{display:block;font-size:12px;color:var(--muted-foreground);overflow-wrap:anywhere}.night-task{display:block;font-size:13px;padding:4px 2px}
+.night-list .tag{margin-inline-start:6px;font-style:normal}
+.night-list.look{gap:8px}.night-list.look li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;border:1px solid var(--border);border-radius:10px;padding:9px 12px;font-size:13.5px}
+.night-list.look li>div{flex:1 1 320px;min-width:0}.night-list.look strong{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--tag-amber-text,#8a5a12)}.dark .night-list.look strong{color:#e8b870}
+.night-laws details{border-bottom:1px solid var(--border);padding:7px 0;font-size:13.5px}.night-laws summary{cursor:pointer}.night-laws p{margin:6px 0 0;line-height:1.9;white-space:pre-wrap}
+.night-week{width:100%;border-collapse:collapse;font-size:13.5px;margin:10px 0}.night-week th,.night-week td{padding:6px 8px;border-bottom:1px solid var(--border);text-align:start;font-weight:500}.night-week thead th{font-size:12px;color:var(--muted-foreground)}
+.mail-ask{display:block;font-size:12px;line-height:1.6;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mail-read{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:14px;line-height:1.8}

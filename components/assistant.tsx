@@ -19,6 +19,7 @@ import {departmentPages,type CollectionRecord} from '@/lib/departments';
 import {missingFieldKeys,COLLECTION_LABELS} from '@/lib/collection-documents';
 import {lookupGuide,needsLookup,smallTalk,planFacts,planList,planTitle,readPlan,type Found,type Spec} from '@/lib/assistant-plan';
 import {TypedText,WaitingLines} from '@/components/typed-text';
+import {NightSwitch} from './night';
 import {openWorkspace,requestOpen} from '@/lib/open-record';
 import {ABSENT_EN,isEnglish,LAW_NAME_EN} from '@/lib/law-english';
 import {caseLaws as lawsForCase,type CaseForLaws} from '@/lib/case-laws';
@@ -325,6 +326,7 @@ export default function Assistant(){
      {state.stations.map(s=><p key={s.id}><i className={'asst-dot'+(s.online?' on':'')}/> {s.name}{s.version?` · ${s.version}`:''} <button type="button" onClick={()=>void revoke(s)}>إيقاف</button></p>)}
      {state.stations.filter(s=>!s.online&&s.waiting&&WAITING[s.waiting]).map(s=><p key={'w'+s.id} role="status">{WAITING[s.waiting!]}</p>)}
      {state.stations.some(s=>!s.online&&!s.version)&&<p role="status">لم يتصل الجهاز بعد. شغّل ملف الإعداد عليه، واترك نافذته مفتوحة حتى تكتب Done.</p>}
+     <NightSwitch/>
      <button type="button" onClick={()=>void setupFile()}><Download size={14}/> تنزيل الإعداد (مرة واحدة)</button>
      <p>شغّله على جهاز Windows الذي عليه برنامجك. بعدها يكفي أن تفتح برنامجك، فيتصل المساعد وحده.</p>
      <details><summary>إعداد يدوي</summary>
