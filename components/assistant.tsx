@@ -305,7 +305,8 @@ export default function Assistant(){
  const opens:Open[]=busy||!question?[]:matched?[{page:'cases',filters:{search:matched}}]:law?.sure?[]:pagesFor(question);
  const pageOf=(o:Open)=>PAGES.find(p=>p.page===String(o.page).replace(/^page:/,''))?.label||'الصفحة';
  const presets=PRESETS.map(p=><button key={p} type="button" disabled={busy} onClick={()=>p.includes('…')?setText(p.replace('…','')):void ask(p)}>{p}</button>);
- const openBtn=(o:Open)=><button type="button" className="asst-open" onClick={()=>{if(!openTarget(o))toast.error('لا يمكن فتح هذه الصفحة.')}}><ArrowUpLeft size={14}/> {o.filters?.search?t(`عرض القضايا المطابقة لـ«${o.filters.search}»`,`Show the cases matching “${o.filters.search}”`):<>{t('فتح','Open')} {pageOf(o)}</>}</button>;
+ // The page opens under this full-screen one, so it steps aside (owner, 24 December 2026: «doesn't work»).
+ const openBtn=(o:Open)=><button type="button" className="asst-open" onClick={()=>{if(openTarget(o))setOpen(false);else toast.error('لا يمكن فتح هذه الصفحة.')}}><ArrowUpLeft size={14}/> {o.filters?.search?t(`عرض القضايا المطابقة لـ«${o.filters.search}»`,`Show the cases matching “${o.filters.search}”`):<>{t('فتح','Open')} {pageOf(o)}</>}</button>;
  return <>{slot&&createPortal(button,slot)}
   {open&&<div className={"asst"+(question?" asked":"")+(busy?" busy":"")} dir="rtl" role="dialog" aria-label="المساعد">
    <aside className="asst-side">

@@ -884,7 +884,14 @@ await lively.close();
   await db.exec("reset role;update mawatheeq_private.assistant_requests set created_at=created_at-interval '2 minutes' where status='done';set role anon");
   await box.getByLabel('سؤالك').fill('latest 3 cases');await page.keyboard.press('Enter');await reply('Three cases.');await box.getByText('Three cases.').waitFor();
   await listed.locator('li button').first().click();await box.waitFor({state:'detached'});await page.locator('.case-dialog,[role=dialog]').first().waitFor();await page.waitForTimeout(800);await page.screenshot({path:artifacts+'/assistant-opened.png'});
-  await page.keyboard.press('Escape');await page.locator('[role=dialog]').first().waitFor({state:'detached'});await page.getByRole('button',{name:'المساعد',exact:true}).click();await box.waitFor()}
+  await page.keyboard.press('Escape');await page.locator('[role=dialog]').first().waitFor({state:'detached'});await page.getByRole('button',{name:'المساعد',exact:true}).click();await box.waitFor();
+  // «Open سجل الأحكام» under an answer: the page is shown, not left under the assistant (owner, 24 December 2026).
+  await db.exec("reset role;update mawatheeq_private.assistant_requests set created_at=created_at-interval '2 minutes' where status='done';set role anon");
+  await box.getByLabel('سؤالك').fill('where is the judgments register');await page.keyboard.press('Enter');
+  {let r=null;for(let i=0;i<40&&!r;i++){r=(await as('next')).request;if(!r)await page.waitForTimeout(250)}await as('answer',{id:r.id,answer:{text:'It is in the cases workspace.',open:{page:'cases',filters:{}}}})}
+  await box.getByText('It is in the cases workspace.').waitFor();await box.locator('.asst-open').filter({hasText:'Open سجل الأحكام'}).first().click();
+  await box.waitFor({state:'detached'});await page.locator('.register-row,.cases-table,.case-register,table').first().waitFor();assert.match(await page.evaluate(()=>location.hash),/^#cases/);await page.screenshot({path:artifacts+'/assistant-open-page.png'});
+  await page.getByRole('button',{name:'المساعد',exact:true}).click();await box.waitFor()}
  await box.getByRole('button',{name:'إغلاق'}).click();}
 // Signing out deletes the stored account and every stored copy of its records from this browser.
 await page.getByRole('button',{name:'حساب tools_owner'}).click();await page.getByRole('menuitem',{name:/خروج/}).or(page.getByRole('button',{name:/^خروج/})).first().click();
