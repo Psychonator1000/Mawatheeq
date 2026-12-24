@@ -55,16 +55,24 @@ for(let i=0;i<40;i++){const r=await next();if(!r){break}
  assert.equal(r.kind,'ask');assert.equal((await station(key,'next')).request,null,'One at a time');
  const {kind,ref}=await kindOf(r);order.push(kind);seen[kind+'|'+ref]=r;
  if(kind==='brief'){assert.equal(JSON.stringify(r.context).includes('"id"'),false);await give(r,'لديك اليوم جلسة واحدة في القضية 7001 ضد خصم الأول التجريبي الساعة 09:00، والمطلوب الاطلاع.')}
- else if(kind==='week')await give(r,'عُقدت هذا الأسبوع جلسات بعدد '+r.context.sittings+' وصدرت أحكام بعدد '+r.context.rulings+'.');
  else if(kind==='check'){assert.equal(JSON.stringify(r.context).includes('صالحنا'),false,'The recorded result is not given away');await give(r,ref==='a'?'لصالح الموكل\n«بإلزام المدعى عليه»':'ضد الموكل\nرفض الدعوى المقامة')}
  else if(kind==='story'){if(ref==='a'&&wrongOnce){wrongOnce=false;await give(r,'نزاع عقد مقاولة بين الطرفين.\nصدر الحكم في 2026-10-02 بمبلغ 900 دينار.\nالموضوع: عقد مقاولة')}
   else await give(r,ref==='a'?'- مطالبة بين شركة تجريبية وخصم الأول التجريبي عن عقد مقاولة.\n- حُكم في 2026-10-01 بإلزام الخصم بمبلغ 500 دينار.\nالموضوع: إلزام بمستحقات عقد مقاولة':'{"text":"دعوى عن عقد مقاولة وتعويض بين الطرفين.\nرُفضت الدعوى المقامة.\nالموضوع: تعويض عن عقد مقاولة","open":null}')}
 }
-assert.ok(order.includes('week')||order.includes('story'));assert.equal(order.filter(x=>x==='story').length,3,'A story with another date and amount is asked for once more');
+assert.equal(order.includes('week'),false,'The week is worded from its own numbers, not asked for');assert.equal(order.filter(x=>x==='story').length,3,'A story with another date and amount is asked for once more');
 {const s=await night(admin.token,'case',{id:'a'});assert.match(s.text,/2026-10-01/);assert.ok(!/900|الموضوع/.test(s.text));assert.equal(s.topic,'إلزام بمستحقات عقد مقاولة');assert.equal(s.fresh,true);
  assert.deepEqual(s.similar.map(x=>x.id),['b']);assert.equal(s.case.client,'شركة تجريبية')}
 {const c=(await night(admin.token,'look')).filter(x=>x.key.startsWith('check'));assert.deepEqual(c.map(x=>x.id),['a'],'A dismissal is not a loss for the one the case was raised against');assert.match(c[0].why,/لصالح الموكل/);
  await night(admin.token,'dismiss',{key:c[0].key});assert.equal((await night(admin.token,'look')).filter(x=>x.key.startsWith('check')).length,0)}
+// The week: there for whoever runs the office without the computer, once, in words that say its numbers.
+{await root("delete from mawatheeq_private.night_notes where kind='week'");const w=(await night(admin.token,'home')).week;assert.ok(w.text.includes('هذا الأسبوع'));assert.equal(new Date(w.numbers.to).getUTCDay(),4,'Up to a Thursday');
+ await root("update mawatheeq_private.night_notes set body='كما هو' where kind='week'");assert.equal((await night(admin.token,'home')).week.text,'كما هو','Written once');
+ await root("update mawatheeq_private.night_notes set body='',source=null,tries=4 where kind='week'");assert.equal((await night(admin.token,'home')).week.text,w.text,'One thrown away before is written');
+ const words=async f=>(await root('select mawatheeq_private.night_week_words($1) t',[{sittings:0,rulings:0,noResult:0,postponed:0,won:0,lost:0,newCases:0,tasksDone:0,tasksLate:0,deadlinesNext:0,untouched:0,before:{sittings:0,rulings:0},...f}]))[0].t;
+ assert.equal(await words({}),'لا جلسات هذا الأسبوع.\nلم يُسجَّل حكم صادر هذا الأسبوع.\nلا مواعيد طعن في الأسبوع القادم.');
+ const full=await words({sittings:117,noResult:109,postponed:1,newCases:1,tasksLate:677,deadlinesNext:4,rulings:12,won:8,lost:3,untouched:2,tasksDone:3,before:{sittings:151,rulings:5}});
+ for(const x of ['117 جلسة، مقابل 151 في الأسبوع السابق. منها 109 لم تُسجَّل نتيجتها بعد، و1 أُجّلت.','12 حكماً (8 لصالحنا، 3 غير صالحنا)، مقابل 5','أُضيفت قضية واحدة إلى السجل.','أُنجزت 3 مهام، والمتأخر الآن 677 مهمة.','القادم: 4.','ستين يوماً: 2.'])assert.ok(full.includes(x),x+' | '+full);
+ assert.ok(!/[a-z]/i.test(full))}
 // No case, revision or result was touched.
 assert.deepEqual((await root("select id,revision,payload->>'outcome' o from public.mawatheeq_cases order by id")).map(x=>[x.id,x.revision,x.o||'']),[['a',1,'غير صالحنا'],['b',1,'لصالحنا'],['c',1,'']]);
 // The morning: written for whoever has something that day, and not shown once the day has changed.
