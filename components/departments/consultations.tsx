@@ -19,7 +19,7 @@ const PER_PAGE=12,FILTERS=['new','prog','late','done'] as const;
 const blank=():Consultation=>({id:'',number:null,client_name:'',received_on:todayISO(),subject:'',kind:'',received_via:'',assignee:'',second_assignee:'',assignee_replied_on:null,assignee_replied_via:'',client_replied_on:null,client_replied_via:'',minutes:null,second_minutes:null,follow_on:null,closed:false,notes:'',box:'',revision:0});
 const send=(html:string)=>{if(!printHtml(html))toast.error('تعذرت الطباعة من هذا المتصفح.')};
 
-/** «الاستشارات» in «الاستقبال» (owner, 24 December 2026): the register, with the sheet's columns and the office form, and its report. */
+/** «سجل الاستشارات» in «الاستقبال» (owner, 24 December 2026): the register, with the sheet's columns and the office form, and its report. */
 export default function Consultations({access,view,chips}:{access:Permissions;view:'consult'|'report';chips:ReactNode}){
  const [data,setData]=useState<Register|null>(null),[error,setError]=useState(''),[version,setVersion]=useState(0),[edited,setEdited]=useState<Consultation|null>(null),[busy,setBusy]=useState(false);
  const today=todayISO(),[find,setFind]=useState(''),[filter,setFilter]=useState<''|typeof FILTERS[number]>(''),[person,setPerson]=useState(''),[page,setPage]=useState(1);
@@ -50,7 +50,7 @@ export default function Consultations({access,view,chips}:{access:Permissions;vi
    {rows.length>0&&<div className="work-desk-filters"><label className="field"><span>بحث</span><span className="consult-find"><Search size={15} aria-hidden/><input value={find} onChange={e=>{setFind(e.target.value);setPage(1)}} placeholder="الرقم أو العميل أو الموضوع"/></span></label>
     <OfficeSelect label="المكلف" value={person} onChange={v=>{setPerson(v);setPage(1)}} empty="الكل" options={people.map(p=>[p,p])}/></div>}
    <div className="work-desk-body">{!list.length?<Empty title={rows.length?'لا استشارات مطابقة':'لا استشارات مسجلة بعد'} text={rows.length?'غيّر البحث أو اعرض الكل.':'سجّل كل استشارة عند ورودها، ثم تاريخ رد المكلف والرد على العميل.'}/>
-    :<ul className="story-list consult-lines" aria-label="الاستشارات"><li className="story-head" aria-hidden><span>الرقم</span><span>العميل</span><span>الموضوع</span><span>المكلف</span><span>الحالة</span><span/></li>
+    :<ul className="story-list consult-lines" aria-label="سجل الاستشارات"><li className="story-head" aria-hidden><span>الرقم</span><span>العميل</span><span>الموضوع</span><span>المكلف</span><span>الحالة</span><span/></li>
      {list.slice((current-1)*PER_PAGE,current*PER_PAGE).map(c=>{const state=stateOf(c),late=isLate(c,today),days=replyDays(c);return <li key={c.id}><div className={'story-row e-'+(late?'red':STATES[state][1])}>
       <span className="story-num">{c.number}<small>{c.received_on?formatDate(c.received_on):'بلا تاريخ'}</small></span>
       <span><b>{c.client_name}</b>{c.received_via&&<small>{c.received_via}</small>}</span>

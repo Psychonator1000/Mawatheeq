@@ -73,8 +73,8 @@ try{
  await page.goto(base);await page.getByLabel('اسم المستخدم',{exact:true}).fill('ui_owner');await page.getByLabel('كلمة المرور',{exact:true}).fill('Synthetic-password-123');await click('فتح مساحة العمل');
  await page.getByRole('heading',{name:'اختر مساحة عملك',exact:true}).waitFor();assert.equal(await page.locator('.workspace-option').count(),9,'Eight workspaces (reception included) and the owner-only «فريق المكتب» page');
  await screen('chooser-desktop');await page.setViewportSize({width:390,height:844});await screen('chooser-mobile');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);await page.setViewportSize({width:1440,height:1000});
- // «الاستشارات» (owner, 24 December 2026): written with the office form's lines, answered, printed, and counted in the report.
- await enter('الاستقبال');await click('الاستشارات');await page.getByText('لا استشارات مسجلة بعد').waitFor();
+ // «سجل الاستشارات» (owner, 24 December 2026): written with the office form's lines, answered, printed, and counted in the report.
+ await enter('الاستقبال');await click('سجل الاستشارات');await page.getByText('لا استشارات مسجلة بعد').waitFor();
  await click('استشارة جديدة');await field('اسم العميل','عميل استشارة تجريبي');await field('موضوع الاستشارة','مراجعة عقد توريد تجريبي');assert.equal(await page.getByRole('dialog').getByLabel('رقم الاستشارة',{exact:true}).getAttribute('placeholder'),'450');
  await field('المكلف بالاستشارة','أ. سالم');await field('وقت الاستشارة (ساعات)','1.5');await click('حفظ');
  {const line=page.locator('.consult-lines .story-row',{hasText:'عميل استشارة تجريبي'});await line.getByText('جديدة',{exact:true}).waitFor();

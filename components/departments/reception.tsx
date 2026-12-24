@@ -57,7 +57,7 @@ export default function Reception({access}:{access:Permissions}){
  const pick=(t:Tab)=>{setTab(t);setFilter('');setPage(1)};
  const inside=(day?.visits||[]).filter(v=>!v.time_out).length,live=(day?.bookings||[]).filter(b=>b.status!=='cancelled');
  const chip=(t:Tab,label:string,n?:number)=><button className={'work-chip'+(tab===t?' on':'')} aria-pressed={tab===t} onClick={()=>pick(t)}>{label}{n!==undefined&&<b>{n}</b>}</button>;
- const chips=<div className="work-chips" role="group" aria-label="سجلات الاستقبال">{chip('moves','الحركة اليومية',day?.visits.length)}{chip('bookings','الحجوزات',day?live.length:undefined)}{chip('consult','الاستشارات')}{chip('report','تقرير الاستشارات')}</div>;
+ const chips=<div className="work-chips" role="group" aria-label="سجلات الاستقبال">{chip('moves','الحركة اليومية',day?.visits.length)}{chip('bookings','الحجوزات',day?live.length:undefined)}{chip('consult','سجل الاستشارات')}{chip('report','تقرير الاستشارات')}</div>;
  if(tab==='consult'||tab==='report')return <div className="work-desk-grid solo"><Consultations access={access} view={tab} chips={chips}/></div>;
  return <div className="work-desk-grid solo">
   <section className="panel work-desk reception-desk">
