@@ -17,7 +17,7 @@ const TeamWorkspace=lazy(()=>import('./team-workspace'));
 import './office.css';
 import './workspaces.css';
 import BrandLogo from './brand-logo';
-import WorkspaceCards,{hubWorkspaces,type HubId} from './workspace-cards';
+import {WorkspacePillars,hubWorkspaces,type HubId} from './workspace-cards';
 export default function WorkspaceHub({access,owner}:{access:Permissions;owner:boolean}) {
  // Workspaces found to have no page this account may see are left out (they said so when opened).
  const [empty,setEmpty]=useState<HubId[]>([]);
@@ -25,7 +25,9 @@ export default function WorkspaceHub({access,owner}:{access:Permissions;owner:bo
  // An account with a single page opens it directly, without the chooser.
  const only=allowed.length===1?allowed[0]:null;
  const [selected,setSelected]=useState<HubId|null>(()=>{const saved=sessionStorage.getItem(workspaceStorageKey) as HubId;return allowed.includes(saved)?saved:only});
- function choose(id:HubId|null){withViewTransition(()=>flushSync(()=>setSelected(id)));if(id)sessionStorage.setItem(workspaceStorageKey,id);else sessionStorage.removeItem(workspaceStorageKey);}
+ // The workspace just left is the one open on the chooser.
+ const [last,setLast]=useState<HubId|null>(null);
+ function choose(id:HubId|null){withViewTransition(()=>flushSync(()=>{setSelected(id);if(id)setLast(id)}));if(id)sessionStorage.setItem(workspaceStorageKey,id);else sessionStorage.removeItem(workspaceStorageKey);}
  // A record opened from chat or elsewhere is shown in the case workspace.
  useEffect(()=>{const on=()=>{if(pendingOpen()&&allowed.includes('legal')&&selected!=='legal')choose('legal')};addEventListener(OPEN_EVENT,on);return()=>removeEventListener(OPEN_EVENT,on)});
  // A page's own button to another workspace («فريق المكتب» from an empty team list, for example).
@@ -37,8 +39,7 @@ export default function WorkspaceHub({access,owner}:{access:Permissions;owner:bo
  const account=useContext(AccountContext);
  const current=selected&&allowed.includes(selected)?selected:only;
  if(current)return <AccountContext.Provider value={account&&{...account,onSwitchWorkspace:only?undefined:()=>choose(null)}}><Suspense fallback={<p className="page-loading" role="status">جارٍ تحميل مساحة العمل…</p>}>{current==='legal'?<Workspace access={access} owner={owner}/>:current==='team'?<TeamWorkspace access={access} owner={owner}/>:<DepartmentWorkspace key={current} workspace={current} access={access}/>}</Suspense></AccountContext.Provider>;
- return <main className="workspace-chooser" dir="rtl"><div className="chooser-account"><MailBell/><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/><AccountMenu/></div><header><BrandLogo full/><span className="eyebrow">مواثيق / مكتب واحد</span><h1>اختر مساحة عملك</h1><p>كل فريق يعمل بأدواته، وجميع السجلات مترابطة.</p></header>
- <WorkspaceCards ids={allowed} onChoose={choose}/>
- {!allowed.length&&<section className="panel"><h2>لم تُحدد مساحة عمل لحسابك بعد</h2><p>اطلب من مسؤول المكتب تحديد المساحات والقضايا المسموحة لك.</p></section>}
+ return <main className="workspace-chooser" dir="rtl"><header className="chooser-bar"><BrandLogo/><div><h1>اختر مساحة عملك</h1><p>كل فريق يعمل بأدواته، وجميع السجلات مترابطة.</p></div><div className="chooser-account"><MailBell/><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/><AccountMenu/></div></header>
+ {allowed.length?<WorkspacePillars ids={allowed} last={last} onChoose={choose}/>:<section className="panel"><h2>لم تُحدد مساحة عمل لحسابك بعد</h2><p>اطلب من مسؤول المكتب تحديد المساحات والقضايا المسموحة لك.</p></section>}
  <p className="workspace-footnote">تظهر المساحات التي أتاحها مسؤول المكتب لحسابك. صلاحيات القضايا والتعديل والتصدير محفوظة في كل مساحة.</p><Toaster position="bottom-left" dir="rtl" theme="light"/></main>;
 }

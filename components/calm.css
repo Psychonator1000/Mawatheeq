@@ -162,10 +162,10 @@
 :root:root:root .list-desk .case-table-rows .line-steps-dots i.done,:root:root:root .list-desk .case-table-rows .line-steps-dots i.now{background:color-mix(in srgb,var(--foreground) 55%,transparent)}
 :root:root:root .list-desk .case-table-rows .line-steps-label{font-size:13px;color:var(--foreground)}
 /* Rows flat: no card per row, no coloured edge; a hairline under each. */
-:root:root:root .list-desk .case-table-rows:has(td.case-step){border-collapse:collapse;border-spacing:0;margin-top:0}
-:root:root:root .list-desk .case-table-rows:has(td.case-step)>tbody>tr.case-row>td{background:none;border:0!important;border-bottom:1px solid color-mix(in srgb,var(--border) 75%,transparent)!important;border-radius:0!important;padding-top:11px!important;padding-bottom:11px!important}
-:root:root:root .list-desk .case-table-rows:has(td.case-step)>tbody>tr.case-row:hover>td{background:color-mix(in srgb,var(--brand) 4%,transparent)}
-:root:root:root .list-desk .case-table-rows:has(td.case-step)>tbody>tr.case-row.picked>td{background:color-mix(in srgb,var(--brand) 8%,transparent)}
+:root:root:root .list-desk table.case-table-rows.with-steps{border-collapse:collapse;border-spacing:0;margin-top:0}
+:root:root:root .list-desk table.case-table-rows.with-steps>tbody>tr.case-row>td{background:none;border:0!important;border-bottom:1px solid color-mix(in srgb,var(--border) 75%,transparent)!important;border-radius:0!important;padding-top:11px!important;padding-bottom:11px!important}
+:root:root:root .list-desk table.case-table-rows.with-steps>tbody>tr.case-row:hover>td{background:color-mix(in srgb,var(--brand) 4%,transparent)}
+:root:root:root .list-desk table.case-table-rows.with-steps>tbody>tr.case-row.picked>td{background:color-mix(in srgb,var(--brand) 8%,transparent)}
 :root:root:root .list-desk .case-table-rows .line-steps-dots i{border-color:color-mix(in srgb,var(--foreground) 25%,transparent)}
 :root:root:root .list-desk .case-table-rows .line-steps-dots i+i::before{background:color-mix(in srgb,var(--foreground) 20%,transparent)}
 :root:root:root .list-desk .case-table-rows .line-steps-dots i.done{background:color-mix(in srgb,var(--foreground) 55%,transparent);border-color:transparent}

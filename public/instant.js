@@ -20,6 +20,6 @@
     var layer = document.createElement('div');
     layer.id = 'instant-screen'; layer.setAttribute('aria-hidden', 'true'); layer.setAttribute('inert', '');
     layer.innerHTML = snap.html;
-    document.body.appendChild(layer);
+    document.body.appendChild(layer); document.body.classList.add('instant-on');
   } catch (e) { /* The app opens as before. */ }
 })();

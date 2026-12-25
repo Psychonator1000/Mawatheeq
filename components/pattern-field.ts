@@ -34,7 +34,7 @@ function ring(points: [number, number][]) {
 export const PATTERN_PANELS = '.sec-agenda.panel,[data-sidebar=sidebar],.stat.featured,.ledger-balance,.payroll-totals>div,.ve-side';
 export const PATTERN_KEYS = '.btn.primary,.case-category.active';
 export const PATTERNED = PATTERN_PANELS + ',' + PATTERN_KEYS;
-// How far the still pattern shifts toward the mouse (compact.css uses the same number).
+// How far the still pattern shifts toward the mouse (handed to compact.css as --sx/--sy).
 const DRIFT = 16;
 
 /** The lines of the sheet that cross the screen box [X0,X1]×[Y0,Y1]; the tiles start at the screen's corner. */
@@ -129,8 +129,13 @@ export function createPatternSheet() {
   // The still pattern's shift toward the mouse, as the stylesheet computes it.
   const shift = () => {
     if (!root.hasAttribute('data-pointer') || root.dataset.motion === 'off') return [0, 0];
-    const v = (n: string) => (parseFloat(root.style.getPropertyValue(n)) || .5) - .5;
-    return [v('--ax') * -DRIFT, v('--ay') * -DRIFT];
+    return [sx, sy];
+  };
+  // The still pattern follows the mouse a little: each window is told its own shift, nothing else on the page is touched.
+  let sx = 0, sy = 0;
+  const tell = () => {
+    if (root.dataset.pattern === 'none') return;
+    for (const el of document.querySelectorAll<HTMLElement>(PATTERNED)) { el.style.setProperty('--sx', sx.toFixed(2) + 'px'); el.style.setProperty('--sy', sy.toFixed(2) + 'px'); }
   };
   const windowOf = (el: HTMLElement) => {
     let w = windows.get(el);
@@ -196,6 +201,9 @@ export function createPatternSheet() {
   return {
     move(x: number, y: number) { mx = x; my = y; },
     hover(on: boolean) { if (on !== hovering) { hovering = on; if (on) wake(); } },
+    /** The mouse's place on the screen, 0 to 1 each way: the still pattern leans a little toward it. */
+    drift(ax: number, ay: number) { if (root.dataset.motion === 'off') return; sx = (ax - .5) * -DRIFT; sy = (ay - .5) * -DRIFT; tell(); },
+    still() { sx = sy = 0; tell(); },
     /** A press anywhere: its ring of light glides under the whole screen and shows in every window it reaches. */
     press(x: number, y: number) { ripples.push({ x, y, at: performance.now() / 1000 }); if (ripples.length > 4) ripples.shift(); wake(); },
     destroy() {

@@ -310,10 +310,8 @@
 :root[data-theme=noir] .detail-actions .btn.danger:hover{background:color-mix(in srgb,#d2a5a9 10%,var(--card))}
 :root[data-theme=noir] .btn.danger-solid{background:#d2a5a9;color:#11100e;border-color:#d2a5a9}
 :root[data-theme=noir] .connection-keys .key-fresh{border:1px solid #d9c196;background:color-mix(in srgb,#d9c196 8%,var(--card))}
-:root[data-theme=noir] .workspace-chooser header p{color:#c5bdac}
-:root[data-theme=noir] .workspace-option{border:1px solid #2d2a24;background:#141310;color:#d8d2c7}
-:root[data-theme=noir] .workspace-option p{color:#c4bbaa}
-:root[data-theme=noir] .workspace-footnote{color:#c2b9a7}
+:root[data-theme=noir] .workspace-pillars .open{color:#11100e}
+:root[data-theme=noir] .workspace-pillars .workspace-option:focus-visible{outline:2px solid #11100e}
 :root[data-theme=noir] .department-topbar{background:#131210d9}
 :root[data-theme=noir] .department-brand .brand-mark{color:#28200d}
 :root[data-theme=noir] .department-brand small{color:#c4bbaa}
@@ -626,7 +624,8 @@
 :root[data-theme=ivory] .btn.primary.danger{color:#ffffff}
 :root[data-theme=ivory] .chat-window .chat-send:not(:disabled){color:#ffffff}
 :root[data-theme=ivory] .btn.danger-solid{color:#ffffff}
-:root[data-theme=ivory] .workspace-option{border:1px solid #dedbd8;background:#fefdfd}
+:root[data-theme=ivory] .workspace-pillars .open{color:#ffffff}
+:root[data-theme=ivory] .workspace-pillars .workspace-option:focus-visible{outline:2px solid #ffffff}
 :root[data-theme=ivory] .department-topbar{background:#fefefed9}
 :root[data-theme=ivory] .department-brand .brand-mark{color:#faf9f8}
 :root[data-theme=ivory] .department-shell .btn.primary{color:#ffffff}
@@ -1215,13 +1214,20 @@
 :root[data-mode=dark] .btn.danger-solid{background:#dba7ac;color:#131313;border-color:#dba7ac}
 :root[data-mode=dark] .connection-keys .key-fresh{border:1px solid #e3c898;background:color-mix(in srgb,#e3c898 8%,var(--card))}
 :root[data-mode=dark] .connection-keys .key-value code{background:var(--card);border:1px solid var(--border)}
-:root[data-mode=dark] .workspace-chooser header p{color:#c4beb9}
-:root[data-mode=dark] .workspace-option{border:1px solid #2c2722;background:#181613;color:#d9d3cf}
-:root[data-mode=dark] .workspace-option:hover{border-color:var(--dept)}
+:root[data-mode=dark] .workspace-chooser{background:var(--card)}
+:root[data-mode=dark] .chooser-bar{border-bottom:1px solid var(--border)}
+:root[data-mode=dark] .chooser-bar p{color:var(--muted-foreground)}
+:root[data-mode=dark] .workspace-pillars .workspace-option{border-inline-start:1px solid var(--border);color:var(--foreground);background:var(--card)}
+:root[data-mode=dark] .pillar-count{color:var(--muted-foreground)}
+:root[data-mode=dark] .workspace-pillars svg{color:var(--brand)}
+:root[data-mode=dark] .workspace-pillars .open{background:var(--brand);border-color:var(--brand);color:#131313}
+:root[data-mode=dark] .workspace-pillars .open :is(svg,.pillar-count){color:inherit}
+:root[data-mode=dark] .workspace-pillars .open p{color:inherit}
+:root[data-mode=dark] .workspace-pillars .workspace-option:focus-visible{outline:2px solid #131313}
+:root[data-mode=dark] .workspace-footnote{border-top:1px solid var(--border);color:var(--muted-foreground)}
+:root[data-mode=dark] .workspace-option{border:1px solid var(--border);background:var(--card);color:var(--foreground)}
 :root[data-mode=dark] .workspace-option-top{color:var(--dept)}
-:root[data-mode=dark] .workspace-option p{color:#c2bdb8}
-:root[data-mode=dark] .workspace-enter{color:var(--dept)}
-:root[data-mode=dark] .workspace-footnote{color:#c2bab3}
+:root[data-mode=dark] .workspace-option p{color:var(--muted-foreground)}
 :root[data-mode=dark] .department-shell{background:transparent;color:var(--foreground)}
 :root[data-mode=dark] .department-topbar{border-bottom:1px solid var(--border);background:#171612d9}
 :root[data-mode=dark] .department-brand{color:var(--dept)}
@@ -1262,6 +1268,8 @@
 :root[data-mode=dark] .person-avatar{background:var(--dept-soft);color:var(--dept)}
 :root[data-mode=dark] .person-card p{color:#c5bbb5}
 :root[data-mode=dark] .person-card small{color:#c5bbb5}
+@media(max-width:900px){:root[data-mode=dark] .workspace-pillars .workspace-option{border-top:1px solid var(--border)}
+}
 :root[data-mode=dark] .month-switcher{border:1px solid var(--border);background:#181613}
 :root[data-mode=dark] .month-switcher b{color:var(--dept)}
 :root[data-mode=dark] .att-stat{border:1px solid var(--border);background:#181613}
@@ -1393,9 +1401,7 @@
 :root[data-mode=dark] .rail-mark.past::before{background:color-mix(in srgb,var(--brand) 55%,#131313);border-color:transparent}
 :root[data-mode=dark] .rail-mark.on::before{background:var(--brand);border-color:var(--brand)}
 :root[data-mode=dark] .rail-label{background:color-mix(in srgb,var(--card) 92%,transparent);border:1px solid var(--border);color:var(--foreground)}
-:root[data-mode=dark] :is(.department-hero h1,.page-head h1){background:linear-gradient(100deg,var(--brand) 0%,var(--brand) 38%,color-mix(in srgb,var(--glow-1) 80%,var(--brand)) 50%,var(--brand) 62%,var(--brand) 100%);color:transparent;-webkit-background-clip:text;background-clip:text}
-@media print{:root[data-mode=dark] :is(.department-hero h1,.page-head h1){color:var(--brand)}
-}
+:root[data-mode=dark] :is(.department-hero h1,.page-head h1){color:var(--brand)}
 :root[data-mode=dark] .field:focus-within>span{color:var(--brand)}
 :root[data-mode=dark] .panel:hover{border-color:color-mix(in srgb,var(--brand) 22%,var(--border))}
 :root[data-mode=dark] ::selection{background:color-mix(in srgb,var(--glow-1) 55%,#131313)}

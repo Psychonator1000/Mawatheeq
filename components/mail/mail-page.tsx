@@ -13,6 +13,7 @@ import FilterSelect from '../filter-select';
 import Needs from '../needs';
 import {EditorDialog} from '../departments/shared';
 import {useEscape} from '@/lib/use-escape';
+import {usePageLock} from '@/lib/page-lock';
 
 const MailSettings=lazy(()=>import('./mail-settings'));
 const fail=(e:unknown)=>toast.error((e as Error).message);
@@ -27,6 +28,7 @@ type Draft={accountId:string;to:string;cc:string;subject:string;text:string;repl
  * The office's owner may also choose a colleague's mailbox; it is never mixed into their own list.
  */
 export default function MailPage({focusId,onClose}:{focusId?:string;onClose:()=>void}){
+ usePageLock(true);
  const canvas=useRef<HTMLElement>(null);
  const [ctx,setCtx]=useState<MailContext|null>(null),[error,setError]=useState(''),[rows,setRows]=useState<MailSummary[]|null>(null),[more,setMore]=useState(false);
  const [labels,setLabels]=useState<Record<string,MailLabel>>({});

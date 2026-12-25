@@ -8,6 +8,7 @@ import {chatRequest,fileRequest} from '@/lib/local-auth';
 import {loadBackend} from '@/lib/supabase-client';
 import {requestOpen} from '@/lib/open-record';
 import {useChatSlot} from './chat-slot';
+import {usePageLock} from '@/lib/page-lock';
 import {Popover,PopoverContent,PopoverTrigger} from './ui/popover';
 import {LIVE_EVENT,pollEvery,startLive} from '@/lib/live';
 import {CHAT_WITH_EVENT,FILE_TYPES,MAX_FILE,bodyParts,chatTime,conversationName,fileSize,refToken,triggerRefs,typedTrigger,type ChatConversation,type ChatMessage,type ChatPerson,type ChatRef,type ChatSummary} from '@/lib/chat';
@@ -40,6 +41,7 @@ export default function Chat({userId}:{userId:string}){
   catch(err){toast.error(missing(err)?'المحادثات غير مفعّلة بعد.':(err as Error).message)}};
   addEventListener(CHAT_WITH_EVENT,go);return()=>removeEventListener(CHAT_WITH_EVENT,go)},[userId,refresh]);
  const host=useWindowHost(),slot=useChatSlot(),[peek,setPeek]=useState(false);
+ usePageLock(open&&available);
  // Like the mail: the header button shows the latest conversations, and «فتح المحادثات» (or any of them) opens the
  // chat window, with the list beside the open conversation.
  if(!available)return null;

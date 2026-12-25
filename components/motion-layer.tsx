@@ -29,7 +29,7 @@ type Mark={top:number;label:string;el:HTMLElement};
  */
 export default function MotionLayer() {
  const [showTop,setShowTop]=useState(false),[splash,setSplash]=useState(''),[marks,setMarks]=useState<Mark[]>([]),[active,setActive]=useState(-1),[scrollable,setScrollable]=useState(false);
- const ambient=useRef<HTMLCanvasElement>(null),burst=useRef<HTMLCanvasElement>(null),marksRef=useRef<Mark[]>([]);
+ const halo=useRef<HTMLDivElement>(null),ambient=useRef<HTMLCanvasElement>(null),burst=useRef<HTMLCanvasElement>(null),marksRef=useRef<Mark[]>([]);
  useEffect(()=>{
   const root=document.documentElement,reducedQuery=matchMedia('(prefers-reduced-motion: reduce)');
   let frame=0,x=-999,y=-999,tilt:HTMLElement|null=null,magnet:HTMLElement|null=null,glow:HTMLElement|null=null,pointerOn=false;
@@ -41,8 +41,11 @@ export default function MotionLayer() {
   const unset=(...names:string[])=>(el:HTMLElement)=>names.forEach(n=>el.style.removeProperty(n));
   const trackTilt=tracker(unset('--tilt-x','--tilt-y')),trackMagnet=tracker(unset('--mag-x','--mag-y')),trackGlow=tracker(unset('--gx','--gy'));
   const paint=()=>{frame=0;
-   root.style.setProperty('--ax',(x/innerWidth).toFixed(4));root.style.setProperty('--ay',(y/innerHeight).toFixed(4));
-   root.style.setProperty('--cx',x.toFixed(0)+'px');root.style.setProperty('--cy',y.toFixed(0)+'px');
+   // Set only on what follows the mouse: a value on the page's root made the browser restyle every element on each move.
+   const ax=x/innerWidth,ay=y/innerHeight,behind=ambient.current?.parentElement;
+   if(behind){behind.style.setProperty('--ax',ax.toFixed(4));behind.style.setProperty('--ay',ay.toFixed(4))}
+   if(halo.current)halo.current.style.translate=`${x.toFixed(0)}px ${y.toFixed(0)}px`;
+   sheet.drift(ax,ay);
    if(tilt){const r=tilt.getBoundingClientRect(),tx=(x-r.left)/r.width-.5,ty=(y-r.top)/r.height-.5;
     tilt.style.setProperty('--tilt-x',(-ty*7).toFixed(2)+'deg');tilt.style.setProperty('--tilt-y',(tx*7).toFixed(2)+'deg');
     tilt.style.setProperty('--glare-x',((tx+.5)*100).toFixed(1)+'%');tilt.style.setProperty('--glare-y',((ty+.5)*100).toFixed(1)+'%')}
@@ -53,7 +56,7 @@ export default function MotionLayer() {
   // The patterned sheet under the accent surfaces: drawn live while the mouse is over one or a ripple is spreading.
   const sheet=createPatternSheet();
   const onMove=(e:PointerEvent)=>{
-   if(e.pointerType!=='mouse'||!pointerEffectsOn()){if(pointerOn){pointerOn=false;root.removeAttribute('data-pointer');sheet.hover(false)}return}
+   if(e.pointerType!=='mouse'||!pointerEffectsOn()){if(pointerOn){pointerOn=false;root.removeAttribute('data-pointer');sheet.hover(false);sheet.still()}return}
    x=e.clientX;y=e.clientY;if(!pointerOn){pointerOn=true;root.setAttribute('data-pointer','')}
    const t=e.target instanceof Element?e.target:null;
    tilt=trackTilt(t?.closest('[data-tilt]') as HTMLElement|null);
@@ -61,15 +64,15 @@ export default function MotionLayer() {
    glow=trackGlow(t?.closest(GLOW) as HTMLElement|null);
    sheet.move(x,y);sheet.hover(!!t?.closest(PATTERNED));
    // Only the cursor circle changes, never the whole page, so moving the mouse stays cheap.
-   const hover=!!t?.closest(INTERACTIVE);if(hoverOn!==hover){hoverOn=hover;document.querySelector('.cursor-halo')?.toggleAttribute('data-hover',hover)}
+   const hover=!!t?.closest(INTERACTIVE);if(hoverOn!==hover){hoverOn=hover;halo.current?.toggleAttribute('data-hover',hover)}
    if(!frame&&!document.hidden)frame=requestAnimationFrame(paint);
   };
-  const onLeave=()=>{sheet.hover(false);tilt=trackTilt(null);magnet=trackMagnet(null);glow=trackGlow(null);pointerOn=false;root.removeAttribute('data-pointer')};
+  const onLeave=()=>{sheet.hover(false);sheet.still();tilt=trackTilt(null);magnet=trackMagnet(null);glow=trackGlow(null);pointerOn=false;root.removeAttribute('data-pointer')};
   // Each press sends a soft ripple through the element and a web of dots around it.
   const onDown=(e:PointerEvent)=>{
    if(!motionAllowed()||e.button>0)return;
    const el=e.target instanceof Element?e.target.closest(RIPPLE) as HTMLElement|null:null;
-   document.querySelector('.cursor-halo')?.setAttribute('data-press','');
+   halo.current?.setAttribute('data-press','');
    // Any press sends a slow ripple through the sheet, seen in every accent surface it reaches.
    sheet.press(e.clientX,e.clientY);
    if(!el||(el as HTMLButtonElement).disabled){backdrop?.pulse(e.clientX,e.clientY);return}
@@ -82,22 +85,23 @@ export default function MotionLayer() {
    wave.addEventListener('animationend',()=>host.remove(),{once:true});setTimeout(()=>host.remove(),1200);
    bursts?.fire(e.clientX,e.clientY,Math.min(r.width,r.height)+40,!!el.closest(STRONG));backdrop?.pulse(e.clientX,e.clientY);
   };
-  const onUp=()=>document.querySelector('.cursor-halo')?.removeAttribute('data-press');
-  // Scroll speed drives the content's elastic lag, the rail comet and the backdrop drift.
+  const onUp=()=>halo.current?.removeAttribute('data-press');
+  // Scroll speed drives the rail's comet and the backdrop's drift. The values go to the rails alone, never to the root.
+  const rails=()=>document.querySelectorAll<HTMLElement>('.scroll-progress,.sidebar-rail,.scroll-rail');
   const tickVelocity=(now:number)=>{velFrame=0;
    velocity*=Math.pow(.86,Math.min(6,(now-(lastTick||now-16))/16));lastTick=now;if(Math.abs(velocity)<.01)velocity=0;
-   root.style.setProperty('--scroll-v',velocity.toFixed(3));root.style.setProperty('--scroll-speed',Math.min(1,Math.abs(velocity)).toFixed(3));
-   if(velocity!==0)velFrame=requestAnimationFrame(tickVelocity);else{lastTick=0;clearTimeout(settle);settle=window.setTimeout(()=>root.removeAttribute('data-scrolling'),120)}};
+   const speed=Math.min(1,Math.abs(velocity)).toFixed(3),rail=document.querySelector<HTMLElement>('.scroll-rail');rail?.style.setProperty('--scroll-speed',speed);
+   if(velocity!==0)velFrame=requestAnimationFrame(tickVelocity);else{lastTick=0;clearTimeout(settle);settle=window.setTimeout(()=>document.querySelector('.scroll-rail')?.removeAttribute('data-scrolling'),120)}};
   // Scroll events can fire many times per frame; the work runs once per frame.
   let scrollFrame=0;
   const onScroll=()=>{if(!scrollFrame)scrollFrame=requestAnimationFrame(()=>{scrollFrame=0;onScrollFrame()})};
   const onScrollFrame=()=>{
    const prevTop=lastTop;
    const se=document.scrollingElement||root,max=se.scrollHeight-se.clientHeight,top=se.scrollTop,now=performance.now();
-   root.style.setProperty('--scroll-progress',max>0?Math.min(1,top/max).toFixed(4):'0');
+   const progress=max>0?Math.min(1,top/max).toFixed(4):'0';for(const el of rails())el.style.setProperty('--scroll-progress',progress);
    root.toggleAttribute('data-scrolled',top>12);
    setShowTop(top>700);setScrollable(max>320);
-   if(pointerEffectsOn()){const v=Math.max(-1,Math.min(1,(top-lastTop)/Math.max(8,now-lastTime)/2.4));velocity=velocity*.5+v*.5;root.setAttribute('data-scrolling','');if(!velFrame)velFrame=requestAnimationFrame(tickVelocity)}
+   if(pointerEffectsOn()){const v=Math.max(-1,Math.min(1,(top-lastTop)/Math.max(8,now-lastTime)/2.4));velocity=velocity*.5+v*.5;if(top!==prevTop)document.querySelector('.scroll-rail')?.setAttribute('data-scrolling','');if(!velFrame)velFrame=requestAnimationFrame(tickVelocity)}
    if(top!==prevTop){scrollDir=top>prevTop?'down':'up';lastScrollAt=now}
    lastTop=top;lastTime=now;
    const marks=marksRef.current,line=top+innerHeight*.35;let current=-1;for(let i=0;i<marks.length;i++)if(marks[i].top*se.scrollHeight<=line)current=i;
@@ -203,7 +207,7 @@ export default function MotionLayer() {
   return()=>{sheet.destroy();for(const c of canvases)c.removeEventListener('contextlost',onContextLost);cancelAnimationFrame(perfFrame);clearTimeout(perfStop);cancelAnimationFrame(frame);cancelAnimationFrame(velFrame);cancelAnimationFrame(scrollFrame);clearTimeout(settle);clearTimeout(measureTimer);observer.disconnect();reveal.disconnect();rowObserver.disconnect();cancelAnimationFrame(spotFrame);clearTimeout(spotTimer);document.removeEventListener('animationend',onRevealEnd);document.removeEventListener('animationend',onRowRevealEnd);backdrop?.stop();bursts?.stop();
    removeEventListener('pointermove',onMove);removeEventListener('pointerdown',onDown);removeEventListener('pointerup',onUp);removeEventListener('pointercancel',onUp);document.removeEventListener('pointerleave',onLeave);
    removeEventListener('keydown',onKey);clearTimeout(splashTimer);removeEventListener('scroll',onScroll);document.removeEventListener('scroll',onInnerScroll,{capture:true});removeEventListener('resize',scheduleMeasure);removeEventListener('mawatheeq-appearance',onAppearance);reducedQuery.removeEventListener('change',onAppearance);
-   for(const a of ['data-scrolled','data-scrolling','data-pointer'])root.removeAttribute(a)};
+   for(const a of ['data-scrolled','data-pointer'])root.removeAttribute(a)};
  },[]);
  const jump=(m:Mark)=>{const top=m.el.getBoundingClientRect().top+scrollY-96;scrollTo({top,behavior:motionAllowed()?'smooth':'auto'})};
  return <>
@@ -211,10 +215,10 @@ export default function MotionLayer() {
   <canvas ref={burst} className="burst-canvas" aria-hidden="true"/>
   {splash==='rose'&&<div className="egg-splash sakura-splash" aria-hidden="true">{Array.from({length:28},(_,i)=><i key={i} style={{'--i':i} as CSSProperties}/>)}<b>桜</b></div>}
   {splash==='sky'&&<div className="egg-splash aero-splash" aria-hidden="true">{Array.from({length:14},(_,i)=><i key={i} style={{'--i':i} as CSSProperties}/>)}<b>Aero</b></div>}
-  <div className="cursor-halo" aria-hidden="true"/>
+  <div ref={halo} className="cursor-halo" aria-hidden="true"/>
   <div className="scroll-progress" aria-hidden="true"/>
   {scrollable&&<nav className="scroll-rail" aria-label="أقسام الصفحة"><span className="rail-track" aria-hidden="true"><span className="rail-fill"/><span className="rail-comet"/></span>
    {marks.map((m,i)=><button key={i} className={'rail-mark'+(i===active?' on':'')+(i<active?' past':'')} style={{top:(m.top*100).toFixed(2)+'%'}} aria-label={'انتقال إلى '+m.label} aria-current={i===active?'location':undefined} onClick={()=>jump(m)}><span className="rail-label">{m.label}</span></button>)}</nav>}
-  {showTop&&<button className="back-to-top" aria-label="العودة إلى أعلى الصفحة" onClick={()=>scrollTo({top:0,behavior:motionAllowed()?'smooth':'auto'})}><ArrowUp size={18}/></button>}
+  {showTop&&<button className={'back-to-top'+(document.querySelector('.day-bar')?' raised':'')} aria-label="العودة إلى أعلى الصفحة" onClick={()=>scrollTo({top:0,behavior:motionAllowed()?'smooth':'auto'})}><ArrowUp size={18}/></button>}
  </>;
 }

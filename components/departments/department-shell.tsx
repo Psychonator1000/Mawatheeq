@@ -52,7 +52,7 @@ export default function DepartmentWorkspace({workspace,access}:{workspace:Depart
  // The secretaries print every paper of «تحضير الملفات» from «جاهزة للطباعة» (owner, 10 December 2026); the batch
  // print of collection files stays in «التحصيل».
  const {ready,printed,refresh:refreshReady}=useReadyPapers(workspace==='secretary'),waiting=ready?.length||0;
- return <main className={'department-shell theme-'+workspace} dir="rtl"><header className="department-topbar"><div className="department-brand"><BrandLogo/><span>مواثيق <small>{meta.name}</small></span></div><div className="actions"><MailBell/><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/><AccountMenu/></div></header>
+ return <main className={'department-shell theme-'+workspace+(DESKS.includes(workspace)?' on-desk':'')} dir="rtl"><header className="department-topbar"><div className="department-brand"><BrandLogo/><span>مواثيق <small>{meta.name}</small></span></div><div className="actions"><MailBell/><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/><AccountMenu/></div></header>
  <div className={'department-content'+(DESKS.includes(workspace)?' desk-page':'')}>{workspace==='secretary'&&<div className="department-tabs view-switch mail-switch" role="group" aria-label="صفحات المساحة"><button className={'btn '+(!print?'primary':'')} aria-pressed={!print} onClick={()=>setPrint(false)}>{meta.name}</button>
  <button className={'btn '+(print?'primary':'')} aria-pressed={print} onClick={()=>setPrint(true)}>جاهزة للطباعة{waiting>0&&<span className="nav-count alert" aria-label={waiting+' بانتظار الطباعة'}>{waiting}</span>}</button></div>}
  <StatusMessage loading={loading} error={error}/>{!loading&&!error&&<Suspense fallback={<StatusMessage loading error=""/>}>

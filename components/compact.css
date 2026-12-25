@@ -239,7 +239,7 @@ button.link{background:none;border:0;padding:0;color:var(--dept,inherit);text-de
 .handover-with-mail{display:block}.prep-form .handover-mail{grid-column:1/-1;display:flex;gap:8px;align-items:flex-start;margin:2px 0 0;font-size:14px}.handover-mail input{margin-top:5px}.handover-mail span{display:grid;gap:2px}.handover-mail small{color:var(--muted-foreground);font-size:12.5px;line-height:1.7}
 .mail-seen{display:flex;gap:8px;align-items:flex-start;margin:14px 0 4px;font-size:13.5px;line-height:1.8}.mail-seen input{margin-top:5px;width:17px;height:17px;accent-color:var(--brand);flex-shrink:0}
 /* The secretary's desk: everything on one screen, the lists scrolling inside their panels. */
-.department-content.desk-page{padding-top:12px;padding-bottom:12px}.department-content.desk-page .mail-switch{margin-bottom:10px}.department-shell:has(.desk-page) .department-footer{display:none}.department-shell:has(.desk-page){padding-bottom:0!important;min-height:0}
+.department-content.desk-page{padding-top:12px;padding-bottom:12px}.department-content.desk-page .mail-switch{margin-bottom:10px}.department-shell.on-desk .department-footer{display:none}.department-shell.on-desk{padding-bottom:0!important;min-height:0}
 .work-desk-grid{display:grid;grid-template-columns:minmax(260px,330px) minmax(0,1fr);gap:14px;height:calc(100dvh - var(--ann-h,0px) - var(--desk-offset,192px) - var(--scope-h,0px));min-height:460px}
 .sec-roll{min-height:38px;padding:6px 12px;font-size:13px}
 .work-desk-aside{min-height:0;display:flex}
@@ -270,7 +270,7 @@ button.link{background:none;border:0;padding:0;color:var(--dept,inherit);text-de
 .work-desk-body .office-table th{position:sticky;top:0;z-index:1;padding:10px 12px}.work-desk-body .office-table td{padding:10px 12px}
 .work-desk-body .office-table .btn{min-height:34px;padding:4px 12px}.work-row.late td:first-child{box-shadow:inset -3px 0 0 #a32e38}
 .work-desk-body .work-calendar{padding:10px 0}
-@media(max-width:1000px){.work-desk-grid{grid-template-columns:1fr;height:auto}.sec-agenda-list{max-height:320px}.work-desk-body{max-height:none}.department-shell:has(.desk-page) .department-footer{display:block}}
+@media(max-width:1000px){.work-desk-grid{grid-template-columns:1fr;height:auto}.sec-agenda-list{max-height:320px}.work-desk-body{max-height:none}.department-shell.on-desk .department-footer{display:block}}
 /* UI sweep fixes. Phones: the top bar keeps one line (current page name only, shortened) so the account menu stays on screen. */
 @media(max-width:700px){.topbar{gap:8px}.breadcrumb{min-width:0;flex:1;overflow:hidden}.breadcrumb>span:first-of-type,.breadcrumb>svg{display:none}.breadcrumb b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.top-left{flex-shrink:0;gap:4px}.top-left .date-display,.top-left .topbar-clock{display:none}}
 /* Phones: tables keep readable columns and scroll sideways inside their frame instead of squeezing words letter by letter. */
@@ -340,9 +340,6 @@ button.link{background:none;border:0;padding:0;color:var(--dept,inherit);text-de
 .list-desk .page-head .btn{min-height:34px;padding:4px 10px;font-size:12.5px;gap:5px}.list-desk .page-head .btn svg{width:15px;height:15px}.list-desk .page-head .actions{gap:6px}
 .case-filters .more-filters{min-height:30px;padding:3px 10px;font-size:12.5px}.case-filters .more-filters.on{border-color:var(--dept);color:var(--dept)}.case-filter-summary .actions{align-items:center;gap:10px}
 .list-desk .case-categories{margin-bottom:12px;gap:10px}.list-desk .case-categories>*{padding-top:8px;padding-bottom:8px;min-height:0}.list-desk .case-filter-summary{margin-top:0;min-height:0}.list-desk .case-filters{padding-top:8px;padding-bottom:8px}
-/* The workspace chooser on one screen: a smaller header and four cards to a row. */
-@media(min-width:1001px){:root .workspace-chooser{padding:28px 36px 40px;min-height:0}:root .workspace-chooser header{margin-bottom:20px}:root .workspace-chooser header .brand-logo.full{zoom:.7}:root .workspace-chooser h1{font-size:32px}:root .workspace-chooser header p{margin-top:4px}:root .workspace-options{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}:root .workspace-option{min-height:0;padding:18px 20px}:root .workspace-option-top{margin-bottom:12px}:root .workspace-option h2{font-size:20px}:root .workspace-option p{margin:6px 0 14px;line-height:1.7}:root .workspace-footnote{margin-top:16px}}
-
 /* Overview charts: the monthly chart takes the room left, the months sit in one row and the results stay beside their ring. */
 @media(min-width:1001px){.ov-charts{overflow:hidden}
 .ov-charts>.panel:first-child{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}.ov-charts>.panel:first-child>.panel-body{flex:1;min-height:0;display:flex;flex-direction:column}
@@ -362,22 +359,22 @@ button.link{background:none;border:0;padding:0;color:var(--dept,inherit);text-de
    that is left and the list inside it takes whatever the notices and headings above it leave, so an extra line above
    (a scope note, a read-only notice, the mail tabs) shortens the list instead of pushing the page past the screen. */
 @media(min-width:1001px){
- .main:has(.list-desk,.overview-desk,.work-desk-grid,.day-desk){height:calc(100dvh - var(--ann-h,0px));display:flex;flex-direction:column}
- .main:has(.list-desk,.overview-desk,.work-desk-grid,.day-desk)>*{flex-shrink:0}
- .main:has(.list-desk,.overview-desk,.work-desk-grid,.day-desk)>.workspace{flex:1 1 auto;min-height:0;width:100%;display:flex;flex-direction:column;overflow:auto;padding-bottom:16px}
- .main:has(.list-desk,.overview-desk,.work-desk-grid,.day-desk)>.workspace>*{flex-shrink:0}
- .main:has(.list-desk,.overview-desk,.work-desk-grid,.day-desk)>.workspace>.fade-in{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
- .main:has(.list-desk,.overview-desk,.work-desk-grid,.day-desk)>.workspace>.fade-in>*{flex-shrink:0}
- .main:has(.list-desk,.overview-desk,.work-desk-grid,.day-desk) .footer-note{display:none}
- .main:has(.list-desk,.overview-desk,.work-desk-grid,.day-desk)>.workspace>.fade-in>:is(.list-desk,.overview-desk,.work-desk-grid,.day-desk){flex:1 1 auto;min-height:0;height:auto}
- .department-shell:has(.desk-page){height:calc(100dvh - var(--ann-h,0px));min-height:0;display:flex;flex-direction:column}
- .department-shell:has(.desk-page)>*{flex-shrink:0}
- .department-shell:has(.desk-page)>.department-content{flex:1 1 auto;min-height:0;width:100%;display:flex;flex-direction:column;overflow:auto}
+ .main.on-desk{height:calc(100dvh - var(--ann-h,0px));display:flex;flex-direction:column}
+ .main.on-desk>*{flex-shrink:0}
+ .main.on-desk>.workspace{flex:1 1 auto;min-height:0;width:100%;display:flex;flex-direction:column;overflow:auto;padding-bottom:16px}
+ .main.on-desk>.workspace>*{flex-shrink:0}
+ .main.on-desk>.workspace>.fade-in{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+ .main.on-desk>.workspace>.fade-in>*{flex-shrink:0}
+ .main.on-desk .footer-note{display:none}
+ .main.on-desk>.workspace>.fade-in>:is(.list-desk,.overview-desk,.work-desk-grid,.day-desk){flex:1 1 auto;min-height:0;height:auto}
+ .department-shell.on-desk{height:calc(100dvh - var(--ann-h,0px));min-height:0;display:flex;flex-direction:column}
+ .department-shell.on-desk>*{flex-shrink:0}
+ .department-shell.on-desk>.department-content{flex:1 1 auto;min-height:0;width:100%;display:flex;flex-direction:column;overflow:auto}
  .department-content.desk-page>*{flex-shrink:0}
- .department-shell:has(.desk-page)>.department-content.desk-page>:is(.work-desk-grid,.work-desk.desk-full){flex:1 1 auto;min-height:0;height:auto}
+ .department-shell.on-desk>.department-content.desk-page>:is(.work-desk-grid,.work-desk.desk-full){flex:1 1 auto;min-height:0;height:auto}
 }
 @media(min-width:1001px){
- .department-shell:has(.desk-page)>.department-content.desk-page>.batch-print{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;margin:0}
+ .department-shell.on-desk>.department-content.desk-page>.batch-print{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;margin:0}
  .department-content.desk-page>.batch-print>*{flex-shrink:0}.department-content.desk-page>.batch-print>.table-wrap{flex:1 1 auto;min-height:140px;overflow:auto}
  .department-content.desk-page>.batch-print>.table-wrap thead th{position:sticky;top:0;z-index:2;background:var(--card)}
 }
@@ -447,7 +444,7 @@ details.books-reverse>summary{cursor:pointer;list-style:none}details.books-rever
 @media(min-width:1600px){.office-staff .office-table td .actions{flex-wrap:nowrap}.office-staff .office-table :is(th,td):last-child{width:1%;white-space:nowrap}}
 .office-staff .office-table td .actions .btn{min-height:28px;padding:3px 9px;font-size:12px;border-radius:8px;white-space:nowrap}
 @media(min-width:1001px){
- .department-shell:has(.desk-page)>.department-content.desk-page>.office-staff{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;margin:0}
+ .department-shell.on-desk>.department-content.desk-page>.office-staff{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;margin:0}
  .department-content.desk-page>.office-staff>*{flex-shrink:0}
  .department-content.desk-page>.office-staff>.panel-body{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
  .department-content.desk-page>.office-staff>.panel-body>*{flex-shrink:0}
@@ -648,7 +645,12 @@ details.books-reverse>summary{cursor:pointer;list-style:none}details.books-rever
 :root .case-category.active{position:relative;isolation:isolate;overflow:hidden}
 :root :is(.btn.primary,.case-category.active)::after{opacity:.1}:root[data-pointer] :is(.btn.primary,.case-category.active):hover::after{opacity:.14}
 /* The sheet's drift toward the mouse (the same 16px as pattern-field.ts). */
-:root[data-pointer]:not([data-motion=off]){--sx:calc((var(--ax,.5) - .5)*-16px);--sy:calc((var(--ay,.5) - .5)*-16px)}
+@property --sx{syntax:'<length>';inherits:false;initial-value:0px}
+@property --sy{syntax:'<length>';inherits:false;initial-value:0px}
+@property --vx{syntax:'<length>';inherits:false;initial-value:0px}
+@property --vy{syntax:'<length>';inherits:false;initial-value:0px}
+/* Set on each window alone (pattern-field.ts) and handed to its own layer only, so moving the mouse restyles nothing inside it. */
+:root :is(.sec-agenda.panel,[data-sidebar=sidebar],.stat.featured,.ledger-balance,.payroll-totals>div,.ve-side)::before,:root :is(.btn.primary,.case-category.active)::after{--sx:inherit;--sy:inherit;--vx:inherit;--vy:inherit}
 :root[data-pattern=none] :is(.sec-agenda.panel,[data-sidebar=sidebar],.stat.featured,.ledger-balance,.payroll-totals>div)::before,:root[data-pattern=none] :is(.btn.primary,.case-category.active)::after{display:none}
 /* The light pattern-field.ts draws on the lines lies over the still pattern. */
 .pattern-field{position:absolute;inset:0;z-index:-1;width:100%;height:100%;pointer-events:none;border-radius:inherit}
@@ -659,7 +661,7 @@ details.books-reverse>summary{cursor:pointer;list-style:none}details.books-rever
 @keyframes pattern-breathe{0%,100%{-webkit-mask-size:0 0,0 0,100% 100%;mask-size:0 0,0 0,100% 100%}50%{-webkit-mask-size:260px 260px,190px 190px,100% 100%;mask-size:260px 260px,190px 190px,100% 100%}}
 @keyframes pattern-wander{0.000%{-webkit-mask-position:18% 12%,82% 70%,0 0;mask-position:18% 12%,82% 70%,0 0}14.286%{-webkit-mask-position:76% 22%,24% 88%,0 0;mask-position:76% 22%,24% 88%,0 0}28.571%{-webkit-mask-position:40% 52%,90% 8%,0 0;mask-position:40% 52%,90% 8%,0 0}42.857%{-webkit-mask-position:10% 78%,64% 38%,0 0;mask-position:10% 78%,64% 38%,0 0}57.143%{-webkit-mask-position:86% 46%,30% 20%,0 0;mask-position:86% 46%,30% 20%,0 0}71.429%{-webkit-mask-position:52% 94%,12% 40%,0 0;mask-position:52% 94%,12% 40%,0 0}85.714%{-webkit-mask-position:66% 4%,44% 66%,0 0;mask-position:66% 4%,44% 66%,0 0}}
 :root[data-motion=off] :is(.sec-agenda.panel,[data-sidebar=sidebar],.stat.featured,.ledger-balance,.payroll-totals>div)::before{animation:none}
-@media (prefers-reduced-motion:reduce){:root:root :is(.sec-agenda.panel,[data-sidebar=sidebar],.stat.featured,.ledger-balance,.payroll-totals>div)::before{animation:none;transition:none}:root:root{--sx:0px;--sy:0px}.pattern-field{display:none}}
+@media (prefers-reduced-motion:reduce){:root:root :is(.sec-agenda.panel,[data-sidebar=sidebar],.stat.featured,.ledger-balance,.payroll-totals>div)::before{animation:none;transition:none}.pattern-field{display:none}}
 /* Compact first (27 October 2026): every page fits more on the screen. Controls are 32px (28px in «مضغوطة»),
    fields stack their label tightly, cards and panels keep only a little breathing room, and the case window shows a
    whole section of fields at a glance. Later rules than the ones above, so they win wherever both apply. */
@@ -1446,7 +1448,7 @@ fieldset.ve-locked :is(input,textarea,select,button,[role=combobox]){cursor:not-
    gives way with a short cross-fade. */
 #instant-screen{position:fixed;inset:0;z-index:2147483000;overflow:hidden;transition:opacity .15s ease-out}
 #instant-screen.leaving{opacity:0;pointer-events:none}
-body:has(#instant-screen:not(.leaving)) #root{visibility:hidden}
+body.instant-on #root{visibility:hidden}
 
 /* The line under the head of every daily view: what the view is for and what to press. One height in every view. */
 .day-purpose{display:flex;gap:8px;align-items:center;margin:0 0 10px;padding:8px 12px;height:44px;box-sizing:border-box;border-radius:12px;background:color-mix(in srgb,var(--brand) 6%,var(--card));border:1px solid var(--border);font-size:13px;flex-shrink:0}
@@ -1759,47 +1761,47 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
    up; amber: it waits on the office; green: in hand; grey: closed), the steps, the deadline bar and its story. */
 .pulse-strip{grid-template-columns:repeat(auto-fit,minmax(168px,1fr))}
 .list-desk .pulse-strip{margin-bottom:10px}
-.case-table-rows:has(td.case-step){border-collapse:separate;border-spacing:0 3px;margin-top:-3px}
-.case-table-rows:has(td.case-step)>thead th{border-bottom:0!important}
-.case-table-rows:has(td.case-step)>tbody>tr.case-row>td{background:var(--card);border-top:1px solid var(--border)!important;border-bottom:1px solid var(--border)!important;padding-top:5px!important;padding-bottom:5px!important}
-.case-table-rows:has(td.case-step)>tbody>tr.case-row>td:first-child{border-inline-start:3px solid #9a958f;border-start-start-radius:8px;border-end-start-radius:8px}
-.case-table-rows:has(td.case-step)>tbody>tr.case-row>td:last-child{border-inline-end:1px solid var(--border);border-start-end-radius:8px;border-end-end-radius:8px}
+table.case-table-rows.with-steps{border-collapse:separate;border-spacing:0 3px;margin-top:-3px}
+table.case-table-rows.with-steps>thead th{border-bottom:0!important}
+table.case-table-rows.with-steps>tbody>tr.case-row>td{background:var(--card);border-top:1px solid var(--border)!important;border-bottom:1px solid var(--border)!important;padding-top:5px!important;padding-bottom:5px!important}
+table.case-table-rows.with-steps>tbody>tr.case-row>td:first-child{border-inline-start:3px solid #9a958f;border-start-start-radius:8px;border-end-start-radius:8px}
+table.case-table-rows.with-steps>tbody>tr.case-row>td:last-child{border-inline-end:1px solid var(--border);border-start-end-radius:8px;border-end-end-radius:8px}
 .case-table-rows>tbody>tr.edge-red>td:first-child{border-inline-start-color:#c0392b!important}
 .case-table-rows>tbody>tr.edge-amber>td:first-child{border-inline-start-color:#c98a1a!important}
 .case-table-rows>tbody>tr.edge-green>td:first-child{border-inline-start-color:#2f7d57!important}
-.case-table-rows:has(td.case-step)>tbody>tr.case-row:hover>td{background:color-mix(in srgb,var(--brand,#7a2335) 5%,var(--card))}
-.case-table-rows:has(td.case-step)>tbody>tr.case-row.picked>td{background:color-mix(in srgb,var(--brand,#7a2335) 9%,var(--card))}
+table.case-table-rows.with-steps>tbody>tr.case-row:hover>td{background:color-mix(in srgb,var(--brand,#7a2335) 5%,var(--card))}
+table.case-table-rows.with-steps>tbody>tr.case-row.picked>td{background:color-mix(in srgb,var(--brand,#7a2335) 9%,var(--card))}
 .case-table-rows td.case-remaining{min-width:130px;width:150px}
 .case-table-rows td.case-story{width:30%;max-width:0}
 .case-table-rows td.case-step{white-space:nowrap}
 @media(max-width:700px){
- .case-table-rows:has(td.case-step)>tbody>tr.case-row>td{background:none;border:0!important}
- .case-table-rows:has(td.case-step)>tbody>tr.case-row{border-inline-start:3px solid #9a958f!important}
+ table.case-table-rows.with-steps>tbody>tr.case-row>td{background:none;border:0!important}
+ table.case-table-rows.with-steps>tbody>tr.case-row{border-inline-start:3px solid #9a958f!important}
  .case-table-rows>tbody>tr.edge-red{border-inline-start-color:#c0392b!important}.case-table-rows>tbody>tr.edge-amber{border-inline-start-color:#c98a1a!important}.case-table-rows>tbody>tr.edge-green{border-inline-start-color:#2f7d57!important}
  .case-table-rows>tbody>tr.case-row>td.case-step{order:4;grid-column:1/-1}
  .case-table-rows>tbody>tr.case-row>td.case-remaining{width:auto;min-width:0}
  .case-table-rows>tbody>tr.case-row>td.case-story{order:7;grid-column:1/-1;max-width:none;width:auto}
  .case-table-rows>tbody>tr.case-row>td.case-story .line-story{white-space:normal}
 }
-.case-table-rows:has(td.case-step) td.party{max-width:250px}
-.case-table-rows:has(td.case-step) td.party strong{flex-wrap:nowrap;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex}
-.case-table-rows:has(td.case-step) td.party>small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.case-table-rows:has(td.case-step) td.case-lawyer{white-space:nowrap;max-width:120px;overflow:hidden;text-overflow:ellipsis}
-.case-table-rows:has(td.case-step) td.case-status .case-badges{gap:4px}
-.case-table-rows:has(td.case-step){table-layout:fixed;width:100%}
-.case-table-rows:has(td.case-step) th.pick-cell{width:38px}
-.case-table-rows:has(td.case-step) :is(th,td):nth-child(2){width:86px}
-.case-table-rows:has(td.case-step) :is(th,td):nth-child(3){width:190px}
-.case-table-rows:has(td.case-step) :is(th,td):nth-child(4){width:124px}
-.case-table-rows:has(td.case-step) :is(th,td):nth-child(5){width:100px}
-.case-table-rows:has(td.case-step) :is(th,td):nth-child(6){width:132px}
-.case-table-rows:has(td.case-step) :is(th,td):nth-child(7){width:118px}
-.case-table-rows:has(td.case-step) :is(th,td):nth-child(8){width:96px}
-.case-table-rows:has(td.case-step) td{overflow:hidden}
-.case-table-rows:has(td.case-step) td.case-lawyer{white-space:nowrap!important;text-overflow:ellipsis}
-.case-table-rows:has(td.case-step) td.case-story{width:auto;max-width:none}
-.case-table-rows:has(td.case-step) td.case-when .tag{margin-top:2px;font-size:11px;padding:0 6px}
-.case-table-rows:has(td.case-step) td.case-id small{display:block}
+table.case-table-rows.with-steps td.party{max-width:250px}
+table.case-table-rows.with-steps td.party strong{flex-wrap:nowrap;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex}
+table.case-table-rows.with-steps td.party>small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+table.case-table-rows.with-steps td.case-lawyer{white-space:nowrap;max-width:120px;overflow:hidden;text-overflow:ellipsis}
+table.case-table-rows.with-steps td.case-status .case-badges{gap:4px}
+table.case-table-rows.with-steps{table-layout:fixed;width:100%}
+table.case-table-rows.with-steps th.pick-cell{width:38px}
+table.case-table-rows.with-steps :is(th,td):nth-child(2){width:86px}
+table.case-table-rows.with-steps :is(th,td):nth-child(3){width:190px}
+table.case-table-rows.with-steps :is(th,td):nth-child(4){width:124px}
+table.case-table-rows.with-steps :is(th,td):nth-child(5){width:100px}
+table.case-table-rows.with-steps :is(th,td):nth-child(6){width:132px}
+table.case-table-rows.with-steps :is(th,td):nth-child(7){width:118px}
+table.case-table-rows.with-steps :is(th,td):nth-child(8){width:96px}
+table.case-table-rows.with-steps td{overflow:hidden}
+table.case-table-rows.with-steps td.case-lawyer{white-space:nowrap!important;text-overflow:ellipsis}
+table.case-table-rows.with-steps td.case-story{width:auto;max-width:none}
+table.case-table-rows.with-steps td.case-when .tag{margin-top:2px;font-size:11px;padding:0 6px}
+table.case-table-rows.with-steps td.case-id small{display:block}
 /* A list of lines telling each record's story (clients, and the pages that follow): columns shared by every line, a
    heading row, the state on the edge; a narrow screen stacks each line's parts. */
 .story-list{--cols:auto;list-style:none;margin:0;padding:2px;display:grid;grid-template-columns:var(--cols);column-gap:12px;row-gap:3px;align-content:start}
@@ -1882,19 +1884,19 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
 .archive-table td.archive-story{width:auto}
 /* Owner, 12 November 2026: «make text fully visible». The register's cells wrap instead of cutting their words; the
    party, status and lawyer columns get room for the full names, the story takes what is left and wraps too. */
-.case-table-rows:has(td.case-step) td{overflow:visible}
-.case-table-rows:has(td.case-step) :is(th,td):nth-child(3){width:21%}
-.case-table-rows:has(td.case-step) :is(th,td):nth-child(7){width:160px}
-.case-table-rows:has(td.case-step) :is(th,td):nth-child(8){width:9%}
-.case-table-rows:has(td.case-step) td.party{max-width:none}
-.case-table-rows:has(td.case-step) td.party strong{white-space:normal;flex-wrap:wrap;overflow:visible}
-.case-table-rows:has(td.case-step) td.party>small{white-space:normal;overflow:visible}
-.case-table-rows:has(td.case-step) td.case-lawyer{white-space:normal!important;overflow:visible;max-width:none}
-.case-table-rows:has(td.case-step) td.case-status .case-badges{flex-wrap:wrap}
-.case-table-rows:has(td.case-step) td.case-status .tag{white-space:normal;text-align:center}
-.case-table-rows:has(td.case-step) td.case-story .line-story{white-space:normal;overflow:visible}
-.case-table-rows:has(td.case-step) td.case-step .line-steps{white-space:nowrap}
-.case-table-rows:has(td.case-step) :is(th,td):nth-child(8){width:10%}
+table.case-table-rows.with-steps td{overflow:visible}
+table.case-table-rows.with-steps :is(th,td):nth-child(3){width:21%}
+table.case-table-rows.with-steps :is(th,td):nth-child(7){width:160px}
+table.case-table-rows.with-steps :is(th,td):nth-child(8){width:9%}
+table.case-table-rows.with-steps td.party{max-width:none}
+table.case-table-rows.with-steps td.party strong{white-space:normal;flex-wrap:wrap;overflow:visible}
+table.case-table-rows.with-steps td.party>small{white-space:normal;overflow:visible}
+table.case-table-rows.with-steps td.case-lawyer{white-space:normal!important;overflow:visible;max-width:none}
+table.case-table-rows.with-steps td.case-status .case-badges{flex-wrap:wrap}
+table.case-table-rows.with-steps td.case-status .tag{white-space:normal;text-align:center}
+table.case-table-rows.with-steps td.case-story .line-story{white-space:normal;overflow:visible}
+table.case-table-rows.with-steps td.case-step .line-steps{white-space:nowrap}
+table.case-table-rows.with-steps :is(th,td):nth-child(8){width:10%}
 /* The same on the other informative lists: names, tags and stories wrap rather than being cut. */
 :is(.collection-table,.archive-table)>tbody>tr>td{white-space:normal;overflow:visible}
 :is(.collection-table,.archive-table)>tbody>tr>td :is(b,small){white-space:normal;overflow:visible}
@@ -2169,7 +2171,7 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
 /* The scope notice for accounts limited to some cases (owner, 18 November 2026: the report's bar was cut off at the
    bottom for them): one compact line, and the full-height pages give up exactly its height. */
 :root .main .access-scope{box-sizing:border-box;height:32px;margin:0 0 6px;padding:0 12px;display:flex;align-items:center;font-size:12.5px;line-height:1.3;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.main:has(.access-scope){--scope-h:38px}
+.main.scoped{--scope-h:38px}
 /* The daily report keeps lines where they belong (owner, 18 November 2026): each column's name stays above it, a line
    written twice says so, and after «إرسال» a result left empty is marked. */
 .report-cols{display:grid;grid-template-columns:repeat(var(--n,2),minmax(0,1fr)) 30px;gap:6px;margin-top:4px;padding:0 6px;font-size:11.5px;font-weight:600;color:var(--muted-foreground)}
@@ -2194,7 +2196,7 @@ button.pulse-head{cursor:pointer;border-radius:6px}button.pulse-head:focus-visib
 
 /* The report's own bar holds the page's main button at the bottom; the way back to the top sits above it, not on it
    (owner, 19 November 2026: on a phone it covered «حفظ التعديلات»). */
-body:has(.day-bar) .back-to-top{bottom:88px}
+.back-to-top.raised{bottom:88px}
 
 /* Who made the case and who changed it last, on the case's panel. */
 .case-authors{display:flex;flex-direction:column;gap:2px;padding:6px 2px;font-size:12px;color:var(--muted-foreground)}
@@ -2204,11 +2206,13 @@ body:has(.day-bar) .back-to-top{bottom:88px}
 /* A paper already printed, beside its ✓ on the print page. */
 .batch-paper .batch-printed{font-style:normal;display:inline-flex;color:#2f7d57;margin-inline-start:1px}
 
+/* The open pillar in dark mode: a deep shade of the theme's colour, not its bright one. */
+:root:root:is([data-mode=dark],[data-theme=noir]) .workspace-pillars .open{background:color-mix(in srgb,var(--brand) 34%,var(--card));border-color:transparent;color:var(--foreground)}
 /* The employee's workspace cards in their setup, smaller and still (owner, 23 November 2026). */
 .workspace-preview{margin-top:12px;padding:12px 14px;border:1px dashed var(--border);border-radius:12px}
 .workspace-preview h3{margin:0 0 4px;font-size:14px}.workspace-preview .subtitle{margin:0 0 8px}
 .workspace-options.preview{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
-.workspace-options.preview .workspace-option{cursor:default;padding:10px 12px;min-height:0;transform:none!important}
+.workspace-options.preview .workspace-option{cursor:default;padding:10px 12px}
 .workspace-options.preview .workspace-option h2{font-size:14px;margin:6px 0 2px}.workspace-options.preview .workspace-option p{font-size:11.5px;margin:0;line-height:1.5}
 /* Every workspace in the employee's setup: his own highlighted, the rest faded, each a click to give or take (owner, 23 November 2026). */
 .workspace-options.preview.pick .workspace-option{cursor:pointer;text-align:start;font:inherit;color:inherit;opacity:.55;filter:grayscale(.7);border-style:dashed;transition:opacity .15s,filter .15s,box-shadow .15s}
@@ -2311,7 +2315,8 @@ button.explore-row{all:unset;box-sizing:border-box;width:100%;cursor:pointer;dis
 .asst-open{margin-top:14px;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--brand);color:var(--brand);background:none;border-radius:999px;padding:5px 14px;font-size:13px;font-weight:600}.asst-open:hover{background:var(--brand);color:#fff8ee}
 .asst-earlier{font-size:13px;color:var(--muted-foreground)}.asst-earlier summary{cursor:pointer;margin-bottom:8px}
 .asst-old{padding:10px 14px;border-inline-start:2px solid var(--border);margin:6px 0;white-space:pre-wrap;line-height:1.9}.asst-old.user{border-color:var(--brand);color:var(--foreground);font-weight:550}
-html:has(.asst),body:has(.asst){overflow:hidden}
+/* A full-screen window holds the page behind it still (lib/page-lock.ts). */
+html.page-locked,html.page-locked body{overflow:hidden}
 .asst-icon.on{background:#ffffff22}.asst-warn{color:var(--brand);font-size:13.5px}
 .law-hits{display:grid;gap:12px}.law-found{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;color:var(--muted-foreground)}
 .law-found span{background:color-mix(in srgb,var(--brand) 12%,transparent);color:var(--brand);border-radius:999px;padding:1px 10px;font-weight:600}.law-found small{margin-inline-start:auto;font-size:12px}
@@ -2632,7 +2637,7 @@ html:has(.asst),body:has(.asst){overflow:hidden}
    the whole screen, the list on the dark side, one message or conversation on a quiet page. */
 .mailroom,.chat-panel.chat-window{position:fixed;inset:0;display:grid;grid-template-columns:minmax(290px,350px) minmax(0,1fr);background:var(--background);color:var(--foreground);border:0;border-radius:0;box-shadow:none;width:auto;height:auto;animation:slide-up .3s cubic-bezier(.2,.65,.2,1) both}
 .mailroom{z-index:45}.chat-panel.chat-window.in-window{inset:0}
-html:has(.mailroom,.chat-window),body:has(.mailroom,.chat-window){overflow:hidden}
+
 .mailroom-side,.chat-window>.chat-side{background:var(--brand-deep);color:#f6ead9;border:0;display:flex;flex-direction:column;gap:12px;padding:18px 14px;min-height:0;min-width:0}
 .mailroom-side>header,.chat-side>.chat-head{display:flex;align-items:center;gap:8px;padding:0 4px;background:none;border:0;font-size:12.5px;color:#e6cfc0}
 .mailroom-side>header b,.chat-window .chat-side>.chat-head h2{font-size:15px;font-weight:650;color:#fff6ea}.mailroom-side>header span{flex:1}

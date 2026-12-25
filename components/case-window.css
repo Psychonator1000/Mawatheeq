@@ -443,7 +443,7 @@
  :root:root:root:root .list-desk .body-boxes .case-table-rows td.case-id .number-link{display:block}
  :root:root:root:root .list-desk .body-boxes .case-table-rows td.case-id small{display:inline-block;margin:0 0 0 8px}
  :root:root:root:root .list-desk .body-boxes .case-table-rows td.case-id .portal-pair{position:absolute;inset-inline-end:4px;top:50%;transform:translateY(-50%);margin:0;gap:4px}
- :root:root:root:root .list-desk .body-boxes .case-table-rows:has(td.case-step) :is(th,td):nth-child(2){width:164px}
+ :root:root:root:root .list-desk .body-boxes table.case-table-rows.with-steps :is(th,td):nth-child(2){width:164px}
  :root:root:root:root .list-desk .body-boxes .case-table-rows :is(td.case-step,td.case-when,td.case-remaining,td.case-status):has(.cell-tile){padding-inline:4px!important}
  :root:root:root:root .list-desk .body-boxes .case-table-rows .cell-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:44px;padding:3px 8px;border:1px solid var(--border);border-radius:8px;background:color-mix(in srgb,var(--brand) 2%,var(--card));text-align:center}
  :root:root:root:root .list-desk .body-boxes .case-table-rows .cell-tile .line-meter{width:100%}
@@ -478,10 +478,10 @@
 @media(min-width:701px){
  :root:root:root:root .list-desk .body-boxes .case-table-rows .cell-tile:has(.tag.green){background:color-mix(in srgb,#2f7a4f 7%,var(--card));border-color:color-mix(in srgb,#2f7a4f 28%,var(--border))}
  :root:root:root:root .list-desk .body-boxes .case-table-rows .cell-tile:is(:has(.tag.red),:has(.m-red)){background:color-mix(in srgb,#a3361f 6%,var(--card));border-color:color-mix(in srgb,#a3361f 28%,var(--border))}
- :root:root:root:root .list-desk .body-boxes .case-table-rows:has(td.case-step) :is(th,td):nth-child(4){width:96px}
- :root:root:root:root .list-desk .body-boxes .case-table-rows:has(td.case-step) :is(th,td):nth-child(7){width:140px}
- :root:root:root:root .list-desk .body-boxes .case-table-rows:has(td.case-step) thead th:is(:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7)){text-align:center!important;padding-inline:4px!important}
- :root:root:root:root .list-desk .body-boxes .case-table-rows:has(td.case-step) thead th .sort-head{margin-inline:auto}
+ :root:root:root:root .list-desk .body-boxes table.case-table-rows.with-steps :is(th,td):nth-child(4){width:96px}
+ :root:root:root:root .list-desk .body-boxes table.case-table-rows.with-steps :is(th,td):nth-child(7){width:140px}
+ :root:root:root:root .list-desk .body-boxes table.case-table-rows.with-steps thead th:is(:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7)){text-align:center!important;padding-inline:4px!important}
+ :root:root:root:root .list-desk .body-boxes table.case-table-rows.with-steps thead th .sort-head{margin-inline:auto}
  :root:root:root:root .list-desk .body-boxes .register-rows td.party{min-width:230px}
  :root:root:root:root .list-desk .body-boxes .register-rows td.case-lawyer{white-space:nowrap}
 }

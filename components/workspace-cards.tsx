@@ -1,7 +1,8 @@
-// The workspace cards an account is offered when it signs in, and the rule that picks them: the chooser shows them, and
-// the employee's setup in «فريق المكتب» shows the same cards as a preview (owner, 23 November 2026: «make me see a
+// The workspaces an account is offered when it signs in, and the rule that picks them: the chooser shows them as pillars,
+// and the employee's setup in «فريق المكتب» shows them as cards (owner, 23 November 2026: «make me see a
 // visualization of workspace cards in employee setup»).
-import {ArrowUpLeft,Scale,CalendarDays,Files,Wallet,UsersRound,UserCog,FolderTree,DoorOpen} from 'lucide-react';
+import {useState} from 'react';
+import {Scale,CalendarDays,Files,Wallet,UsersRound,UserCog,FolderTree,DoorOpen} from 'lucide-react';
 import {ArchiveDrawer} from './archive-drawer-icon';
 import {canSee,effectiveView,isNewPage,VIEW_ITEMS} from '@/lib/view-map';
 import {LEGAL_SECTIONS,SECTIONS,type Permissions,type Section,isAdmin,canManageStaff,powersOf} from '@/lib/permissions';
@@ -38,14 +39,25 @@ export function toggleWorkspace(access:Permissions,id:WorkspaceId,on:boolean):Pe
 }
 
 /**
- * The cards. With `onChoose`, the chooser on signing in; with `onToggle`, every workspace for the employee's setup, his
- * own highlighted and each one given or taken by a click; with neither, a still picture.
+ * The cards of the employee's setup: with `onToggle`, every workspace, his own highlighted and each one given or taken
+ * by a click; without it, a still picture. The page shown on signing in is `WorkspacePillars` below.
  */
-export default function WorkspaceCards({ids,onChoose,chosen,onToggle}:{ids:HubId[];onChoose?:(id:HubId)=>void;chosen?:HubId[];onToggle?:(id:WorkspaceId,on:boolean)=>void}) {
- return <div className={'workspace-options'+(onChoose?'':' preview')+(onToggle?' pick':'')}>{ids.map(id=>{const Icon=icons[id],w=id==='team'?TEAM:WORKSPACES[id],on=!!chosen?.includes(id);
-  const inner=<><span className="workspace-option-top"><Icon size={onChoose?30:22}/>{onToggle&&<span className="workspace-pick-mark" aria-hidden>{on?'✓':'+'}</span>}</span><h2>{w.name}</h2><p>{w.description}</p>{onChoose&&<span className="workspace-enter">دخول مساحة العمل <ArrowUpLeft size={19}/></span>}</>;
-  if(onChoose)return <button key={id} data-tilt className={'workspace-option theme-'+id} onClick={()=>onChoose(id)} aria-label={'فتح '+w.name}>{inner}</button>;
+export default function WorkspaceCards({ids,chosen,onToggle}:{ids:HubId[];chosen?:HubId[];onToggle?:(id:WorkspaceId,on:boolean)=>void}) {
+ return <div className={'workspace-options preview'+(onToggle?' pick':'')}>{ids.map(id=>{const Icon=icons[id],w=id==='team'?TEAM:WORKSPACES[id],on=!!chosen?.includes(id);
+  const inner=<><span className="workspace-option-top"><Icon size={22}/>{onToggle&&<span className="workspace-pick-mark" aria-hidden>{on?'✓':'+'}</span>}</span><h2>{w.name}</h2><p>{w.description}</p></>;
   // «فريق المكتب» comes with the staff power in «صلاحيات الإدارة», not from a card.
   if(onToggle)return <button key={id} type="button" className={'workspace-option theme-'+id+(on?' chosen':'')} aria-pressed={on} disabled={id==='team'} title={id==='team'?'يُمنح من «صلاحيات الإدارة»':on?'اضغط لإزالتها':'اضغط لإضافتها'} aria-label={(on?'إزالة ':'إضافة ')+w.name} onClick={()=>id!=='team'&&onToggle(id,!on)}>{inner}</button>;
   return <div key={id} className={'workspace-option theme-'+id} role="listitem" aria-label={w.name}>{inner}</div>})}</div>;
+}
+
+const COUNT=['١','٢','٣','٤','٥','٦','٧','٨','٩'];
+/**
+ * The page shown on signing in (owner, 25 December 2026: «pillars is good»): full-height columns side by side, the one
+ * under the mouse or the keyboard open and filled with the theme's colour. `last` is the workspace just left, open at first.
+ */
+export function WorkspacePillars({ids,last,onChoose}:{ids:HubId[];last?:HubId|null;onChoose:(id:HubId)=>void}) {
+ const [pointed,setPointed]=useState<HubId|null>(last||null),open=pointed&&ids.includes(pointed)?pointed:ids[0];
+ return <div className="workspace-pillars">{ids.map((id,i)=>{const Icon=icons[id],w=id==='team'?TEAM:WORKSPACES[id];
+  return <button key={id} type="button" className={'workspace-option'+(id===open?' open':'')} aria-label={'فتح '+w.name} onPointerEnter={()=>setPointed(id)} onFocus={()=>setPointed(id)} onClick={()=>onChoose(id)}>
+   <span className="pillar-count" aria-hidden>{COUNT[i]}</span><Icon aria-hidden size={28} strokeWidth={1.6}/><h2>{w.name}</h2><p>{w.description}</p></button>})}</div>;
 }

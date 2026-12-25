@@ -19,6 +19,7 @@ function ready(root: HTMLElement) {
 function dropScreen() {
   const layer = document.getElementById('instant-screen');
   document.querySelectorAll('style[data-instant-style]').forEach(s => s.remove());
+  document.body.classList.remove('instant-on');
   if (!layer) return;
   layer.classList.add('leaving');
   window.setTimeout(() => layer.remove(), 160);
@@ -51,7 +52,7 @@ function saveScreen(root: HTMLElement) {
   const html = copy.innerHTML;
   if (!html || html.length > LIMIT) { localStorage.removeItem(KEY); return; }
   const attrs: Record<string, string> = {};
-  for (const a of Array.from(document.documentElement.attributes)) if (a.name.startsWith('data-') || a.name === 'class' || a.name === 'style') attrs[a.name] = a.value;
+  for (const a of Array.from(document.documentElement.attributes)) if (a.name.startsWith('data-') || a.name === 'class' || a.name === 'style') attrs[a.name] = a.name === 'class' ? a.value.replace(/\s*\bpage-locked\b/, '') : a.value;
   const styles = Array.from(document.querySelectorAll<HTMLStyleElement>('style[data-theme-styles]')).map(s => s.textContent || '');
   localStorage.setItem(KEY, JSON.stringify({ v: 1, tag: tagOf(token), hash: location.hash, build: buildOf(), at: Date.now(), attrs, styles, html }));
 }

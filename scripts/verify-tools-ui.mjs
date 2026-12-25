@@ -639,7 +639,7 @@ await motion.waitForTimeout(2200);assert.equal(await motion.locator('tr.row-reve
 await motion.evaluate(()=>document.getElementById('short-list')?.remove());
 await motion.setViewportSize({width:1280,height:900});
 await motion.mouse.wheel(0,600);await motion.waitForTimeout(1500);
-assert.equal(await motion.evaluate(()=>document.documentElement.hasAttribute('data-scrolling')),false,'Scroll-reactive lag settles after scrolling stops');
+assert.equal(await motion.evaluate(()=>!!document.querySelector('[data-scrolling]')||['--ax','--cx','--scroll-v','--scroll-progress'].some(n=>document.documentElement.style.getPropertyValue(n))),false,'The scroll marks settle, and mouse and scroll never write on the whole page');
 assert.equal(await motion.evaluate(()=>document.documentElement.dataset.motion),'full');
 // Light mode turns the heavy effects off while the app keeps working.
 await motion.evaluate(()=>{const k='mawatheeq.appearance.v1',a=JSON.parse(localStorage.getItem(k)||'{}');localStorage.setItem(k,JSON.stringify({...a,performance:'lite'}))});await motion.reload();await motion.waitForTimeout(800);

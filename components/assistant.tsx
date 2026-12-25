@@ -26,6 +26,7 @@ import {caseLaws as lawsForCase,type CaseForLaws} from '@/lib/case-laws';
 import {articleName,checkAnswer,findLaw,inArabic,lawFacts,loadLaws,shortName,type Hit,type LawAnswer,type LawBook,findByTerms,keepLaw,keptLaw,LAW_TERMS,readLawTerms} from '@/lib/law-library';
 import {saveBlob} from './shared';
 import {LawCards,LawLibrary} from './law-library';
+import {usePageLock} from '@/lib/page-lock';
 
 type Message={role:'user'|'assistant';text:string;open?:Open|null;at?:string};
 type Open={page:string;filters?:Record<string,string>};
@@ -153,6 +154,7 @@ function headline(q:string){
 export default function Assistant(){
  const slot=useAssistantSlot();
  const [open,setOpen]=useState(false),[state,setState]=useState<State|null>(null),[text,setText]=useState(''),[busy,setBusy]=useState(false),[made,setMade]=useState<{name:string;code:string}|null>(null);
+ usePageLock(open);
  const [steps,setSteps]=useState<Step[]>([]),[tiles,setTiles]=useState<{label:string;value:number|string}[]>([]);
  // The laws (owner, 22 December 2026): found on this computer from the question's own words, whether the station answers or not.
  const last=useRef<{question:string;lookup:Spec}|null>(null);
