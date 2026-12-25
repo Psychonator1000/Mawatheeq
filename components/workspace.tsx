@@ -5,7 +5,7 @@ import CopyChip from './copy-chip';
 import {normalizeSearch} from '@/lib/case-browse';
 import {LIVE_EVENT,pollEvery,startLive,userIdle} from '@/lib/live';
 import React,{useState,useEffect,useMemo,useRef,useContext,useImperativeHandle,lazy,Suspense,Activity} from 'react';
-import {ScanEye,Trash2,LayoutDashboard,Scale,Gavel,ShieldCheck,CalendarDays,ChartNoAxesCombined,Settings,Search,Plus,Download,Upload,ArrowLeft,ArrowRight,ChevronLeft,ArrowUpLeft,ArrowUp,ArrowDown,ArrowUpDown,RefreshCw,Printer,LoaderCircle,AlertCircle,Building2,CheckCheck,Save,CalendarClock,TriangleAlert,ClipboardList,CalendarCheck,FileText,MessagesSquare,Landmark,FileX,FileSearch,PauseCircle,ClipboardCheck} from 'lucide-react';
+import {ChevronDown,ScanEye,Trash2,LayoutDashboard,Scale,Gavel,ShieldCheck,CalendarDays,ChartNoAxesCombined,Settings,Search,Plus,Download,Upload,ArrowLeft,ArrowRight,ChevronLeft,ArrowUpLeft,ArrowUp,ArrowDown,ArrowUpDown,RefreshCw,Printer,LoaderCircle,AlertCircle,Building2,CheckCheck,Save,CalendarClock,TriangleAlert,ClipboardList,CalendarCheck,FileText,MessagesSquare,Landmark,FileX,FileSearch,PauseCircle,ClipboardCheck} from 'lucide-react';
 import {ArchiveDrawer} from './archive-drawer-icon';
 import {SidebarProvider,Sidebar,SidebarHeader,SidebarContent,SidebarMenu,SidebarMenuItem,SidebarMenuButton,SidebarGroup,SidebarTrigger,useSidebar} from '@/components/ui/sidebar';
 import {Table,TableHeader,TableRow,TableHead,TableBody,TableCell} from '@/components/ui/table';
@@ -87,8 +87,11 @@ const isDesk=(v:string):v is DeskPage=>DESK_PAGES.some(d=>d[0]===v);
 const DAY_CHILDREN=['work','deadlines','posting','followup'];
 const dayChild=(v:string)=>sharedBackend&&DAY_CHILDREN.includes(v);
 const NAV=[{id:'overview',label:'نظرة عامة',icon:LayoutDashboard},{id:'cases',label:'سجل الأحكام',icon:Scale},...(sharedBackend?[{id:'daily',label:'مهام اليوم والتقرير',icon:ClipboardCheck}]:[]),{id:'clients',label:'الموكلون',icon:Building2},{id:'deadlines',label:'المواعيد والمتابعة',icon:CalendarDays},{id:'analytics',label:'التحليل والإحصائيات',icon:ChartNoAxesCombined},...(sharedBackend?[{id:'verification',label:'التحقق من القضايا',icon:ShieldCheck},{id:'work',label:'المهام والجلسات',icon:CheckCheck},{id:'conflicts',label:'فحص الأطراف',icon:Search},{id:'activity',label:'نشاط الموظفين',icon:UserRoundSearch}]:[])];
+/** The side menu's folded sections, by title, remembered in this browser. */
+const NAV_CLOSED='mawatheeq.nav-closed';
+const readNavClosed=():string[]=>{try{const v=JSON.parse(localStorage.getItem(NAV_CLOSED)||'[]');return Array.isArray(v)?v:[]}catch{return []}};
 function Nav({view,go,total,errors,access,owner,mail,deletes=false}:{view:string;go:(s:string)=>void;total:number;errors:number;access:Permissions;owner:boolean;deletes?:boolean;mail:number|null}){
- const {setOpenMobile}=useSidebar(),[q,setQ]=useState(''),[active,setActive]=useState(0),box=useRef<HTMLInputElement>(null);
+ const {setOpenMobile}=useSidebar(),[closed,setClosed]=useState<string[]>(readNavClosed),[q,setQ]=useState(''),[active,setActive]=useState(0),box=useRef<HTMLInputElement>(null);
  type Item={id:string;label:string;icon:React.ElementType;count?:number;alert?:boolean};
  // Every page in two short groups, small enough to fit the screen; the box filters them and «/» puts the cursor in it.
  // Pages grouped by what they are about, so related pages sit together: the cases, the hearings and dates, the clients and
@@ -111,14 +114,20 @@ function Nav({view,go,total,errors,access,owner,mail,deletes=false}:{view:string
   {title:'بريدي وملفاتي',items:pick(['mail','paper'])},
   {title:'',items:pick(['settings'])}];
  const term=normalizeSearch(q.trim()),hits=term?groups.flatMap(g=>g.items).filter(n=>normalizeSearch(n.label).includes(term)):[];
- const open=(id:string)=>{go(id);setOpenMobile(false);setQ('')};
+ // A section folds at its heading (owner, 25 December 2026: «let's make these expandable»); all open until folded. Going to
+ // a page from the box opens its section, and a folded one still shows its alerts and that the page shown is in it.
+ const fold=(title:string,shut:boolean)=>setClosed(c=>{const next=[...c.filter(x=>x!==title),...(shut?[title]:[])];try{localStorage.setItem(NAV_CLOSED,JSON.stringify(next))}catch{/* this visit only */}return next});
+ const open=(id:string)=>{const home=groups.find(g=>g.items.some(n=>n.id===id))?.title;if(home&&closed.includes(home))fold(home,false);go(id);setOpenMobile(false);setQ('')};
+ const here=(id:string)=>view===id||(id==='daily'&&dayChild(view));
  useEffect(()=>{const key=(e:KeyboardEvent)=>{const t=e.target as HTMLElement|null;if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!t?.closest('input,textarea,select,[contenteditable=true]')&&!document.querySelector('[role=dialog]')){e.preventDefault();box.current?.focus()}};addEventListener('keydown',key);return()=>removeEventListener('keydown',key)},[]);
- const row=(n:Item,i?:number)=><SidebarMenuItem key={n.id}><SidebarMenuButton className={'nav-button'+(i===active&&term?' nav-hit':'')} isActive={view===n.id||(n.id==='daily'&&dayChild(view))} onClick={()=>open(n.id)}><n.icon/><span>{n.label}</span>{!!n.count&&<span className={'nav-count'+(n.alert?' alert':'')}>{n.count}</span>}</SidebarMenuButton></SidebarMenuItem>;
+ const row=(n:Item,i?:number)=><SidebarMenuItem key={n.id}><SidebarMenuButton className={'nav-button'+(i===active&&term?' nav-hit':'')} isActive={here(n.id)} onClick={()=>open(n.id)}><n.icon/><span>{n.label}</span>{!!n.count&&<span className={'nav-count'+(n.alert?' alert':'')}>{n.count}</span>}</SidebarMenuButton></SidebarMenuItem>;
  return <><div className="sidebar-rail" aria-hidden="true"><i/></div><SidebarHeader className="p-0"><div className="sidebar-brand"><BrandLogo/><div><div className="brand-en">MAWATHEEQ</div><div className="brand-ar">للاستشارات القانونية<br/>وأعمال المحاماة</div></div></div>
   <label className="nav-go"><Search size={14} aria-hidden/><input ref={box} value={q} onChange={e=>{setQ(e.target.value);setActive(0)}} aria-label="انتقل إلى صفحة" placeholder="انتقل إلى…" autoComplete="off"
    onKeyDown={e=>{if(e.key==='ArrowDown'){e.preventDefault();setActive(a=>Math.min(a+1,hits.length-1))}else if(e.key==='ArrowUp'){e.preventDefault();setActive(a=>Math.max(a-1,0))}else if(e.key==='Enter'&&hits[active]){e.preventDefault();open(hits[active].id);box.current?.blur()}else if(e.key==='Escape'){setQ('');box.current?.blur()}}}/><kbd>/</kbd></label></SidebarHeader>
   <SidebarContent className={term?undefined:'nav-fill'} style={term?undefined:{'--nav-n':groups.reduce((t,g)=>t+g.items.length,0),'--nav-g':groups.filter(g=>g.items.length&&g.title).length} as React.CSSProperties}>{term?<SidebarGroup className="px-3 py-0"><SidebarMenu>{hits.length?hits.map((n,i)=>row(n,i)):<p className="nav-none">لا توجد صفحة بهذا الاسم</p>}</SidebarMenu></SidebarGroup>
-   :groups.filter(g=>g.items.length).map((g,k)=><div key={k} className="nav-block">{g.title&&<div className="nav-section">{g.title}</div>}<SidebarGroup className="px-3 py-0"><SidebarMenu>{g.items.map(n=>row(n))}</SidebarMenu></SidebarGroup></div>)}</SidebarContent></>}
+   :groups.filter(g=>g.items.length).map((g,k)=>{const shut=!!g.title&&closed.includes(g.title),alerts=g.items.reduce((t,n)=>t+(n.alert&&n.count||0),0);
+    return <div key={k} className="nav-block" data-shut={shut||undefined}>{g.title&&<button type="button" className={'nav-section'+(shut&&g.items.some(n=>here(n.id))?' here':'')} aria-label={'قسم '+g.title} aria-expanded={!shut} title={shut?'فتح القسم':'طي القسم'} onClick={()=>fold(g.title,!shut)}><span>{g.title}</span>{shut&&alerts>0&&<i className="nav-count alert">{alerts}</i>}<ChevronDown size={14} aria-hidden/></button>}
+     <div className="nav-drawer" inert={shut}><SidebarGroup className="px-3 py-0"><SidebarMenu>{g.items.map(n=>row(n))}</SidebarMenu></SidebarGroup></div></div>})}</SidebarContent></>}
 /** A failed refresh tries again after 8–15 seconds, at random so open copies do not all ask at once. */
 const retryDelay=()=>8000+Math.random()*7000;
 /** Accounts without admin powers (kept stable between renders). */

@@ -63,6 +63,13 @@ const screen=async name=>page.screenshot({path:artifacts+'/'+name+'.png',fullPag
 try{
  await page.goto(base);await page.getByLabel('اسم المستخدم',{exact:true}).fill('ui_owner');await page.getByLabel('كلمة المرور',{exact:true}).fill('Synthetic-password-123');await click('فتح مساحة العمل');
  await click('فتح القضايا');await page.locator('.nav-section',{hasText:'الجلسات والمواعيد'}).waitFor();
+ // A section of the side menu folds at its heading, stays folded after a reload, and opens when the box goes to a page in it.
+ {const part=page.getByRole('button',{name:'قسم الموكلون والتقارير',exact:true}),row=page.locator('.nav-button',{hasText:'ملخص الموكلين'}),tall=()=>part.locator('xpath=following-sibling::*[1]').evaluate(e=>Math.round(e.getBoundingClientRect().height));
+  assert.equal(await part.getAttribute('aria-expanded'),'true');await screen('nav-open');await part.click();await page.waitForTimeout(450);assert.equal(await part.getAttribute('aria-expanded'),'false');assert.equal(await tall(),0,'Folded');
+  await page.getByRole('button',{name:'قسم القضايا',exact:true}).click();await page.getByRole('button',{name:'قسم الجلسات والمواعيد',exact:true}).click();await page.waitForTimeout(450);await screen('nav-folded');
+  await page.getByRole('button',{name:'قسم القضايا',exact:true}).click();await page.getByRole('button',{name:'قسم الجلسات والمواعيد',exact:true}).click();
+  await page.reload();await part.waitFor();assert.equal(await part.getAttribute('aria-expanded'),'false','Remembered');
+  await page.getByLabel('انتقل إلى صفحة').fill('ملخص');await page.keyboard.press('Enter');await page.getByRole('heading',{level:1,name:'ملخص الموكلين',exact:true}).waitFor();await row.waitFor();assert.equal(await part.getAttribute('aria-expanded'),'true');await page.waitForTimeout(450);assert.ok(await tall()>60);await nav('سجل الأحكام')}
  assert.equal(await count('سجل الأحكام','3'),'3','Cases under study stay out of the judgments register');
  // On a Friday or Saturday the hearing set for today is also flagged as a weekend date, a second error.
  {const weekend=[5,6].includes(new Date(today+'T12:00:00Z').getUTCDay()),n=weekend?'2':'1';
