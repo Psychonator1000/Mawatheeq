@@ -289,6 +289,10 @@ try{
   await box('ui_clerk').click();const card=page.locator('.org-panel');await card.getByText(/مسؤول عن شخص واحد/).waitFor();
   for(const b of ['تعديل الصلاحيات','كلمة المرور','الدور الوظيفي'])await card.getByRole('button',{name:b,exact:true}).waitFor();
   await page.waitForTimeout(400);await page.screenshot({path:artifacts+'/team-person-card.png'});
+  // Whether his team's daily reports wait for him before they reach the cases (owner, 26 December 2026): only someone with people under him has it.
+  {const confirms=card.getByRole('checkbox',{name:/يعتمد تقارير فريقه قبل تسجيلها في القضايا/});assert.equal(await confirms.isChecked(),false);await confirms.click();await page.locator('[data-sonner-toast]').getByText(/تنتظر اعتماده الآن/).waitFor();
+   await card.getByText(/ويعتمد تقاريرهم/).waitFor();assert.equal(await confirms.isChecked(),true);await page.screenshot({path:artifacts+'/team-person-confirms.png'});
+   await confirms.click();await page.locator('[data-sonner-toast]').getByText(/عند إرسالها/).waitFor();assert.equal(await confirms.isChecked(),false);}
   const up=card.getByRole('combobox').first();await up.click();await up.fill('salem');
   assert.equal(await page.getByRole('option',{name:/salem\.ui/}).count(),0,'Nobody reports to someone under them');
   await page.keyboard.press('Escape');await page.keyboard.press('Escape');await card.waitFor({state:'hidden'}).catch(()=>{});

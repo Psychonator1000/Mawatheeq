@@ -1,7 +1,7 @@
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {flushSync} from 'react-dom';
 import {titled} from '@/lib/staff-accounts';
-import {ChevronRight,ChevronLeft,Check,Save,Send,Printer,Copy,Plus,X,ArrowUpLeft,LoaderCircle,Gavel,ListChecks,CalendarClock,Hourglass,CalendarCheck,Info,UsersRound} from 'lucide-react';
+import {ChevronRight,ChevronLeft,Check,Save,Send,Printer,Copy,Plus,X,ArrowUpLeft,LoaderCircle,Gavel,ListChecks,CalendarClock,Hourglass,CalendarCheck,Info,UsersRound,Undo2} from 'lucide-react';
 import {openWorkspace} from '@/lib/open-record';
 import {toast} from 'sonner';
 import {AlertDialog,AlertDialogAction,AlertDialogCancel,AlertDialogContent,AlertDialogDescription,AlertDialogFooter,AlertDialogHeader,AlertDialogTitle} from './ui/alert-dialog';
@@ -13,13 +13,14 @@ import {type Member,type WorkItem,monthGrid,shiftMonth} from '@/lib/office';
 import {dailyRequest,officeRequest} from '@/lib/local-auth';
 import {printHtml} from '@/lib/print';
 import {LINE_EXAMPLES,duplicateLines,reportGaps,splitDone,MISSION_FILTERS,MISSION_KINDS,REPORT_PARTS,STATUS_LABELS,cleanReport,emptyReport,memberLabel,missionsFor,namesPerson,performance,periods,performanceHtml,type PersonStats,daySummary,lineText,ORDINALS,NOTES,type ReportPart,datesAhead,DATES_FILTERS,passesDates,agendaBetween,type DatesFilter,type AgendaDay,passesFilter,readReport,lineCase,ref as caseRef,type LineField,reportCount,reportText,reportsHtml,teamDay,type TeamDayRow,withDone,
- type DailyPayload,type Mission,type MissionFilter,type Person,type ReportLine,type StoredReport} from '@/lib/daily-report';
+ CONFIRM_LABELS,toBeWritten,type WaitingReport,type DailyPayload,type Mission,type MissionFilter,type Person,type ReportLine,type StoredReport} from '@/lib/daily-report';
 import {MorningCard} from './night';
 import {DateField,api} from './shared';
 import {CompactDate} from './date-picker';
 import {FilterBox,SelectList} from './filter-select';
 import {normalizeSearch} from '@/lib/case-browse';
 import type {TeamInfo} from '@/lib/team';
+import {dropReturned,goingToCases,reportsWaiting,setReportDesk,useReportDesk} from '@/lib/report-waiting';
 import {courtChoices} from '@/lib/court-names';
 import {COURTS} from '@/lib/choices';
 
@@ -32,6 +33,9 @@ type TeamList={reports:StoredReport[];expected:{userId:string;username:string;di
 type Mode='day'|'posting'|'dates'|'calendar'|'perf';
 // The quick-add buttons of «ما عملته»: each kind of work in a word or two.
 const QUICK_ADD:Record<ReportPart,string>={hearings:'جلسة حضرتها',tasks:'مهمة أنجزتها',admin:'عمل إداري في المحكمة (المطلوب متابعتها)',external:'مراجعة خارجية',other:'عمل آخر',pending:'متابعة مطلوبة'};
+/** «أُرسل 5:10 م · بانتظار الاعتماد»: where a report stands, in words and in the colour of its tag. */
+const sentText=(r:{submittedAt:string|null;confirm?:StoredReport['confirm']})=>r.submittedAt?'أُرسل '+clock(r.submittedAt)+(r.confirm?' · '+CONFIRM_LABELS[r.confirm]:''):'مسودة';
+const sentTone=(r:{submittedAt:string|null;confirm?:StoredReport['confirm']})=>r.confirm==='returned'?'red':!r.submittedAt||r.confirm==='waiting'?'amber':'green';
 const TAB_HINTS:Record<Mode,string>={day:'قائمة اليوم والتقرير عنه',posting:'كل جلسات المكتب في اليوم: سجّل ما تم فيها وحدد القادمة',dates:'مواعيد الطعن والمتابعات',calendar:'الشهر كاملاً بجلساته ومهامه',perf:'عمل كل محامٍ في الأسبوع أو الشهر'};
 const monthName=(d:string)=>new Intl.DateTimeFormat('ar-KW-u-nu-latn',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(d.slice(0,7)+'-01T12:00:00Z'));
 const WEEKDAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
@@ -102,15 +106,26 @@ export default function DayDesk(p:Props){
   // eslint-disable-next-line react-hooks/exhaustive-deps -- me follows the members list
   [p.missionsOn,self,p.ownCasesOnly,p.records,p.members]);
  const shown=missions.filter(m=>passesFilter(m,filter));
- const report=useOwnReport(p.canReport&&self,date,today,missions);
- const [list,setList]=useState<{reports:StoredReport[];expected:{userId:string;username:string;displayName:string}[]}|null>(null),[reading,setReading]=useState('');
+ const approver=scope?.approver?.name?titled(scope.approver.name):'',report=useOwnReport(p.canReport&&self,date,today,missions,approver);
+ const [list,setList]=useState<(TeamList&{waiting?:WaitingReport[]})|null>(null),[reading,setReading]=useState('');
+ // The reports waiting for this person, whatever their day: kept while another day loads, so the list does not blink.
+ const [waiting,setWaiting]=useState<WaitingReport[]>([]);
+ // Read again without emptying the page: when a report changed while it was read, and when the count heard each minute
+ // (lib/report-waiting.ts) says one came or was settled elsewhere.
+ const [again,setAgain]=useState(0),listed=useRef(''),heard=useReportDesk().waiting,behind=reviewer&&!self&&!!list&&heard!==waiting.length;
  // eslint-disable-next-line react-hooks/set-state-in-effect -- the loader resets its state before fetching
- useEffect(()=>{if(!reviewer||self){setList(null);return}let on=true;setList(null);dailyRequest<typeof list>('list',{from:date,to:date}).then(d=>{if(on)setList(d)}).catch(e=>{if(on)toast.error((e as Error).message)});return()=>{on=false}},[reviewer,self,date]);
+ useEffect(()=>{if(!reviewer||self){listed.current='';setList(null);return}let on=true;if(listed.current!==date)setList(null);listed.current=date;dailyRequest<typeof list>('list',{from:date,to:date}).then(d=>{if(!on)return;setList(d);const w=d?.waiting||[];setWaiting(w);setReportDesk({waiting:w.length})}).catch(e=>{if(on)toast.error((e as Error).message)});return()=>{on=false}},[reviewer,self,date,again,behind]);
  const go=(d:string)=>{void report.flush();setDate(d);setReading('')};
+ const readWaiting=(w:WaitingReport)=>{if(w.date!==date)go(w.date);setReading(w.userId)};
+ // Confirmed or returned: the copy here follows, the waiting list loses it, and the team is shown again.
+ const settled=(r:StoredReport&{unwritten?:number})=>{setList(l=>l&&{...l,reports:l.reports.map(x=>x.userId===r.userId&&x.date===r.date?r:x)});
+  const w=waiting.filter(x=>!(x.userId===r.userId&&x.date===r.date));setWaiting(w);setReportDesk({waiting:w.length});if(team&&!r.unwritten)setReading('')};
  const pick=(v:string)=>{void report.flush();setWho(v);setReading('')};
  const added=(part:'hearings'|'tasks',line:ReportLine)=>{if(self&&p.canReport)report.add(part,line)};
  const people=p.members.filter(m=>m.enabled&&m.id!==p.user.id&&(!teamIds||teamIds.has(m.id))).sort((a,b)=>memberLabel(a).localeCompare(memberLabel(b),'ar'));
  const colleague=!self&&!team?list?.reports.find(r=>r.userId===who&&r.date===date):undefined;
+ // The report open in front of whoever confirms it: the buttons stand where the writer's own «إرسال» does.
+ const toConfirm=[team?list?.reports.find(r=>r.userId===reading&&r.date===date):colleague].find(r=>r&&r.confirm==='waiting'&&r.userId!==p.user.id);
  // The day's list as a numbered section of the page's single column (see «DayPath»).
  const missionsTitle=team?'جلسات ومهام المكتب':self?'جلساتي ومهامي':`جلسات ${memberLabel(person==='all'?undefined:person)} ومهامه`;
  const missionsCol=p.missionsOn&&<section className="day-sec day-missions" aria-label="المهام">
@@ -143,16 +158,17 @@ export default function DayDesk(p:Props){
  const name=memberLabel(person==='all'?undefined:person);
  // The day is one column read from the top: numbered sections, and for one's own report a bar fixed at the bottom
  // with what the report holds and the buttons to save and send it.
- const sections=team?<>{reviewer&&<TeamBoard rows={board} date={date} today={today} reading={reading} onRead={setReading} onDay={id=>pick(id===p.user.id?'me':id)} printedBy={p.printedBy} canManage={p.canManageTeam}/>}{missionsCol}</>
+ const sections=team?<>{reviewer&&<TeamBoard waiting={waiting} onWaiting={readWaiting} rows={board} date={date} today={today} reading={reading} onRead={setReading} onDay={id=>pick(id===p.user.id?'me':id)} printedBy={p.printedBy} canManage={p.canManageTeam}/>}{missionsCol}</>
   :self?<>{missionsCol}{p.canReport?<ReportEditor r={report} date={date} today={today} n={p.missionsOn?'٢':'١'} others={p.missionsOn} records={p.records} first={dayCases}/>
    // Without the report section the page says so, and how to turn it on, rather than leaving the report out silently.
    :<section className="day-sec" aria-label="التقرير اليومي غير مفعّل"><div className="day-sec-head"><h2><span className="day-sec-n" aria-hidden>٢</span>ما عملته اليوم</h2></div>
     <div className="day-empty day-empty-action"><p>التقرير اليومي غير مفعّل لهذا الحساب، لذلك لا يظهر هنا ما يُكتب ويُرسل. يفعّله المسؤول من «فريق المكتب» ← «تعديل الصلاحيات» على الحساب ← الضغط على «مهام اليوم والتقرير» في المعاينة حتى يصبح «ظاهر»، ثم الحفظ. ولترحيل الجلسات وإتمام المهام يُفعَّل معه «السماح بالتعديل».</p></div></section>}</>
-  :<>{missionsCol}<section className="day-sec" aria-label="تقرير الزميل"><div className="day-sec-head"><h2><span className="day-sec-n" aria-hidden>{p.missionsOn?'٢':'١'}</span>تقرير {name}</h2>{colleague&&<span className={'tag '+(colleague.submittedAt?'green':'amber')}>{colleague.submittedAt?'أُرسل '+clock(colleague.submittedAt):'مسودة'}</span>}</div>
+  :<>{missionsCol}<section className="day-sec" aria-label="تقرير الزميل"><div className="day-sec-head"><h2><span className="day-sec-n" aria-hidden>{p.missionsOn?'٢':'١'}</span>تقرير {name}</h2>{colleague&&<span className={'tag '+sentTone(colleague)}>{sentText(colleague)}</span>}</div>
    {!list?<p role="status" className="day-empty"><LoaderCircle className="spin" size={14}/> جارٍ التحميل…</p>:colleague?<ReportReader r={colleague} printedBy={p.printedBy}/>:<p className="day-empty">لم يكتب تقريراً لهذا اليوم.</p>}</section></>;
  const dayPath=<section className={'panel day-path'+(team?' team-day':'')} aria-label={team?'يوم الفريق':self?(p.canReport?'تقريري اليومي':'يومي'):'يوم '+name}>
   <div className="day-path-body">{sections}</div>
-  {self&&p.canReport&&<ReportBar r={report} date={date} today={today} name={memberLabel(me)} printedBy={p.printedBy} to={scope?.lead?.name?titled(scope.lead.name):''}/>}</section>;
+  {self&&p.canReport&&<ReportBar r={report} date={date} today={today} name={memberLabel(me)} printedBy={p.printedBy} to={approver||(scope?.lead?.name?titled(scope.lead.name):'')}/>}
+  {!self&&toConfirm&&<ConfirmBar key={toConfirm.userId+toConfirm.date} r={toConfirm} onDone={settled} onChanged={()=>setAgain(n=>n+1)}/>}</section>;
  const mainCol=mode==='perf'?<Performance p={p} onPick={id=>{setWho(id===p.user.id?'me':id);setMode('day')}}/>:mode==='posting'?postingCol:mode==='dates'?datesCol:mode==='calendar'?calendarCol:dayPath;
  // Under the head of every view, one line that says what the view is for and what to press.
  const PURPOSE:Record<Mode,string>={
@@ -240,19 +256,27 @@ function AddTask({date,members,assignee,reviewer,onSaved}:{date:string;members:M
 }
 
 type OwnReport=ReturnType<typeof useOwnReport>;
+/** Where one's report stands with whoever confirms it. */
+type Standing=Pick<StoredReport,'confirm'|'confirmBy'|'confirmAt'|'returnNote'>;
+const standing=(r?:StoredReport|null):Standing=>({confirm:r?.confirm,confirmBy:r?.confirmBy,confirmAt:r?.confirmAt,returnNote:r?.returnNote});
 /** The signed-in person's report of `date`: loaded, kept with what was done, saved and sent. */
-function useOwnReport(on:boolean,date:string,today:string,missions:Mission[]){
- const [state,setState]=useState<{date:string;payload:DailyPayload;saved:string;revision:number;submittedAt:string|null;loading:boolean;busy:boolean;error:string}>({date,payload:emptyReport(),saved:'',revision:0,submittedAt:null,loading:on,busy:false,error:''});
+function useOwnReport(on:boolean,date:string,today:string,missions:Mission[],approver:string){
+ const [state,setState]=useState<{date:string;payload:DailyPayload;saved:string;revision:number;submittedAt:string|null;loading:boolean;busy:boolean;error:string}&Standing>({date,payload:emptyReport(),saved:'',revision:0,submittedAt:null,loading:on,busy:false,error:''});
  // After «إرسال» found lines with no result, those lines are marked until they are filled.
  const [checked,setChecked]=useState(false);
  const cur=useRef(state);useEffect(()=>{cur.current=state});
  // eslint-disable-next-line react-hooks/set-state-in-effect -- the loader resets its state before fetching
  useEffect(()=>{if(!on)return;let live=true;setState(s=>({...s,date,loading:true,error:''}));
-  dailyRequest<{report:StoredReport|null}>('mine',{date}).then(d=>{if(!live)return;const payload=readReport(d.report?.payload);setState({date,payload,saved:JSON.stringify(cleanReport(payload)),revision:d.report?.revision||0,submittedAt:d.report?.submittedAt||null,loading:false,busy:false,error:''})})
+  dailyRequest<{report:StoredReport|null}>('mine',{date}).then(d=>{if(!live)return;const payload=readReport(d.report?.payload);setState({date,payload,saved:JSON.stringify(cleanReport(payload)),revision:d.report?.revision||0,submittedAt:d.report?.submittedAt||null,loading:false,busy:false,error:'',...standing(d.report)})})
    .catch(e=>{if(live)setState(s=>({...s,loading:false,error:(e as Error).message}))});return()=>{live=false}},[on,date]);
+ // Returned while it is open here: the word on what to change shows at once, and nothing typed meanwhile is lost.
+ const back=useReportDesk().returned.includes(date),stands=state.confirm;
+ useEffect(()=>{if(!on||!back||state.loading||stands==='returned'||state.date!==date)return;let live=true;
+  dailyRequest<{report:StoredReport|null}>('mine',{date}).then(d=>{if(live)setState(s=>s.date===date?{...s,...standing(d.report)}:s)}).catch(()=>undefined);return()=>{live=false}},[on,back,stands,state.loading,state.date,date]);
+ const held=!!state.confirm;
  // What was done that day (sittings posted, tasks closed) comes into the report by itself.
  // eslint-disable-next-line react-hooks/set-state-in-effect -- lines are marked done as the missions change
- useEffect(()=>{if(on&&!state.loading&&state.date===date)setState(s=>{const next=withDone(s.payload,missions);return next===s.payload?s:{...s,payload:next}})},[on,missions,state.loading,state.date,date]);
+ useEffect(()=>{if(on&&!state.loading&&state.date===date)setState(s=>{const next=withDone(s.payload,missions,held);return next===s.payload?s:{...s,payload:next}})},[on,missions,held,state.loading,state.date,date]);
  const dirty=JSON.stringify(cleanReport(state.payload))!==state.saved;
  async function save(submit=false,payload=cur.current.payload){
   const s=cur.current;if(!on||s.loading||s.date>today)return;
@@ -262,8 +286,10 @@ function useOwnReport(on:boolean,date:string,today:string,missions:Mission[]){
    // taken unless something was typed meanwhile.
    const back=r.payload?readReport(r.payload):null,sent=JSON.stringify(cleanReport(payload));
    const marked=back?REPORT_PARTS.reduce((n,{key})=>n+back[key].filter(l=>l.logged&&l.logged!=='exists').length-cleanReport(payload)[key].filter(l=>l.logged&&l.logged!=='exists').length,0):0;
-   setState(x=>x.date!==s.date?x:{...x,busy:false,revision:r.revision,submittedAt:r.submittedAt,...(back&&JSON.stringify(cleanReport(x.payload))===sent?{payload:back,saved:JSON.stringify(cleanReport(back))}:{saved:sent})});
-   if(submit)toast.success('أُرسل التقرير'+(marked>0?` · سُجّل ${marked===1?'سطر واحد':marked===2?'سطران':marked+' أسطر'} في سجل القضايا`:''));
+   setState(x=>x.date!==s.date?x:{...x,busy:false,revision:r.revision,submittedAt:r.submittedAt,...standing(r),...(back&&JSON.stringify(cleanReport(x.payload))===sent?{payload:back,saved:JSON.stringify(cleanReport(back))}:{saved:sent})});
+   if(r.confirm!=='returned')dropReturned(s.date);
+   if(r.confirm==='waiting'&&(submit||s.confirm!=='waiting'))toast.success((submit?'أُرسل التقرير':'حُفظت التعديلات')+` · بانتظار اعتماد ${approver||'المسؤول'} قبل تسجيله في القضايا`);
+   else if(submit)toast.success('أُرسل التقرير'+(marked>0?` · سُجّل ${marked===1?'سطر واحد':marked===2?'سطران':marked+' أسطر'} في سجل القضايا`:''));
    else if(marked>0)toast.success(`سُجّل ${marked===1?'سطر واحد':marked===2?'سطران':marked+' أسطر'} في سجل القضايا`);}
   catch(e){setState(x=>({...x,busy:false}));toast.error((e as Error).message)}
  }
@@ -273,6 +299,29 @@ function useOwnReport(on:boolean,date:string,today:string,missions:Mission[]){
   save,flush:async()=>{if(cur.current.loading)return;const c=cleanReport(cur.current.payload);if(JSON.stringify(c)!==cur.current.saved&&reportCount(c))await save(false)},
   /** A line from a mission just done, saved at once so it is not lost. */
   add:(part:'hearings'|'tasks',line:ReportLine)=>{const s=cur.current;if(s.payload[part].some(l=>l.key===line.key))return;const payload={...s.payload,[part]:[...s.payload[part],line]};setState(x=>({...x,payload}));cur.current={...s,payload};void save(false,payload)}};
+}
+
+/**
+ * The bar of whoever confirms a report (owner, 26 December 2026: «she has to confirm them before going to sittings»): what
+ * will reach the cases, then «اعتماد», or «إعادة للتعديل» with a word on what to change. Until then nothing is in a case.
+ */
+function ConfirmBar({r,onDone,onChanged}:{r:StoredReport;onDone:(r:StoredReport&{unwritten?:number})=>void;onChanged:()=>void}){
+ const [note,setNote]=useState<string|null>(null),[busy,setBusy]=useState(false),payload=useMemo(()=>cleanReport(readReport(r.payload)),[r.payload]);
+ const going=goingToCases(payload.hearings.filter(l=>toBeWritten(l,'hearings')).length,payload.admin.filter(l=>toBeWritten(l,'admin')).length),who=r.displayName?titled(r.displayName):r.username;
+ const act=async(action:'confirm'|'return')=>{setBusy(true);
+  try{const done=await dailyRequest<StoredReport&{unwritten?:number}>(action,{userId:r.userId,date:r.date,revision:r.revision,...(action==='return'?{note}:{})});
+   if(action==='return')toast.success('أُعيد التقرير إلى '+who);
+   else if(done.unwritten)toast.warning('اعتُمد تقرير '+who+'، وتعذر تسجيل بعض أسطره',{description:`عدد الأسطر التي لم تُسجّل: ${done.unwritten}. هي معلّمة في التقرير، وتُسجَّل من القضية نفسها.`});
+   else toast.success('اعتُمد تقرير '+who+(going?` · سُجّل في القضايا: ${going}`:''));
+   onDone(done)}
+  // Changed or settled by someone else meanwhile: the copy shown is brought up to date with the message.
+  catch(e){toast.error((e as Error).message);onChanged()}finally{setBusy(false)}};
+ if(note!==null)return <form className="day-bar confirm-bar" aria-label="إعادة التقرير للتعديل" onSubmit={e=>{e.preventDefault();void act('return')}}>
+  <input autoFocus aria-label="ما المطلوب تعديله؟" placeholder={'ما المطلوب من '+who+' تعديله؟'} maxLength={500} value={note} onChange={e=>setNote(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();setNote(null)}}}/>
+  <div className="actions"><button type="button" className="btn" disabled={busy} onClick={()=>setNote(null)}>إلغاء</button><button className="btn primary" disabled={busy||!note.trim()}>{busy?<LoaderCircle className="spin" size={15}/>:<Undo2 size={15}/>} إعادة التقرير</button></div></form>;
+ return <div className="day-bar confirm-bar" role="group" aria-label="اعتماد التقرير"><span className="tag amber" role="status">{CONFIRM_LABELS.waiting}</span>
+  <span className="confirm-going">{going?<>يُسجَّل في القضايا بعد الاعتماد: <b>{going}</b></>:'لا أسطر فيه تُسجَّل في القضايا'}</span>
+  <div className="actions"><button type="button" className="btn" disabled={busy} onClick={()=>setNote('')}><Undo2 size={15}/> إعادة للتعديل</button><button type="button" className="btn primary" disabled={busy} onClick={()=>void act('confirm')}>{busy?<LoaderCircle className="spin" size={15}/>:<Check size={15}/>} اعتماد التقرير</button></div></div>;
 }
 
 /** «الأداء»: each person's work over a period, for the owner and the admins who read reports. A row opens that person's day. */
@@ -295,7 +344,7 @@ function Performance({p,onPick}:{p:Props;onPick:(userId:string)=>void}){
  // One person's reports over the period, one report a page, oldest first.
  const printPerson=(r:PersonStats)=>{const list=(current.reports||[]).filter(x=>x.userId===r.userId&&x.date>=from&&x.date<=to).sort((a,b)=>a.date.localeCompare(b.date));
   if(!list.length){toast.error('لا تقارير لهذا الشخص في هذه الفترة.');return}
-  if(!printHtml(reportsHtml(list.map(x=>({name:r.name,date:formatDate(x.date),payload:cleanReport(readReport(x.payload)),sent:x.submittedAt?'أُرسل '+clock(x.submittedAt):'مسودة لم تُرسل'})),p.printedBy,formatDate(today))))toast.error('تعذر فتح الطباعة.')};
+  if(!printHtml(reportsHtml(list.map(x=>({name:r.name,date:formatDate(x.date),payload:cleanReport(readReport(x.payload)),sent:x.submittedAt?sentText(x):'مسودة لم تُرسل'})),p.printedBy,formatDate(today))))toast.error('تعذر فتح الطباعة.')};
  return <section className="panel day-missions" aria-label="الأداء"><div className="day-col-head"><h2>الأداء</h2>
    <div className="work-chips day-chips" role="group" aria-label="الفترة">{options.map(([k,l])=><button key={k} className={'work-chip'+(period===k?' on':'')} aria-pressed={period===k} onClick={()=>setPeriod(k)}>{l}</button>)}<button className={'work-chip'+(custom?' on':'')} aria-pressed={custom} onClick={()=>setPeriod('custom')}>فترة مخصصة</button></div>
    {custom&&<div className="perf-range"><DateField label="من" value={customFrom} onChange={v=>v&&setCustomFrom(v)}/><DateField label="إلى" value={customTo} onChange={v=>v&&setCustomTo(v)}/></div>}
@@ -362,6 +411,7 @@ function ReportEditor({r,date,today,n,others,records,first}:{r:OwnReport;date:st
  return <section className="day-sec day-report-sec" aria-label="ما عملته">
   <div className="day-sec-head"><h2><span className="day-sec-n" aria-hidden>{n}</span>{others?'ما عملته أيضاً':'ما عملته اليوم'}</h2></div>
   {r.error?<p className="day-empty" role="alert">{r.error}</p>:future?<p className="day-empty">لا يُكتب تقرير ليوم لم يأتِ بعد.</p>:<>
+  {r.confirm==='returned'&&<div className="report-back" role="status"><Undo2 size={15} aria-hidden/><p><b>أُعيد إليك للتعديل{r.confirmBy?' من '+titled(r.confirmBy):''}:</b> {r.returnNote}</p></div>}
   <p className="report-hint">{others?'ما ترحّله وتُتمّه من القائمة يُضاف إلى تقريرك بنفسه. أضف هنا كل عمل آخر:':'أضف كل عمل قمت به اليوم:'}</p>
   <div className="part-adds" role="group" aria-label="إضافة إلى التقرير">{REPORT_PARTS.map(({key,title})=><button key={key} type="button" className="part-add" aria-label={'إضافة سطر: '+title} title={title} disabled={ro} onClick={()=>addLine(key)}><Plus size={13}/> {QUICK_ADD[key]}</button>)}
    {!showNotes&&<button type="button" className="part-add" disabled={ro} onClick={()=>setNotes(true)}><Plus size={13}/> ملاحظة أو معوق</button>}</div>
@@ -372,7 +422,7 @@ function ReportEditor({r,date,today,n,others,records,first}:{r:OwnReport;date:st
     {fields.map(([f,label])=>lineField(key,j,l,f,label))}
     {dups.has(j)&&<span className="report-dup" role="status">مكرر</span>}
     {l.logged&&<span className="report-logged" title={l.logged==='exists'?'كانت مسجّلة في القضية من قبل':'سُجّلت في سجل القضية عند الإرسال'}>{l.logged==='exists'?'مسجّلة في القضية':'سُجّلت في القضية'}</span>}
-    {!!r.submittedAt&&!r.dirty&&!l.logged&&!l.key&&!!l.caseId&&(key==='hearings'||key==='admin')&&<span className="report-logged not" title="تعذر تسجيلها في سجل القضية الآن. احفظ التقرير مرة أخرى، أو سجّلها من القضية.">لم تُسجّل في القضية</span>}
+    {!!r.submittedAt&&!r.dirty&&!l.logged&&!l.key&&!!l.caseId&&(key==='hearings'||key==='admin')&&<span className="report-logged not" title={r.confirm&&r.confirm!=='confirmed'?'تصل إلى سجل القضية والرول بعد اعتماد التقرير.':'تعذر تسجيلها في سجل القضية الآن. احفظ التقرير مرة أخرى، أو سجّلها من القضية.'}>{r.confirm&&r.confirm!=='confirmed'?'تُسجَّل بعد الاعتماد':'لم تُسجّل في القضية'}</span>}
     <button className="icon-btn" aria-label={dups.has(j)?'حذف السطر المكرر':'حذف السطر'} disabled={ro} onClick={()=>r.set(p=>({...p,[key]:p[key].filter((_,x)=>x!==j)}))}><X size={14}/></button></div>))(duplicateLines(r.payload[key]))}</div>:null)}
    {showNotes&&<label className="report-part report-notes"><b>{ORDINALS[REPORT_PARTS.length]}: {NOTES.title}</b><textarea rows={2} autoFocus={notes&&!r.payload.notes} value={r.payload.notes} disabled={ro} onChange={e=>{const notes=e.target.value;r.set(p=>({...p,notes}))}} placeholder={NOTES.hint}/></label>}
    {!reportCount(r.payload)&&!showNotes&&<p className="day-empty">لا شيء في التقرير بعد.</p>}</div></>}
@@ -387,43 +437,45 @@ function ReportEditor({r,date,today,n,others,records,first}:{r:OwnReport;date:st
 function ReportBar({r,date,today,name,printedBy,to}:{r:OwnReport;date:string;today:string;name:string;printedBy:string;to:string}){
  const [gaps,setGaps]=useState<ReturnType<typeof reportGaps>|null>(null);
  if(date>today||r.error)return null;
- const sent=!!r.submittedAt;
- const status=r.loading?'جارٍ التحميل…':r.dirty?(sent?'تعديلات لم تُحفظ بعد':'تعديلات غير محفوظة'):sent?'أُرسل '+clock(r.submittedAt!):r.revision?'مسودة محفوظة — لم تُرسل':'لم يُحفظ بعد';
+ const sent=!!r.submittedAt,returned=r.confirm==='returned';
+ const status=r.loading?'جارٍ التحميل…':r.dirty?(sent?'تعديلات لم تُحفظ بعد':'تعديلات غير محفوظة'):sent?(returned?CONFIRM_LABELS.returned:sentText(r)):r.revision?'مسودة محفوظة — لم تُرسل':'لم يُحفظ بعد';
  const full=reportCount(cleanReport(r.payload))>0;
  const copy=()=>{void navigator.clipboard?.writeText(reportText(cleanReport(r.payload),name,formatDate(date))).then(()=>toast.success('نُسخ التقرير المكتمل'),()=>toast.error('تعذر النسخ.'))};
- const print=()=>{if(!printHtml(reportsHtml([{name,date:formatDate(date),payload:cleanReport(r.payload),sent:r.submittedAt?'أُرسل '+clock(r.submittedAt):'مسودة'}],printedBy,formatDate(today))))toast.error('تعذر فتح الطباعة.')};
+ const print=()=>{if(!printHtml(reportsHtml([{name,date:formatDate(date),payload:cleanReport(r.payload),sent:sentText(r)}],printedBy,formatDate(today))))toast.error('تعذر فتح الطباعة.')};
  // Sending (or, once sent, saving the changes) first points out lines with no result and lines written twice.
  const go=(force=false)=>{const g=reportGaps(cleanReport(r.payload));if(!force&&(g.empty.length||g.repeated.length)){setGaps(g);r.setChecked(true);return}
-  setGaps(null);r.setChecked(false);void r.save(!sent)};
+  setGaps(null);r.setChecked(false);void r.save(!sent||returned)};
  const fill=()=>{const first=gaps?.empty[0]||gaps?.repeated[0];setGaps(null);if(!first)return;
   requestAnimationFrame(()=>{const line=document.querySelector<HTMLElement>(`[data-part="${first.part}"] [data-line="${first.index}"]`);if(!line)return;line.scrollIntoView({block:'center'});
    (line.querySelector<HTMLInputElement>('input.missing')||line.querySelector<HTMLInputElement>('input'))?.focus()})};
  // Once sent, the button says so, and asks to send again only what was changed (owner, 19 November 2026, a colleague:
  // «ليه ما يطلع ارسال»: a sent report showed a pale «حفظ التعديلات» and no «إرسال» at all).
- const sendLabel=sent?(r.dirty?(to?`إرسال التعديلات إلى ${to}`:'إرسال التعديلات'):(to?`أُرسل إلى ${to}`:'أُرسل التقرير')):to?`إرسال إلى ${to}`:'إرسال التقرير';
- const sendTitle=sent?`أُرسل التقرير؛ ما تعدّله يصل ${to?'إلى '+to:'لمسؤولك'} فور حفظه.`:`يُسلَّم تقرير اليوم ${to?'إلى '+to:'لمسؤولك'} ويظهر له مُرسلاً.`;
+ const sendLabel=returned?(to?`إرسال من جديد إلى ${to}`:'إرسال من جديد'):sent?(r.dirty?(to?`إرسال التعديلات إلى ${to}`:'إرسال التعديلات'):(to?`أُرسل إلى ${to}`:'أُرسل التقرير')):to?`إرسال إلى ${to}`:'إرسال التقرير';
+ const sendTitle=returned?'عدّل المطلوب ثم أرسله من جديد للاعتماد.':sent?`أُرسل التقرير؛ ما تعدّله يصل ${to?'إلى '+to:'لمسؤولك'} فور حفظه.`:`يُسلَّم تقرير اليوم ${to?'إلى '+to:'لمسؤولك'} ويظهر له مُرسلاً.`;
  const list=(items:{text:string}[])=>items.slice(0,4).map(x=>'«'+(x.text.length>40?x.text.slice(0,40)+'…':x.text)+'»').join('، ')+(items.length>4?` و${items.length-4} غيرها`:'');
  return <div className="day-bar" role="group" aria-label="التقرير">
-  <span className={'tag '+(r.dirty?'amber':sent?'green':'')} role="status">{status}</span><DaySummary payload={r.payload}/>
+  <span className={'tag '+(returned?'red':r.dirty?'amber':sent?sentTone(r):'')} role="status">{status}</span><DaySummary payload={r.payload}/>
   <div className="actions"><button className="icon-btn" aria-label="طباعة التقرير" title="طباعة" disabled={!full} onClick={print}><Printer size={15}/></button>
    <button className="icon-btn" aria-label="نسخ التقرير المكتمل" title="نسخ التقرير المكتمل" disabled={!full} onClick={copy}><Copy size={15}/></button>
    {!sent&&<button className="btn" title="يحفظ ما كتبته لتكمله لاحقاً. لا يُعدّ مُرسلاً." disabled={r.busy||r.loading||!r.dirty} onClick={()=>void r.save(false)}><Save size={15}/> حفظ مسودة</button>}
-   <button className="btn primary" title={sendTitle} disabled={r.busy||r.loading||!full||(sent&&!r.dirty)} onClick={()=>go()}>{r.busy?<LoaderCircle className="spin" size={15}/>:sent&&!r.dirty?<Check size={15}/>:<Send size={15}/>} {sendLabel}</button></div>
+   <button className="btn primary" title={sendTitle} disabled={r.busy||r.loading||!full||(sent&&!r.dirty&&!returned)} onClick={()=>go()}>{r.busy?<LoaderCircle className="spin" size={15}/>:sent&&!r.dirty&&!returned?<Check size={15}/>:<Send size={15}/>} {sendLabel}</button></div>
   <AlertDialog open={!!gaps} onOpenChange={o=>{if(!o)setGaps(null)}}><AlertDialogContent dir="rtl">
-   <AlertDialogHeader><AlertDialogTitle>قبل {sent?'الحفظ':'الإرسال'}: راجع هذه الأسطر</AlertDialogTitle>
+   <AlertDialogHeader><AlertDialogTitle>قبل {sent&&!returned?'الحفظ':'الإرسال'}: راجع هذه الأسطر</AlertDialogTitle>
     <AlertDialogDescription asChild><div className="report-gaps">
      {!!gaps?.empty.length&&<p><b>{gaps.empty.length===1?'سطر واحد بلا نتيجة':`عدد الأسطر بلا نتيجة: ${gaps.empty.length}`}</b> {list(gaps.empty)}. اكتب ماذا حدث في خانة النتيجة.</p>}
      {!!gaps?.repeated.length&&<p><b>{gaps.repeated.length===1?'سطر مكرر':`عدد الأسطر المكررة: ${gaps.repeated.length}`}</b> {list(gaps.repeated)}. احذف المكرر.</p>}
     </div></AlertDialogDescription></AlertDialogHeader>
-   <AlertDialogFooter><AlertDialogCancel onClick={fill}>أكمل التقرير</AlertDialogCancel><AlertDialogAction onClick={()=>go(true)}>{sent?'احفظ كما هو':'أرسل كما هو'}</AlertDialogAction></AlertDialogFooter>
+   <AlertDialogFooter><AlertDialogCancel onClick={fill}>أكمل التقرير</AlertDialogCancel><AlertDialogAction onClick={()=>go(true)}>{sent&&!returned?'احفظ كما هو':'أرسل كما هو'}</AlertDialogAction></AlertDialogFooter>
   </AlertDialogContent></AlertDialog></div>;
 }
 
 function ReportReader({r,printedBy}:{r:StoredReport;printedBy:string}){
  const payload=cleanReport(readReport(r.payload)),name=r.displayName?titled(r.displayName):r.username;
- const print=()=>{if(!printHtml(reportsHtml([{name,date:formatDate(r.date),payload,sent:r.submittedAt?'أُرسل '+clock(r.submittedAt):'مسودة'}],printedBy,formatDate(todayISO()))))toast.error('تعذر فتح الطباعة.')};
- return <div className="day-report-body report-read">{REPORT_PARTS.map(({key,title},n)=>payload[key].length?<div key={key} className="report-part"><div className="report-part-head"><b>{ORDINALS[n]}: {title}</b><span className="report-count">{payload[key].length}</span></div>
-  <ol>{payload[key].map((l,i)=><li key={i}>{lineText(l,key)}</li>)}</ol></div>:null)}
+ const print=()=>{if(!printHtml(reportsHtml([{name,date:formatDate(r.date),payload,sent:sentText(r)}],printedBy,formatDate(todayISO()))))toast.error('تعذر فتح الطباعة.')};
+ const mark=(l:ReportLine,key:ReportPart)=>!r.confirm?null:l.logged?<small className="read-mark">في القضية</small>:toBeWritten(l,key)?<small className="read-mark not">{r.confirm==='confirmed'?'لم تُسجّل في القضية':'تُسجَّل بعد الاعتماد'}</small>:null;
+ return <div className="day-report-body report-read">{r.confirm==='returned'&&<div className="report-back"><Undo2 size={15} aria-hidden/><p><b>أُعيد للتعديل{r.confirmBy?' من '+titled(r.confirmBy):''}:</b> {r.returnNote}</p></div>}
+  {REPORT_PARTS.map(({key,title},n)=>payload[key].length?<div key={key} className="report-part"><div className="report-part-head"><b>{ORDINALS[n]}: {title}</b><span className="report-count">{payload[key].length}</span></div>
+  <ol>{payload[key].map((l,i)=><li key={i}>{lineText(l,key)}{mark(l,key)}</li>)}</ol></div>:null)}
   {payload.notes&&<div className="report-part"><div className="report-part-head"><b>{ORDINALS[REPORT_PARTS.length]}: {NOTES.title}</b></div><p className="report-notes-text">{payload.notes}</p></div>}
   {!reportCount(payload)&&<p className="day-empty">التقرير فارغ.</p>}
   <DaySummary payload={payload}/>
@@ -460,10 +512,10 @@ function Meter({icon,label,done,all}:{icon:React.ReactNode;label:string;done:num
  * written, drafts, sent or has late work, and a search finds a name. A card opens that person's report (or their day).
  */
 type TeamFilter='all'|'none'|'draft'|'sent'|'late';
-function TeamBoard({rows,date,today,reading,onRead,onDay,printedBy,canManage}:{rows:TeamDayRow[]|null;date:string;today:string;reading:string;onRead:(id:string)=>void;onDay:(id:string)=>void;printedBy:string;canManage?:boolean}){
+function TeamBoard({waiting,onWaiting,rows,date,today,reading,onRead,onDay,printedBy,canManage}:{waiting:WaitingReport[];onWaiting:(w:WaitingReport)=>void;rows:TeamDayRow[]|null;date:string;today:string;reading:string;onRead:(id:string)=>void;onDay:(id:string)=>void;printedBy:string;canManage?:boolean}){
  const [filter,setFilter]=useState<TeamFilter>('all'),[q,setQ]=useState('');
  const sent=rows?.filter(r=>r.status==='sent')||[],open=rows?.find(r=>r.userId===reading)?.report;
- const printAll=()=>{if(!sent.length)return;if(!printHtml(reportsHtml(sent.map(r=>({name:r.name,date:formatDate(date),payload:cleanReport(readReport(r.report!.payload)),sent:'أُرسل '+clock(r.report!.submittedAt)})),printedBy,formatDate(todayISO()))))toast.error('تعذر فتح الطباعة.')};
+ const printAll=()=>{if(!sent.length)return;if(!printHtml(reportsHtml(sent.map(r=>({name:r.name,date:formatDate(date),payload:cleanReport(readReport(r.report!.payload)),sent:sentText(r.report!)})),printedBy,formatDate(todayISO()))))toast.error('تعذر فتح الطباعة.')};
  const pass=(r:TeamDayRow,f:TeamFilter)=>f==='all'||(f==='late'?r.late>0:r.status===f);
  const count=(f:TeamFilter)=>rows?.filter(r=>pass(r,f)).length||0;
  const shown=(rows||[]).filter(r=>pass(r,filter)&&(!q.trim()||normalizeSearch(r.name+' '+r.username).includes(normalizeSearch(q))));
@@ -473,6 +525,9 @@ function TeamBoard({rows,date,today,reading,onRead,onDay,printedBy,canManage}:{r
    {rows&&rows.length>0&&!open&&<div className="work-chips day-chips team-chips" role="group" aria-label="تصفية الفريق">{chips.map(([k,l])=><button key={k} type="button" className={'work-chip'+(filter===k?' on':'')+(k==='late'?' late':'')} aria-pressed={filter===k} onClick={()=>setFilter(k)}>{l}<b>{count(k)}</b></button>)}</div>}
    <div className="actions">{rows&&rows.length>8&&!open&&<input className="team-search" type="search" aria-label="بحث عن شخص في الفريق" placeholder="ابحث عن اسم…" value={q} onChange={e=>setQ(e.target.value)}/>}
     <button className="btn" disabled={!sent.length} onClick={printAll}><Printer size={15}/> طباعة المرسلة</button></div></div>
+  {!open&&waiting.length>0&&<div className="reports-waiting" role="group" aria-label="تقارير بانتظار اعتمادك"><b className="reports-waiting-head"><Hourglass size={14} aria-hidden/>{reportsWaiting(waiting.length)}<small>لا تصل جلساتها إلى القضايا والرول قبل اعتمادها.</small></b>
+   <ul>{waiting.map(w=>{const going=goingToCases(w.hearings,w.admin),near=!!w.next&&w.next<=shiftDays(today,2);return <li key={w.userId+w.date}><button type="button" onClick={()=>onWaiting(w)}><b>{w.displayName?titled(w.displayName):w.username}</b><span>{w.date===today?'تقرير اليوم':'تقرير '+formatDate(w.date)}</span><span>{going||'لا أسطر للقضايا'}</span>
+    <span className={near?'near':''}>{w.next?'أقرب جلسة '+formatDate(w.next):''}</span><i>قراءة واعتماد <ChevronLeft size={14} aria-hidden/></i></button></li>})}</ul></div>}
   {!rows?<p role="status" className="day-empty"><LoaderCircle className="spin" size={14}/> جارٍ تحميل التقارير…</p>
   :open?<><button className="btn day-back" onClick={()=>onRead('')}><ChevronRight size={15}/> كل الفريق · {open.displayName?titled(open.displayName):open.username}</button><ReportReader r={open} printedBy={printedBy}/></>
   :!rows.length?<NoReporters canManage={canManage}/>
@@ -481,7 +536,7 @@ function TeamBoard({rows,date,today,reading,onRead,onDay,printedBy,canManage}:{r
    {shown.map(r=>{const say=story(r);return <li key={r.userId} className={'team-story s-'+r.status+(r.late?' has-late':'')}>
     <button type="button" className="team-story-main" onClick={()=>r.report?onRead(r.userId):onDay(r.userId)} title={r.name+' — '+say+(r.report?'\nاقرأ التقرير':'\nافتح يومه')}>
      <span className="team-story-head"><span className="team-story-name">{r.name}</span>
-      <span className={'tag team-story-status '+(r.status==='sent'?'green':r.status==='draft'?'amber':'red')}>{STATUS_LABELS[r.status]}{r.status==='sent'&&' '+clock(r.report!.submittedAt)}</span></span>
+      <span className={'tag team-story-status '+(r.status==='sent'?sentTone(r.report!):r.status==='draft'?'amber':'red')}>{r.report?.confirm?CONFIRM_LABELS[r.report.confirm]:STATUS_LABELS[r.status]}{r.status==='sent'&&' '+clock(r.report!.confirm==='confirmed'?r.report!.confirmAt:r.report!.submittedAt)}</span></span>
      <span className="team-story-meters"><Meter icon={<Gavel size={12} aria-hidden/>} label="الجلسات" done={r.hearingsDone} all={r.hearings}/><Meter icon={<ListChecks size={12} aria-hidden/>} label="المهام" done={r.tasksDone} all={r.tasks}/>
       {r.late>0&&<span className="team-story-late" title="متأخر عليه الآن"><Hourglass size={12} aria-hidden/>متأخر <b>{r.late}</b></span>}</span>
      <span className="team-story-line">{say}</span></button>

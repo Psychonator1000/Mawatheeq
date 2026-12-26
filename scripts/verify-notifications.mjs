@@ -62,6 +62,11 @@ const workMention = withMentions.find(n => n.id === 'mention-6');
 assert.equal(workMention.workId, 'today'); assert.equal(workMention.view, 'work'); assert.equal(workMention.detail.length, 91, 'Long comments are shortened');
 assert.equal(buildNotices({ cases, stateOf, work: items, userId: 'me', today, showDeadlines: false, showWork: false, mentions: null }).length, 0);
 
+// A lead's reports to confirm, and one's own that came back (owner, 26 December 2026): the returned ones first.
+const held = buildNotices({ cases: [], stateOf, work: [], userId: 'me', today, showDeadlines: false, showWork: false, reports: { waiting: 2, returned: ['2026-10-09'] } });
+assert.deepEqual(held.map(n => [n.id, n.tone, n.view, n.title]), [['report-back-2026-10-09', 'danger', 'daily', 'أُعيد إليك تقرير 09/10/2026 للتعديل'], ['report-waiting', 'warning', 'daily', 'تقريران بانتظار اعتمادك']]);
+assert.equal(buildNotices({ cases: [], stateOf, work: [], userId: 'me', today, showDeadlines: false, showWork: false, reports: { waiting: 0, returned: [] } }).length, 0);
+
 const mine = myWork(items, 'me', today, '2026-10-18');
 assert.deepEqual(mine.overdue.map(w => w.id), ['late']);
 assert.deepEqual(mine.today.map(w => w.id), ['urgent', 'today'], 'Untimed work sorts before timed work on the same day');

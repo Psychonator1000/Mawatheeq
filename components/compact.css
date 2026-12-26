@@ -2185,6 +2185,23 @@ table.case-table-rows.with-steps :is(th,td):nth-child(8){width:10%}
 .report-line input.missing{border-color:#a32e38;box-shadow:0 0 0 2px color-mix(in srgb,#a32e38 18%,transparent)}
 .report-gaps{display:flex;flex-direction:column;gap:6px;font-size:13.5px;line-height:1.7}.report-gaps p{margin:0}
 @media(max-width:1000px){.report-cols{display:none}}
+/* A report its lead confirms before it reaches the cases (owner, 26 December 2026): what waits for him above the team, the
+   bar that confirms or returns, and the word that came back above one's own report. */
+.reports-waiting{margin:0 0 10px;border:1px solid color-mix(in srgb,#c98a1b 34%,var(--border));border-radius:12px;background:color-mix(in srgb,#c98a1b 6%,var(--card));overflow:hidden}
+.reports-waiting-head{display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;padding:8px 12px;font-size:14px}.reports-waiting-head svg{color:#946410}.reports-waiting-head small{font-weight:400;font-size:12.5px;color:var(--muted-foreground)}
+.reports-waiting ul{list-style:none;margin:0;padding:0;max-height:190px;overflow:auto;scrollbar-width:thin;display:grid;grid-template-columns:minmax(0,1fr) repeat(4,auto)}
+.reports-waiting li{display:grid;grid-template-columns:subgrid;grid-column:1/-1;border-top:1px solid color-mix(in srgb,#c98a1b 20%,var(--border))}
+.reports-waiting li button{all:unset;box-sizing:border-box;width:100%;display:grid;grid-template-columns:subgrid;grid-column:1/-1;align-items:center;gap:4px 16px;padding:7px 12px;font-size:13.5px;cursor:pointer}
+.reports-waiting li button>*{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.reports-waiting li button:hover{background:color-mix(in srgb,#c98a1b 9%,transparent)}.reports-waiting li button:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.reports-waiting li span{color:var(--muted-foreground)}.reports-waiting li .near{color:#a32e38;font-weight:600}
+.reports-waiting li i{display:inline-flex;align-items:center;gap:4px;font-style:normal;font-weight:600;color:var(--brand)}
+.confirm-going{font-size:13.5px;min-width:0}
+.confirm-bar>input{flex:1 1 260px;min-width:0;height:36px;padding:2px 12px;border:1px solid var(--border);border-radius:9px;background:var(--card);font:inherit;font-size:14px}
+.report-back{display:flex;align-items:flex-start;gap:8px;margin:0 0 10px;padding:9px 12px;border-radius:10px;background:color-mix(in srgb,#a32e38 8%,var(--card));font-size:14px;line-height:1.7}.report-back svg{flex:none;margin-top:4px;color:#a32e38}.report-back p{margin:0;overflow-wrap:anywhere}
+.read-mark{display:inline-block;margin-inline-start:8px;padding:0 7px;border-radius:999px;background:rgb(47 158 91/.14);color:#257a47;font-size:11px;line-height:17px}.read-mark.not{background:rgb(201 138 27/.18);color:#946410}
+.org-confirms{align-items:flex-start}.org-confirms small{display:block;margin-top:2px;font-weight:400;color:var(--muted-foreground);line-height:1.6}
+@container day (max-width:760px){.reports-waiting ul{max-height:none;grid-template-columns:minmax(0,1fr) auto}.reports-waiting li button>i{grid-row:1;grid-column:2}.confirm-bar .confirm-going{flex:1 1 100%}.confirm-bar>.actions .btn{flex:1}}
 /* «خط عربي» as the pattern of the coloured panels (the sidebar, featured figures): the calligraphy in white, faint,
    drifting a little toward the mouse like the other patterns. A picture, not the vector file (see motion.css). */
 :root[data-pattern=calligraphy] :is(.sec-agenda.panel,[data-sidebar=sidebar],.stat.featured,.ledger-balance,.payroll-totals>div)::before{background:#fff;

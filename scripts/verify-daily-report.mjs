@@ -1,6 +1,7 @@
 // «مهام اليوم والتقرير»: whose missions are whose, late and done states, the report filling itself, the team view.
 import assert from 'node:assert/strict';
-import { performance, periods, lineText, agendaBetween, datesAhead, passesDates, cleanReport, emptyReport, missionsFor, namesPerson, passesFilter, readReport, reportCount, reportText, reportsHtml, teamDay, teamStatus, withDone } from '../lib/daily-report.ts';
+import { performance, periods, lineText, agendaBetween, datesAhead, passesDates, cleanReport, emptyReport, missionsFor, namesPerson, passesFilter, readReport, reportCount, reportText, reportsHtml, teamDay, teamStatus, toBeWritten, withDone } from '../lib/daily-report.ts';
+import { goingToCases, reportsWaiting } from '../lib/report-waiting.ts';
 import { plainName, titled } from '../lib/staff-accounts.ts';
 import { matchLawyer } from '../lib/lawyer-match.ts';
 const today = '2026-11-09';
@@ -56,6 +57,14 @@ assert.equal(r.other[0].text, 'مراجعة');
 assert.equal(withDone(r, sara), r, 'Nothing added twice');
 r = { ...r, hearings: [] , tasks: r.tasks };
 assert.equal(withDone({ ...r, hearings: [{ key: 'h:c4:' + today, text: 'edited', result: 'x' }] }, sara).hearings.length, 1, 'A line already there (by key) is not added again');
+// A report its lead confirms, open while he does: its own line for that sitting has no mark yet and stands for it (owner,
+// 26 December 2026); anywhere else a line still unwritten does not hide a sitting that was posted.
+const ownLine = { ...emptyReport(), hearings: [{ text: '104', caseId: 'c4', result: 'حجز للحكم' }] };
+assert.equal(withDone(ownLine, sara, true).hearings.length, 1); assert.equal(withDone(ownLine, sara).hearings.length, 2);
+// What of a report goes to the cases: lines naming a case and not in it yet, never a sitting posted from the list.
+assert.deepEqual([[{ caseId: 'a' }, 'hearings'], [{ caseId: 'a' }, 'admin'], [{ caseId: 'a', logged: 'x' }, 'hearings'], [{ caseId: 'a', key: 'h:a' }, 'hearings'], [{}, 'hearings'], [{ caseId: 'a' }, 'tasks']].map(([l, part]) => toBeWritten(l, part)), [true, true, false, false, false, false]);
+assert.deepEqual([[1, 0], [2, 1], [3, 2], [11, 0], [0, 4], [0, 0]].map(([h, a]) => goingToCases(h, a)), ['جلسة واحدة', 'جلستان وعمل إداري', '3 جلسات وعملان إداريان', '11 جلسة', '4 أعمال إدارية', '']);
+assert.deepEqual([1, 2, 5, 12].map(reportsWaiting), ['تقرير واحد بانتظار اعتمادك', 'تقريران بانتظار اعتمادك', '5 تقارير بانتظار اعتمادك', '12 تقريراً بانتظار اعتمادك']);
 // Stored payloads are read safely and empty lines are dropped on saving.
 assert.deepEqual(readReport(null), emptyReport());
 assert.deepEqual(readReport({ admin: [{ text: 1, result: null }, 'x'], notes: 5 }).admin, [{ text: '1', result: '' }]);

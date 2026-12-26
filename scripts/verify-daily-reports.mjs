@@ -105,4 +105,54 @@ assert.equal((await direct("select count(*)::int n from public.mawatheeq_audit w
  assert.deepEqual([got.date,got.followup,got.nextTime,got.court],[day,'2099-02-02','10:30','خبراء العاصمة'],'The next sitting is never lost');assert.equal(got.kind,'جلسة خبراء');
  assert.ok(r.submittedAt);assert.equal(r.payload.hearings[1].logged,undefined,'An unknown case is left unmarked, the report still sent');
  assert.ok((await direct("select count(*)::int n from mawatheeq_private.case_changes where case_id=$1",[now.id]))[0].n>=1,'In the case\'s history');}
-console.log('Passed daily reports: a report-only account sees no case, the lines of a sent report that name a case reach its log once each, a lawyer starts from the hearings assigned to them, each saves and submits its own report (stale copies refused, no future days); the owner and reviewers read everyone\'s reports and who is expected to report.');
+// ── A lead who confirms the reports of the people under her (owner, 26 December 2026: «she has to confirm them before
+// going to sittings»): what is sent waits, in no case and no roll, until she confirms it; or she returns it with a word. ──
+{const lead=await member('conf_lead',{...grants(['daily','cases']),caseIds:[]}),writer=await member('conf_writer',{...grants(['daily']),caseIds:[]}),peer=await member('conf_peer',grants(['daily']));
+ const id=x=>x.member.id,put=async(n,code)=>local(owner.token,'save_case',{case:{...visible,id:n,code,revision:0,procedures:[]}}),log=async n=>(await direct("select payload from public.mawatheeq_cases where id=$1",[n]))[0].payload.procedures;
+ for(const [n,c] of [['cf-1','CF-1'],['cf-2','CF-2'],['cf-3','CF-3'],['cf-4','CF-4']])await put(n,c);
+ await daily(owner.token,'set_manager',{userId:id(writer),managerId:id(lead)});
+ const line=(n,x={})=>({text:n.toUpperCase(),caseId:n,court:'كلي / 5',result:'أُجّلت',nextDate:'2099-03-03',...x}),body=(h,admin=[])=>({hearings:h,admin,tasks:[],external:[],other:[],pending:[],notes:''}),day=n=>direct("select (((now() at time zone 'Asia/Kuwait')::date)-$1::integer)::text d",[n]).then(r=>r[0].d);
+ // Without the switch: straight into the case, and nothing said about confirming.
+ const d5=await day(5),free=await daily(writer.token,'save',{date:d5,payload:body([line('cf-4')]),revision:0,submit:true});
+ assert.equal(free.confirm,undefined);assert.equal((await log('cf-4')).length,1,'Nobody confirms: written on sending');
+ await denied(()=>daily(lead.token,'set_confirmer',{userId:id(lead),on:true}));
+ let chart=await daily(owner.token,'set_confirmer',{userId:id(lead),on:true});assert.deepEqual(chart.confirmers,[id(lead)]);
+ assert.equal((await daily(writer.token,'team')).approver.id,id(lead));assert.equal((await daily(lead.token,'team')).approver,null,'Her own reports go straight');assert.equal((await daily(peer.token,'team')).approver,null);
+ // Sent: it waits, and she hears of it whatever the day she looks at.
+ const d1=await day(1),work={caseRef:'CF-1',caseId:'cf-1',text:'إيداع مذكرة',result:'تم'};
+ let r=await daily(writer.token,'save',{date:d1,payload:body([line('cf-1')],[work]),revision:0});assert.equal(r.confirm,undefined,'A draft waits for nobody');
+ r=await daily(writer.token,'save',{date:d1,payload:body([line('cf-1')],[work]),revision:r.revision,submit:true});
+ assert.equal(r.confirm,'waiting');assert.equal((await log('cf-1')).length,0,'Nothing is in the case');assert.equal(r.payload.hearings[0].logged,undefined);
+ const seen=await daily(lead.token,'list',{from:today,to:today});assert.deepEqual(seen.waiting.map(w=>[w.username,w.date,w.hearings,w.admin,w.next]),[['conf_writer',d1,1,1,'2099-03-03']]);
+ assert.equal((await daily(lead.token,'ping',{})).waiting,1);assert.equal((await daily(owner.token,'ping',{})).waiting,0,'Only whose it is to confirm is told');assert.deepEqual((await daily(owner.token,'list',{from:today})).waiting,[]);
+ // Not by the writer, not by a colleague, not on a copy that changed meanwhile.
+ const ask=(who,action,x={})=>daily(who.token,action,{userId:id(writer),date:d1,revision:r.revision,...x});
+ for(const action of ['confirm','return']){await denied(()=>ask(writer,action,{note:'x'}));await denied(()=>ask(peer,action,{note:'x'}))}
+ await assert.rejects(()=>ask(lead,'confirm',{revision:1}),e=>e.code==='PT409'&&/تغيّر التقرير/.test(e.message));
+ // Returned with a word: the writer hears of it, and what he saves meanwhile does not send it again.
+ await assert.rejects(()=>ask(lead,'return',{note:'  '}),/المطلوب تعديله/);
+ let back=await ask(lead,'return',{note:'راجع موعد الجلسة'});assert.deepEqual([back.confirm,back.returnNote,back.confirmBy],['returned','راجع موعد الجلسة','conf_lead']);
+ assert.deepEqual((await daily(writer.token,'ping',{})).returned,[d1]);assert.equal((await daily(lead.token,'ping',{})).waiting,0);assert.equal((await daily(writer.token,'mine',{date:d1})).report.returnNote,'راجع موعد الجلسة');
+ await assert.rejects(()=>ask(lead,'return',{note:'مرة أخرى'}),/لا ينتظر/);
+ r=await daily(writer.token,'save',{date:d1,payload:body([line('cf-1',{nextDate:'2099-04-04'})],[work]),revision:r.revision});assert.equal(r.confirm,'returned');
+ r=await daily(writer.token,'save',{date:d1,payload:r.payload,revision:r.revision,submit:true});assert.deepEqual([r.confirm,r.returnNote],['waiting','']);assert.equal((await log('cf-1')).length,0);
+ // Confirmed, by a lead who opens none of these cases: written once, under the writer's name, and the copy the writer has open still saves.
+ const ok=await ask(lead,'confirm');assert.deepEqual([ok.confirm,ok.confirmBy,ok.unwritten,ok.revision],['confirmed','conf_lead',0,r.revision]);
+ let got=await log('cf-1');assert.equal(got.length,2);const s=got.find(x=>x.kind==='جلسة');assert.deepEqual([s.date,s.followup,s.recordedBy,s.source],[d1,'2099-04-04','conf_writer','التقرير اليومي']);assert.equal(ok.payload.hearings[0].logged,s.id);
+ assert.deepEqual((await daily(lead.token,'list',{from:d1})).waiting,[]);
+ r=await daily(writer.token,'save',{date:d1,payload:{...r.payload,notes:'كلمة'},revision:r.revision});assert.equal(r.confirm,'confirmed','Words that touch no case ask for nothing');assert.equal(r.payload.hearings[0].logged,s.id,'The marks are kept on an open copy');assert.ok(r.payload.admin[0].logged);
+ // A line added later waits on its own; what is already in the case stays as it is.
+ r=await daily(writer.token,'save',{date:d1,payload:{...r.payload,hearings:[...r.payload.hearings,line('cf-2')]},revision:r.revision});assert.equal(r.confirm,'waiting');assert.equal((await log('cf-2')).length,0);
+ assert.equal((await daily(lead.token,'list',{from:today})).waiting[0].hearings,1,'Only the new line is counted');await ask(lead,'confirm');assert.equal((await log('cf-2')).length,1);assert.equal((await log('cf-1')).length,2,'Never twice');
+ await ask(lead,'confirm');assert.equal((await log('cf-2')).length,1,'Confirmed again: nothing new');
+ // Someone above her, or whoever reads every report, may confirm in her place; her own reports wait for nobody.
+ const d2=await day(2);r=await daily(writer.token,'save',{date:d2,payload:body([line('cf-3')]),revision:0,submit:true});assert.equal(r.confirm,'waiting');
+ assert.equal((await daily(lead.token,'save',{date:d2,payload:body([]),revision:0,submit:true})).confirm,undefined);
+ // The switch turned off, or the writer moved, while a report waits: never left with nobody.
+ await daily(owner.token,'set_confirmer',{userId:id(lead),on:false});assert.equal((await daily(lead.token,'ping',{})).waiting,1);
+ await direct('update mawatheeq_private.accounts set enabled=false where id=$1',[id(lead)]);assert.equal((await daily(reviewer.token,'ping',{})).waiting,1,'Her account stopped');await direct('update mawatheeq_private.accounts set enabled=true where id=$1',[id(lead)]);
+ await daily(owner.token,'set_manager',{userId:id(writer)});assert.equal((await daily(lead.token,'ping',{})).waiting,0);assert.equal((await daily(reviewer.token,'ping',{})).waiting,1);
+ await daily(reviewer.token,'confirm',{userId:id(writer),date:d2,revision:r.revision});assert.equal((await log('cf-3')).length,1);
+ // A person he also answers to confirms too, when the switch is hers.
+ await daily(owner.token,'set_confirmer',{userId:id(lead),on:true});await daily(owner.token,'add_boss',{userId:id(writer),managerId:id(lead)});assert.equal((await daily(writer.token,'team')).approver.id,id(lead));}
+console.log('Passed daily reports: a lead who confirms her team\'s reports before they reach the cases (waiting, returned with a word, confirmed once), a report-only account sees no case, the lines of a sent report that name a case reach its log once each, a lawyer starts from the hearings assigned to them, each saves and submits its own report (stale copies refused, no future days); the owner and reviewers read everyone\'s reports and who is expected to report.');

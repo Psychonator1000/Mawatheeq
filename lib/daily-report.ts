@@ -184,10 +184,11 @@ export const passesFilter = (m: Mission, f: MissionFilter) => f === 'all' || (f 
  * The report with what was done added: each posted sitting and completed task once (by its key), so posting from the
  * page or from the case file both show up, and nothing written by hand is touched.
  */
-export function withDone(report: DailyPayload, missions: Mission[]): DailyPayload {
+export function withDone(report: DailyPayload, missions: Mission[], held = false): DailyPayload {
   const have = new Set([...report.hearings, ...report.tasks].map(l => l.key).filter(Boolean));
   // A sitting that reached its case from a line written here is that line, not a second one.
-  const written = new Set(report.hearings.filter(l => l.logged && l.caseId).map(l => l.caseId));
+  // `held`: a report its lead confirms may be open here while he does, its lines not marked yet; they are the same sitting.
+  const written = new Set(report.hearings.filter(l => (held || l.logged) && l.caseId).map(l => l.caseId));
   const add = (m: Mission): ReportLine => m.kind === 'hearing'
     ? { key: m.key, text: m.title, court: m.place, result: m.decision ?? m.result, next: m.next || '' }
     : { key: m.key, text: m.title, result: m.result };
@@ -197,7 +198,18 @@ export function withDone(report: DailyPayload, missions: Mission[]): DailyPayloa
   return { ...report, hearings: [...report.hearings, ...hearings], tasks: [...report.tasks, ...tasks] };
 }
 
-export type StoredReport = { userId: string; username: string; displayName: string; date: string; payload: unknown; submittedAt: string | null; updatedAt: string; revision: number };
+/**
+ * `confirm`: where a report stands with the lead who confirms his team's (owner, 26 December 2026: «she has to confirm them
+ * before going to sittings»): waiting, confirmed, or returned with a word on what to change; nothing when nobody confirms.
+ */
+export type ConfirmState = 'waiting' | 'confirmed' | 'returned';
+export type StoredReport = { userId: string; username: string; displayName: string; date: string; payload: unknown; submittedAt: string | null; updatedAt: string; revision: number;
+  confirm?: ConfirmState; confirmAt?: string | null; confirmBy?: string; returnNote?: string };
+export const CONFIRM_LABELS: Record<ConfirmState, string> = { waiting: 'بانتظار الاعتماد', confirmed: 'اعتُمد', returned: 'أُعيد للتعديل' };
+/** A report waiting for the signed-in lead: whose and which day, how many of its lines go to the cases, and the nearest next sitting among them. */
+export type WaitingReport = { userId: string; username: string; displayName: string; date: string; submittedAt: string | null; hearings: number; admin: number; next: string | null };
+/** A line that names a case and is not in its log yet (as the server picks them). */
+export const toBeWritten = (l: ReportLine, part: ReportPart) => (part === 'hearings' || part === 'admin') && !!l.caseId && !l.logged && !l.key;
 /** Who has sent, who has a draft and who has written nothing, for the team view. */
 export function teamStatus(expected: { userId: string; username: string; displayName: string }[], reports: StoredReport[], date: string) {
   const on = reports.filter(r => r.date === date), byUser = new Map(on.map(r => [r.userId, r]));

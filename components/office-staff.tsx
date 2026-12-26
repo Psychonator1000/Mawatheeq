@@ -48,7 +48,7 @@ export default function OfficeStaff({context,records,onChanged,powers,page}:{con
  const view=page??kept,desk=!!page;
  const show=(v:'tree'|'list')=>{setView(v);try{localStorage.setItem('mawatheeq.staff-view.v1',v)}catch{/* this visit only */}};
  const [chart,setChart]=useState<TeamChart>(EMPTY_CHART),[person,setPerson]=useState<Member|null>(null),[areaEdit,setAreaEdit]=useState<TeamArea|'new'|'branch'|null>(null),[treeBusy,setTreeBusy]=useState(false);
- useEffect(()=>{let on=true;dailyRequest<TeamInfo>('team').then(t=>{if(on)setChart({lines:t.lines,areas:t.areas||[],extras:t.extras||[],order:t.order||{},layout:t.layout||{},flow:t.flow||{},bosses:t.bosses||[],seen:t.seen||{},now:t.now})}).catch(()=>{});
+ useEffect(()=>{let on=true;dailyRequest<TeamInfo>('team').then(t=>{if(on)setChart({lines:t.lines,areas:t.areas||[],extras:t.extras||[],order:t.order||{},layout:t.layout||{},flow:t.flow||{},bosses:t.bosses||[],confirmers:t.confirmers,seen:t.seen||{},now:t.now})}).catch(()=>{});
   // Who is online, read again every 45 seconds while the page is in front (only that, so nothing being arranged is undone).
   const timer=setInterval(()=>{if(document.hidden)return;dailyRequest<TeamInfo>('team').then(t=>{if(on)setChart(c=>({...c,seen:t.seen||{},now:t.now}))}).catch(()=>{})},45000);
   return()=>{on=false;clearInterval(timer)}},[]);
@@ -139,6 +139,11 @@ export default function OfficeStaff({context,records,onChanged,powers,page}:{con
   try{setChart(await dailyRequest<TeamChart>(add?'add_boss':'remove_boss',{userId,managerId}));toast.success(add?`${nameOf(userId)} يتبع ${nameOf(managerId)} أيضاً الآن`:`لم يعد ${nameOf(userId)} يتبع ${nameOf(managerId)}`)}
   catch(e){toast.error((e as Error).message)}finally{setTreeBusy(false)}
  }
+ // A lead whose team's reports wait for him before their lines reach the cases (owner, 26 December 2026).
+ async function confirming(userId:string,on:boolean){setTreeBusy(true);
+  try{setChart(await dailyRequest<TeamChart>('set_confirmer',{userId,on}));toast.success(on?`تقارير فريق ${nameOf(userId)} تنتظر اعتماده الآن قبل تسجيلها في القضايا`:`تُسجَّل تقارير فريق ${nameOf(userId)} في القضايا عند إرسالها`)}
+  catch(e){toast.error((e as Error).message)}finally{setTreeBusy(false)}
+ }
  // A section a person belongs to besides their main place: a line from them to it in the tree.
  async function extra(userId:string,areaId:string,add:boolean){
   const extras=(chart.extras||[]).filter(x=>!(x.userId===userId&&x.areaId===areaId));
@@ -222,11 +227,11 @@ export default function OfficeStaff({context,records,onChanged,powers,page}:{con
  const actionsOf=(m:Member)=><>{m.role==='owner'&&isOwner&&<div className="actions"><button className="btn" disabled={busy} onClick={()=>open(m,'rename')}>تغيير الاسم</button>{m.id===context.user.id&&account&&<button className="btn" disabled={busy} onClick={account.onChangePassword}>تغيير كلمة مروري</button>}</div>}{m.role==='editor'&&blocked(m)&&<small className="muted">{blocked(m)}</small>}{m.role==='editor'&&!blocked(m)&&<div className="actions">{m.enabled&&<button className="btn" disabled={busy} onClick={()=>void switchTo(m)} title="افتح التطبيق كما يراه هذا الموظف، دون كلمة مروره">الدخول بحسابه</button>}<button className="btn" disabled={busy} onClick={()=>open(m,'role')}>الدور الوظيفي</button><button className="btn" disabled={busy} onClick={()=>open(m)}>تعديل الصلاحيات</button><button className="btn" disabled={busy} onClick={()=>open(m,'rename')}>تغيير الاسم</button><button className="btn" disabled={busy} onClick={()=>open(m,'password')}>كلمة المرور</button><button className="btn" disabled={busy} onClick={()=>setDevicesOf(m)} title="جهازه الرئيسي في المكتب وأجهزته الأخرى">الأجهزة</button><button className="btn" disabled={busy} onClick={()=>void toggle(m)}>{m.enabled?'إيقاف الحساب':'إعادة تفعيل'}</button></div>}</>;
  // His options beside the tree (a column of its own, so nothing of the tree is hidden under it).
  const personPanel=person?(()=>{const m=context.members.find(x=>x.id===person.id)||person,key='u:'+m.id,under=peopleBelow(parent,key),inside=nodesBelow(parent,key),up=parent.get(key);
-  const mine=(chart.extras||[]).filter(x=>x.userId===m.id),ws=workspacesFor(parent,chart,m.id),bosses=(chart.bosses||[]).filter(x=>x.userId===m.id);
+  const mine=(chart.extras||[]).filter(x=>x.userId===m.id),ws=workspacesFor(parent,chart,m.id),bosses=(chart.bosses||[]).filter(x=>x.userId===m.id),confirms=!!chart.confirmers?.includes(m.id);
   // A panel beside the tree rather than a window over it, so the lines to the sections he is also in stay in sight.
   return <aside className="org-panel" role="dialog" aria-label={'خيارات '+(m.displayName||m.username)}>
   <div className="org-panel-head"><div><b>{m.displayName||m.username}</b> <code dir="ltr">{m.username}</code>
-   <p className="subtitle">{(up?(up.startsWith('u:')?`يتبع ${labelOf(up)}`:`في ${labelOf(up)}`):'لم يوضع في الهيكل بعد')+(under.size?` · مسؤول عن ${peopleCount(under.size)} ويرى تقاريرهم وأداءهم`:'')}{m.enabled?'':' · الحساب موقوف'}</p>{chart.seen&&<p className={'org-presence'+(isOnline(chart,m.id)?' on':'')}>{isOnline(chart,m.id)?'متصل الآن':chart.seen[m.id]?'آخر ظهور: '+officeTime(chart.seen[m.id]):'لم يظهر بعد'}{presence[m.id]&&<PresenceChip p={presence[m.id]}/>}</p>}</div>
+   <p className="subtitle">{(up?(up.startsWith('u:')?`يتبع ${labelOf(up)}`:`في ${labelOf(up)}`):'لم يوضع في الهيكل بعد')+(under.size?` · مسؤول عن ${peopleCount(under.size)} ويرى تقاريرهم وأداءهم`:'')+(confirms?' ويعتمد تقاريرهم':'')}{m.enabled?'':' · الحساب موقوف'}</p>{chart.seen&&<p className={'org-presence'+(isOnline(chart,m.id)?' on':'')}>{isOnline(chart,m.id)?'متصل الآن':chart.seen[m.id]?'آخر ظهور: '+officeTime(chart.seen[m.id]):'لم يظهر بعد'}{presence[m.id]&&<PresenceChip p={presence[m.id]}/>}</p>}</div>
    <button type="button" className="icon-btn" aria-label="إغلاق" onClick={()=>setPerson(null)}><X size={16}/></button></div>
   <div className="staff-person-body"><div className="person-access">{accessOf(m)}{ws.length>0&&<small>مساحات أقسامه: <b>{wsLabel(ws).replace(/ فقط$/,'')}</b></small>}</div>
    <div className="person-actions">{actionsOf(m)}</div>
@@ -235,6 +240,7 @@ export default function OfficeStaff({context,records,onChanged,powers,page}:{con
    <div className="field"><span>يتبع أيضاً</span>
     {bosses.length?<div className="org-extras">{bosses.map(x=><span key={x.managerId} className="org-extra-chip boss">{nameOf(x.managerId)}<button type="button" aria-label={'لم يعد يتبع '+nameOf(x.managerId)} disabled={treeBusy} onClick={()=>void boss(m.id,x.managerId,false)}><X size={13}/></button></span>)}</div>:<small className="muted">لا أحد. يظهر كل مسؤول آخر بخط منه إليه ينتهي بدائرة.</small>}
     <FilterBox label="يتبع شخصاً آخر أيضاً" placeholder="يتبع شخصاً آخر أيضاً…" value="" options={context.members.filter(x=>x.role!=='owner'&&x.id!==m.id&&x.enabled&&!under.has(x.id)&&up!=='u:'+x.id&&!bosses.some(b=>b.managerId===x.id)&&x.permissions?.accountKind!=='client').map(x=>({value:x.id,label:x.displayName||x.username,hint:x.username}))} onChange={v=>{if(v)void boss(m.id,v,true)}}/></div>
+   {(under.size>0||confirms)&&chart.confirmers&&<label className="checkbox-line org-confirms"><input type="checkbox" checked={confirms} disabled={treeBusy} onChange={e=>void confirming(m.id,e.target.checked)}/><span>يعتمد تقارير فريقه قبل تسجيلها في القضايا<small>ما يرسلونه ينتظر اعتماده، ثم تصل جلساته وأعماله إلى القضايا والرول.</small></span></label>}
    {(under.size>0)&&<div className="field"><span>اتجاه فريقه في الهيكل</span><FlowPicker value={chart.flow?.[key]||'down'} onChange={d=>void setFlow(key,d)}/></div>}
    {chart.layout?.[key]&&<button type="button" className="btn" onClick={()=>void placeBoxes({[key]:null})} title="يعود تحت رئيسه في الهيكل حيث يُرتَّب تلقائياً">إعادته لمكانه التلقائي</button>}
    {strays(key).length>0&&<button type="button" className="btn" onClick={()=>gather(key)} title="من نُقل منهم إلى مكان خاص يعود إلى الإطار المشترك تحته">جمع فريقه في إطار واحد ({strays(key).length})</button>}

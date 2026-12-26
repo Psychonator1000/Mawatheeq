@@ -176,6 +176,7 @@
  & .day-controls{order:3;margin-inline-start:auto;display:flex;align-items:center;gap:8px}
  & .day-controls>.day-nav{display:flex;align-items:center;gap:0;height:36px;padding:0 2px;border-radius:9px;background:var(--dk-tint)}
  & .day-nav .icon-btn{width:32px;height:32px}
+ & .day-nav .day-back{align-self:center;height:32px;min-height:0;margin:0;padding:0 10px;border:0;background:none;box-shadow:none;color:var(--brand);font-size:13.5px}
  & .day-nav .field{width:auto;height:34px;display:flex;align-items:center}
  & .day-nav :is(.date-picker-control,.date-picker-button){height:34px;min-height:0;padding:0 4px;border:0;background:none;box-shadow:none;font-size:14px;font-weight:500;color:var(--dk-ink)}
  & .day-nav .date-picker-control>.icon-btn{display:none}
@@ -194,7 +195,7 @@
  & .day-path .day-sec+.day-sec{border-color:var(--dk-line);border-style:solid}
  & :is(.day-sec-head,.day-col-head){margin:0;padding:12px 0 8px;border:0;background:var(--dk-page)}
  & .day-col-head{padding-inline:var(--pad)}
- & :is(.day-sec-head,.day-col-head) h2{font-size:16px;line-height:1.5;font-weight:700;color:var(--brand)}
+ & :is(.day-sec-head,.day-col-head) h2{margin-inline-end:14px;font-size:16px;line-height:1.5;font-weight:700;color:var(--brand)}
  & .day-sec-n{display:none}
  & .day-chips{padding:0;margin-inline:-11px 0}
  & .day-sec-head:has(>.day-add)>.day-chips{order:3;flex:1 0 100%}
@@ -219,6 +220,11 @@
  & .mission .btn.primary:hover:not(:disabled){border-color:var(--brand)}
  & .day-summary{border-radius:9px;background:var(--dk-tint)}
  & .day-bar{padding:8px var(--pad);border-top:1px solid var(--dk-line);background:var(--dk-page)}
+ & .reports-waiting{border:0;border-block:1px solid var(--dk-line);border-radius:0;background:none}
+ & .reports-waiting-head{padding:10px 0;font-size:14.5px}& .reports-waiting-head small{color:var(--dk-soft)}
+ & .reports-waiting li{border-color:var(--dk-line)}
+ & .reports-waiting li button{min-height:44px;padding:6px 0}& .reports-waiting li button:hover{background:color-mix(in srgb,var(--dk-tint) 60%,var(--dk-page))}
+ & .reports-waiting li span{color:var(--dk-soft)}& .reports-waiting li .near{color:var(--dk-late)}
  & .day-cal{gap:0;padding:0;border-top:1px solid var(--dk-line)}
  & .day-cal-cell{border:0;border-bottom:1px solid var(--dk-line);border-inline-start:1px solid var(--dk-line);border-radius:0;background:none;padding:6px 9px}
  & .day-cal-cell:hover{background:color-mix(in srgb,var(--dk-tint) 60%,var(--dk-page))}

@@ -244,6 +244,9 @@ try{
  // The views of the page: all the day's sittings, the dates ahead, the month — and a day of the month opens that day.
  await page.getByRole('tab',{name:'ترحيل الجلسات'}).click();await page.getByRole('region',{name:'ترحيل الجلسات'}).locator('.mission',{hasText:'DESK-DUE'}).waitFor();
  await page.getByRole('tab',{name:'المواعيد'}).click();await page.getByRole('region',{name:'المواعيد'}).waitFor();
+ // Late in a month its last days lie under the messages. They wait while the mouse is over them, and go once it has left,
+ // even when one of them went away under it (they stayed for good: components/ui/sonner.tsx).
+ await page.mouse.move(700,20);await page.locator('[data-sonner-toast]').first().waitFor({state:'detached'});
  await page.getByRole('tab',{name:'التقويم'}).click();await page.locator('.day-cal-cell.today').click();await page.getByRole('tab',{name:'اليوم',selected:true}).waitFor();await mission('DESK-DUE').waitFor();
  // «الأداء»: one row a person; the owner's sent report counts, the reporter's draft does not; a row opens that person's day.
  await page.getByRole('tab',{name:'الأداء'}).click();const perf=page.locator('.perf-table tbody tr:visible',{hasText:'ui_reporter'});await perf.waitFor();
@@ -256,6 +259,41 @@ await page.getByRole('button',{name:'فترة مخصصة'}).click();await page.l
 assert.equal(await page.getByRole('tab',{name:'الأداء',selected:true}).count(),1,'Printing a person\'s reports stays on the performance view');
 await perf.click();await page.getByRole('tab',{name:'اليوم',selected:true}).waitFor();await page.getByRole('region',{name:'تقرير الزميل'}).getByText('وزارة العدل — شهادة').waitFor();
  await page.setViewportSize({width:390,height:844});await screen('posting-mobile');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true,'No horizontal page scroll on phones');
+ // A lead who confirms her team's reports before they reach the cases (owner, 26 December 2026): what waits stands above
+ // the team and on the menu; she returns it with a word, the writer sends it again, and only «اعتماد» writes the sitting.
+ {const ids=(await rpc('mawatheeq_office_request',[login.token,'context','{}'])).members,idOf=u=>ids.find(m=>m.username===u).id,later=day(9),past=day(-1);
+  // Switched on by the owner from her box in «فريق المكتب», as it first opens.
+  {const ctx=await context.browser().newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'}),o=await ctx.newPage();await configurePage(o);await o.goto(base);await o.getByLabel('اسم المستخدم',{exact:true}).fill('ui_owner');await o.getByLabel('كلمة المرور',{exact:true}).fill('Synthetic-password-123');
+   await o.getByRole('button',{name:'فتح مساحة العمل',exact:true}).click();await o.getByRole('button',{name:/^فتح فريق المكتب/}).first().click();await o.locator('.org-canvas [data-person="ui_head"]').first().click();
+   await o.locator('.org-confirms').getByRole('checkbox').click();await o.locator('.org-panel').getByText(/ويعتمد تقاريرهم/).waitFor();await o.locator('.org-confirms').scrollIntoViewIfNeeded();await o.waitForTimeout(300);await o.screenshot({path:artifacts+'/confirm-switch.png'});await ctx.close();}
+  const writer=await rpc('mawatheeq_local_login',['ui_scoped','Synthetic-password-123']),line={text:'DESK-MISSED',caseId:'desk-missed',court:'تجاري / 3',result:'أُجّلت للاطلاع',nextDate:later};
+  await rpc('mawatheeq_daily_request',[writer.token,'save',JSON.stringify({date:past,revision:0,submit:true,payload:{hearings:[line],admin:[],tasks:[],external:[],other:[{text:'اتصال بالموكل',result:'تم'}],pending:[],notes:''}})]);
+  const held=async()=>(await caseOf('desk-missed')).procedures.filter(p=>p.source==='التقرير اليومي'&&p.date===past).length;assert.equal(await held(),0,'Sent, and in no case yet');
+  const enter=async(user,seen)=>{const ctx=await context.browser().newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'}),q=await ctx.newPage();await configurePage(q);await q.goto(base);
+   await q.getByLabel('اسم المستخدم',{exact:true}).fill(user);await q.getByLabel('كلمة المرور',{exact:true}).fill('Synthetic-password-123');await q.getByRole('button',{name:'فتح مساحة العمل',exact:true}).click();
+   const open=q.getByRole('button',{name:'فتح القضايا',exact:true});await q.locator('.access-scope').or(open).first().waitFor();if(await open.count())await open.click();await q.locator('.access-scope').waitFor();await q.evaluate(()=>{location.hash='daily'});await q.locator(seen).first().waitFor();return {q,ctx}};
+  const lead=await enter('ui_head','.reports-waiting'),q=lead.q,shot=(p,name)=>p.screenshot({path:artifacts+'/'+name+'.png'}),box=q.locator('.reports-waiting'),toast=(p,text)=>p.locator('[data-sonner-toast]').getByText(text).first().waitFor();
+  await box.getByText('تقرير واحد بانتظار اعتمادك').waitFor();assert.match(await box.locator('li').innerText(),/ui_scoped[^]*جلسة واحدة[^]*أقرب جلسة/);
+  await q.locator('.nav-button',{hasText:'مهام اليوم والتقرير'}).locator('.nav-count.alert',{hasText:'1'}).waitFor();await shot(q,'confirm-waiting');
+  await box.locator('li button').click();const bar=q.locator('.confirm-bar');await bar.getByText('جلسة واحدة').waitFor();await q.locator('.read-mark.not',{hasText:'تُسجَّل بعد الاعتماد'}).waitFor();await shot(q,'confirm-read');
+  {const b=await q.evaluate(()=>[document.querySelector('.confirm-bar').getBoundingClientRect().bottom,innerHeight]);assert.ok(b[0]<=b[1],'The buttons sit on screen')}
+  await bar.getByRole('button',{name:'إعادة للتعديل'}).click();assert.ok(await bar.getByRole('button',{name:'إعادة التقرير'}).isDisabled(),'Not without a word');await bar.getByLabel('ما المطلوب تعديله؟').fill('راجع موعد الجلسة القادمة');await shot(q,'confirm-return');
+  await bar.getByRole('button',{name:'إعادة التقرير'}).click();await toast(q,/أُعيد التقرير إلى/);await box.waitFor({state:'detached'});await q.locator('.team-story',{hasText:'ui_scoped'}).getByText('أُعيد للتعديل').waitFor();assert.equal(await held(),0);
+  // The writer: told in the menu, the word above his report, and «إرسال من جديد».
+  const own=await enter('ui_scoped','.day-bar'),w=own.q;await w.locator('.nav-button',{hasText:'مهام اليوم والتقرير'}).locator('.nav-count.alert',{hasText:'1'}).waitFor();
+  await w.getByRole('button',{name:'اليوم السابق',exact:true}).click();await w.locator('.report-back').getByText('راجع موعد الجلسة القادمة').waitFor();await shot(w,'confirm-returned');
+  await w.getByRole('button',{name:'إرسال من جديد إلى أ/ مسؤول تجريبي'}).click();await toast(w,/بانتظار اعتماد أ\/ مسؤول تجريبي/);await w.locator('.day-bar').getByText(/بانتظار الاعتماد/).waitFor();assert.equal(await w.locator('.report-back').count(),0);
+  await w.locator('.report-logged.not',{hasText:'تُسجَّل بعد الاعتماد'}).waitFor();await w.locator('.nav-button',{hasText:'مهام اليوم والتقرير'}).locator('.nav-count').waitFor({state:'detached'});await shot(w,'confirm-sent-again');assert.equal(await held(),0);
+  // Confirmed: in the case at once, once, and the list above the team is gone.
+  await q.getByRole('button',{name:'اليوم التالي',exact:true}).click();await box.locator('li button').click();
+  // Changed while she reads it: not confirmed unread, and the new words come in by themselves.
+  {const now=(await rpc('mawatheeq_daily_request',[writer.token,'mine',JSON.stringify({date:past})])).report;await rpc('mawatheeq_daily_request',[writer.token,'save',JSON.stringify({date:past,revision:now.revision,payload:{...now.payload,notes:'أُضيفت بعد الفتح'}})]);
+   await bar.getByRole('button',{name:'اعتماد التقرير'}).click();await toast(q,/تغيّر التقرير منذ فتحته/);await q.locator('.report-notes-text',{hasText:'أُضيفت بعد الفتح'}).waitFor();assert.equal(await held(),0);}
+  await bar.getByRole('button',{name:'اعتماد التقرير'}).click();await toast(q,/اعتُمد تقرير/);await box.waitFor({state:'detached'});
+  assert.equal(await held(),1);const s=(await caseOf('desk-missed')).procedures.at(-1);assert.deepEqual([s.date,s.followup],[past,later]);
+  await q.locator('.team-story',{hasText:'ui_scoped'}).getByText(/اعتُمد/).waitFor();await q.locator('.nav-button',{hasText:'مهام اليوم والتقرير'}).locator('.nav-count').waitFor({state:'detached'});await shot(q,'confirm-done');
+  await q.locator('.team-story',{hasText:'ui_scoped'}).locator('.team-story-main').click();await q.locator('.read-mark',{hasText:'في القضية'}).waitFor();assert.equal(await q.locator('.confirm-bar').count(),0);
+  await rpc('mawatheeq_daily_request',[login.token,'set_confirmer',JSON.stringify({userId:idOf('ui_head'),on:false})]);await lead.ctx.close();await own.ctx.close();}
  assert.deepEqual(errors,[],'No page errors');
  console.log('Passed cases desk: posting a sitting, posting errors, stayed cases, roll, contracts, a consultation and filing a case under study.');
 }finally{await browser.close();await db.close()}

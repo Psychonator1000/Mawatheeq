@@ -1,3 +1,4 @@
+import { setReportDesk, type ReportDesk } from '@/lib/report-waiting';
 import { stopAppearanceSync, syncAppearance } from '@/lib/appearance-sync';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Fingerprint, RefreshCw } from 'lucide-react';
@@ -66,12 +67,12 @@ export default function SharedApp() {
     let last = '';
     const ping = (force = false) => { const away = document.hidden || userIdle(); const now = String(away);
       // A change between at work and away is said at once; otherwise once a minute.
-      if (!force && now === last) return; last = now; void dailyRequest('ping', { away }).catch(() => undefined); };
+      if (!force && now === last) return; last = now; void dailyRequest<Partial<ReportDesk>>('ping', { away }).then(setReportDesk, () => undefined); };
     ping(true);
     const timer = window.setInterval(() => ping(true), 60000), check = window.setInterval(() => ping(), 15000);
     const change = () => ping();
     document.addEventListener('visibilitychange', change); addEventListener('focus', change);
-    return () => { window.clearInterval(timer); window.clearInterval(check); document.removeEventListener('visibilitychange', change); removeEventListener('focus', change); };
+    return () => { setReportDesk(null); window.clearInterval(timer); window.clearInterval(check); document.removeEventListener('visibilitychange', change); removeEventListener('focus', change); };
   }, [userId]);
   // The look of the app kept with the account (lib/appearance-sync.ts); not while the owner works inside a staff account.
   useEffect(() => {

@@ -122,7 +122,9 @@ try{
   const o=await roots.orders.getDirectoryHandle('شركة اختبار',{create:true});await put(o,'order-1.pdf');const d=await roots.daily.getDirectoryHandle('20-12-2026',{create:true});await put(d,'DOC001.pdf')},`(${makeRoots})`);
  await page.getByRole('button',{name:/^حساب /}).click();await page.getByRole('button',{name:'تغيير مساحة العمل',exact:true}).click();await page.getByRole('button',{name:'فتح الملفات',exact:true}).click();await section('الوارد').click();await away();await heading('الوارد');
  const files=page.locator('.dk-files'),lists=await box(page.locator('.dk-lh'));
- for(const name of ['المسح اليومي','ملفات القضايا','أوامر الأداء','استكشاف','الوارد']){await section(name).click();await away();await heading(name);assert.deepEqual(await box(page.locator('.dk-lh')),lists,'«'+name+'» keeps the shape of the page')}
+ for(const name of ['المسح اليومي','ملفات القضايا','أوامر الأداء','استكشاف','الوارد']){await section(name).click();await away();await heading(name);
+  // The list is drawn anew when the day's scans have just been put in order: measured once it stands.
+  for(let i=0;i<30&&JSON.stringify(await box(page.locator('.dk-lh')))!==JSON.stringify(lists);i++)await page.waitForTimeout(100);assert.deepEqual(await box(page.locator('.dk-lh')),lists,'«'+name+'» keeps the shape of the page')}
  await page.getByRole('list',{name:'ملفات الوارد'}).getByRole('button',{name:/scan-2/}).click();await page.locator('iframe.file-preview').waitFor();await page.getByLabel('اسم المستند',{exact:true}).fill('حكم أول درجة');await page.getByLabel('كود القضية',{exact:true}).selectOption('D-3');await shot('files-inbox');
  await page.getByRole('button',{name:'حفظ في ملف القضية'}).click();await page.getByText('حُفظ في ملف القضية D-3.').waitFor();await page.getByRole('list',{name:'ملفات الوارد'}).getByRole('button',{name:/scan-2/}).waitFor({state:'detached'});
  await section('ملفات القضايا').click();await away();await page.getByLabel('بحث في ملفات القضايا').fill('حكم أول');await page.getByRole('button',{name:'مجلد D-3',exact:true}).click();await page.getByRole('list',{name:'ملفات D-3'}).getByText('حكم أول درجة D-3.pdf').waitFor();

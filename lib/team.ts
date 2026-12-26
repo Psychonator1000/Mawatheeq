@@ -14,7 +14,7 @@ export type TeamExtra = { userId: string; areaId: string };
 export type TeamBoss = { userId: string; managerId: string };
 /** `layout`: boxes put by hand on the board; `flow`: heads whose branch grows to the left or right. */
 export type TeamChart = { lines: TeamLine[]; areas: TeamArea[]; extras?: TeamExtra[]; order?: Record<string, number>;
-  layout?: Record<string, [number, number]>; flow?: Record<string, 'left' | 'right'>; bosses?: TeamBoss[];
+  layout?: Record<string, [number, number]>; flow?: Record<string, 'left' | 'right'>; bosses?: TeamBoss[]; /** The leads who confirm their team's daily reports. */ confirmers?: string[];
   /** When each person's app last said it was open (the owner and admins only), and the server's time to compare with. */
   seen?: Record<string, string>; now?: string;
   /** Those whose app is open but who are away: the app in the background, or untouched for ten minutes. */
@@ -25,7 +25,7 @@ export const isOnline = (chart: TeamChart, userId: string) => { const t = chart.
 export const isAway = (chart: TeamChart, userId: string) => isOnline(chart, userId) && !!chart.away?.[userId];
 /** What an account oversees (`below`, at any depth), and the whole chart for whoever may change it or reads every report. */
 /** `lead`: the nearest person above, whom the account's report goes to (`name` empty when he has no display name). */
-export type TeamInfo = TeamChart & { all: boolean; leads: boolean; canManage: boolean; below: string[]; lead?: { id: string; name: string } | null };
+export type TeamInfo = TeamChart & { all: boolean; leads: boolean; canManage: boolean; below: string[]; lead?: { id: string; name: string } | null; /** Who confirms this person's reports before they reach the cases, if anyone. */ approver?: { id: string; name: string } | null };
 export const EMPTY_CHART: TeamChart = { lines: [], areas: [], extras: [] };
 
 /** Each node's parent ('u:…' or 'a:…'); a node missing from the map sits at the top. */
