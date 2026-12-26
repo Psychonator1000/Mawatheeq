@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import {createRequire} from 'node:module';
 import {PGlite} from '@electric-sql/pglite';
 import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto';
+import {VIEW_TEMPLATES} from '../lib/view-map.ts';
 const require=createRequire(import.meta.url);
 const {chromium}=require(require.resolve('playwright',{paths:[process.env.PLAYWRIGHT_MODULES_PATH||process.cwd()]}));
 const artifacts=(process.env.OFFICE_TEST_ARTIFACTS||'/tmp/mawatheeq-office-ui')+'/desk';fs.mkdirSync(artifacts,{recursive:true});
@@ -192,6 +193,18 @@ try{
   await r.getByRole('button',{name:'فتح القضايا',exact:true}).click();await r.locator('.dk-table tbody tr').first().waitFor();assert.equal(await r.getByRole('button',{name:'إضافة قضية',exact:true}).count(),0);
   await r.getByRole('button',{name:'فتح القضية D-1',exact:true}).click();await r.locator('.dk-pane').getByRole('tab',{name:/^الجلسات/}).click();await r.locator('.dk-pane').getByText('تأجيل للإعلان').first().waitFor();assert.equal(await r.getByRole('button',{name:'تسجيل جلسة',exact:true}).count(),0);await r.screenshot({path:artifacts+'/reader-case.png'});
   await r.getByRole('button',{name:/^حساب /}).click();await r.getByRole('button',{name:'تغيير مساحة العمل',exact:true}).click();await r.getByRole('button',{name:'فتح الملفات',exact:true}).click();await r.getByText('حسابك للقراءة فقط في هذه المساحة.').waitFor();await r.screenshot({path:artifacts+'/reader-files.png'});await own.close();}
+ // ── A client's account: its own cases to read, and none of the office's buttons, not even for a moment on its first sign-in ──
+ {await db.exec('reset role');const clientId=(await db.query("insert into mawatheeq_private.accounts(username,password_hash,must_change_password) values ('ui_client',extensions.crypt($1,extensions.gen_salt('bf',4)),false) returning id",['Synthetic-password-123'])).rows[0].id;await db.query("insert into public.mawatheeq_members(user_id,role) values($1,'editor') on conflict do nothing",[clientId]);await db.exec('set role anon');
+  const entity=(await caseOf('d-1')).clientEntityId;assert.ok(entity,'the case has its client file');
+  await rpc('mawatheeq_office_request',[login.token,'set_member_access',JSON.stringify({id:clientId,revision:0,permissions:{sections:['overview','cases'],caseScope:'selected',caseIds:[],canEdit:false,canExport:false,accountKind:'client',clientEntityIds:[entity],view:VIEW_TEMPLATES.find(v=>v.id==='client').view}})]);
+  const own=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});await wire(own);const asked=[];
+  await own.route('https://office-fixture.supabase.co/**',async route=>{const name=new URL(route.request().url()).pathname.split('/').pop(),body=route.request().postData()||'';if(/paper|chat|mail|assistant|department/.test(name))asked.push(name);if(body.includes('"access"'))await new Promise(done=>setTimeout(done,900));await route.fallback()});
+  await own.addInitScript(()=>{window.__office=[];new MutationObserver(()=>{for(const b of document.querySelectorAll('.chat-trigger,.prep-trigger,.handover-trigger,.paper-trigger,.assistant-btn,.mail-trigger'))if(!window.__office.includes(b.title||b.className))window.__office.push(b.title||b.className)}).observe(document,{childList:true,subtree:true})});
+  const c=await own.newPage();c.setDefaultTimeout(15000);c.on('pageerror',e=>errors.push('client: '+e.message));
+  await c.goto('http://127.0.0.1:4175/Mawatheeq/');await c.getByLabel('اسم المستخدم',{exact:true}).fill('ui_client');await c.getByLabel('كلمة المرور',{exact:true}).fill('Synthetic-password-123');await c.getByRole('button',{name:'فتح مساحة العمل',exact:true}).click();
+  const cases=c.getByRole('button',{name:'فتح القضايا',exact:true}),row=c.getByRole('button',{name:'فتح القضية D-1',exact:true});await cases.or(row).first().waitFor();if(await cases.count())await cases.click();
+  await row.click();await c.locator('.dk-pane').getByRole('tab',{name:/^الجلسات/}).waitFor();await c.waitForTimeout(1500);await c.screenshot({path:artifacts+'/client-case.png'});
+  assert.deepEqual(await c.evaluate(()=>window.__office),[],'No button of the office for a client');assert.equal(await c.locator('.dk-pane').getByRole('tab',{name:/تحضير|المستندات|النقاش/}).count(),0);assert.deepEqual(asked,[],'Nothing of the office is asked for either');await own.close();}
  // ── A long list keeps its pages in every workspace, the «…» between them included, and nothing on a page is out of sight ──
  await db.exec(`reset role;insert into public.mawatheeq_cases(id,payload,revision,archived) select 'long-'||i,jsonb_build_object('code','L-'||i,'autoNumber',(270000000+i)::text,'client','موكل قائمة طويلة '||i,'opponent','خصم '||i,'type','حكم أول درجة','date','2026-01-01','procedures','[]'::jsonb,'revision',0),1,false from generate_series(1,460) i;set role anon`);
  await page.reload();await page.getByRole('button',{name:/^حساب /}).click();await page.getByRole('button',{name:'تغيير مساحة العمل',exact:true}).click();await page.getByRole('button',{name:'فتح القضايا',exact:true}).click();

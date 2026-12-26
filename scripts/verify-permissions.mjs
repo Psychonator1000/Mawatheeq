@@ -344,6 +344,12 @@ assert.deepEqual((await office(admin.token,'account_history',{id:editor.user.id}
  await assert.rejects(()=>local(cl.token,'save_case',{case:{...seen,opponent:'changed'}}),'A client account cannot save');
  for(const fn of ['mawatheeq_comment_request','mawatheeq_chat_request','mawatheeq_mail_request','mawatheeq_department_request','mawatheeq_case_file_request'])
   await assert.rejects(()=>rpc(fn,[cl.token,'list',JSON.stringify({})]),/حساب الموكل/,fn+' refuses a client account');
+ // The office's papers and the handover of work too: no draft, no name of the staff, and nothing written (owner, 26 December 2026).
+ const paperOf=(token,action,data={})=>rpc('mawatheeq_paper_request',[token,action,JSON.stringify(data)]);
+ const draft=await paperOf(admin.token,'save',{paper:{kind:'memo',caseId:'allowed-case',title:'office draft',fields:{}}});
+ for(const [action,data] of [['settings',{}],['list',{caseId:'allowed-case'}],['get',{id:draft.id}],['first_sitting',{caseId:'allowed-case'}],['inbox',{}],['handovers',{}],['save',{paper:{kind:'note',caseId:'allowed-case',fields:{}}}],['delete',{id:draft.id}]])
+  await assert.rejects(()=>paperOf(cl.token,action,data),/حساب الموكل/,'The papers refuse a client account: '+action);
+ assert.equal((await paperOf(admin.token,'list',{caseId:'allowed-case'})).papers.length,1,'The office has them as before');await paperOf(admin.token,'delete',{id:draft.id});
  // A new case of the same client file joins the account's cases; moved to another client, it leaves.
  await local(admin.token,'save_case',{case:{...cur.payload,id:'client-new-case',code:'9901',autoNumber:'990000001',revision:0}});
  assert.ok((await local(cl.token,'access')).caseIds.includes('client-new-case'),'A new case of the client file is visible');

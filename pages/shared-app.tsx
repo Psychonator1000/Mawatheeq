@@ -1,5 +1,5 @@
 import { stopAppearanceSync, syncAppearance } from '@/lib/appearance-sync';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Fingerprint, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import WorkspaceHub from '@/components/workspace-hub';
@@ -38,6 +38,10 @@ export default function SharedApp() {
   // A returning account opens straight away from the last visit; the session is confirmed in the background.
   const look = useLook();
   const [user, setUser] = useState<LocalUser | null>(cachedUser);
+  const [known, setKnown] = useState<{ id: string; access: Permissions } | null>(null);
+  // The rights as they arrive; the same as those kept from the last visit, nothing is drawn again.
+  const learn = useCallback((id: string, value: Permissions) => { const kept = JSON.stringify(cachedAccess()), now = JSON.stringify(value);
+    setKnown(old => (old?.id === id ? JSON.stringify(old.access) : kept) === now ? old : { id, access: value }); }, []);
   const [ready, setReady] = useState(() => !!user);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -164,14 +168,17 @@ export default function SharedApp() {
 
   const passwordRequired = !!user?.mustChangePassword;
   const passwordForm = user && (passwordRequired || changingPassword);
+  // The buttons at the foot of the bar follow the account's own rights: from its last visit at once, and on a first
+  // sign-in only once they have come, so an account never sees for a moment what it may not open.
+  const rights = user ? known?.id === user.id ? known.access : cachedAccess() : null, staff = !!rights && rights.accountKind !== 'client';
   if (ready && user && !passwordForm) return <AccountContext.Provider value={{ username: user.username, busy, onChangePassword: () => { setChangingPassword(true); setMessage(''); setError(''); }, onLogout: () => void logout() }}>
     <Suspense fallback={null}><MotionLayer /></Suspense>
-    <DeskDress.Provider value={look==='desk'}><Suspense fallback={null}>{!toolOff(cachedAccess(),'chat')&&<Chat userId={user.id} />}{canSee(effectiveView(cachedAccess()||{}),'page:paper')&&<PaperFiles userId={user.id} />}{cachedAccess()?.accountKind!=='client'&&<PapersInbox userId={user.id} />}<Tickets userId={user.id} />{cachedAccess()?.accountKind!=='client'&&<Assistant />}</Suspense></DeskDress.Provider>
+    <DeskDress.Provider value={look==='desk'}><Suspense fallback={null}>{staff&&!toolOff(rights,'chat')&&<Chat userId={user.id} />}{rights&&canSee(effectiveView(rights),'page:paper')&&<PaperFiles userId={user.id} />}{staff&&<PapersInbox userId={user.id} />}<Tickets userId={user.id} />{staff&&<Assistant />}</Suspense></DeskDress.Provider>
     <ConnectionStatus />
     <DeviceBanner />
     {user.role !== 'owner' && isSwitchedSession() && <div className="switch-banner" role="status"><span>أنت الآن داخل حساب <b dir="ltr">{user.username}</b> بصلاحياته فقط.</span><button className="btn" disabled={busy} onClick={() => { setBusy(true); backToStaffList(); void returnToOwner().finally(() => setBusy(false)); }}>العودة إلى حسابي</button></div>}
-    <DeskDress.Provider value={look==='desk'}>{cachedAccess()?.accountKind!=='client'&&<AnnouncementStrip key={'ann-'+user.id} />}</DeskDress.Provider>
-    <AuthorizedWorkspace key={user.id} owner={user.role==='owner'} />
+    <DeskDress.Provider value={look==='desk'}>{staff&&<AnnouncementStrip key={'ann-'+user.id} />}</DeskDress.Provider>
+    <AuthorizedWorkspace key={user.id} id={user.id} owner={user.role==='owner'} onAccess={learn} />
     {error && <div className="auth-message error" role="alert">{error}</div>}
   </AccountContext.Provider>;
 
@@ -218,9 +225,9 @@ function offerPasskey() {
   }, () => undefined);
 }
 
-function AuthorizedWorkspace({owner}:{owner:boolean}) {
+function AuthorizedWorkspace({id,owner,onAccess}:{id:string;owner:boolean;onAccess:(id:string,value:Permissions)=>void}) {
   const [access,setAccess]=useState<Permissions|null>(cachedAccess),[error,setError]=useState('');
-  useEffect(()=>{let active=true;localRequest<Permissions>('access').then(value=>{if(active){rememberAccess(value);setAccess(old=>old&&JSON.stringify(old)===JSON.stringify(value)?old:value)}}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[]);
+  useEffect(()=>{let active=true;localRequest<Permissions>('access').then(value=>{if(active){onAccess(id,value);rememberAccess(value);setAccess(old=>old&&JSON.stringify(old)===JSON.stringify(value)?old:value)}}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[id,onAccess]);
   if(!access)return <main className="auth-page"><section className="auth-card"><h1>مواثيق</h1>{error?<><p role="alert">{error}</p><button className="btn" onClick={()=>location.reload()}>إعادة المحاولة</button></>:<p role="status">جارٍ تحميل صلاحياتك…</p>}</section></main>;
   return <WorkspaceHub access={access} owner={owner}/>;
 }

@@ -165,7 +165,7 @@ export const VIEW_TEMPLATES: { id: string; label: string; hint: string; view: Vi
 export const DEFAULT_TEMPLATE: Record<AccountKind, string> = { staff: 'all', lawyer: 'all', counsel: 'all', client: 'client' };
 
 /** Parts a client account never has, whatever its view map says: the server refuses them to client accounts. */
-const CLIENT_NEVER = ['tab:summary', 'page:look', 'ws:reception', 'tab:files', 'tab:discussion', 'tab:verification', 'tab:finance', 'tab:collections', 'page:paper', 'page:mail', 'ws:secretary', 'ws:collections', 'ws:accounting', 'ws:hr', 'ws:archive'];
+const CLIENT_NEVER = ['ws:chat', 'ws:mail', 'tab:summary', 'page:look', 'ws:reception', 'tab:files', 'tab:discussion', 'tab:verification', 'tab:finance', 'tab:collections', 'page:paper', 'page:mail', 'ws:secretary', 'ws:collections', 'ws:accounting', 'ws:hr', 'ws:archive'];
 /** The view map the app applies: the account's own, plus what its kind never sees. */
 /** Whether mail or chat is switched off for this account (the owner, with no view map, always has both). */
 export const toolOff = (access: { view?: ViewSettings; accountKind?: AccountKind } | null | undefined, tool: 'mail' | 'chat') => !!access && effectiveView(access)['ws:' + tool] === 'hide';

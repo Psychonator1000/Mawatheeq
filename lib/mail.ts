@@ -87,12 +87,12 @@ export function useMailAvailable() {
   const [ok, setOk] = useState(rememberedAvailable);
   // Mail switched off for this account in its permissions: no icon, tab or page (the server refuses it too).
   const off = toolOff(cachedAccess(), 'mail');
-  useEffect(() => { let live = true; void mailAvailable().then(v => {
+  useEffect(() => { if (off) return; let live = true; void mailAvailable().then(v => {
     // A passing network error keeps what this device last knew; only a server without mail hides the icon.
     if (!v && !notInstalled) return;
     try { if (v) localStorage.setItem(availableKey, '1'); else localStorage.removeItem(availableKey); } catch { /* this visit only */ }
     if (live) setOk(v);
-  }); return () => { live = false; }; }, []);
+  }); return () => { live = false; }; }, [off]);
   return ok && !off;
 }
 
