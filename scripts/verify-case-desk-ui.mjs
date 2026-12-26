@@ -262,6 +262,8 @@ await perf.click();await page.getByRole('tab',{name:'اليوم',selected:true})
  // A lead who confirms her team's reports before they reach the cases (owner, 26 December 2026): what waits stands above
  // the team and on the menu; she returns it with a word, the writer sends it again, and only «اعتماد» writes the sitting.
  {const ids=(await rpc('mawatheeq_office_request',[login.token,'context','{}'])).members,idOf=u=>ids.find(m=>m.username===u).id,later=day(9),past=day(-1);
+  await rpc('mawatheeq_local_request',[login.token,'save_case',JSON.stringify({case:{...(await caseOf('desk-due')),id:'desk-direct',code:'DESK-DIRECT',autoNumber:'',caseNumber:'',revision:0,procedures:[{id:'dd',date:day(-7),kind:'جلسة',venue:'المحكمة',court:'المحكمة الكلية - تجاري / 3',decision:'تأجيل للإعلان',text:'تأجيل للإعلان',followup:today,recordedBy:'ui_owner'}]}})]);
+  for(const u of ['ui_scoped','ui_head'])await rpc('mawatheeq_office_request',[login.token,'set_member_access',JSON.stringify({id:idOf(u),revision:1,permissions:{sections:['daily','cases'],caseScope:'selected',caseIds:['desk-due','desk-direct'],canEdit:true,canExport:false}})]);
   // Switched on by the owner from her box in «فريق المكتب», as it first opens.
   {const ctx=await context.browser().newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'}),o=await ctx.newPage();await configurePage(o);await o.goto(base);await o.getByLabel('اسم المستخدم',{exact:true}).fill('ui_owner');await o.getByLabel('كلمة المرور',{exact:true}).fill('Synthetic-password-123');
    await o.getByRole('button',{name:'فتح مساحة العمل',exact:true}).click();await o.getByRole('button',{name:/^فتح فريق المكتب/}).first().click();await o.locator('.org-canvas [data-person="ui_head"]').first().click();
@@ -293,6 +295,24 @@ await perf.click();await page.getByRole('tab',{name:'اليوم',selected:true})
   assert.equal(await held(),1);const s=(await caseOf('desk-missed')).procedures.at(-1);assert.deepEqual([s.date,s.followup],[past,later]);
   await q.locator('.team-story',{hasText:'ui_scoped'}).getByText(/اعتُمد/).waitFor();await q.locator('.nav-button',{hasText:'مهام اليوم والتقرير'}).locator('.nav-count').waitFor({state:'detached'});await shot(q,'confirm-done');
   await q.locator('.team-story',{hasText:'ui_scoped'}).locator('.team-story-main').click();await q.locator('.read-mark',{hasText:'في القضية'}).waitFor();assert.equal(await q.locator('.confirm-bar').count(),0);
+  // A sitting posted straight into its case waits for her as well: said so to the writer, in no case until she confirms.
+  {const log=async()=>(await caseOf('desk-direct')).procedures,row=w.locator('.mission',{hasText:'DESK-DIRECT'}),mine=w.locator('.held-mine li'),line=q.locator('.waiting-sitting'),
+    again=async()=>{await q.getByRole('button',{name:'اليوم السابق',exact:true}).click();await q.getByRole('button',{name:'اليوم التالي',exact:true}).click()};
+   await w.getByRole('button',{name:'اليوم التالي',exact:true}).click();await row.getByRole('button',{name:'ترحيل',exact:true}).click();await w.getByLabel('قرار جلسة DESK-DIRECT').selectOption('شطب الدعوى');await row.getByRole('button',{name:/حفظ في القضية/}).click();
+   await toast(w,/أُرسلت الجلسة للاعتماد إلى أ\/ مسؤول تجريبي/);await row.getByText('بانتظار الاعتماد',{exact:true}).waitFor();await mine.getByText(/تنتظر اعتماد أ\/ مسؤول تجريبي/).waitFor();await shot(w,'sitting-sent');assert.equal((await log()).length,1,'Not in the case');
+   // She reads the decision on its own line, and returns it with a word.
+   await again();await box.getByText('جلسة واحدة بانتظار اعتمادك').waitFor();await line.getByText(/شطب الدعوى/).waitFor();await shot(q,'sitting-waiting');
+   await line.getByRole('button',{name:'إعادة',exact:true}).click();assert.ok(await line.getByRole('button',{name:'إعادة الجلسة'}).isDisabled(),'Not without a word');await line.getByLabel('ما المطلوب تعديله؟').fill('أُجّلت ولم تُشطب');await shot(q,'sitting-return');await line.getByRole('button',{name:'إعادة الجلسة'}).click();
+   await toast(q,/أُعيدت الجلسة إلى/);await line.waitFor({state:'detached'});
+   // Told so when the app next asks; entered again from the case itself, where the one that came back stands above the list.
+   await w.reload();await w.locator('.held-mine li.returned').getByText(/أُجّلت ولم تُشطب/).waitFor();await shot(w,'sitting-returned');
+   await row.locator('.mission-main').click();const win=w.locator('.case-window,.dk-pane').first();await win.getByRole('tab',{name:/^الجلسات/}).click();await win.locator('.held-mine li.returned').waitFor();await shot(w,'sitting-in-case');
+   const add=win.getByRole('button',{name:'تسجيل جلسة',exact:true});if(await add.count())await add.first().click();
+   await win.getByRole('combobox',{name:'قرار الجلسة'}).selectOption('تأجيل للاطلاع والرد');await win.getByRole('button',{name:/^موعد الجلسة التالية/}).click();await w.locator('.date-popover').getByRole('button',{name:'اليوم',exact:true}).click();await win.getByRole('button',{name:'تسجيل الجلسة',exact:true}).click();
+   await toast(w,/أُرسلت الجلسة للاعتماد/);await win.locator('.held-mine li.waiting').waitFor();assert.equal(await win.locator('.held-mine li').count(),1,'It takes the place of the first');assert.equal((await log()).length,1);await shot(w,'sitting-in-case-waiting');
+   // Confirmed from its line: in the case as it was entered, under the writer's name.
+   await again();await line.getByText(/تأجيل للاطلاع/).waitFor();await line.getByRole('button',{name:'اعتماد',exact:true}).click();await toast(q,/اعتُمدت الجلسة وسُجّلت في القضية/);await line.waitFor({state:'detached'});
+   const got=(await log()).at(-1);assert.deepEqual([(await log()).length,got.date,got.decision,got.followup,got.recordedBy],[2,today,'تأجيل للاطلاع والرد',today,'ui_scoped']);}
   await rpc('mawatheeq_daily_request',[login.token,'set_confirmer',JSON.stringify({userId:idOf('ui_head'),on:false})]);await lead.ctx.close();await own.ctx.close();}
  assert.deepEqual(errors,[],'No page errors');
  console.log('Passed cases desk: posting a sitting, posting errors, stayed cases, roll, contracts, a consultation and filing a case under study.');

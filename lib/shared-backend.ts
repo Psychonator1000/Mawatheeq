@@ -1,3 +1,4 @@
+import { addHeld, type HeldSitting } from './report-waiting';
 import { loadBackend } from './supabase-client';
 import { localRequest, fileRequest, clientRequest } from './local-auth';
 import { DEFAULT_RULES, type CaseRecord, type Rules } from './domain';
@@ -144,7 +145,10 @@ export async function sharedRequest(path: string, init?: RequestInit): Promise<u
   }
   if (path === '/api/cases' && method === 'POST') {
     const body = JSON.parse(String(init?.body));
-    return { case: await localRequest('save_case', { case: await withFullHistory(body.case) }) };
+    // Sittings that wait for whoever confirms this person's reports come beside the case, never in it.
+    const { heldSittings: held = [], ...saved } = await localRequest<{ heldSittings?: HeldSitting[] }>('save_case', { case: await withFullHistory(body.case) });
+    addHeld(held);
+    return { case: saved, held };
   }
   if (path === '/api/cases' && method === 'PUT') {
     const body = JSON.parse(String(init?.body));

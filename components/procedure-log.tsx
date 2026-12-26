@@ -1,4 +1,5 @@
 'use client';
+import type {Saved} from './held-sittings';
 import {useState} from 'react';
 import {Pencil,Trash2,Check,X} from 'lucide-react';
 import {formatDate,ADMIN_STATUSES,type Procedure} from '@/lib/domain';
@@ -14,7 +15,7 @@ const TONE:Record<string,string>={'منجز':'green','مؤجل':'amber','غير 
  * remove an entry; the change is saved in the case at once. Sessions are changed from the «الجلسات» tab, where
  * removing one also cancels the hearing it scheduled.
  */
-export default function ProcedureLog({procedures,canManage,canStatus=false,busy,lawyers,onUpdate}:{procedures:Procedure[];canManage:boolean;canStatus?:boolean;busy:boolean;lawyers:string[];onUpdate:(id:string,p:Procedure|null)=>Promise<boolean>}){
+export default function ProcedureLog({procedures,canManage,canStatus=false,busy,lawyers,onUpdate}:{procedures:Procedure[];canManage:boolean;canStatus?:boolean;busy:boolean;lawyers:string[];onUpdate:(id:string,p:Procedure|null)=>Promise<Saved>}){
  const [editing,setEditing]=useState<Procedure|null>(null);
  async function save(){if(!editing||!editing.text.trim())return;if(await onUpdate(editing.id,{...editing,text:editing.text.trim()}))setEditing(null)}
  async function remove(p:Procedure){if(window.confirm(`حذف هذا العمل من السجل نهائياً؟\n\n${formatDate(p.date)} — ${p.text}`))await onUpdate(p.id,null)}

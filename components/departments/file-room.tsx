@@ -29,6 +29,7 @@ import type {BridgeState} from '@/lib/file-bridge';
 import {DayBars,PulseStrip,PulseTile} from '../pulse';
 import {FilterBox} from '../filter-select';
 import PdfFrame from './pdf-frame';
+import {heldWords,type HeldSitting} from '@/lib/report-waiting';
 import {FilesDesk,FilesFrame,FileRows,FileView,FolderPane,ListRow,useFilesDesk} from '../desk/files';
 import Pop from '../desk/pop';
 import {usePhone} from '@/lib/use-look';
@@ -517,7 +518,7 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready,onHold}:{store:Stor
   const row=await fullCase(kase.id),c={...row.payload,id:row.id,revision:row.revision,archived:row.archived} as CaseRecord,procs=c.procedures||[];
   if(procs.some(p=>isSession(p)&&p.date===recDate))throw new Error(`للقضية ${typed} جلسة مسجلة بتاريخ ${formatDate(recDate)}؛ عدّلها من ملف القضية أو ألغِ «تسجيل القرار».`);
   const last=lastSitting(c),proc=sessionProcedure({date:recDate,venue:'المحكمة',court:String(last?.court||c.court||''),decision:recDecision,details:recDetails,nextDate:recNeedsNext?recNext:'',nextTime:'',recordedBy:cachedUser()?.username||''});
-  await api('/api/cases',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({case:{...c,procedures:[...procs,proc]}})});
+  const d=await api('/api/cases',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({case:{...c,procedures:[...procs,proc]}})}) as {held?:HeldSitting[]};return d.held?.[0];
  }
  function start(f:FileItem|null){namingRef.current=f;setNaming(f);setCopyChoice(null);setRec(false);setRecDecision('');setRecNext('');setRecDetails('');setRecDate(f?hintOf(f)?.session||day:'');if(!f)return;
   const p=proposal(f);setTitle(p.title);setCode(p.code);
@@ -551,10 +552,11 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready,onHold}:{store:Stor
   }
   setBusy(true);
   // The decision first: when it cannot be recorded, nothing else is done, so the scan stays to try again.
-  if(recording)try{await recordSession()}catch(e){toast.error('لم يُسجل القرار: '+(e as Error).message);setBusy(false);return}
+  let waits:HeldSitting|undefined;
+  if(recording)try{waits=await recordSession();if(waits)toast.info(heldWords(waits),{duration:9000})}catch(e){toast.error('لم يُسجل القرار: '+(e as Error).message);setBusy(false);return}
   // A note whose decision is recorded now is the office's «نوتة حضور + قرار جلسة».
   try{const r=await keepTo(x,recording?title.replace(/^نوتة حضور جلسة/,'نوتة حضور + قرار جلسة'):title,typed,kept);
-   let note=recording?` · سُجل قرار الجلسة في ${typed}`:'';
+   let note=!recording?'':waits?` · قرار الجلسة في ${typed} ينتظر الاعتماد`:` · سُجل قرار الجلسة في ${typed}`;
    if(willCopy)try{await toCase(r.copy,typed);note+=` · ونُسخ إلى مجلد ${folderOf(typed)}`}catch(e){toast.error(`حُفظ الاسم، لكن تعذر نسخه إلى مجلد ${folderOf(typed)}: `+(e as Error).message)}
    setKept(r.have);setLast(r.copy.name+note);start(nextAfter(x.name,files,[x.name]))}
   catch(e){toast.error('تعذر حفظ الاسم: '+(e as Error).message)}finally{setBusy(false)}}

@@ -13,6 +13,8 @@ import {officeRequest} from '@/lib/local-auth';
 import type {WorkItem} from '@/lib/office';
 import {Field,DateField,Choice} from './shared';
 import Needs from './needs';
+import {useReportDesk} from '@/lib/report-waiting';
+import {HeldMine,type Saved} from './held-sittings';
 
 /** Sessions of the current court level, newest first. */
 export function SessionTable({sessions,onEdit,onDelete,editingId}:{sessions:Procedure[];onEdit?:(p:Procedure)=>void;onDelete?:(p:Procedure)=>void;editingId?:string}){
@@ -27,13 +29,13 @@ export function SessionTable({sessions,onEdit,onDelete,editingId}:{sessions:Proc
  * Record what happened at a session. The session is saved in the case at once; an adjournment or reserved
  * judgment also schedules the next session in «المهام والجلسات», and the hearing held that day is closed with the decision.
  */
-export default function CaseSessions({form,courts,c,canEdit,canSchedule,canManage=false,busy,username,assigneeId,work,onRecord,onUpdate,onDone,onJudgment,onCourt,onFirst}:{/** The entry form shown only when asked for, over the list (the new page). */form?:{open:boolean;set:(open:boolean)=>void};/** The case's first sitting was entered: its papers are made. */onFirst?:(date:string,p:Procedure)=>Promise<void>;onCourt?:(court:string)=>void;courts?:string[];onDone:()=>void;c:CaseRecord;canEdit:boolean;canSchedule:boolean;canManage?:boolean;busy:boolean;username:string;assigneeId:string;work:WorkItem[];onRecord:(p:Procedure)=>Promise<boolean>;onUpdate?:(id:string,p:Procedure|null)=>Promise<boolean>;onJudgment:(date:string)=>void}){
+export default function CaseSessions({form,courts,c,canEdit,canSchedule,canManage=false,busy,username,assigneeId,work,onRecord,onUpdate,onDone,onJudgment,onCourt,onFirst}:{/** The entry form shown only when asked for, over the list (the new page). */form?:{open:boolean;set:(open:boolean)=>void};/** The case's first sitting was entered: its papers are made. */onFirst?:(date:string,p:Procedure)=>Promise<void>;onCourt?:(court:string)=>void;courts?:string[];onDone:()=>void;c:CaseRecord;canEdit:boolean;canSchedule:boolean;canManage?:boolean;busy:boolean;username:string;assigneeId:string;work:WorkItem[];onRecord:(p:Procedure)=>Promise<Saved>;onUpdate?:(id:string,p:Procedure|null)=>Promise<Saved>;onJudgment:(date:string)=>void}){
  const level=LEVEL_TITLE[currentLevel(c)],sessions=(c.procedures||[]).filter(isSession);
  const last=[...sessions].sort((a,b)=>b.date.localeCompare(a.date))[0];
  const blank=():SessionInput=>({date:last?.followup&&last.followup<=todayISO()?last.followup:todayISO(),venue:(last?nextVenue({date:'',venue:(last.venue as Venue)||'المحكمة',court:'',decision:last.decision||'',details:'',nextDate:'',nextTime:'',recordedBy:''}):'المحكمة'),court:last?.court||String(c.court||''),expert:last?.expert||'',expertFloor:last?.expertFloor||'',expertOffice:last?.expertOffice||'',committee:!!last?.committee,expert2:last?.expert2||'',expert3:last?.expert3||'',decision:'',details:'',nextDate:'',nextTime:'',recordedBy:username});
  const [s,setS]=useState<SessionInput>(blank),[schedule,setSchedule]=useState(true),[saving,setSaving]=useState(false);
  const [editing,setEditing]=useState<Procedure|null>(null),[removing,setRemoving]=useState<Procedure|null>(null),[cancelNext,setCancelNext]=useState(true);
- const manage=canManage&&canEdit&&!!onUpdate;
+ const manage=canManage&&canEdit&&!!onUpdate,own=useReportDesk().held.filter(h=>h.caseId===c.id);
  /** The open hearing in «المهام والجلسات» that a recorded session scheduled. */
  const scheduledBy=(p:Procedure)=>p.followup?work.find(w=>w.caseId===c.id&&w.kind==='hearing'&&w.dueDate===p.followup&&w.status!=='done'&&w.status!=='cancelled'):undefined;
  function startEdit(p:Procedure){setEditing(p);setS(sessionInput(p));document.querySelector('.session-form')?.scrollIntoView({behavior:'smooth',block:'start'})}
@@ -43,11 +45,11 @@ export default function CaseSessions({form,courts,c,canEdit,canSchedule,canManag
   try{
    const proc=sessionProcedure({...s,recordedBy:editing.recordedBy||username},editing.id);
    const next=canSchedule?scheduledBy(editing):undefined;
-   if(!await onUpdate(editing.id,proc))return;
+   const ok=await onUpdate(editing.id,proc);if(!ok)return;
    // Keep the next hearing it scheduled in step: move it to the new date, or cancel it when there is no next session now.
    if(next&&(next.dueDate!==proc.followup||next.dueTime!==(proc.nextTime||'')))
     await officeRequest('save_work',{item:proc.followup?{...next,dueDate:proc.followup,dueTime:proc.nextTime||''}:{...next,status:'cancelled',completionNote:'أُلغيت بعد تعديل الجلسة التي جدولتها'}}).catch(()=>toast.error('عُدلت الجلسة، لكن تعذر تحديث الجلسة التالية في «المهام والجلسات».'));
-   toast.success('عُدلت الجلسة');setEditing(null);setS(blank());onDone();
+   if(ok!=='held')toast.success('عُدلت الجلسة');setEditing(null);setS(blank());onDone();
   }finally{setSaving(false)}
  }
  async function remove(){
@@ -67,17 +69,19 @@ export default function CaseSessions({form,courts,c,canEdit,canSchedule,canManag
   if(!ready||saving)return;setSaving(true);
   try{
    const proc=sessionProcedure({...s,recordedBy:username});
-   if(!await onRecord(proc))return;
+   const saved=await onRecord(proc);if(!saved)return;
+   // It waits for whoever confirms his reports: the day's row on the calendar is closed when it is confirmed.
+   const waits=saved==='held';
    if(canSchedule){
     // Close the hearing held on this date, and schedule the next one.
-    const held=work.filter(w=>w.caseId===c.id&&w.kind==='hearing'&&w.dueDate===s.date&&w.status!=='done'&&w.status!=='cancelled');
+    const held=waits?[]:work.filter(w=>w.caseId===c.id&&w.kind==='hearing'&&w.dueDate===s.date&&w.status!=='done'&&w.status!=='cancelled');
     for(const w of held)await officeRequest('save_work',{item:{...w,status:'done',completionNote:proc.text}}).catch(()=>undefined);
     if(proc.followup&&schedule){
      const next=nextVenue(s);
-     try{await officeRequest('save_work',{item:{id:crypto.randomUUID(),revision:0,caseId:c.id,title:nextSessionTitle(s,level,c),kind:'hearing',dueDate:proc.followup,dueTime:proc.nextTime||'',assigneeId,priority:d?.next==='judgment'?'urgent':'normal',status:'open',location:next==='إدارة الخبراء'?'إدارة الخبراء':s.court,notes:'القرار السابق: '+proc.text,completionNote:''}});toast.success('سُجلت الجلسة وأُضيفت الجلسة التالية إلى المهام والجلسات')}
+     try{await officeRequest('save_work',{item:{id:crypto.randomUUID(),revision:0,caseId:c.id,title:nextSessionTitle(s,level,c),kind:'hearing',dueDate:proc.followup,dueTime:proc.nextTime||'',assigneeId,priority:d?.next==='judgment'?'urgent':'normal',status:'open',location:next==='إدارة الخبراء'?'إدارة الخبراء':s.court,notes:'القرار السابق: '+proc.text,completionNote:''}});if(!waits)toast.success('سُجلت الجلسة وأُضيفت الجلسة التالية إلى المهام والجلسات')}
      catch(e){toast.error('سُجلت الجلسة، لكن تعذر إضافة الجلسة التالية: '+(e as Error).message)}
-    }else toast.success('سُجلت الجلسة');
-   }else toast.success('سُجلت الجلسة');
+    }else if(!waits)toast.success('سُجلت الجلسة');
+   }else if(!waits)toast.success('سُجلت الجلسة');
    form?.set(false);
    const first=firstSittingDate(c.procedures||[],proc,todayISO());if(first)await onFirst?.(first,proc);
    onDone();
@@ -107,6 +111,7 @@ export default function CaseSessions({form,courts,c,canEdit,canSchedule,canManag
    <Needs items={[!s.date&&'اختر «تاريخ الجلسة»',!s.decision&&'اختر «قرار الجلسة»',needsNext&&!s.nextDate&&`اختر «${d?.next==='judgment'?'موعد النطق بالحكم':'موعد الجلسة التالية'}»`]}/>
    <div className="form-actions"><button type="submit" className="btn primary" disabled={!ready||busy||saving}>{saving?'جارٍ الحفظ…':editing?'حفظ التعديل':'تسجيل الجلسة'}</button>
     {editing&&<button type="button" className="btn" onClick={stopEdit}>إلغاء التعديل</button>}{form&&!editing&&<button type="button" className="btn" onClick={()=>form.set(false)}>إلغاء</button>}</div></fieldset></form>}
+  <HeldMine rows={own}/>
   <section className="session-list-box"><h3 className="section-title"><CalendarDays size={17}/> جلسات {level} ({sessions.length})</h3>
   <SessionTable sessions={sessions} editingId={editing?.id} onEdit={manage?startEdit:undefined} onDelete={manage?p=>{setCancelNext(true);setRemoving(p)}:undefined}/></section>
   <AlertDialog open={!!removing} onOpenChange={o=>{if(!o&&!saving)setRemoving(null)}}><AlertDialogContent dir="rtl"><AlertDialogHeader><AlertDialogTitle>حذف جلسة {removing&&formatDate(removing.date)}؟</AlertDialogTitle>

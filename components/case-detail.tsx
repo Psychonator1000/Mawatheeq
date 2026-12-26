@@ -24,6 +24,8 @@ import {CaseRecord,Rules,caseState,EXECUTION_NOTES,TYPES,formatDate,todayISO,ela
 import {caseSheetHtml,printHtml} from '@/lib/print';
 import type {WorkItem} from '@/lib/office';
 import {Field,DateField,Choice,Badge,PickOrType,api} from './shared';
+import {heldWords} from '@/lib/report-waiting';
+import type {Saved} from './held-sittings';
 import {CLIENT_ROLES,COURTS,EXECUTION_STAGES,PERSON_ROLES} from '@/lib/choices';
 import CircuitField from './circuit-field';
 import {courtChoices} from '@/lib/court-names';
@@ -137,12 +139,12 @@ export default function CaseDetail({records=[],caseLabel,canManageSessions=false
   return()=>{active=false}},[record.id]);// eslint-disable-line react-hooks/exhaustive-deps
  const entity=clients.find(x=>x.id===c.clientEntityId);
  const selectClient=(id:string)=>{const e=clients.find(x=>x.id===id);setC(old=>({...old,clientEntityId:id,clientContactId:'',client:c.revision?old.client:e?.name||'',clientGroup:c.revision?old.clientGroup:e?.name||''}))};
- async function save(archive?:boolean,next?:CaseRecord,separate=false){if(!canEdit)return false;const base=next||c;if(!base.clientEntityId){toast.error('اختر ملف الموكل أولاً أو أضف موكلاً جديداً');return false}
+ async function save(archive?:boolean,next?:CaseRecord,separate=false):Promise<Saved>{if(!canEdit)return false;const base=next||c;if(!base.clientEntityId){toast.error('اختر ملف الموكل أولاً أو أضف موكلاً جديداً');return false}
   // A case entered again under a new number: a new case, or a changed number or code, is checked against the office's cases first.
   const isNew=!record.revision&&!savedCase.revision;
   if(!separate&&archive===undefined&&(isNew||base.autoNumber!==savedCase.autoNumber||base.code!==savedCase.code)){
    const found=caseDuplicates(base,records,r=>!isNew&&r.autoNumber===savedCase.autoNumber&&r.code===savedCase.code).filter(d=>!(codeOk.current&&base.code===codeOk.current&&d.reasons.length===1&&d.reasons[0]==='الكود نفسه'));
-   if(found.length){setDupes(found);return false}}setBusy(true);try{const d=await api('/api/cases',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({case:{...base,...(archive!==undefined?{archived:archive}:{})}})});const saved=enrichCase(d.case,clients);setC(saved);setSavedCase(saved);onSaved(saved);toast.success('تم حفظ السجل وتحديث القوائم');if(archive!==undefined)onClose();return true}catch(e){toast.error((e as Error).message);return false}finally{setBusy(false)}}
+   if(found.length){setDupes(found);return false}}setBusy(true);try{const d=await api('/api/cases',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({case:{...base,...(archive!==undefined?{archived:archive}:{})}})});const saved=enrichCase(d.case,clients);setC(saved);setSavedCase(saved);onSaved(saved);if(d.held?.length)toast.info(heldWords(d.held[0]),{duration:9000});else toast.success('تم حفظ السجل وتحديث القوائم');if(archive!==undefined)onClose();return d.held?.length?'held' as const:true}catch(e){toast.error((e as Error).message);return false}finally{setBusy(false)}}
  // Moving to the next level saves at once: the closed level is stored as it stands, including unsaved edits to it.
  async function move(d:MoveDetails){if(await save(undefined,moveToNextLevel(c,d))){setMoving(false);setStageFocus(undefined);setTab('stages');toast.success('نُقلت القضية إلى '+LEVEL_TITLE[nextLevel(c)!]+' وحُفظ ملف '+LEVEL_TITLE[level])}}
  // «حفظ القضية»: the judgment is in our favour, so the case ends here: marked finished, with the reason in its log.

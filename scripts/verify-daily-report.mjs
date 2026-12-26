@@ -1,7 +1,7 @@
 // «مهام اليوم والتقرير»: whose missions are whose, late and done states, the report filling itself, the team view.
 import assert from 'node:assert/strict';
-import { performance, periods, lineText, agendaBetween, datesAhead, passesDates, cleanReport, emptyReport, missionsFor, namesPerson, passesFilter, readReport, reportCount, reportText, reportsHtml, teamDay, teamStatus, toBeWritten, withDone } from '../lib/daily-report.ts';
-import { goingToCases, reportsWaiting } from '../lib/report-waiting.ts';
+import { performance, periods, lineText, agendaBetween, carriesHeld, datesAhead, passesDates, cleanReport, emptyReport, missionsFor, namesPerson, passesFilter, readReport, reportCount, reportText, reportsHtml, teamDay, teamStatus, toBeWritten, withDone } from '../lib/daily-report.ts';
+import { goingToCases, heldWords, reportsWaiting } from '../lib/report-waiting.ts';
 import { plainName, titled } from '../lib/staff-accounts.ts';
 import { matchLawyer } from '../lib/lawyer-match.ts';
 const today = '2026-11-09';
@@ -64,7 +64,11 @@ assert.equal(withDone(ownLine, sara, true).hearings.length, 1); assert.equal(wit
 // What of a report goes to the cases: lines naming a case and not in it yet, never a sitting posted from the list.
 assert.deepEqual([[{ caseId: 'a' }, 'hearings'], [{ caseId: 'a' }, 'admin'], [{ caseId: 'a', logged: 'x' }, 'hearings'], [{ caseId: 'a', key: 'h:a' }, 'hearings'], [{}, 'hearings'], [{ caseId: 'a' }, 'tasks']].map(([l, part]) => toBeWritten(l, part)), [true, true, false, false, false, false]);
 assert.deepEqual([[1, 0], [2, 1], [3, 2], [11, 0], [0, 4], [0, 0]].map(([h, a]) => goingToCases(h, a)), ['جلسة واحدة', 'جلستان وعمل إداري', '3 جلسات وعملان إداريان', '11 جلسة', '4 أعمال إدارية', '']);
-assert.deepEqual([1, 2, 5, 12].map(reportsWaiting), ['تقرير واحد بانتظار اعتمادك', 'تقريران بانتظار اعتمادك', '5 تقارير بانتظار اعتمادك', '12 تقريراً بانتظار اعتمادك']);
+assert.deepEqual([[1], [2], [5], [12], [2, 1], [0, 3], [1, 11]].map(([r, s]) => reportsWaiting(r, s)), ['تقرير واحد بانتظار اعتمادك', 'تقريران بانتظار اعتمادك', '5 تقارير بانتظار اعتمادك', '12 تقريراً بانتظار اعتمادك', 'تقريران وجلسة واحدة بانتظار اعتمادك', '3 جلسات بانتظار اعتمادك', 'تقرير واحد و11 جلسة بانتظار اعتمادك']);
+// A sitting entered straight into the case that day waits with the report that names it, by its case or by the day's list.
+assert.deepEqual([[{ caseId: 'a' }, ['a']], [{ key: 'h:a:2026-10-09' }, ['a']], [{ key: 'h:ab:2026-10-09' }, ['a']], [{ text: 'x' }, ['a']], [{ caseId: 'a' }, undefined]].map(([l, c]) => carriesHeld(l, c)), [true, true, false, false, false]);
+{ const row = (x = {}) => ({ id: 'h1', caseId: 'a', userId: 'u', name: 'كاتب', to: 'سارة أحمد', state: 'waiting', note: '', kind: 'جلسة', date: '2026-10-09', court: '', text: '', next: '', time: '', code: '7', client: '', opponent: '', ...x });
+  assert.equal(heldWords(row()), 'أُرسلت الجلسة للاعتماد إلى أ/ سارة أحمد. لا تظهر في القضية والرول قبل ذلك.'); assert.match(heldWords(row({ kind: 'موعد' })), /^أُرسل الموعد .*لا يظهر/); assert.match(heldWords(row({ kind: 'قيد الدعوى', to: '' })), /^أُرسل موعد الجلسة الأولى للاعتماد\. لا يظهر/); }
 // Stored payloads are read safely and empty lines are dropped on saving.
 assert.deepEqual(readReport(null), emptyReport());
 assert.deepEqual(readReport({ admin: [{ text: 1, result: null }, 'x'], notes: 5 }).admin, [{ text: '1', result: '' }]);

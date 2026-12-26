@@ -223,7 +223,7 @@
  & .reports-waiting{border:0;border-block:1px solid var(--dk-line);border-radius:0;background:none}
  & .reports-waiting-head{padding:10px 0;font-size:14.5px}& .reports-waiting-head small{color:var(--dk-soft)}
  & .reports-waiting li{border-color:var(--dk-line)}
- & .reports-waiting li button{min-height:44px;padding:6px 0}& .reports-waiting li button:hover{background:color-mix(in srgb,var(--dk-tint) 60%,var(--dk-page))}
+ & .reports-waiting li>button{min-height:44px;padding:6px 0}& .waiting-sitting{padding:8px 0}& .reports-waiting li>button:hover{background:color-mix(in srgb,var(--dk-tint) 60%,var(--dk-page))}
  & .reports-waiting li span{color:var(--dk-soft)}& .reports-waiting li .near{color:var(--dk-late)}
  & .day-cal{gap:0;padding:0;border-top:1px solid var(--dk-line)}
  & .day-cal-cell{border:0;border-bottom:1px solid var(--dk-line);border-inline-start:1px solid var(--dk-line);border-radius:0;background:none;padding:6px 9px}

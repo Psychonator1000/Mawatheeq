@@ -204,12 +204,14 @@ export function withDone(report: DailyPayload, missions: Mission[], held = false
  */
 export type ConfirmState = 'waiting' | 'confirmed' | 'returned';
 export type StoredReport = { userId: string; username: string; displayName: string; date: string; payload: unknown; submittedAt: string | null; updatedAt: string; revision: number;
-  confirm?: ConfirmState; confirmAt?: string | null; confirmBy?: string; returnNote?: string };
+  confirm?: ConfirmState; confirmAt?: string | null; confirmBy?: string; returnNote?: string; /** The cases of sittings he entered himself that day and wait with it. */ heldCases?: string[] };
 export const CONFIRM_LABELS: Record<ConfirmState, string> = { waiting: 'بانتظار الاعتماد', confirmed: 'اعتُمد', returned: 'أُعيد للتعديل' };
 /** A report waiting for the signed-in lead: whose and which day, how many of its lines go to the cases, and the nearest next sitting among them. */
 export type WaitingReport = { userId: string; username: string; displayName: string; date: string; submittedAt: string | null; hearings: number; admin: number; next: string | null };
 /** A line that names a case and is not in its log yet (as the server picks them). */
 export const toBeWritten = (l: ReportLine, part: ReportPart) => (part === 'hearings' || part === 'admin') && !!l.caseId && !l.logged && !l.key;
+/** A line whose sitting was entered straight into the case and waits there (`cases`): it is confirmed with the report. */
+export const carriesHeld = (l: ReportLine, cases?: string[]) => !!cases?.some(id => l.caseId === id || !!l.key?.startsWith('h:' + id + ':'));
 /** Who has sent, who has a draft and who has written nothing, for the team view. */
 export function teamStatus(expected: { userId: string; username: string; displayName: string }[], reports: StoredReport[], date: string) {
   const on = reports.filter(r => r.date === date), byUser = new Map(on.map(r => [r.userId, r]));

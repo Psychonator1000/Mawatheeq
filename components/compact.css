@@ -2191,9 +2191,9 @@ table.case-table-rows.with-steps :is(th,td):nth-child(8){width:10%}
 .reports-waiting-head{display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;padding:8px 12px;font-size:14px}.reports-waiting-head svg{color:#946410}.reports-waiting-head small{font-weight:400;font-size:12.5px;color:var(--muted-foreground)}
 .reports-waiting ul{list-style:none;margin:0;padding:0;max-height:190px;overflow:auto;scrollbar-width:thin;display:grid;grid-template-columns:minmax(0,1fr) repeat(4,auto)}
 .reports-waiting li{display:grid;grid-template-columns:subgrid;grid-column:1/-1;border-top:1px solid color-mix(in srgb,#c98a1b 20%,var(--border))}
-.reports-waiting li button{all:unset;box-sizing:border-box;width:100%;display:grid;grid-template-columns:subgrid;grid-column:1/-1;align-items:center;gap:4px 16px;padding:7px 12px;font-size:13.5px;cursor:pointer}
-.reports-waiting li button>*{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.reports-waiting li button:hover{background:color-mix(in srgb,#c98a1b 9%,transparent)}.reports-waiting li button:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.reports-waiting li>button{all:unset;box-sizing:border-box;width:100%;display:grid;grid-template-columns:subgrid;grid-column:1/-1;align-items:center;gap:4px 16px;padding:7px 12px;font-size:13.5px;cursor:pointer}
+.reports-waiting li>button>*,.waiting-sitting>div>:not(i){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.reports-waiting li>button:hover{background:color-mix(in srgb,#c98a1b 9%,transparent)}.reports-waiting li>button:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
 .reports-waiting li span{color:var(--muted-foreground)}.reports-waiting li .near{color:#a32e38;font-weight:600}
 .reports-waiting li i{display:inline-flex;align-items:center;gap:4px;font-style:normal;font-weight:600;color:var(--brand)}
 .confirm-going{font-size:13.5px;min-width:0}
@@ -2201,7 +2201,15 @@ table.case-table-rows.with-steps :is(th,td):nth-child(8){width:10%}
 .report-back{display:flex;align-items:flex-start;gap:8px;margin:0 0 10px;padding:9px 12px;border-radius:10px;background:color-mix(in srgb,#a32e38 8%,var(--card));font-size:14px;line-height:1.7}.report-back svg{flex:none;margin-top:4px;color:#a32e38}.report-back p{margin:0;overflow-wrap:anywhere}
 .read-mark{display:inline-block;margin-inline-start:8px;padding:0 7px;border-radius:999px;background:rgb(47 158 91/.14);color:#257a47;font-size:11px;line-height:17px}.read-mark.not{background:rgb(201 138 27/.18);color:#946410}
 .org-confirms{align-items:flex-start}.org-confirms small{display:block;margin-top:2px;font-weight:400;color:var(--muted-foreground);line-height:1.6}
-@container day (max-width:760px){.reports-waiting ul{max-height:none;grid-template-columns:minmax(0,1fr) auto}.reports-waiting li button>i{grid-row:1;grid-column:2}.confirm-bar .confirm-going{flex:1 1 100%}.confirm-bar>.actions .btn{flex:1}}
+.waiting-sitting{padding:7px 12px;font-size:13.5px}.waiting-sitting>div{display:grid;grid-template-columns:subgrid;grid-column:1/-1;align-items:center;gap:4px 16px}
+.waiting-sitting>div>i{justify-content:flex-end}.waiting-sitting .btn{min-height:32px;height:32px;padding:0 10px;font-size:13px}
+.waiting-sitting>p{grid-column:1/-1;margin:2px 0 0;font-size:13.5px;line-height:1.6;overflow-wrap:anywhere}.waiting-sitting .text-link{display:inline-flex;margin-inline-start:10px;font-size:12.5px}
+.waiting-sitting>form{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.waiting-sitting>form input{flex:1 1 220px;min-width:0;height:32px;padding:2px 10px;border:1px solid var(--border);border-radius:8px;background:var(--card);font:inherit}
+.held-mine{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:6px}.day-path-body>.held-mine{max-width:1180px;margin:10px auto 6px}
+.held-mine li{display:flex;align-items:flex-start;gap:8px;padding:8px 12px;border-radius:10px;background:color-mix(in srgb,#c98a1b 8%,var(--card));font-size:13.5px;line-height:1.7}.held-mine li.returned{background:color-mix(in srgb,#a32e38 8%,var(--card))}
+.held-mine li>svg{flex:none;margin-top:4px;color:#946410}.held-mine li.returned>svg{color:#a32e38}
+.held-mine p{flex:1;min-width:0;margin:0;overflow-wrap:anywhere}.held-mine p>span{margin-inline-start:8px;color:var(--muted-foreground)}.held-mine small{display:block;font-size:12.5px}.held-mine li.returned small{color:#a32e38}.held-mine small span{color:var(--muted-foreground)}
+@container day (max-width:760px){.reports-waiting ul{max-height:none;grid-template-columns:minmax(0,1fr) auto}.reports-waiting li>button>i,.waiting-sitting>div>i{grid-row:1;grid-column:2}.confirm-bar .confirm-going{flex:1 1 100%}.confirm-bar>.actions .btn{flex:1}}
 /* «خط عربي» as the pattern of the coloured panels (the sidebar, featured figures): the calligraphy in white, faint,
    drifting a little toward the mouse like the other patterns. A picture, not the vector file (see motion.css). */
 :root[data-pattern=calligraphy] :is(.sec-agenda.panel,[data-sidebar=sidebar],.stat.featured,.ledger-balance,.payroll-totals>div)::before{background:#fff;

@@ -66,6 +66,9 @@ assert.equal(buildNotices({ cases, stateOf, work: items, userId: 'me', today, sh
 const held = buildNotices({ cases: [], stateOf, work: [], userId: 'me', today, showDeadlines: false, showWork: false, reports: { waiting: 2, returned: ['2026-10-09'] } });
 assert.deepEqual(held.map(n => [n.id, n.tone, n.view, n.title]), [['report-back-2026-10-09', 'danger', 'daily', 'أُعيد إليك تقرير 09/10/2026 للتعديل'], ['report-waiting', 'warning', 'daily', 'تقريران بانتظار اعتمادك']]);
 assert.equal(buildNotices({ cases: [], stateOf, work: [], userId: 'me', today, showDeadlines: false, showWork: false, reports: { waiting: 0, returned: [] } }).length, 0);
+// Sittings entered straight into a case: those to confirm are counted with the reports; one's own says so only once it came back.
+{ const h = state => ({ id: state, caseId: 'a', userId: 'me', name: 'me', to: 'x', state, note: 'راجع الموعد', kind: 'جلسة', date: '2026-10-09', court: '', text: '', next: '', time: '', code: '913', client: '', opponent: '' });
+  assert.deepEqual(buildNotices({ cases: [], stateOf, work: [], userId: 'me', today, showDeadlines: false, showWork: false, reports: { waiting: 0, sittings: 1, returned: [], held: [h('waiting'), h('returned')] } }).map(n => [n.title, n.detail]), [['أُعيدت إليك جلسة 913 للتعديل', 'راجع الموعد'], ['جلسة واحدة بانتظار اعتمادك', 'لا تصل الجلسات إلى القضايا قبل اعتمادك']]); }
 
 const mine = myWork(items, 'me', today, '2026-10-18');
 assert.deepEqual(mine.overdue.map(w => w.id), ['late']);

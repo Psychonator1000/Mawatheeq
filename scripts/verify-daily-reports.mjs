@@ -155,4 +155,69 @@ assert.equal((await direct("select count(*)::int n from public.mawatheeq_audit w
  await daily(reviewer.token,'confirm',{userId:id(writer),date:d2,revision:r.revision});assert.equal((await log('cf-3')).length,1);
  // A person he also answers to confirms too, when the switch is hers.
  await daily(owner.token,'set_confirmer',{userId:id(lead),on:true});await daily(owner.token,'add_boss',{userId:id(writer),managerId:id(lead)});assert.equal((await daily(writer.token,'team')).approver.id,id(lead));}
-console.log('Passed daily reports: a lead who confirms her team\'s reports before they reach the cases (waiting, returned with a word, confirmed once), a report-only account sees no case, the lines of a sent report that name a case reach its log once each, a lawyer starts from the hearings assigned to them, each saves and submits its own report (stale copies refused, no future days); the owner and reviewers read everyone\'s reports and who is expected to report.');
+// ── The sittings her people put straight into a case wait for her too (owner, 26 December 2026): from the case, the day's
+// list, a paper or «المهام والجلسات», the server holds them, with their decision and next date, until she confirms. ──
+{const lead=await member('held_lead',{...grants(['daily','cases','work'])}),free=await member('held_free',{...grants(['daily','cases','work']),caseScope:'all'}),peer=await member('held_peer',grants(['daily']));
+ const writer=await member('held_writer',{...grants(['daily','cases','work']),caseScope:'all'}),id=x=>x.member.id,log=async n=>(await direct("select payload from public.mawatheeq_cases where id=$1",[n]))[0].payload.procedures;
+ const whole=async n=>{const r=(await direct('select payload,revision from public.mawatheeq_cases where id=$1',[n]))[0];return {...r.payload,id:n,revision:r.revision}},rev=async n=>(await whole(n)).revision;
+ const old={id:'s-old',date:'2026-01-05',kind:'جلسة',venue:'المحكمة',court:'كلي / 5',decision:'تأجيل للإعلان',text:'تأجيل للإعلان',followup:'2026-02-01',nextTime:'',recordedBy:'owner'},bare={date:'2025-11-02',kind:'جلسة',text:'جلسة قديمة بلا رقم',followup:'2026-01-05'};
+ for(const n of ['hs-1','hs-2','hs-3','hs-4'])await local(owner.token,'save_case',{case:{...visible,id:n,code:n.toUpperCase(),revision:0,procedures:[bare,old]}});
+ const day=n=>direct("select (((now() at time zone 'Asia/Kuwait')::date)-$1::integer)::text d",[n]).then(r=>r[0].d),d1=await day(1),d3=await day(3);
+ const sit=(n,x={})=>({id:'s-'+n,date:d1,kind:'جلسة',venue:'المحكمة',court:'كلي / 5',decision:'تأجيل للاطلاع',text:'تأجيل للاطلاع — '+n,followup:'2099-05-05',nextTime:'09:30',recordedBy:'held_writer',source:'إدخال يدوي',...x});
+ const post=async(who,n,procs,x={})=>local(who.token,'save_case',{case:{...await whole(n),...x,procedures:[...(await log(n)),...procs]}});
+ const waits=async who=>(await daily(who.token,'list',{from:today})).sittings,mine=async()=>(await daily(writer.token,'ping',{})).held;
+ await daily(owner.token,'set_manager',{userId:id(writer),managerId:id(lead)});
+ // Nobody confirms his reports: straight into the case, as it always was, and nothing extra in the answer.
+ let r=await post(writer,'hs-4',[sit('a')]);assert.equal(r.heldSittings,undefined);assert.equal((await log('hs-4')).length,3);
+ await daily(owner.token,'set_confirmer',{userId:id(lead),on:true});
+ r=await post(free,'hs-4',[sit('b',{date:d3})]);assert.equal(r.heldSittings,undefined,'A colleague outside her team is not held');assert.equal((await log('hs-4')).length,4);
+ // Held: the case, its revision and its roll stay as they were; what else was saved with it is saved.
+ const before=await rev('hs-1');r=await post(writer,'hs-1',[sit('1')]);
+ assert.deepEqual(r.heldSittings.map(h=>[h.state,h.date,h.next,h.time,h.text,h.to,h.code]),[['waiting',d1,'2099-05-05','09:30','تأجيل للاطلاع — 1','held_lead','HS-1']]);assert.equal(r.procedures.length,2);
+ assert.equal((await log('hs-1')).length,2,'Not in the case');assert.equal(await rev('hs-1'),before);assert.ok(!('heldSittings' in await whole('hs-1')));
+ r=await post(writer,'hs-2',[sit('2'),{id:'p-1',date:d1,text:'إيداع مذكرة',status:'منجز'}],{notes:'ملاحظة'});assert.deepEqual([r.notes,r.procedures.map(x=>x.id)],['ملاحظة',[undefined,'s-old','p-1']],'The rest is saved at once');
+ r=await local(writer.token,'save_case',{case:{...r,notes:'ملاحظة أخرى'}});assert.ok(!('heldSittings' in await whole('hs-2')),'An answer sent back leaves nothing behind');
+ // She hears of both, nearest first; colleagues, the writer and managers do not; the writer sees where each stands.
+ assert.deepEqual((await waits(lead)).map(h=>[h.name,h.code]),[['held_writer','HS-1'],['held_writer','HS-2']]);{const p=await daily(lead.token,'ping',{});assert.deepEqual([p.waiting,p.sittings,p.held],[0,2,[]])}assert.deepEqual(await waits(owner),[]);
+ assert.deepEqual((await mine()).map(h=>h.state),['waiting','waiting']);
+ const [h1,h2]=await waits(lead);
+ for(const who of [writer,peer])for(const action of ['confirm_sitting','return_sitting'])await denied(()=>daily(who.token,action,{id:h1.id,note:'x'}));
+ await denied(()=>daily(lead.token,'drop_sitting',{id:h1.id}));
+ // Entered again the same day: it takes the place of the first. Its next date on the calendar goes with it, not beside it.
+ await post(writer,'hs-1',[sit('1b',{followup:'2099-06-06'})]);assert.deepEqual((await waits(lead)).filter(h=>h.code==='HS-1').map(h=>h.next),['2099-06-06']);
+ const item=(x={})=>({id:crypto.randomUUID(),revision:0,caseId:'hs-1',title:'جلسة · HS-1',kind:'hearing',dueDate:'2099-06-06',dueTime:'09:30',assigneeId:'',priority:'normal',status:'open',location:'كلي / 5',notes:'',completionNote:'',...x});
+ const today1=await office(owner.token,'save_work',{item:item({dueDate:d1})});let w=await office(writer.token,'save_work',{item:item()});assert.equal(w.held.state,'waiting');assert.equal((await waits(lead)).length,2,'One sitting, one thing to confirm');
+ const rows=()=>direct("select payload,created_by,revision from mawatheeq_private.work_items where payload->>'caseId'='hs-1' order by payload->>'dueDate'");assert.equal((await rows()).length,1);
+ // Confirmed: into the case as entered, the day's calendar row closed, the next one open, under the writer's name.
+ const now1=(await waits(lead)).find(h=>h.code==='HS-1');await daily(lead.token,'confirm_sitting',{id:now1.id});
+ const got=(await log('hs-1')).at(-1);assert.deepEqual([got.id,got.date,got.decision,got.followup,got.nextTime,got.recordedBy],['s-1b',d1,'تأجيل للاطلاع','2099-06-06','09:30','held_writer']);
+ const cal=await rows();assert.deepEqual(cal.map(x=>[x.payload.dueDate,x.payload.status]),[[d1,'done'],['2099-06-06','open']]);assert.equal(cal[0].payload.id,today1.id);assert.equal(cal[1].created_by,id(writer));
+ await assert.rejects(()=>daily(lead.token,'confirm_sitting',{id:now1.id}),/لا تنتظر/);assert.equal((await log('hs-1')).length,3,'Never twice');
+ // Returned with a word: he sees it, enters it again corrected, and it waits again. Or he withdraws it.
+ await assert.rejects(()=>daily(lead.token,'return_sitting',{id:h2.id,note:' '}),/المطلوب تعديله/);await daily(lead.token,'return_sitting',{id:h2.id,note:'راجع الموعد'});
+ assert.deepEqual((await mine()).map(h=>[h.state,h.note,h.to]),[['returned','راجع الموعد','held_lead']]);assert.deepEqual(await waits(lead),[]);
+ await post(writer,'hs-2',[sit('2b',{followup:'2099-07-07'})]);assert.deepEqual((await mine()).map(h=>[h.state,h.next]),[['waiting','2099-07-07']]);
+ await daily(writer.token,'drop_sitting',{id:(await mine())[0].id});assert.deepEqual(await mine(),[]);
+ // A recorded sitting: its change waits and the case keeps what it says; it is not taken out from here. One saved without a number is left alone.
+ const c3=await whole('hs-3'),changed=p=>local(writer.token,'save_case',{case:{...c3,procedures:p}});
+ r=await changed([bare,{...old,followup:'2099-08-08'}]);assert.equal(r.heldSittings.length,1);assert.equal((await log('hs-3'))[1].followup,'2026-02-01');
+ await denied(()=>changed([bare]));await denied(()=>changed([old]));
+ await daily(owner.token,'confirm_sitting',{id:(await mine())[0].id});assert.deepEqual((await log('hs-3')).map(x=>x.followup),['2026-01-05','2099-08-08'],'Someone who reads every report may confirm in her place');
+ // A date put on the calendar with no sitting in the case waits as well; naming who attends a date the case has does not.
+ w=await office(writer.token,'save_work',{item:item({caseId:'hs-3',dueDate:'2099-08-08',assigneeId:id(writer)})});assert.equal(w.held,undefined);assert.equal(w.revision,1);
+ w=await office(writer.token,'save_work',{item:{...w,status:'done',completionNote:'حضر'}});assert.equal(w.held,undefined);
+ w=await office(writer.token,'save_work',{item:item({caseId:'hs-3',dueDate:'2099-09-09',title:'جلسة تحقيق'})});assert.equal(w.held.kind,'موعد');assert.equal((await direct("select count(*)::int n from mawatheeq_private.work_items where payload->>'dueDate'='2099-09-09'"))[0].n,0);
+ assert.equal((await office(writer.token,'save_work',{item:item({kind:'task',title:'مهمة',assigneeId:id(writer),caseId:'hs-3',dueDate:'2099-09-09'})})).held,undefined,'A task waits for nobody');
+ await daily(lead.token,'confirm_sitting',{id:w.held.id});assert.equal((await direct("select count(*)::int n from mawatheeq_private.work_items where payload->>'dueDate'='2099-09-09' and payload->>'kind'='hearing'"))[0].n,1);
+ // Posted from the day's list, the sitting is a line of his report as well: she confirms both with the report.
+ await post(writer,'hs-2',[sit('r',{date:d3,followup:'2099-10-10'})]);assert.equal((await waits(lead)).length,1);
+ const body={hearings:[{key:'h:hs-2:'+d3,text:'HS-2',court:'كلي / 5',result:'تأجيل للاطلاع',next:'الجلسة التالية 10/10/2099'}],tasks:[],admin:[],external:[],other:[],pending:[],notes:''};
+ const rep=await daily(writer.token,'save',{date:d3,payload:body,revision:0,submit:true});assert.deepEqual(rep.heldCases,['hs-2']);assert.deepEqual(await waits(lead),[],'Read in the report, not beside it');assert.equal((await daily(lead.token,'list',{from:today})).waiting[0].hearings,1);assert.equal((await daily(lead.token,'ping',{})).waiting,1);
+ await daily(lead.token,'confirm',{userId:id(writer),date:d3,revision:rep.revision});assert.equal((await log('hs-2')).at(-1).id,'s-r');assert.deepEqual(await mine(),[]);
+ // Two entered for one day by two people: the second is not written over the first, and says why.
+ await post(free,'hs-1',[sit('f',{date:d3})]);await post(writer,'hs-1',[sit('g',{date:d3})]);const twin=(await waits(lead))[0];await assert.rejects(()=>daily(lead.token,'confirm_sitting',{id:twin.id}),/جلسة مسجلة بتاريخ/);assert.equal((await waits(lead)).length,1);
+ // The switch turned off while one waits: still hers to settle; what is posted from then on goes straight in.
+ await daily(owner.token,'set_confirmer',{userId:id(lead),on:false});assert.equal((await waits(lead)).length,1);await daily(lead.token,'return_sitting',{id:twin.id,note:'مكررة'});
+ assert.equal((await post(writer,'hs-1',[sit('z',{date:await day(4)})])).heldSittings,undefined);
+ await db.exec('reset role');for(const f of ['write_held(uuid,uuid)','hold_sitting(uuid,text,jsonb,jsonb)','save_case_held(uuid,jsonb)','put_work(jsonb,uuid,uuid)'])assert.equal((await db.query("select has_function_privilege('anon',$1,'execute') x",['mawatheeq_private.'+f])).rows[0].x,false,f);await db.exec('set role anon');}
+console.log('Passed daily reports: a lead who confirms her team\'s reports before they reach the cases (waiting, returned with a word, confirmed once) and the sittings they enter straight into a case, a report-only account sees no case, the lines of a sent report that name a case reach its log once each, a lawyer starts from the hearings assigned to them, each saves and submits its own report (stale copies refused, no future days); the owner and reviewers read everyone\'s reports and who is expected to report.');

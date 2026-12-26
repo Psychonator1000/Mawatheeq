@@ -8,6 +8,7 @@ import {lazy,Suspense,useEffect,useState} from 'react';
 import {ArrowDown,ArrowUp,CheckCheck,Eye,Gavel,LoaderCircle,Plus,Printer,RotateCcw,Save,Send,ShieldCheck,Trash2,X} from 'lucide-react';
 import {toast} from 'sonner';
 import {paperRequest,officeRequest} from '@/lib/local-auth';
+import type {Saved} from './held-sittings';
 import {getWordTemplate} from '@/lib/client-api';
 import {paperDocx} from '@/lib/paper-word';
 import {ACTION_LABEL,KIND_LABEL,STATUS_LABEL,STATUS_TONE,newFields,pagesLine,paperDate,paperFileName,paperNeeds,
@@ -47,7 +48,7 @@ const Text=({label,value,onChange,rows=2,wide=rows>1,placeholder=''}:{label:stri
 
 export default function CasePapers({kind,c,papers,meta,userName,people,canSchedule,assigneeId,work,onPapers,onRecordSession,onUpdateSession,onOfficeChanged}:{
  kind:PaperKind;c:CaseRecord;papers:Paper[];meta:PapersMeta;userName:string;people:Person[];canSchedule:boolean;assigneeId:string;work:WorkItem[];
- onPapers:(next:Paper[])=>void;onRecordSession:(p:Procedure)=>Promise<boolean>;onUpdateSession:(id:string,p:Procedure)=>Promise<boolean>;onOfficeChanged:()=>void}){
+ onPapers:(next:Paper[])=>void;onRecordSession:(p:Procedure)=>Promise<Saved>;onUpdateSession:(id:string,p:Procedure)=>Promise<Saved>;onOfficeChanged:()=>void}){
  const mine=papers.filter(p=>p.kind===kind);
  const [openId,setOpenId]=useState<string>(()=>{const f=paperFocus.id;if(f&&mine.some(p=>p.id===f)){paperFocus.id='';return f}return mine[0]?.id||''});
  const open=mine.find(p=>p.id===openId);
@@ -108,7 +109,7 @@ export default function CasePapers({kind,c,papers,meta,userName,people,canSchedu
    const fields={...f,sessionId:proc.id};
    const p=await paperRequest<Paper>('save',{paper:{id:open.id,revision:open.revision,title:draft.title,sittingDate:draft.sittingDate,fields:{...fields,sittingDate:draft.sittingDate}}});put(p);
    if(!existing&&canSchedule){
-    for(const w of work.filter(w=>w.caseId===c.id&&w.kind==='hearing'&&w.dueDate===input.date&&w.status!=='done'&&w.status!=='cancelled'))
+    if(ok!=='held')for(const w of work.filter(w=>w.caseId===c.id&&w.kind==='hearing'&&w.dueDate===input.date&&w.status!=='done'&&w.status!=='cancelled'))
      await officeRequest('save_work',{item:{...w,status:'done',completionNote:proc.text}}).catch(()=>undefined);
     if(proc.followup){const next=nextVenue(input);
      await officeRequest('save_work',{item:{id:crypto.randomUUID(),revision:0,caseId:c.id,title:nextSessionTitle(input,LEVEL_TITLE[level],c),kind:'hearing',dueDate:proc.followup,dueTime:'',assigneeId,
@@ -116,7 +117,7 @@ export default function CasePapers({kind,c,papers,meta,userName,people,canSchedu
       .catch(e=>toast.error('سُجلت الجلسة، لكن تعذر إضافة الجلسة التالية: '+(e as Error).message));}
     onOfficeChanged();
    }
-   toast.success(existing?'عُدلت الجلسة في سجل القضية':'سُجلت الجلسة في سجل القضية'+(proc.followup?' والجلسة التالية '+formatDate(proc.followup):''));
+   if(ok!=='held')toast.success(existing?'عُدلت الجلسة في سجل القضية':'سُجلت الجلسة في سجل القضية'+(proc.followup?' والجلسة التالية '+formatDate(proc.followup):''));
   }catch(e){toast.error((e as Error).message)}finally{setBusy('')}
  }
  const set=<K extends keyof PaperFields>(k:K,v:PaperFields[K])=>setDraft(d=>d&&{...d,fields:{...d.fields,[k]:v}});

@@ -1,6 +1,7 @@
 import {Children,createContext,isValidElement,lazy,Suspense,useContext,useMemo,useState} from 'react';
 import {Printer,Plus,Save,ArrowUpLeft,AlertTriangle,FileSignature,CheckCircle2} from 'lucide-react';
 import {toast} from 'sonner';
+import {heldWords,type HeldSitting} from '@/lib/report-waiting';
 import {firstPapers} from '@/lib/first-papers';
 import {type CaseRecord,type Procedure,type Rules,ADMIN_STATUSES,DEFAULT_RULES,emptyCase,formatDate,todayISO,daysBetween,caseCode,caseState} from '@/lib/domain';
 import {splitCircuit} from '@/lib/circuits';
@@ -30,7 +31,10 @@ type Props={page:DeskPage;records:CaseRecord[];rules?:Rules;clients:ClientEntity
  bare?:boolean};
 const Bare=createContext(false);
 
-async function saveCase(c:CaseRecord,clients:ClientEntity[]){const d=await api('/api/cases',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({case:c})});return enrichCase(d.case,clients)}
+const send=(c:CaseRecord):Promise<{case:CaseRecord;held?:HeldSitting[]}>=>api('/api/cases',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({case:c})});
+async function saveCase(c:CaseRecord,clients:ClientEntity[]){return enrichCase((await send(c)).case,clients)}
+/** Saved with a sitting: said to be recorded only when it is, and not while it waits for whoever confirms it. */
+async function saveSitting(c:CaseRecord,p:Props,done:string){const d=await send(c);p.onSaved(enrichCase(d.case,p.clients));if(d.held?.length)toast.info(heldWords(d.held[0]),{duration:9000});else toast.success(done)}
 const ref=(c:CaseRecord)=>caseCode(c)||c.autoNumber||'بلا كود';
 const parties=(c:CaseRecord)=>`${clientName(c)||'—'} ضد ${c.opponent||'—'}`;
 const lawyersOf=(rs:CaseRecord[])=>[...new Set(rs.map(c=>String(c.lawyer||'').trim()).filter(Boolean))].sort();
@@ -70,7 +74,7 @@ function PostRow({c,date,p}:{c:CaseRecord;date:string;p:Props}){
   if(needsNext&&!next){toast.error('أدخل موعد الجلسة التالية.');return}
   if(needsNext&&next<=date){toast.error('موعد الجلسة التالية يجب أن يكون بعد تاريخ الجلسة.');return}
   setBusy(true);try{const proc=sessionProcedure({date,venue,court:String(last?.court||c.court||''),decision,details,nextDate:needsNext?next:'',nextTime:needsNext?time:'',recordedBy:p.printedBy});
-   p.onSaved(await saveCase({...c,procedures:[...c.procedures,proc]},p.clients));toast.success(`رُحّلت جلسة ${ref(c)}`)}catch(e){toast.error((e as Error).message)}finally{setBusy(false)}
+   await saveSitting({...c,procedures:[...c.procedures,proc]},p,`رُحّلت جلسة ${ref(c)}`)}catch(e){toast.error((e as Error).message)}finally{setBusy(false)}
  }
  return <tr><td><CaseCell c={c} onOpen={p.onOpen}/></td><td>{String(last?.court||c.court||'—')}<small>{last?`آخر قرار: ${String(last.decision||last.text||'')}`:''}</small></td>
   <td>{p.canEdit?<SelectList aria-label={'قرار جلسة '+ref(c)} value={decision} onChange={e=>setDecision(e.target.value)}><option value="">اختر القرار</option>{list.map(d=><option key={d.label}>{d.label}</option>)}</SelectList>:'—'}</td>
@@ -400,7 +404,7 @@ function FileDialog({c,p,onClose}:{c:CaseRecord;p:Props;onClose:()=>void}){
  async function file(){
   if(!first){toast.error('أدخل موعد الجلسة الأولى.');return}
   setBusy(true);try{const proc={id:crypto.randomUUID(),date:filed,kind:'قيد الدعوى',court,text:'قيد الدعوى'+(caseNumber?' رقم '+caseNumber:''),followup:first,recordedBy:p.printedBy,source:'إدخال يدوي'};
-   p.onSaved(await saveCase({...c,workflow:'',caseNumber,autoNumber,court,procedures:[...c.procedures,proc]},p.clients));toast.success(`قُيدت الدعوى ${ref(c)} وأُضيفت الجلسة الأولى إلى الرول`);void firstPapers(c.id,first,true);onClose()}catch(e){toast.error((e as Error).message)}finally{setBusy(false)}
+   await saveSitting({...c,workflow:'',caseNumber,autoNumber,court,procedures:[...c.procedures,proc]},p,`قُيدت الدعوى ${ref(c)} وأُضيفت الجلسة الأولى إلى الرول`);void firstPapers(c.id,first,true);onClose()}catch(e){toast.error((e as Error).message)}finally{setBusy(false)}
  }
  return <EditorDialog title={'قيد الدعوى '+ref(c)} description="بعد القيد تنتقل القضية إلى سجل القضايا، وتظهر جلستها الأولى في الرول وترحيل الجلسات." busy={busy} onClose={onClose}>
   <div className="form-grid"><Field label="رقم القضية" value={caseNumber} onChange={setCaseNumber}/><Field label="الرقم الآلي" value={autoNumber} onChange={setAutoNumber}/><Field label="المحكمة" value={court} onChange={setCourt}/><DateField label="تاريخ القيد" value={filed} onChange={setFiled}/><DateField label="موعد الجلسة الأولى" value={first} onChange={setFirst}/></div>
