@@ -339,6 +339,13 @@
  :root:root:root:root:root .case-window>.case-main .case-rail>[role=tab]{flex:1 1 auto;max-height:52px;min-height:30px}
  :root:root:root:root:root .case-window>.case-main .case-rail>.case-rail-group{flex:none}
 }
+/* Too little room beside the pinned side (large text, or the browser zoomed on a small laptop): the sections lie in one row that
+   scrolls, over the page of the open one, instead of a column as tall as the window with their names on top of each other. */
+@media(min-width:901px){@container (max-width:860px){
+ :root:root:root:root:root .case-window .case-tabs-frame{grid-template-rows:auto auto;align-items:start}
+ :root:root:root:root:root .case-window>.case-main .case-tabs-frame>.case-tabs.case-rail.detail-tabs.case-tabs.case-rail.detail-tabs[role=tablist]{width:100%!important;height:auto!important;margin-top:0!important;justify-content:flex-start;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+ :root:root:root:root:root .case-window>.case-main .case-rail>[role=tab]{flex:0 0 auto;width:auto;max-height:none;white-space:nowrap}
+}}
 
 /* «تحضير الملفات»: the list of a kind's papers beside the one being written. */
 :root:root .case-papers{display:grid;grid-template-columns:200px minmax(0,1fr);gap:12px;align-items:start}

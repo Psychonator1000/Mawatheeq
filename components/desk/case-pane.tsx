@@ -53,7 +53,7 @@ export default function CasePane({boxRef,line,title,opponent,steps,other,onStage
   </header>
   <Tabs value={tab} onValueChange={setTab} dir="rtl" className="dk-tabs-frame">
    <div className="dk-tabs"><TabsList className="dk-tablist" aria-label="أقسام ملف القضية">{before.map(word)}</TabsList>{under('تحضير الأوراق',papers)}<TabsList className="dk-tablist" aria-label="بقية أقسام الملف">{after.map(word)}</TabsList>{under('المزيد',rest,'end')}</div>
-   <div className="dk-mid"><div className="dk-body case-window" ref={body}>{notices}{children}</div>{details&&<aside className="dk-info" aria-label="تفاصيل القضية">{info}</aside>}</div>
+   <div className="dk-mid"><div className={'dk-body case-window'+(tab==='files'?' files':'')} ref={body}>{notices}{children}</div>{details&&<aside className="dk-info" aria-label="تفاصيل القضية">{info}</aside>}</div>
   </Tabs>
   {canEdit&&(dirty||fresh)&&<footer className="dk-save"><button type="button" className="dk-btn solid" onClick={onSave} disabled={busy}>{busy?<LoaderCircle className="spin" size={16}/>:<Save size={16}/>}{fresh?'حفظ القضية':'حفظ التغييرات'}</button>
    {!fresh&&<button type="button" className="dk-btn" disabled={busy} onClick={onUndo}><Undo2 size={15}/>تراجع</button>}<span>{fresh?'قضية جديدة لم تُحفظ بعد':'تغييرات لم تُحفظ بعد'}</span></footer>}

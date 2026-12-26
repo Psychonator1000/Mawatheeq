@@ -24,6 +24,8 @@ import type { Permissions } from '@/lib/permissions';
 import { cachedUser, cachedAccess, rememberUser, rememberAccess } from '@/lib/boot-cache';
 import { canSee, effectiveView, toolOff } from '@/lib/view-map';
 import BrandLogo from '@/components/brand-logo';
+import { DeskDress } from '@/components/desk/dress';
+import { useLook } from '@/lib/use-look';
 import { userIdle } from '@/lib/live';
 import { noteErrors } from '@/lib/tickets';
 // The last error shown is remembered from the start, so a request («الطلبات») can say what went wrong.
@@ -34,6 +36,7 @@ function backToStaffList() { sessionStorage.setItem(workspaceStorageKey, 'legal'
 
 export default function SharedApp() {
   // A returning account opens straight away from the last visit; the session is confirmed in the background.
+  const look = useLook();
   const [user, setUser] = useState<LocalUser | null>(cachedUser);
   const [ready, setReady] = useState(() => !!user);
   const [username, setUsername] = useState('');
@@ -163,11 +166,11 @@ export default function SharedApp() {
   const passwordForm = user && (passwordRequired || changingPassword);
   if (ready && user && !passwordForm) return <AccountContext.Provider value={{ username: user.username, busy, onChangePassword: () => { setChangingPassword(true); setMessage(''); setError(''); }, onLogout: () => void logout() }}>
     <Suspense fallback={null}><MotionLayer /></Suspense>
-    <Suspense fallback={null}>{!toolOff(cachedAccess(),'chat')&&<Chat userId={user.id} />}{canSee(effectiveView(cachedAccess()||{}),'page:paper')&&<PaperFiles userId={user.id} />}{cachedAccess()?.accountKind!=='client'&&<PapersInbox userId={user.id} />}<Tickets userId={user.id} />{cachedAccess()?.accountKind!=='client'&&<Assistant />}</Suspense>
+    <DeskDress.Provider value={look==='desk'}><Suspense fallback={null}>{!toolOff(cachedAccess(),'chat')&&<Chat userId={user.id} />}{canSee(effectiveView(cachedAccess()||{}),'page:paper')&&<PaperFiles userId={user.id} />}{cachedAccess()?.accountKind!=='client'&&<PapersInbox userId={user.id} />}<Tickets userId={user.id} />{cachedAccess()?.accountKind!=='client'&&<Assistant />}</Suspense></DeskDress.Provider>
     <ConnectionStatus />
     <DeviceBanner />
     {user.role !== 'owner' && isSwitchedSession() && <div className="switch-banner" role="status"><span>أنت الآن داخل حساب <b dir="ltr">{user.username}</b> بصلاحياته فقط.</span><button className="btn" disabled={busy} onClick={() => { setBusy(true); backToStaffList(); void returnToOwner().finally(() => setBusy(false)); }}>العودة إلى حسابي</button></div>}
-    {cachedAccess()?.accountKind!=='client'&&<AnnouncementStrip key={'ann-'+user.id} />}
+    <DeskDress.Provider value={look==='desk'}>{cachedAccess()?.accountKind!=='client'&&<AnnouncementStrip key={'ann-'+user.id} />}</DeskDress.Provider>
     <AuthorizedWorkspace key={user.id} owner={user.role==='owner'} />
     {error && <div className="auth-message error" role="alert">{error}</div>}
   </AccountContext.Provider>;

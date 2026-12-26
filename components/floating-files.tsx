@@ -3,20 +3,20 @@ import {useEffect,useRef,useState,type PointerEvent as Pointer} from 'react';
 import {createPortal} from 'react-dom';
 import {ChevronDown,ChevronUp} from 'lucide-react';
 import {toast} from 'sonner';
-import {floating,placed,useFloating,type FloatingFile} from '@/lib/floating-files';
+import {floating,placed,screenInPage,useFloating,type FloatingFile} from '@/lib/floating-files';
 import {Viewer,readShown,type Shown} from './case-share-folder';
 
 /** The case's open floating files, over every section of its window; they close with it. See lib/floating-files.ts. */
-export default function FloatingFiles({caseId}:{caseId:string}){
+export default function FloatingFiles({caseId,desk=false}:{caseId:string;/** In the new look's dress (components/desk.css). */desk?:boolean}){
  const files=useFloating().filter(f=>f.caseId===caseId),[moving,setMoving]=useState(false),any=files.length>0;
  useEffect(()=>()=>floating.leave(caseId),[caseId]);
  useEffect(()=>{if(!any)return;
   // A click inside a PDF goes to the browser's own viewer: the page only learns of it by losing the focus to it.
   const blur=()=>setTimeout(()=>{const id=document.activeElement?.closest<HTMLElement>('.float-file')?.dataset.file;if(id)floating.raise(id)});
-  const fit=()=>document.querySelectorAll<HTMLElement>('.float-file').forEach(el=>{const r=el.getBoundingClientRect(),p=placed({x:r.left,y:r.top,w:r.width,h:Number(el.dataset.h)},innerWidth,innerHeight);floating.change(el.dataset.file!,p)});
+  const fit=()=>{const {z,vw,vh}=screenInPage();document.querySelectorAll<HTMLElement>('.float-file').forEach(el=>{const r=el.getBoundingClientRect(),p=placed({x:r.left/z,y:r.top/z,w:r.width/z,h:Number(el.dataset.h)},vw,vh);floating.change(el.dataset.file!,p)})};
   addEventListener('blur',blur);addEventListener('resize',fit);return()=>{removeEventListener('blur',blur);removeEventListener('resize',fit)}},[any]);
  if(!any)return null;
- return createPortal(<div className={'float-files'+(moving?' moving':'')} dir="rtl">{files.map(f=><FloatingWindow key={f.id} f={f} onMoving={setMoving}/>)}</div>,document.body);
+ return createPortal(<div className={'float-files'+(desk?' dk-float':'')+(moving?' moving':'')} dir="rtl">{files.map(f=><FloatingWindow key={f.id} f={f} onMoving={setMoving}/>)}</div>,document.body);
 }
 function FloatingWindow({f,onMoving}:{f:FloatingFile;onMoving:(on:boolean)=>void}){
  const [shown,setShown]=useState<Shown>({item:f.item,kind:'other',loading:true}),box=useRef<HTMLElement>(null);
@@ -29,11 +29,11 @@ function FloatingWindow({f,onMoving}:{f:FloatingFile;onMoving:(on:boolean)=>void
  /** Dragged by its title bar, or sized by a lower corner; the files under the pointer are held still meanwhile. */
  function drag(e:Pointer<HTMLElement>,how:'move'|'left'|'right'){
   if(e.button!==0||(how==='move'&&(e.target as Element).closest('button,a')))return;
-  e.preventDefault();const el=e.currentTarget,id=e.pointerId,at={x:e.clientX,y:e.clientY},was=f;el.setPointerCapture(id);onMoving(true);floating.raise(f.id);
-  const move=(m:PointerEvent)=>{const dx=m.clientX-at.x,dy=m.clientY-at.y;
-   if(how==='move'){floating.change(f.id,placed({...was,x:was.x+dx,y:was.y+dy},innerWidth,innerHeight));return}
+  e.preventDefault();const el=e.currentTarget,id=e.pointerId,at={x:e.clientX,y:e.clientY},was=f,{z,vw,vh}=screenInPage();el.setPointerCapture(id);onMoving(true);floating.raise(f.id);
+  const move=(m:PointerEvent)=>{const dx=(m.clientX-at.x)/z,dy=(m.clientY-at.y)/z;
+   if(how==='move'){floating.change(f.id,placed({...was,x:was.x+dx,y:was.y+dy},vw,vh));return}
    // The opposite edge stays where it is.
-   const room=how==='right'?innerWidth-8-was.x:was.x+was.w-8,w=Math.min(Math.max(280,was.w+(how==='right'?dx:-dx)),room),h=Math.min(Math.max(200,was.h+dy),innerHeight-8-was.y);
+   const room=how==='right'?vw-8-was.x:was.x+was.w-8,w=Math.min(Math.max(280,was.w+(how==='right'?dx:-dx)),room),h=Math.min(Math.max(200,was.h+dy),vh-8-was.y);
    floating.change(f.id,{w,h,x:how==='right'?was.x:was.x+was.w-w})};
   const end=()=>{el.removeEventListener('pointermove',move);el.removeEventListener('pointerup',end);el.removeEventListener('pointercancel',end);onMoving(false)};
   el.addEventListener('pointermove',move);el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);

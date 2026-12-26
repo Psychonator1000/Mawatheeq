@@ -4,6 +4,7 @@ import {ChevronLeft,ChevronRight} from 'lucide-react';
 import {Sheet,SheetContent,SheetHeader,SheetTitle,SheetDescription} from '@/components/ui/sheet';
 import {AlertDialog,AlertDialogContent,AlertDialogHeader,AlertDialogTitle,AlertDialogDescription,AlertDialogFooter,AlertDialogCancel,AlertDialogAction} from '@/components/ui/alert-dialog';
 import {takeCaseOrigin} from '@/lib/case-origin';
+import {useDress} from './desk/dress';
 import Needs,{blockedToast,type NeedList} from './needs';
 
 export type Enter='origin'|'prev'|'next';
@@ -48,7 +49,7 @@ type Props={eyebrow?:string;title:ReactNode;subtitle?:ReactNode;badges?:ReactNod
  * while the rest scrolls, with quick actions, previous/next through the list, Ctrl+S and a guard for unsaved edits.
  */
 export default function RecordWindow({eyebrow,title,subtitle,badges,facts,pin,quick,nav,onNavigate,unit,enter='origin',size='wide',dirty=false,busy=false,onSave,onClose,footer,children,className='',needs=[]}:Props){
- const ref=useRef<HTMLDivElement>(null),[pending,setPending]=useState<{label:string;run:()=>void}|null>(null);
+ const ref=useRef<HTMLDivElement>(null),[pending,setPending]=useState<{label:string;run:()=>void}|null>(null),dress=useDress('window');
  const guarded=(label:string,run:()=>void)=>{if(dirty)setPending({label,run});else run()};
  const go=(dir:'prev'|'next')=>{if(onNavigate&&nav&&(dir==='prev'?nav.hasPrev:nav.hasNext))guarded('الانتقال دون حفظ',()=>onNavigate(dir))};
  useWindowOrigin(ref);
@@ -63,7 +64,7 @@ export default function RecordWindow({eyebrow,title,subtitle,badges,facts,pin,qu
   {nav&&nav.total>1&&onNavigate&&<NavButtons nav={nav} go={go} unit={unit}/>}
   <p className="case-keys">{onSave&&<><kbd>Ctrl S</kbd> حفظ · </>}{nav&&nav.total>1&&onNavigate&&<><kbd>Alt ←→</kbd> السابق/التالي · </>}<kbd>Esc</kbd> إغلاق</p>
  </SheetHeader>
- <div className="case-main">{children}</div>
+ <div className={'case-main'+(dress?' dk-body':'')}>{children}</div>
  {footer&&onSave&&<Needs items={needs} className="window-needs"/>}
  {footer&&<div className="detail-actions">{footer}</div>}
  </SheetContent></Sheet></>;

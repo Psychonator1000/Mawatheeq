@@ -36,8 +36,8 @@ const tree = {
 };
 let asked = 0;
 const store = () => ({ list: async (root, dir) => {
-  asked++;
   if (root === 'inbox') { assert.deepEqual(dir.slice(0, 2), WAFI_DIR); dir = dir.slice(2); }
+  if (!dir.length) asked++;
   return dir.length ? tree[root].find(e => e.name === dir[0]).files : tree[root];
 } });
 const of = async (keys) => { const s = store(), a = await casePart(s, 'jasim', keys, true), b = await casePart(s, 'wafi', keys, true); return [...a.files, ...b.files].map(x => placeOf(x) + ':' + x.name).sort(); };
@@ -48,6 +48,9 @@ assert.deepEqual(await of({ code: '4755', wafi: '1015' }), ['jasim:ايميل ك
 assert.deepEqual(await of({ code: '', wafi: '77' }), ['wafi:م حكم كود 77.pdf']);
 // What lies in the two folders is read once a visit, not at every case opened.
 asked = 0; const s = store(); await casePart(s, 'wafi', { wafi: '3' }, true); await casePart(s, 'wafi', { wafi: '4' }); assert.equal(asked, 1);
+// A folder made since those names were read (the case's first paper, just saved) shows all the same.
+await casePart(s, 'jasim', { code: '9001' }, true); tree.cases = [...tree.cases, d('9001', f('حكم كود 9001.pdf'))]; asked = 0;
+assert.deepEqual([(await casePart(s, 'jasim', { code: '9001' })).files.map(x => x.name), asked], [['حكم كود 9001.pdf'], 0]); tree.cases = tree.cases.slice(0, -1);
 
 // The list of case folders: one line a case, whichever code its folders go by.
 const cases = [{ c: 'A', folder: '4691', wafi: '1080' }, { c: 'B', folder: '1080', wafi: '' }, { c: 'C', folder: '4755', wafi: '1015' }];

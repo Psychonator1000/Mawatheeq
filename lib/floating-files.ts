@@ -16,17 +16,36 @@ export function placed(f: { x: number; y: number; w: number; h: number }, vw: nu
   const w = Math.min(Math.max(f.w, 280), vw - 16), h = Math.min(Math.max(f.h, 200), vh - 16);
   return { w, h, x: Math.min(Math.max(f.x, 8), Math.max(8, vw - w - 8)), y: Math.min(Math.max(f.y, 8), Math.max(8, vh - 52)) };
 }
-/** Where the next one opens: on the far side from the case's sections, which stay in reach, each a step from the one before. */
-function nextPlace(n: number) {
-  const vw = innerWidth, vh = innerHeight, phone = vw < 700, w = phone ? vw - 16 : Math.min(520, vw * 0.4), h = phone ? vh * 0.5 : Math.min(680, vh - 90), step = (n % 6) * 38;
-  return placed({ w, h, x: 18 + step, y: (phone ? vh * 0.45 : 50) + step }, vw, vh);
+/**
+ * Large text zooms the page (components/motion.css): a window's place is in the page's own pixels, the pointer's and the
+ * screen's are not, so both are read through this.
+ */
+export function screenInPage() {
+  const b = document.body as HTMLElement & { currentCSSZoom?: number }, z = b.currentCSSZoom || parseFloat(getComputedStyle(b).zoom) || 1;
+  return { z, vw: innerWidth / z, vh: innerHeight / z };
+}
+/** What the page keeps clear of a new window: down to where its sections are named, and the bar at its foot, as measured on the screen. */
+export type Clear = { top: number; foot: number };
+/**
+ * Where the next one opens: on the far side from the case's sections, which stay in reach, each a step from the one
+ * before. In the page where the case's sections and its buttons stand along the top, under them.
+ */
+function nextPlace(n: number, clear?: Clear) {
+  const { z, vw, vh } = screenInPage(), step = (n % 6) * 38;
+  if (innerWidth < 700) {
+    // On a phone, over the foot of the page; in the page with a bar at its foot, above it, each a title bar lower.
+    const h = clear ? Math.max(200, vh * 0.5 - step) : vh * 0.5, y = clear ? vh - clear.foot / z - h - 6 : Math.min(vh * 0.45, vh - h - 6) + step;
+    return placed({ w: vw - 16, h, x: 18 + step, y }, vw, vh);
+  }
+  const top = clear ? clear.top / z + 12 : 50;
+  return placed({ w: Math.min(520, vw * 0.4), h: Math.min(680, vh - top - (clear ? 60 : 40)), x: 18 + step, y: top + step }, vw, vh);
 }
 export const floating = {
   /** Opens a file in a window of its own, or brings its window forward when it is open already. */
-  open(file: Pick<FloatingFile, 'caseId' | 'item' | 'store' | 'blob'>) {
+  open(file: Pick<FloatingFile, 'caseId' | 'item' | 'store' | 'blob'>, clear?: Clear) {
     const id = file.caseId + '|' + fileKey(file.item);
     if (files.some(f => f.id === id)) return floating.change(id, { small: false }, true);
-    set([...files, { ...file, id, ...nextPlace(files.length), z: ++top, small: false }]);
+    set([...files, { ...file, id, ...nextPlace(files.length, clear), z: ++top, small: false }]);
   },
   change(id: string, v: Partial<Pick<FloatingFile, 'x' | 'y' | 'w' | 'h' | 'small'>>, raise = false) {
     set(files.map(f => f.id === id ? { ...f, ...v, ...(raise ? { z: ++top } : {}) } : f));

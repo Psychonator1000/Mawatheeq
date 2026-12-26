@@ -94,7 +94,9 @@ export default function CaseShareFolder({caseId,code,wafi,autoNumber,caseNumber,
   }catch(e){setShown(v=>v?.item===item?{item,kind,error:(e as Error).message}:v)}
  }
  /** In a window of its own, kept over the case while its other sections are filled. */
- function float(item:FileItem){if(store)floating.open({caseId,item,store,blob:shown&&key(shown.item)===key(item)?shown.blob:undefined})}
+ function float(item:FileItem){if(!store)return;
+  const tabs=document.querySelector('.dk-pane .dk-tabs')?.getBoundingClientRect(),foot=document.querySelector('.dk-strip')?.getBoundingClientRect().height||0;
+  floating.open({caseId,item,store,blob:shown&&key(shown.item)===key(item)?shown.blob:undefined},tabs&&{top:tabs.bottom,foot})}
  async function save(item:FileItem){if(!store)return;try{await (await import('@/lib/file-room')).saveFile(store,item)}catch(e){toast.error('تعذر تنزيل الملف: '+(e as Error).message)}}
  /** A name not yet in the folder: «name code.pdf», then «name code (2).pdf». */
  async function freeName(name:string,taken:Set<string>){

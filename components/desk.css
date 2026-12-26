@@ -3,16 +3,17 @@
  * widens, the list beside the open case. The look before it is whole in the other style files; «شكل صفحات القضايا
  * والملفات» in «المظهر والحركة» picks between them. Loaded last (pages/main.tsx). Colours come from the theme's own.
  */
-.dk{
+.dk,.dk-float,.dk-win{
  --dk-bar:var(--sidebar);--dk-bar-ink:var(--sidebar-foreground);--dk-on:var(--sidebar-primary);--dk-on-ink:var(--sidebar-primary-foreground);
  --dk-page:#fff;--dk-ink:color-mix(in srgb,var(--foreground) 94%,#000);--dk-soft:color-mix(in srgb,var(--foreground) 68%,#fff);--dk-faint:color-mix(in srgb,var(--foreground) 46%,#fff);
  --dk-tint:color-mix(in srgb,var(--background) 72%,#fff);--dk-line:color-mix(in srgb,var(--border) 78%,#fff);--dk-late:#a8323b;--dk-ok:#2f6b4f;--dk-pop:#fff;
- --dk-ease:.22s cubic-bezier(.2,.8,.2,1);
- display:flex;height:calc((100dvh - var(--ann-h,0px))/var(--dk-zoom,1));width:100%;overflow:hidden;color:var(--foreground)}
+ --dk-ease:.22s cubic-bezier(.2,.8,.2,1)}
+.dk{display:flex;height:calc((100dvh - var(--ann-h,0px))/var(--dk-zoom,1));width:100%;overflow:hidden;color:var(--foreground)}
 :root[data-text=large] .dk{--dk-zoom:1.1}
 :root[data-text=xlarge] .dk{--dk-zoom:1.22}
 :root[data-theme=sky] .dk{--dk-bar:#0b5c8f}
-:root:is([data-mode=dark],[data-theme=noir]) .dk{--dk-page:var(--card);--dk-ink:var(--foreground);--dk-soft:color-mix(in srgb,var(--foreground) 74%,var(--card));--dk-faint:color-mix(in srgb,var(--foreground) 52%,var(--card));
+:root:is([data-mode=dark],[data-theme=noir]) :is(.dk,.dk-float,.dk-win){--dk-page:var(--card);--dk-ink:var(--foreground);--dk-soft:color-mix(in srgb,var(--foreground) 74%,var(--card));--dk-faint:color-mix(in srgb,var(--foreground) 52%,var(--card));
+:root:is([data-mode=dark],[data-theme=noir]) :is(.dk,.dk-win) input:is([type=checkbox],[type=radio]){color-scheme:dark}
  --dk-tint:color-mix(in srgb,var(--foreground) 7%,var(--card));--dk-line:color-mix(in srgb,var(--foreground) 13%,var(--card));--dk-late:#e08a90;--dk-ok:#8cc4a5;--dk-pop:color-mix(in srgb,var(--foreground) 4%,var(--card))}
 
 /* ── The red bar: 84px of icons that never move; pointing at it only adds room beside them for the names ── */
@@ -301,7 +302,8 @@
 :root:root:root:root:root:root .dk-body :is(.field,.code2-pair) :is(input:not([type=checkbox],[type=radio],[type=file],[type=range]),select,textarea,.date-picker-button,[data-slot=select-trigger]),:root:root:root:root:root:root .dk-body .code-value{
  min-height:32px;height:32px;padding:3px 0;border:0;border-bottom:1px solid color-mix(in srgb,var(--dk-line) 92%,var(--dk-ink));border-radius:0;outline:0;background:none;box-shadow:none;color:var(--dk-ink);font-size:14.5px;font-weight:500;line-height:1.6}
 :root:root:root:root:root:root .dk-body .field .filter-select-box>input{padding-left:22px}
-:root:root:root:root:root:root .dk-body .field textarea{height:auto;min-height:32px;field-sizing:content;resize:none;max-height:240px}
+/* As tall as its text (one step stronger than the line above, or a long ruling shows one line only). */
+:root:root:root:root:root:root:root .dk-body .field textarea{height:auto;min-height:32px;field-sizing:content;resize:none;max-height:240px}
 :root:root:root:root:root:root .dk-body .field :is(input,textarea)::placeholder{color:var(--dk-faint);font-weight:400;opacity:1}
 :root:root:root:root:root:root .dk-body :is(.field,.code2-pair) :is(input:not([type=checkbox],[type=radio]),select,textarea,.date-picker-button):is(:hover,:focus,:focus-visible,[data-state=open]):not(:disabled){border-bottom-color:var(--brand)}
 :root:root:root:root:root:root .dk-body :is(.field,.code2-pair) :is(input:not([type=checkbox],[type=radio]),select,textarea,.date-picker-button):is(:focus,:focus-visible){box-shadow:0 1px 0 0 var(--brand)}
@@ -331,12 +333,12 @@
 :root:root:root:root .dk-body .session-form{padding-bottom:20px;border-bottom:1px solid var(--dk-line)}
 :root:root:root:root .dk-body .session-form .form-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:15px 22px}
 :root:root:root:root .dk-body .table-wrap{border:0;border-radius:0;background:none;box-shadow:none;overflow:auto}
-:root:root:root:root .dk-body table{width:100%;border-collapse:collapse;background:none}
-:root:root:root:root .dk-body table th{height:34px;padding:0 10px;border:0;border-bottom:1px solid var(--dk-line);background:none;font-size:12.5px;font-weight:500;color:var(--dk-soft);text-align:right}
-:root:root:root:root .dk-body table td{padding:10px;border:0;border-bottom:1px solid var(--dk-line);background:none;font-size:14px}
-:root:root:root:root .dk-body table td b{font-weight:500}
-:root:root:root:root .dk-body table :is(th,td):first-child{padding-inline-start:0}
-:root:root:root:root .dk-body table tbody tr:hover>td{background:color-mix(in srgb,var(--dk-tint) 45%,transparent)}
+:root:root:root:root .dk-body table:not(.wd-table,.share-sheet table){width:100%;border-collapse:collapse;background:none}
+:root:root:root:root .dk-body table:not(.wd-table,.share-sheet table) th{height:34px;padding:0 10px;border:0;border-bottom:1px solid var(--dk-line);background:none;font-size:12.5px;font-weight:500;color:var(--dk-soft);text-align:right}
+:root:root:root:root .dk-body table:not(.wd-table,.share-sheet table) td{padding:10px;border:0;border-bottom:1px solid var(--dk-line);background:none;font-size:14px}
+:root:root:root:root .dk-body table:not(.wd-table,.share-sheet table) td b{font-weight:500}
+:root:root:root:root .dk-body table:not(.wd-table,.share-sheet table) :is(th,td):first-child{padding-inline-start:0}
+:root:root:root:root .dk-body table:not(.wd-table,.share-sheet table) tbody tr:hover>td{background:color-mix(in srgb,var(--dk-tint) 45%,transparent)}
 :root:root:root:root .dk-body .row-actions .icon-btn{color:var(--dk-faint)}
 
 :root:root:root:root:root .dk-body .parties-grid>.field:not(.client-selector,.suggest-field){grid-column:auto}
@@ -350,14 +352,14 @@
 
 /* Every tab starts at the same height, its title in the office's red with no icon or band. */
 :root:root:root:root:root .dk-body>[role=tabpanel]{margin:0}
-:root:root:root:root:root .dk-body>[role=tabpanel]>:first-child,:root:root:root:root:root .dk-body>[role=tabpanel]>:is(fieldset,.case-sessions,section,div):first-child>:first-child{margin-top:0;border-top:0;padding-top:0}
+:root:root:root:root:root .dk-body>[role=tabpanel]>:first-child,:root:root:root:root:root .dk-body:not(.files)>[role=tabpanel]>:is(fieldset,.case-sessions,section,div):first-child>:first-child:not(.notice){margin-top:0;border-top:0;padding-top:0}
 :root:root:root:root .dk-body :is(.panel-head,.share-folder-head,.comment-thread>header){padding:0;border:0;border-radius:0;background:none}
 :root:root:root:root .dk-body :is(.panel-head :is(h2,h3),.share-folder-head b,.tab-list-title,.comment-thread>h3,.section-title){font-size:15px;font-weight:700;color:var(--brand)}
 :root:root:root:root .dk-body :is(.tab-list-title,.comment-thread>h3,.section-title,.share-folder-head,.panel-head>h2,.panel-head>h3)>svg{display:none}
 :root:root:root:root .dk-body .share-folder>*{margin-inline:0}
 :root:root:root:root .dk-body .date-picker-button:last-child{color:var(--dk-faint);font-weight:400}
-:root:root:root:root .dk-body .btn:not(.primary,.danger){background:none;border-color:var(--dk-line);box-shadow:none;font-weight:500}
-:root:root:root:root .dk-body .btn:not(.primary,.danger):hover{border-color:color-mix(in srgb,var(--brand) 50%,var(--dk-line));color:var(--brand)}
+:root:root:root:root .dk-body .btn:not(.primary,.danger,.danger-solid){background:none;border-color:var(--dk-line);box-shadow:none;font-weight:500}
+:root:root:root:root .dk-body .btn:not(.primary,.danger,.danger-solid):hover{border-color:color-mix(in srgb,var(--brand) 50%,var(--dk-line));color:var(--brand)}
 :root:root:root:root .dk-body .form-grid.tab-proc{grid-template-columns:repeat(4,minmax(0,1fr));gap:15px 22px}
 :root:root:root:root .dk-body .tab-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px 22px;padding:14px 0 0;border-top:1px solid var(--dk-line)}
 :root:root:root:root .dk-body .exec-track-wrap>.tab-stats>div{padding:0;border:0;border-radius:0;background:none;box-shadow:none;text-align:right}
@@ -373,9 +375,248 @@
 :root:root:root:root .dk-body .office-card{padding:0 0 12px}
 :root:root:root:root .dk-body [role=tabpanel] :is(h2,h3,.office-form>b){font-size:15px;font-weight:700;color:var(--brand)}
 :root:root:root:root .dk-body .notice{padding:9px 13px;border:0;border-radius:9px;background:var(--dk-tint);box-shadow:none;color:var(--dk-soft);font-size:13px}
-:root:root:root:root .dk-body>.notice,:root:root:root:root .dk-body [role=tabpanel]>.notice{margin:0 0 16px}
+:root:root:root:root .dk-body>.notice,:root:root:root:root .dk-body [role=tabpanel]>.notice,:root:root:root:root .dk-body [role=tabpanel]>:first-child>.notice:first-child{margin:0 0 16px}
 .dk-menu hr{margin:5px 8px;border:0;border-top:1px solid var(--dk-line)}
-:root:root:root:root .dk-body .office-card .tag{width:auto;display:inline-block;justify-self:start}
+:root:root:root:root .dk-body .office-card .tag{width:fit-content;display:inline-block;justify-self:start;align-self:flex-start}
+/* What the older sheets still filled in: the dates under the file's steps, the books' totals, a tag, a warning. */
+:root:root:root:root .dk-body .tab-stats>div{background:none!important;border-radius:0!important}
+:root:root:root:root .dk-body .books-totals{gap:15px 22px;padding:2px 0 14px;border-bottom:1px solid var(--dk-line)}
+:root:root:root:root .dk-body .books-totals>div{padding:0;border:0;border-radius:0;background:none}
+:root:root:root:root .dk-body .books-totals dt{font-size:12.5px;color:var(--dk-soft)}
+:root:root:root:root .dk-body .books-totals dd{margin:2px 0 0;font-size:18px;font-weight:600;text-align:right}
+:root:root:root:root .dk-body .tag:not(.green,.amber,.red){background:var(--dk-tint);color:var(--dk-soft)}
+:root:root:root:root .dk-body .needs{padding:7px 13px;border:0;border-radius:9px;font-size:13px;line-height:1.7}
+:root:root:root:root .dk-body .paper-empty{padding:5px 0}
+/* «تحضير الأوراق»: the paper's own form, on lines like the rest; who approves it has a row to itself. */
+:root:root:root:root .dk-body .case-papers{grid-template-columns:190px minmax(0,1fr);gap:28px}
+:root:root:root:root .dk-body .paper-line{padding:8px 10px;border-radius:0;box-shadow:none}
+:root:root:root:root .dk-body .paper-line:hover{background:var(--dk-tint)}
+:root:root:root:root .dk-body .paper-line.on{background:var(--dk-tint);box-shadow:inset -3px 0 0 var(--brand)}
+:root:root:root:root .dk-body .paper-line .tag{width:auto;padding:0;background:none}
+:root:root:root:root .dk-body .paper-bar{border-color:var(--dk-line);padding-bottom:12px}
+:root:root:root:root .dk-body .paper-state{flex:1 1 330px}
+:root:root:root:root .dk-body .paper-who{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 6px;color:var(--dk-soft)}
+:root:root:root:root .dk-body .paper-who select{width:auto;max-width:150px;min-height:28px;height:28px;padding:0 4px;border:0;border-bottom:1px solid var(--dk-line);border-radius:0;background:none;box-shadow:none;font-size:13px}
+:root:root:root:root .dk-body .paper-bar>.needs{flex:1 1 100%;margin:0}
+:root:root:root:root .dk-body .paper-form{gap:15px 22px}
+:root:root:root:root .dk-body .paper-parties{gap:6px;padding:0;border:0;border-radius:0}
+:root:root:root:root .dk-body .paper-parties legend{padding:0;font-size:12.5px;font-weight:400;color:var(--dk-soft)}
+:root:root:root:root .dk-body .paper-party{gap:22px}
+:root:root:root:root .dk-body :is(.paper-party input,.paper-section-head input,.paper-rows input,.paper-rows textarea,.paper-section textarea,.paper-return input){padding:5px 0;min-height:32px;border:0;border-bottom:1px solid color-mix(in srgb,var(--dk-line) 55%,var(--dk-faint));border-radius:0;background:none;box-shadow:none}
+:root:root:root:root .dk-body :is(.paper-party input,.paper-section-head input,.paper-rows input,.paper-rows textarea,.paper-section textarea,.paper-return input):focus{border-bottom-color:var(--brand);outline:0}
+:root:root:root:root .dk-body .paper-section-head input{font-size:15px;font-weight:700;color:var(--brand)}
+:root:root:root:root .dk-body :is(.paper-ref,.paper-sign,.paper-after-grid){gap:15px 22px}
+:root:root:root:root .dk-body .paper-after{gap:12px;margin-top:6px;padding:16px 0 0;border:0;border-top:1px solid var(--dk-line);border-radius:0;background:none}
+:root:root:root:root .dk-body .paper-after h4{font-size:15px;font-weight:700;color:var(--brand)}
+:root:root:root:root .dk-body .paper-after h4>svg{display:none}
+:root:root:root:root .dk-body .paper-after-foot .needs{margin:0}
+
+/* «المستندات»: the list and the paper beside it fill the page, each sliding by itself, as in «الملفات». */
+:root:root:root:root .dk-body.files.case-window{display:flex;flex-direction:column;padding:0;overflow:hidden}
+.dk-body.files>[role=tabpanel][data-state=active]{flex:1;min-height:0;display:flex;flex-direction:column}
+:root:root:root:root .dk-body.files>.notice{margin:14px 28px 0;flex:none}
+:root:root:root:root:root .dk-body .share-folder.case-docs{flex:1;min-height:0;margin:0;font-size:14px;color:var(--dk-ink)}
+:root:root:root:root:root:root .dk-body .case-docs>.share-folder-head{gap:6px;margin:0;padding:13px 28px;border:0;border-bottom:1px solid var(--dk-line);border-radius:0;background:none}
+:root:root:root:root .dk-body .share-folder-head small{font-size:12.5px;line-height:1.5;color:var(--dk-soft)}
+:root:root:root:root .dk-body .share-folder-head .btn{height:36px;min-height:0;padding:0 13px;border:1px solid var(--dk-line);border-radius:9px;background:none;box-shadow:none;color:var(--dk-ink);font-size:13.5px;font-weight:500}
+:root:root:root:root .dk-body .share-folder-head .btn:hover:not(:disabled){border-color:color-mix(in srgb,var(--brand) 50%,var(--dk-line));color:var(--brand)}
+:root:root:root:root :is(.dk-body .case-docs,.dk-float) .icon-btn{flex:none;width:32px;height:32px;min-height:0;margin:0;padding:0;display:grid;place-items:center;border:0;border-radius:8px;background:none;box-shadow:none;color:var(--dk-soft)}
+:root:root:root:root :is(.dk-body .case-docs,.dk-float) .icon-btn:hover:not(:disabled){background:color-mix(in srgb,var(--brand) 9%,transparent);color:var(--brand)}
+:root:root:root:root .dk-body .share-folder-note{padding:18px 28px;font-size:14px;color:var(--dk-soft)}
+:root:root:root:root .dk-body .share-folder-old{padding:9px 28px;border-bottom:1px solid var(--dk-line);background:var(--dk-tint);font-size:13px}
+:root:root:root:root .dk-body .case-docs .share-folder-body{flex:1;min-height:0;grid-template:minmax(0,1fr)/minmax(290px,.8fr) minmax(0,1.5fr)}
+:root:root:root:root .dk-body .case-docs .share-folder-list{gap:0;min-height:0;padding:12px 0 0}
+:root:root:root:root .dk-body .case-files-search{height:36px;min-height:0;margin:0 16px;padding:0 13px;border:0;border-radius:9px;background:var(--dk-tint);color:var(--dk-soft)}
+:root:root:root:root .dk-body .case-files-search:focus-within{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--brand) 45%,transparent)}
+:root:root:root:root:root .dk-body .case-files-search input{min-width:0;height:100%;min-height:0;padding:0;border:0;background:none;box-shadow:none;font-size:13.5px;color:var(--dk-ink)}
+.dk-body .case-files-search input::placeholder{color:var(--dk-soft);opacity:1}
+:root:root:root:root .dk-body .case-files-cats{gap:2px;padding:8px 14px}
+:root:root:root:root :is(.dk-body .case-docs,.dk-float) .chip{min-height:0;padding:4px 9px;border:0;border-radius:7px;background:none;box-shadow:none;color:var(--dk-soft);font-size:13px;font-weight:400}
+:root:root:root:root :is(.dk-body .case-docs,.dk-float) .chip b{font-weight:400;opacity:1;font-variant-numeric:tabular-nums}
+:root:root:root:root :is(.dk-body .case-docs,.dk-float) .chip:hover{color:var(--dk-ink)}
+:root:root:root:root :is(.dk-body .case-docs,.dk-float) .chip.active{background:var(--dk-tint);color:var(--brand);font-weight:700}
+:root:root:root:root .dk-body .case-files-empty{padding:18px;font-size:13.5px;color:var(--dk-soft)}
+:root:root:root:root .dk-body .case-docs .share-folder-list>ol{gap:0;scrollbar-width:thin;border-top:1px solid var(--dk-line)}
+:root:root:root:root .dk-body .case-docs .share-folder-list ol li{gap:0;min-height:58px;padding:0 0 0 10px;border-bottom:1px solid var(--dk-line);border-radius:0}
+:root:root:root:root .dk-body .case-docs .share-folder-list ol li:hover:not(.on){background:color-mix(in srgb,var(--dk-tint) 50%,var(--dk-page))}
+:root:root:root:root .dk-body .case-docs .share-folder-list ol li.on{background:var(--dk-tint);box-shadow:inset -3px 0 0 var(--brand)}
+:root:root:root:root .dk-body .case-docs .share-folder-list .case-file-open{align-items:center;gap:12px;align-self:stretch;padding:8px 18px 8px 8px;font-size:14px;font-weight:500}
+:root:root:root:root .dk-body .case-docs .case-file-open>svg{width:17px;height:17px;margin:0;color:var(--dk-faint)}
+:root:root:root:root .dk-body .case-docs .on>.case-file-open>svg{color:var(--brand)}
+:root:root:root:root .dk-body .case-docs .case-file-open small{font-size:12.5px;font-weight:400;color:var(--dk-soft)}
+:root:root:root:root .dk-body .file-place{margin:0;padding:0;background:none;color:inherit;font-size:inherit;font-weight:500}
+:root:root:root:root .dk-body .share-folder-drop{border-color:color-mix(in srgb,var(--brand) 55%,transparent);border-radius:10px;background:var(--dk-tint)}
+:root:root:root:root .dk-body .case-docs.over{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--brand) 40%,transparent)}
+:root:root:root:root .dk-body .case-docs .share-folder-view{height:auto;min-height:0;border:0;border-inline-start:1px solid var(--dk-line);background:var(--dk-page)}
+:root:root:root:root .dk-body .share-folder-view.empty{color:var(--dk-soft)}
+:root:root:root:root .dk-body .share-folder-view.empty svg{color:var(--dk-faint);stroke-width:1.5}
+:root:root:root:root :is(.dk-body .case-docs,.dk-float) .share-folder-view>header{gap:12px;padding:8px 18px 8px 12px;border-bottom:1px solid var(--dk-line);background:none}
+:root:root:root:root :is(.dk-body .case-docs,.dk-float) .share-folder-view>header b{font-size:14px;font-weight:700;line-height:1.5;color:var(--dk-ink)}
+:root:root:root:root :is(.dk-body .case-docs,.dk-float) .share-folder-view>header small{font-size:12.5px;line-height:1.4;color:var(--dk-soft)}
+:root:root:root:root :is(.dk-body .case-docs,.dk-float) .case-files-frame{background:color-mix(in srgb,var(--dk-tint) 60%,var(--dk-page))}
+:root:root:root:root :is(.dk-body .case-docs,.dk-float) .case-files-frame iframe{min-height:0}
+:root:root:root:root :is(.dk-body .case-docs,.dk-float) .share-sheet-tabs{gap:3px;padding:6px 12px;border-bottom:1px solid var(--dk-line)}
+:root:root:root:root :is(.dk-body,.dk-float) :is(.share-sheet,.share-text){background:var(--dk-page)}
+:root:root:root:root :is(.dk-body,.dk-float) .share-sheet td{border-color:var(--dk-line)}
+:root:root:root:root :is(.dk-body,.dk-float) .share-sheet tr:first-child td{background:var(--dk-tint)}
+@container (max-width:680px){
+ :root:root:root:root .dk-body.files.case-window{overflow:auto}
+ .dk-body.files>[role=tabpanel][data-state=active]{flex:none}
+ :root:root:root:root .dk-body .case-docs .share-folder-body{grid-template:auto auto/minmax(0,1fr)}
+ :root:root:root:root .dk-body .case-docs .share-folder-view{min-height:60vh;border-inline-start:0}
+}
+
+/* A case's files in windows of their own, in the same dress: white, a quiet title bar, the one in hand named in red.
+   Under the dialogs and the mail, over the page and its bar. */
+:root .float-files.dk-float{z-index:44}
+:root:root .dk-float .float-file{border-color:color-mix(in srgb,var(--dk-ink) 16%,var(--dk-line));border-radius:12px;background:var(--dk-page);color:var(--dk-ink);font-size:14px;box-shadow:0 22px 48px -20px rgb(40 15 20/.42),0 2px 10px rgb(40 15 20/.07)}
+:root:root .dk-float .float-file:is(:focus,:focus-within){border-color:color-mix(in srgb,var(--brand) 55%,var(--dk-line))}
+:root:root:root:root:root .dk-float .share-folder-view>header{background:var(--dk-tint)}
+:root:root:root:root:root .dk-float .float-file:is(:focus,:focus-within) .share-folder-view>header b{color:var(--brand)}
+:root:root .dk-float .float-file.small .share-folder-view>header{border-bottom:0}
+:root:root .dk-float .float-size::after{border-color:var(--dk-faint);opacity:.7}
+:root:root :is(.dk-body,.dk-float) .share-word{font-size:16px}
+
+/* ── What these pages open over themselves: white, a hairline around, nothing that shines; the fields and tables inside
+   are the case's own (a window carries .dk-body too). components/desk/dress.ts says which ones. ── */
+:root:root:root .dk-shade{background:rgb(32 14 18/.34);-webkit-backdrop-filter:none;backdrop-filter:none}
+:root:root:root:root .dk-win{border-color:var(--dk-line);background:var(--dk-page);color:var(--dk-ink);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 30px 70px -28px rgb(40 15 20/.5),0 2px 10px rgb(40 15 20/.06)}
+:root:root:root:root .dk-win::before{display:none}
+:root:root:root:root .dk-win:is([data-slot=dialog-content],[data-slot=alert-dialog-content]){border-radius:14px;padding:20px 24px 22px}
+:root:root:root:root .dk-win:is([data-slot=dialog-content],[data-slot=alert-dialog-content],[data-slot=sheet-content]){font-size:14px;line-height:1.55}
+:root:root:root:root .dk-win :is([data-slot=dialog-title],[data-slot=sheet-title],[data-slot=alert-dialog-title]){font-size:18px;font-weight:700;line-height:1.5;color:var(--dk-ink)}
+:root:root:root:root .dk-win :is([data-slot=dialog-title],[data-slot=sheet-title],[data-slot=alert-dialog-title])>svg{display:none}
+:root:root:root:root .dk-win :is([data-slot=dialog-description],[data-slot=sheet-description],[data-slot=alert-dialog-description]){font-size:13px;line-height:1.7;color:var(--dk-soft)}
+:root:root:root:root .dk-win [data-slot=dialog-header]{gap:2px;margin-bottom:4px}
+:root:root:root:root .dk-win>.sheet-x{top:16px;left:18px;right:auto;width:34px;height:34px;border:0;border-radius:9px;background:none;box-shadow:none;color:var(--dk-faint);opacity:1;transform:none}
+:root:root:root:root .dk-win>.sheet-x:hover{background:var(--dk-tint);color:var(--brand);transform:none}
+:root:root:root:root .dk-win>.sheet-x svg{width:17px;height:17px;stroke-width:2}
+:root:root:root:root .dk-win .form-grid{gap:15px 22px}
+:root:root:root:root .dk-win .checkbox-line{padding:0;border:0;background:none;box-shadow:none}
+:root:root:root:root .dk-win input:is([type=checkbox],[type=radio]){width:16px;height:16px;accent-color:var(--brand)}
+:root:root:root:root .dk-win>.actions,:root:root:root:root .dk-win .prep-form+.actions{margin-top:8px}
+:root:root:root:root .dk-win .btn:not(.primary,.danger,.danger-solid){background:none;border-color:var(--dk-line);box-shadow:none;font-weight:500;color:var(--dk-ink)}
+:root:root:root:root .dk-win .btn:not(.primary,.danger,.danger-solid):hover{border-color:color-mix(in srgb,var(--brand) 50%,var(--dk-line));color:var(--brand)}
+:root:root:root:root .dk-win .btn.danger:not(.primary){background:none;color:var(--dk-late);border-color:color-mix(in srgb,var(--dk-late) 45%,var(--dk-line));box-shadow:none}
+:root:root:root:root .dk-win label.check{display:flex;align-items:flex-start;gap:8px;font-size:13.5px;line-height:1.6}
+:root:root:root:root .dk-win label.check input{flex:none;margin-top:3px}
+:root:root:root:root .dk-win .field.checkbox-line{flex-direction:row;align-items:flex-start;gap:8px}
+:root:root:root:root .dk-win .field.checkbox-line input{flex:none;margin-top:4px}
+:root:root:root:root .dk-win[data-slot=alert-dialog-content] button{min-height:36px;padding:0 16px;border-radius:9px;font-size:14px;font-weight:500;box-shadow:none}
+:root:root:root:root .dk-win[data-slot=alert-dialog-content] [data-slot=alert-dialog-cancel]{border:1px solid var(--dk-line);background:none;color:var(--dk-ink)}
+:root:root:root:root .dk-win[data-slot=alert-dialog-content] button:focus-visible{outline:2px solid color-mix(in srgb,var(--brand) 45%,transparent);outline-offset:2px;box-shadow:none}
+:root:root:root:root .dk-win:is([data-slot=dialog-content],[data-slot=alert-dialog-content]){grid-template-columns:minmax(0,1fr)}
+:root:root:root:root .dk-win .roll-file,:root:root:root:root .dk-win .roll-summary>p{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:0}
+:root:root:root:root .dk-win input[type=file]{min-height:0;padding:8px 0;border:0;border-bottom:1px solid var(--dk-line);border-radius:0;background:none;box-shadow:none;font-size:13px}
+/* What drops down inside them: white like the window under it. */
+:root:root:root:root :is(.dk,.dk-win) :is(.filter-select-list,.suggest-list){padding:5px;border-color:var(--dk-line);border-radius:11px;background:var(--dk-page);box-shadow:0 16px 34px -18px rgb(40 15 20/.4)}
+:root:root:root:root :is(.dk,.dk-win) :is(.filter-select-list,.suggest-list) li{font-weight:400;border-radius:8px}
+:root:root:root:root :is(.dk,.dk-win) :is(.filter-select-list,.suggest-list) li:is(.active,:hover,[aria-selected=true]){background:var(--dk-tint);color:var(--brand)}
+/* Choices, keys and cards inside a window: a line around, the chosen one tinted. */
+:root:root:root:root .dk-win .choice{border-color:var(--dk-line);border-radius:10px;background:none;box-shadow:none}
+:root:root:root:root .dk-win .choice:hover{transform:none;border-color:color-mix(in srgb,var(--brand) 45%,var(--dk-line))}
+:root:root:root:root .dk-win .choice:has(input:checked){border-color:var(--brand);background:var(--dk-tint);box-shadow:none}
+:root:root:root:root .dk-win kbd{border:1px solid var(--dk-line);border-radius:6px;background:none;color:var(--dk-soft);box-shadow:none}
+:root:root:root:root .dk-win .passkeys-add{padding:0 0 16px;border:0;border-bottom:1px solid var(--dk-line);border-radius:0;background:none;box-shadow:none}
+:root:root:root:root .dk-win .tips-list{gap:0}
+:root:root:root:root .dk-win .tips-list li{padding:11px 0;border:0;border-bottom:1px solid var(--dk-line);border-radius:0;background:none;box-shadow:none}
+:root:root:root:root .dk-body .link-search{display:grid;gap:12px;justify-items:start}
+:root:root:root:root .dk-body .link-search .field{width:min(520px,100%)}
+:root:root:root:root .dk-win .chip{padding:3px 11px;border:0;border-radius:8px;background:none;box-shadow:none;color:var(--dk-soft);font-size:13px}
+:root:root:root:root .dk-win .chip:hover{color:var(--brand)}
+:root:root:root:root .dk-win .chip:is(.on,[aria-pressed=true],[aria-selected=true]){background:var(--dk-tint);color:var(--brand);font-weight:600}
+/* The quick search. */
+:root:root:root:root .dk-win.quick-search{padding:10px 14px 12px}
+:root:root:root:root .dk-win [cmdk-root]{background:none}
+:root:root:root:root .dk-win [cmdk-input-wrapper],:root:root:root:root .dk-win [data-slot=command-input-wrapper]{height:46px;padding:0 2px;padding-inline-end:40px;border-bottom:1px solid var(--dk-line);background:none}
+:root:root:root:root .dk-win [cmdk-item]{border-radius:8px}
+:root:root:root:root .dk-win [cmdk-item][data-selected=true]{background:var(--dk-tint);color:var(--brand)}
+/* The small panels of the bar's buttons (notifications, requests, papers, messages) and the account's menu. */
+:root:root:root:root .dk-win:is([data-slot=popover-content]){border-radius:12px}
+:root:root:root:root .dk-win .notice-head{padding:13px 16px 11px;border-bottom:1px solid var(--dk-line);background:none}
+:root:root:root:root .dk-win .notice-head b{font-size:15px;color:var(--dk-ink)}
+:root:root:root:root .dk-win .notice-head small{font-size:12.5px;color:var(--dk-soft)}
+:root:root:root:root .dk-win .notice-item{color:var(--dk-ink)}
+:root:root:root:root .dk-win .notice-item b{font-weight:500}
+:root:root:root:root .dk-win :is(.notice-item,.account-menu-item):is(:hover,:focus-visible){background:var(--dk-tint)}
+:root:root:root:root .dk-win :is(.notice-item,.account-menu-item){border-radius:8px}
+:root:root:root:root .dk-win .account-menu-head{border-bottom:1px solid var(--dk-line)}
+:root:root:root:root .dk-win .account-menu-item:not(.danger){color:var(--dk-ink)}
+:root:root:root:root .dk-win .mail-panel-foot{border-top:1px solid var(--dk-line);background:none}
+/* A record opened over the case (its client, a collection, a task): the facts beside the form, a hairline between them. */
+:root:root:root:root .dk-win.case-window{border-radius:14px}
+:root:root:root:root .dk-win.case-window>.case-pin{padding:22px 24px 18px;gap:14px;border-inline-end:1px solid var(--dk-line);background:none}
+:root:root:root:root .dk-win.case-window .case-pin-top{padding:0}
+:root:root:root:root .dk-win.case-window .case-pin-names h2{font-size:20px}
+:root:root:root:root .dk-win.case-window>.case-main{padding:22px 28px 26px;padding-inline-end:62px;gap:16px;background:none}
+:root:root:root:root .dk-win.case-window>.case-main .detail-tabs{top:-22px;margin:-22px 0 0;padding:14px 0 0!important;border-color:var(--dk-line);background:var(--dk-page);box-shadow:none}
+:root:root:root:root .dk-win.case-window>.detail-actions{padding:11px 24px;border-top:1px solid var(--dk-line);background:var(--dk-page);box-shadow:none}
+@media (max-width:900px){:root:root:root:root .dk-win.case-window{border-radius:0}:root:root:root:root .dk-win.case-window>.case-main{padding:18px 20px 24px}:root:root:root:root .dk-win.case-window .case-pin-top{padding-inline-end:40px}}
+:root:root:root:root .dk-win.case-window details{border-color:var(--dk-line);border-radius:10px;background:none}
+/* «الطلبات»: the list on the right between hairlines, the open request beside it. */
+:root:root:root:root .dk-win .ticket-new{gap:9px;padding:11px 16px 13px}
+:root:root:root:root .dk-win .ticket-new>textarea,:root:root:root:root .dk-win .ticket-reply>textarea{min-height:64px;padding:9px 11px;border:1px solid var(--dk-line);border-radius:9px;background:none;box-shadow:none;font-size:14px;resize:none;field-sizing:content;max-height:240px}
+:root:root:root:root .dk-win :is(.ticket-new,.ticket-reply)>textarea:focus{border-color:var(--brand);outline:0}
+:root:root:root:root .dk-win .ticket-mine{padding:8px 16px;border-color:var(--dk-line)}
+:root:root:root:root .dk-win.ticket-window{padding:18px 26px 20px;gap:14px}
+:root:root:root:root .dk-win .ticket-window-head{padding-inline:0 44px}
+:root:root:root:root .dk-win .ticket-window-head h2{font-size:19px}
+:root:root:root:root .dk-win .ticket-body{grid-template-columns:minmax(280px,360px) minmax(0,1fr);gap:0;margin-inline:-26px;border-top:1px solid var(--dk-line)}
+:root:root:root:root .dk-win .ticket-list{gap:0;padding:0;border-color:var(--dk-line)}
+:root:root:root:root .dk-win .ticket-filters{position:sticky;top:0;z-index:1;gap:2px;padding:9px 15px;border-bottom:1px solid var(--dk-line);background:var(--dk-page)}
+:root:root:root:root .dk-win.ticket-window .ticket-line{padding:11px 26px;border-radius:0;border-bottom:1px solid var(--dk-line)}
+:root:root:root:root .dk-win .ticket-mine .ticket-line{padding:8px 0;border-radius:0}
+:root:root:root:root .dk-win .ticket-line:hover{background:color-mix(in srgb,var(--dk-tint) 55%,transparent)}
+:root:root:root:root .dk-win .ticket-line.on{background:var(--dk-tint);box-shadow:inset -3px 0 0 var(--brand)}
+:root:root:root:root .dk-win .ticket-line-main b{font-size:14px;font-weight:500}
+:root:root:root:root .dk-win .ticket-line.unread .ticket-line-main b{font-weight:700}
+:root:root:root:root .dk-win .ticket-line-main small{font-size:12.5px;color:var(--dk-soft)}
+:root:root:root:root .dk-win .ticket-detail{padding:16px 26px 4px}
+:root:root:root:root .dk-win .ticket-empty{padding:14px 26px;color:var(--dk-soft)}
+:root:root:root:root .dk-win .ticket-detail>.ticket-empty{padding:0}
+:root:root:root:root .dk-win .ticket-full{gap:13px}
+:root:root:root:root .dk-win .ticket-full>header b{font-size:15px;color:var(--brand)}
+:root:root:root:root .dk-win .ticket-text{font-size:15px;line-height:1.8}
+:root:root:root:root .dk-win .ticket-facts{padding:11px 0;border-block:1px solid var(--dk-line);gap:4px 22px;font-size:12.5px}
+:root:root:root:root .dk-win .ticket-thread li{border-radius:9px;background:var(--dk-tint)}
+:root:root:root:root .dk-win .ticket-reply{gap:10px;padding-top:14px;border-color:var(--dk-line)}
+:root:root:root:root .dk-win .ticket-actions{gap:8px}
+:root:root:root:root .dk-win :is(.ticket-actions,.ticket-attach,.ticket-new-foot) .btn{min-height:34px;padding:0 13px;font-size:13px}
+/* The rolls and the statements: the choices on one quiet line, the count as words, the paper framed by a hairline. */
+:root:root:root:root .dk-win .roll-top{margin:0}
+:root:root:root:root .dk-win .roll-scope{gap:4px 20px}
+:root:root:root:root .dk-win .roll-choice{padding:3px 0;border:0;border-radius:0;background:none;color:var(--dk-soft);font-size:13.5px}
+:root:root:root:root .dk-win .roll-choice b{min-width:0;height:auto;padding:0;border-radius:0;background:none;font-size:13px;font-weight:500;color:var(--dk-faint)}
+:root:root:root:root .dk-win .roll-choice.on{background:none;color:var(--brand)}
+:root:root:root:root .dk-win .roll-choice.on b{color:inherit}
+:root:root:root:root .dk-win .roll-count{padding:0;border-radius:0;background:none}
+:root:root:root:root .dk-win .roll-count b{font-size:17px}
+:root:root:root:root .dk-win .roll-count span{color:var(--dk-soft)}
+:root:root:root:root .dk-win :is(.roll-arrange,.desk-toolbar,.roll-filter-grid){gap:12px 22px}
+:root:root:root:root .dk-win .roll-panel{padding:12px 0;border:0;border-block:1px solid var(--dk-line);border-radius:0;background:none}
+:root:root:root:root .dk-win :is(.roll-preview,.office-preview){border-color:var(--dk-line);border-radius:10px}
+:root:root:root:root .dk-win .desk-toolbar>.tag{padding:0;background:none;color:var(--dk-soft);font-size:13px}
+:root:root:root:root .dk-win .desk-bare table td>:is(select,.filter-select,.field),:root:root:root:root .dk-win .desk-bare table .filter-select-box{margin:0}
+:root:root:root:root:root:root .dk-win .desk-bare table td :is(select,.filter-select-box>input){height:30px;min-height:0;padding:0 2px 0 20px;border:0;border-bottom:1px solid var(--dk-line);border-radius:0;background:none;box-shadow:none;font-size:13px}
+:root:root:root:root .dk-win .desk-bare table td{padding-block:9px}
+:root:root:root:root .dk-win .desk-bare table td{overflow-wrap:normal;word-break:normal}
+:root:root:root:root .dk-win .desk-bare table td:first-child{white-space:nowrap}
+:root:root:root:root .dk-win .desk-bare table td small{margin:0;line-height:1.5;color:var(--dk-soft)}
+@media (min-width:1000px){
+ :root:root:root:root .dk-win .desk-bare>.desk-bare-actions{position:relative;z-index:2;align-self:flex-end;margin:20px 0 -54px}
+ :root:root:root:root .dk-win .desk-bare>.desk-bare-actions+*{padding-inline-end:104px}
+}
+@media (max-width:900px){
+ :root:root:root:root .dk-win:is([data-slot=dialog-content],[data-slot=alert-dialog-content]){padding:18px 18px 20px}
+ :root:root:root:root .dk-win.quick-search{padding:8px 12px 10px}
+ :root:root:root:root .dk-win.ticket-window{width:100%!important;max-width:none!important;padding:16px 18px}
+ :root:root:root:root .dk-win .ticket-body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);margin-inline:-18px}
+ :root:root:root:root .dk-win .ticket-list{max-height:36dvh;border-inline-end:0;border-bottom:1px solid var(--dk-line)}
+ :root:root:root:root .dk-win.ticket-window .ticket-line{padding:11px 18px}
+ :root:root:root:root .dk-win .ticket-filters{padding:8px;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
+ :root:root:root:root .dk-win .ticket-detail{padding:14px 18px 4px}
+ :root:root:root:root .dk-win .prep-form .field.wide{grid-column:1/-1}
+}
 
 /* ── «الملفات»: the same frame; the list, what is opened, and the paper itself on the left ── */
 .dk-room{height:100%;display:flex;flex-direction:column;min-width:0}
@@ -547,7 +788,7 @@
  :root:root:root:root .dk-body .parties-grid>:is(.client-selector,.suggest-field){grid-column:1/-1!important}
  :root:root:root:root .dk-body .client-select-head{flex-wrap:wrap;height:auto;gap:2px 8px}
  :root:root:root:root .dk-menu>.dk-desk{display:none}
- :root:root:root:root .dk-body table{min-width:620px}
+ :root:root:root:root .dk-body:not(.dk-win) table:not(.wd-table,.share-sheet table){min-width:620px}
  .dk-steps,.dk-other{order:3;flex:1 0 100%;margin:0}
  .dk-acts>.dk-btn{width:42px;height:42px;padding:0;justify-content:center;font-size:0;gap:0;border:0;margin:0}
  .dk-acts>.dk-btn svg{width:19px;height:19px}
@@ -559,7 +800,19 @@
  :root:root:root:root .dk-body.case-window{flex:none;overflow:visible;padding:16px}
  .dk-info{order:-1;width:auto;flex:none;overflow:visible;border:0;border-bottom:1px solid var(--dk-line);padding:14px 16px}
  :root:root:root:root .dk-body .tab-card .form-grid:not(.flags-grid),:root:root:root:root .dk-body :is(.session-form .form-grid,.form-grid.tab-proc,.tab-stats){grid-template-columns:repeat(2,minmax(0,1fr))}
+ :root:root:root:root .dk-body .case-papers{grid-template-columns:minmax(0,1fr);gap:16px}
  :root:root:root:root .dk-body .venue-choice{flex-wrap:wrap;gap:6px 18px}
+ :root:root:root:root .dk-body.files.case-window{padding:0;overflow:visible}
+ .dk-body.files>[role=tabpanel][data-state=active]{flex:none}
+ :root:root:root:root:root:root .dk-body .case-docs>.share-folder-head{flex-wrap:wrap;padding:12px 16px}
+ :root:root:root:root .dk-body .share-folder-head>div{flex:1 1 100%}
+ :root:root:root:root .dk-body .share-folder-head .btn{height:42px;margin-inline-end:auto}
+ :root:root:root:root .dk-body .case-docs .share-folder-body{grid-template:auto auto/minmax(0,1fr)}
+ :root:root:root:root .dk-body .case-docs .share-folder-view{min-height:60vh;border-inline-start:0}
+ :root:root:root:root .dk-body .case-files-search{height:42px}
+ :root:root:root:root:root .dk-body .case-files-search input{font-size:16px}
+ :root:root:root:root .dk-body .case-docs .share-folder-list ol li{min-height:62px}
+ :root:root:root:root :is(.dk-body .case-docs,.dk-float) .icon-btn{width:42px;height:42px}
  .dk-save{padding:10px 16px}
  .dk-save .dk-btn{height:44px}
  .dk-save>span{display:none}

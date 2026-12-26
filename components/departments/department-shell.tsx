@@ -27,6 +27,7 @@ import {Building2,CalendarDays,FolderSearch,FolderTree,Inbox,Scale} from 'lucide
 import DeskBar,{type BarSection} from '../desk/bar';
 import TopbarClock from '../topbar-clock';
 import {useLook} from '@/lib/use-look';
+import {DeskDress} from '../desk/dress';
 import {useKeptState} from '@/lib/kept-state';
 import type {Tab as FilesTab} from './file-room';
 // «الملفات» in the look of the cases page: its sections on the red bar (owner, 26 December 2026).
@@ -61,9 +62,9 @@ export default function DepartmentWorkspace({workspace,access}:{workspace:Depart
  // print of collection files stays in «التحصيل».
  const {ready,printed,refresh:refreshReady}=useReadyPapers(workspace==='secretary'),waiting=ready?.length||0;
  const look=useLook(),[filesTab,setFilesTab]=useKeptState<FilesTab>('files-tab','inbox'),[remoteFiles,setRemoteFiles]=useState(false);
- if(workspace==='files'&&look==='desk')return <div className="dk" dir="rtl"><DeskBar label="أقسام الملفات" here={filesTab} go={id=>setFilesTab(id as FilesTab)} sections={remoteFiles?FILE_SECTIONS.filter(s=>s.key!=='setup'):FILE_SECTIONS} account={<><AccountMenu/><TopbarClock short/></>} tools={<><MailBell/><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/></>}/>
+ if(workspace==='files'&&look==='desk')return <DeskDress.Provider value><div className="dk" dir="rtl"><DeskBar label="أقسام الملفات" here={filesTab} go={id=>setFilesTab(id as FilesTab)} sections={remoteFiles?FILE_SECTIONS.filter(s=>s.key!=='setup'):FILE_SECTIONS} account={<><AccountMenu/><TopbarClock short/></>} tools={<><MailBell/><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/></>}/>
   <main className="main dk-page on-desk full"><div className="workspace"><div className="fade-in">{loading||error?<section className="dk-cases dk-plain"><div className="dk-body case-window"><StatusMessage loading={loading} error={error}/></div></section>
-   :<Suspense fallback={<section className="dk-cases dk-plain"><div className="dk-body case-window"><StatusMessage loading error=""/></div></section>}><FileRoom key={version} cases={cases} access={access} desk={{tab:filesTab,setTab:setFilesTab,setRemote:setRemoteFiles}}/></Suspense>}</div></div></main><Toaster position="bottom-left" dir="rtl" theme="light"/></div>;
+   :<Suspense fallback={<section className="dk-cases dk-plain"><div className="dk-body case-window"><StatusMessage loading error=""/></div></section>}><FileRoom key={version} cases={cases} access={access} desk={{tab:filesTab,setTab:setFilesTab,setRemote:setRemoteFiles}}/></Suspense>}</div></div></main><Toaster position="bottom-left" dir="rtl" theme="light"/></div></DeskDress.Provider>;
  return <main className={'department-shell theme-'+workspace+(DESKS.includes(workspace)?' on-desk':'')} dir="rtl"><header className="department-topbar"><div className="department-brand"><BrandLogo/><span>مواثيق <small>{meta.name}</small></span></div><div className="actions"><MailBell/><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/><AccountMenu/></div></header>
  <div className={'department-content'+(DESKS.includes(workspace)?' desk-page':'')}>{workspace==='secretary'&&<div className="department-tabs view-switch mail-switch" role="group" aria-label="صفحات المساحة"><button className={'btn '+(!print?'primary':'')} aria-pressed={!print} onClick={()=>setPrint(false)}>{meta.name}</button>
  <button className={'btn '+(print?'primary':'')} aria-pressed={print} onClick={()=>setPrint(true)}>جاهزة للطباعة{waiting>0&&<span className="nav-count alert" aria-label={waiting+' بانتظار الطباعة'}>{waiting}</span>}</button></div>}

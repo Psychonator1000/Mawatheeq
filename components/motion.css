@@ -270,6 +270,8 @@ input[type=checkbox]:checked,input[type=radio]:checked{animation:check-pop .3s c
 .tips-list{list-style:none;padding:0;margin:0;display:grid;gap:10px}.tips-list li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--border);border-radius:12px;font-size:13px;line-height:1.8}.tips-list li>span{font-size:18px;line-height:1.4}
 .tips-list b{display:block}
 @media(max-width:950px){.topbar-clock{display:none}}
+/* The largest text on an ordinary screen: the clock gives its room to the buttons, which ran off the edge. */
+@media(max-width:1500px){:root[data-text=xlarge] .topbar-clock{display:none}}
 .account-trigger{position:relative}.avatar-dot{position:absolute;top:-1px;inset-inline-end:-1px;width:9px;height:9px;border-radius:50%;background:#e0453a;border:2px solid var(--background)}
 
 .tips-heading{font-size:14px;margin:6px 0 2px;color:var(--brand)}

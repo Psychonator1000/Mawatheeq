@@ -37,7 +37,7 @@ await context.route('https://office-fixture.supabase.co/**',async route=>{const 
  const args=name==='mawatheeq_local_login'?[body.p_username,body.p_password]:[body.p_key||body.p_token,body.p_action,JSON.stringify(body.p_data||{})];
  try{await route.fulfill({json:await rpc(name,args)})}catch(e){await route.fulfill({status:400,json:{message:e.message,code:e.code||'P0001'}})}});};
 await wire(context);
-const makeRoots=async()=>{if(!navigator.storage)return;const root=await navigator.storage.getDirectory(),roots={};window.__mawatheeqFileRoots=roots;for(const k of ['inbox','daily','cases','orders'])roots[k]=await root.getDirectoryHandle(k,{create:true});return roots};
+const makeRoots=async()=>{if(!navigator.storage||window!==top)return;const root=await navigator.storage.getDirectory(),roots={};window.__mawatheeqFileRoots=roots;for(const k of ['inbox','daily','cases','orders'])roots[k]=await root.getDirectoryHandle(k,{create:true});return roots};
 const page=await context.newPage();await page.addInitScript(`(${makeRoots})()`);page.setDefaultTimeout(15000);page.on('pageerror',e=>errors.push(e.message));supportFilterSelects(page.locator('body'));
 const shot=n=>page.screenshot({path:artifacts+'/'+n+'.png'}),pane=page.locator('.dk-pane'),row=n=>page.getByRole('button',{name:'فتح القضية D-'+n,exact:true}),box=async l=>{const b=await l.boundingBox();return b&&[b.x,b.y,b.width].map(Math.round)};
 const heading=async(name,scope=page)=>scope.getByRole('heading',{level:1,name,exact:true}).waitFor();
@@ -63,6 +63,11 @@ try{
  await page.getByRole('button',{name:'الصفحة 2',exact:true}).click();await row(21).waitFor();await page.getByRole('button',{name:'الصفحة 1',exact:true}).click();await row(1).waitFor();
  await page.getByLabel('تحديد القضية D-2',{exact:true}).check();await page.getByText('محدد 1').waitFor();await page.getByRole('button',{name:'إلغاء التحديد'}).click();
 
+ // ── What these pages open over themselves wears the same dress, and the shade behind it (owner, 26 December 2026: «make sure to redesign all these to follow our new design») ──
+ const over=page.locator('[data-slot=dialog-content],[data-slot=sheet-content],[data-slot=alert-dialog-content],[data-slot=popover-content]').last(),shut=async()=>{await page.keyboard.press('Escape');await over.waitFor({state:'detached'});await away()};
+ const windows=[['rolls',()=>page.getByRole('button',{name:'رول الأحكام',exact:true}).click()],['statements',()=>page.getByRole('button',{name:'كشوف القضايا',exact:true}).click()],['handover',()=>bar.locator('button[title*="تسليم العمل"],button[aria-label*="تسليم العمل"]').first().click()],['requests',()=>bar.locator('button[title*="الطلبات"],button[aria-label*="الطلبات"]').first().click()]];
+ for(const [name,open] of windows){await open();await over.waitFor();assert.equal(await over.evaluate(e=>e.classList.contains('dk-win')),true,'«'+name+'» opens in the dress of the page');await page.waitForTimeout(250);const b=await over.boundingBox();assert.ok(b.x>=0&&b.y>=0&&b.x+b.width<=1440&&b.y+b.height<=900,name+' lies within the screen '+JSON.stringify(b));await shot('window-'+name);await shut()}
+
  // ── A case beside the list: the head of the page and of the case stay put whatever tab is shown ──
  const head=await box(page.locator('.dk-lh h1'));await row(1).click();await pane.waitFor();await heading('موكل تجريبي 1',pane);assert.deepEqual(await box(page.locator('.dk-lh h1')),head,'The page keeps its head where it was');
  const frame=async()=>[await box(pane.locator('h1')),await box(pane.locator('.dk-tabs')),await box(page.locator('.dk-list'))],first=await frame();
@@ -75,7 +80,10 @@ try{
  // ── Changes: saved from the foot, and never lost by moving on ──
  await pane.getByRole('tab',{name:'البيانات'}).click();const number=pane.getByLabel('رقم القضية / السنة',{exact:true});assert.equal(await page.locator('.dk-save').count(),0);
  await number.fill('11/2026');await pane.getByRole('button',{name:'حفظ التغييرات'}).click();await page.locator('.dk-save').waitFor({state:'detached'});assert.equal(Object.values(await caseOf('d-1')).includes('11/2026'),true,'The change is on the server');await pane.waitFor();
- await number.fill('99/2026');await page.locator('.dk-list li').nth(4).locator('button').click();const ask=page.getByRole('alertdialog');await ask.getByRole('button',{name:'متابعة التعديل'}).click();await heading('موكل تجريبي 1',pane);assert.equal(await number.inputValue(),'99/2026');
+ // A long text is read whole in its field, and grows with what is typed.
+ const ruling=pane.locator('.field',{hasText:'منطوق الحكم'}).locator('textarea'),low=(await ruling.boundingBox()).height;await ruling.fill(Array(6).fill('حكمت المحكمة بإلزام المدعى عليه بأن يؤدي للمدعي المبلغ المطالب به والمصروفات').join('\n'));
+ assert.deepEqual(await ruling.evaluate(e=>[e.scrollHeight<=e.clientHeight+1,e.clientHeight>90]),[true,true],'The whole judgment shows in its field');await pane.getByRole('button',{name:'تراجع'}).click();assert.equal((await ruling.boundingBox()).height,low);
+ await number.fill('99/2026');await page.locator('.dk-list li').nth(4).locator('button').click();const ask=page.getByRole('alertdialog');assert.equal(await ask.evaluate(e=>e.classList.contains('dk-win')),true,'The question wears the dress of the page');await ask.getByRole('button',{name:'متابعة التعديل'}).click();await heading('موكل تجريبي 1',pane);assert.equal(await number.inputValue(),'99/2026');
  await pane.getByRole('button',{name:'تراجع'}).click();assert.equal(await number.inputValue(),'11/2026');
  await number.fill('98/2026');await page.locator('.dk-list li').nth(4).locator('button').click();await ask.getByRole('button',{name:'المتابعة دون حفظ'}).click();await heading('موكل تجريبي 5',pane);assert.equal(Object.values(await caseOf('d-1')).includes('98/2026'),false);
  await page.keyboard.press('Alt+ArrowLeft');await heading('موكل تجريبي 6',pane);assert.equal(await page.locator('.dk-list li.on').count(),1);
@@ -83,6 +91,9 @@ try{
  await pane.locator('.dk-acts').getByRole('button',{name:'المزيد',exact:true}).click();await pane.getByRole('button',{name:'توسيع القضية'}).click();await page.locator('.dk-cases.wide').waitFor();await pane.getByRole('button',{name:'إظهار القائمة'}).click();
  await page.keyboard.press('Escape');await pane.waitFor({state:'detached'});await page.locator('.dk-table').waitFor();
  await page.getByRole('button',{name:'إضافة قضية',exact:true}).click();await heading('قضية جديدة',pane);await pane.getByRole('button',{name:'حفظ القضية'}).waitFor();await shot('new-case');await page.keyboard.press('Escape');await pane.waitFor({state:'detached'});
+ // Deleting asks in words that can be read, before and after the box is ticked.
+ await row(1).click();await heading('موكل تجريبي 1',pane);await pane.locator('.dk-acts').getByRole('button',{name:'المزيد',exact:true}).click();await pane.getByRole('button',{name:/حذف القضية/}).click();await over.waitFor();
+ {const seen=()=>over.locator('.danger-solid').first().evaluate(b=>{const c=getComputedStyle(b);return c.color!==c.backgroundColor&&c.backgroundColor!=='rgba(0, 0, 0, 0)'});assert.equal(await seen(),true,'The delete button is read while it waits');await shot('window-delete');}await shut();await page.keyboard.press('Escape');await pane.waitFor({state:'detached'});
  // Opened from another page, the case covers that page and goes back to it.
  await page.evaluate(()=>{location.hash='verification'});await heading('التحقق من القضايا');await page.getByRole('button',{name:'فتح التحقق'}).first().click();await page.locator('.dk-over .dk-pane').waitFor();await shot('over-another-page');await pane.getByRole('button',{name:'رجوع',exact:true}).click();await heading('التحقق من القضايا');
 
@@ -91,6 +102,11 @@ try{
  // ── The look before it is whole, one choice away ──
  const look=async name=>{await page.getByRole('button',{name:/^حساب /}).click();await page.getByRole('button',{name:'المظهر والحركة',exact:true}).click();await page.getByRole('radio',{name:new RegExp('^'+name)}).first().click({force:true});await page.getByRole('radio',{name:new RegExp('^'+name),checked:true}).first().waitFor();await shot('look-choice');await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'detached'})};
  await page.evaluate(()=>{location.hash='cases'});await heading('القضايا');await look('السابق');await page.locator('[data-sidebar=sidebar] .nav-button').first().waitFor();assert.equal(await page.locator('.dk').count(),0);await shot('look-before');
+ await page.locator('button[title*="تسليم العمل"]:visible,button[aria-label*="تسليم العمل"]:visible').first().click();await over.waitFor();await page.waitForTimeout(250);assert.equal(await page.locator('.dk-win,.dk-shade,.dk-body').count(),0,'The look before keeps its own windows');await shot('look-before-window');await shut();
+ // The largest text on an ordinary screen: the case's sections in one row over their page, nothing off the edge.
+ {await page.locator('.nav-button',{hasText:'سجل الأحكام'}).first().click();await page.locator('.case-table tbody tr').first().waitFor();await page.evaluate(()=>{document.documentElement.dataset.text='xlarge'});await page.locator('.case-table tbody tr').first().click();const w=page.locator('.case-window');await w.getByRole('tab').first().waitFor();await page.waitForTimeout(300);
+  const m=await w.evaluate(e=>{const b=e.getBoundingClientRect(),r=e.querySelector('.case-rail').getBoundingClientRect(),t=[...e.querySelectorAll('.case-rail [role=tab]')].map(x=>x.getBoundingClientRect());return {left:b.left,right:b.right,rail:r.height,wide:document.documentElement.scrollWidth-innerWidth,apart:t.every((x,i)=>!i||t[i-1].left>=x.right-1)}});
+  assert.ok(m.left>=0&&m.right<=1440&&m.rail<90&&m.wide<=0&&m.apart,'The largest text in the look before '+JSON.stringify(m));await shot('look-before-largest-text');await page.evaluate(()=>{delete document.documentElement.dataset.text});await page.keyboard.press('Escape');await w.waitFor({state:'detached'});}
  await page.locator('.nav-button',{hasText:'سجل الأحكام'}).first().click();await page.locator('.case-table tbody tr').first().waitFor();await look('الجديد');await page.locator('.dk-table tbody tr').first().waitFor();assert.equal(await page.locator('[data-sidebar=sidebar]').count(),0);
 
  // ── A phone: the bar at the foot, the list or the case ──
@@ -128,6 +144,28 @@ try{
  await page.getByRole('button',{name:'إيقاف الوصول'}).click();await page.getByText('أُوقف الوصول من الفروع.').first().waitFor();
  // From a case's papers to the case itself.
  await section('ملفات القضايا').click();await away();await page.getByRole('button',{name:'مجلد D-1',exact:true}).click();await page.getByRole('button',{name:'فتح القضية',exact:true}).click();await heading('موكل تجريبي 1',pane);
+
+ // ── A case's papers in windows of their own over it (owner, 26 December 2026: «did you handle the popup window for files the same? remember that we need all features») ──
+ {await pane.getByRole('tab',{name:/^المستندات/}).click();const paper=name=>page.getByRole('dialog',{name:'ملف عائم: '+name}),float=name=>pane.getByRole('button',{name:'فتح في نافذة عائمة: '+name}),A='صحيفة الدعوى D-1.pdf',B='بلا كود D-1.pdf',a=paper(A),b=paper(B),floats=page.locator('.dk-float .float-file'),z=l=>l.evaluate(e=>Number(e.style.zIndex)),at=l=>l.boundingBox();
+  const near=(x,y,what)=>assert.ok(Math.abs(x-y)<3,what+': '+x+' for '+y);
+  await float(A).click();await float(B).click();await a.locator('iframe').waitFor();await b.locator('iframe').waitFor();assert.equal(await floats.count(),2);
+  const tabs=await at(pane.locator('.dk-tabs')),first=await at(a),next=await at(b);assert.ok(first.y>=tabs.y+tabs.height&&next.y>first.y,'They open under the case\'s tabs, a step apart');assert.ok(first.y+first.height<=900&&next.y+next.height<=900);
+  await float(A).evaluate(e=>e.click());assert.equal(await floats.count(),2,'The same paper is not opened twice');assert.ok(await z(a)>await z(b),'only brought forward');await shot('papers-floating');
+  for(const l of [a,b]){assert.equal(await l.getByRole('link',{name:'فتح في نافذة جديدة'}).count(),1);assert.equal(await l.getByRole('button',{name:/^تنزيل/}).count(),1)}
+  const drag=async(from,dx,dy)=>{await page.mouse.move(...from);await page.mouse.down();await page.mouse.move(from[0]+dx,from[1]+dy,{steps:6});await page.mouse.up()};
+  await drag([first.x+first.width-60,first.y+18],300,40);const moved=await at(a);near(moved.x-first.x,300,'Dragged across');near(moved.y-first.y,40,'Dragged down');
+  await drag([moved.x+5,moved.y+moved.height-5],-80,-60);const sized=await at(a);near(sized.width-moved.width,80,'Wider');near(sized.height-moved.height,-60,'Shorter');near(sized.x+sized.width,moved.x+moved.width,'The other edge stays');
+  await a.getByRole('button',{name:'طيّ الملف العائم'}).click();assert.ok((await at(a)).height<70);await a.getByRole('button',{name:'توسيع الملف العائم'}).click();assert.ok((await at(a)).height>150);
+  // They stay over the other sections, which can be filled meanwhile.
+  await pane.getByRole('tab',{name:/^الجلسات/}).click();assert.equal(await floats.count(),2,'They stay over the sittings');await a.getByRole('button',{name:'طيّ الملف العائم'}).click();await b.getByRole('button',{name:'طيّ الملف العائم'}).click();
+  await pane.getByRole('button',{name:'تسجيل جلسة',exact:true}).first().click();await pane.locator('.session-form').getByLabel('تفاصيل القرار (اختياري)',{exact:true}).fill('للاطلاع');assert.equal(await floats.count(),2);await shot('papers-over-sittings');await pane.locator('.session-form').getByRole('button',{name:'إلغاء',exact:true}).click();
+  await b.getByRole('button',{name:'إغلاق العرض'}).click();await b.waitFor({state:'detached'});
+  // Under the largest text a window follows the pointer all the same.
+  await page.evaluate(()=>{document.documentElement.dataset.text='xlarge'});await a.getByRole('button',{name:'توسيع الملف العائم'}).click();const big=await at(a);await drag([big.x+big.width-90,big.y+20],-120,30);const pulled=await at(a);near(pulled.x-big.x,-120,'Dragged under large text');near(pulled.y-big.y,30,'and down');await page.evaluate(()=>{delete document.documentElement.dataset.text});
+  await a.focus();await page.keyboard.press('Escape');await a.waitFor({state:'detached'});assert.equal(await pane.isVisible(),true,'Escape closes the paper in hand, not the case');
+  // On a phone, above the bar at the foot; and they go with the case.
+  await page.setViewportSize({width:390,height:844});await pane.getByRole('tab',{name:/^المستندات/}).click();await float(A).click();await a.waitFor();await page.waitForTimeout(200);const small=await at(a),strip=await at(page.locator('.dk-strip'));assert.ok(small.x>=0&&small.x+small.width<=390&&small.y+small.height<=strip.y+1,'Within a phone, above its bar '+JSON.stringify([small,strip]));await shot('phone-paper');
+  await page.setViewportSize({width:1440,height:900});await pane.getByRole('button',{name:'رجوع',exact:true}).click();await pane.waitFor({state:'detached'});assert.equal(await floats.count(),0,'They go with the case');}
  // ── Read only: everything is there to read, nothing to change ──
  const readerId=(await rpc('mawatheeq_office_request',[login.token,'context','{}'])).members.find(m=>m.username==='ui_reporter').id;
  await rpc('mawatheeq_office_request',[login.token,'set_member_access',JSON.stringify({id:readerId,revision:0,permissions:{sections:['cases','files'],caseScope:'all',caseIds:[],canEdit:false,canExport:false}})]);

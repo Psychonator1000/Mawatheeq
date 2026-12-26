@@ -89,16 +89,18 @@ export async function casePart(store: Store, home: Home, k: CaseKeys, fresh = fa
     if (!p) read.set(f, p = store.now ? store.now(root, [...base, f]).then(e => papersOf(e, root, [...base, f])) : filesIn(store, root, [...base, f]));
     return p;
   };
+  const guess = plain(String((home === 'jasim' ? k.code : k.wafi) || ''));
   const gather = async (entries: Entry[]): Promise<CasePart> => {
     const names = entries.filter(e => e.kind === 'dir' && !e.name.startsWith('.')).map(e => e.name);
     // Al Jasim's folder as before (its code first, then a folder carrying its code or numbers), and any folder of either
     // place that carries the case's code.
     const own = home === 'jasim' ? caseFolderMatches(names, k).slice(0, 4) : [];
     const folders = [...own, ...names.filter(n => !own.includes(n) && carries(codesIn(n, home, true), k))];
+    // The names are read once a visit: a folder made since for the case's first paper is asked for by its code.
+    if (!folders.length && guess && (await inFolder(guess).catch(() => [] as FileItem[])).length) folders.push(guess);
     const loose = papersOf(entries, root, base).filter(e => carries(codesIn(e.name, home), k));
     return { folders, files: [...loose, ...(await Promise.all(folders.map(f => inFolder(f).catch(() => [] as FileItem[])))).flat()] };
   };
-  const guess = plain(String((home === 'jasim' ? k.code : k.wafi) || ''));
   let whole = false;
   if (onPart && store.now && guess) void inFolder(guess).then(files => { if (!whole) onPart({ folders: [guess], files }); }).catch(() => { /* No folder of exactly that name. */ });
   const { entries, newer } = await top(store, home, fresh), part = await gather(entries);
