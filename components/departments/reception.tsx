@@ -12,6 +12,8 @@ import PageNavigation from '../page-navigation';
 import {PulseStrip,PulseTile} from '../pulse';
 import {EditorDialog,StatusMessage} from './shared';
 import Consultations from './consultations';
+import {DeskTitle,useDeskPages} from '../desk/frame';
+import {useRoomy} from '@/lib/use-look';
 
 type Person={id:string;name:string};
 type Visit={id:string;day:string;name:string;phone:string;host_id:string|null;host_name:string;host?:string;purpose:string;time_in:string;time_out:string;notes:string;booking_id:string|null;revision:number};
@@ -37,13 +39,14 @@ const esc=(s:string)=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 export default function Reception({access}:{access:Permissions}){
  const [tab,setTab]=useKeptState<Tab>('reception-tab','moves'),[date,setDate]=useState(todayISO()),[day,setDay]=useState<Day|null>(null),[error,setError]=useState('');
  const [visit,setVisit]=useState<Visit|null>(null),[booking,setBooking]=useState<Booking|null>(null),[busy,setBusy]=useState(false),[page,setPage]=useState(1),[filter,setFilter]=useState(''),[advisor,setAdvisor]=useState('');
+ const roomy=useRoomy(),[saved,setSaved]=useState(0);
  const [version,setVersion]=useState(0),load=async()=>{setVersion(v=>v+1)};
  useEffect(()=>{let live=true;receptionRequest<Day>('day',{date}).then(d=>{if(live){setDay(d);setError('')}}).catch(e=>{if(live)setError((e as Error).message)});return()=>{live=false}},[date,version]);
  const edit=!!day?.canEdit&&access.canEdit;
- async function saveVisit(v:Visit){setBusy(true);try{await receptionRequest('save_visit',{visit:{...v,day:v.day||date}});setVisit(null);toast.success('حُفظت الحركة');await load()}catch(e){toast.error((e as Error).message)}finally{setBusy(false)}}
+ async function saveVisit(v:Visit){setBusy(true);try{await receptionRequest('save_visit',{visit:{...v,day:v.day||date}});setVisit(null);setSaved(n=>n+1);toast.success('حُفظت الحركة');await load()}catch(e){toast.error((e as Error).message)}finally{setBusy(false)}}
  async function out(v:Visit){await saveVisit({...v,time_out:now()})}
  async function remove(v:Visit){if(!window.confirm(`حذف حركة «${v.name}»؟`))return;try{await receptionRequest('delete_visit',{id:v.id});await load()}catch(e){toast.error((e as Error).message)}}
- async function saveBooking(b:Booking){setBusy(true);try{await receptionRequest('save_booking',{booking:b});setBooking(null);toast.success('حُفظ الحجز');if(b.day!==date)setDate(b.day);else await load()}catch(e){toast.error((e as Error).message)}finally{setBusy(false)}}
+ async function saveBooking(b:Booking){setBusy(true);try{await receptionRequest('save_booking',{booking:b});setBooking(null);setSaved(n=>n+1);toast.success('حُفظ الحجز');if(b.day!==date)setDate(b.day);else await load()}catch(e){toast.error((e as Error).message)}finally{setBusy(false)}}
  async function setStatus(b:Booking,status:Status){if(status==='cancelled'&&!window.confirm(`إلغاء حجز «${b.client_name}»؟`))return;try{await receptionRequest('booking_status',{id:b.id,status});await load()}catch(e){toast.error((e as Error).message)}}
  function print(){
   if(!day)return;const w=window.open('','_blank');if(!w){toast.error('اسمح للمتصفح بفتح نافذة الطباعة.');return}
@@ -57,11 +60,18 @@ export default function Reception({access}:{access:Permissions}){
  const pick=(t:Tab)=>{setTab(t);setFilter('');setPage(1)};
  const inside=(day?.visits||[]).filter(v=>!v.time_out).length,live=(day?.bookings||[]).filter(b=>b.status!=='cancelled');
  const chip=(t:Tab,label:string,n?:number)=><button className={'work-chip'+(tab===t?' on':'')} aria-pressed={tab===t} onClick={()=>pick(t)}>{label}{n!==undefined&&<b>{n}</b>}</button>;
- const chips=<div className="work-chips" role="group" aria-label="سجلات الاستقبال">{chip('moves','الحركة اليومية',day?.visits.length)}{chip('bookings','الحجوزات',day?live.length:undefined)}{chip('consult','سجل الاستشارات')}{chip('report','تقرير الاستشارات')}</div>;
- if(tab==='consult'||tab==='report')return <div className="work-desk-grid solo"><Consultations access={access} view={tab} chips={chips}/></div>;
- return <div className="work-desk-grid solo">
+ const desk=useDeskPages({here:tab,go:id=>pick(id as Tab),counts:day?{moves:{n:day.visits.length},bookings:{n:live.length}}:{}});
+ const chips=!desk&&<div className="work-chips" role="group" aria-label="سجلات الاستقبال">{chip('moves','الحركة اليومية',day?.visits.length)}{chip('bookings','الحجوزات',day?live.length:undefined)}{chip('consult','سجل الاستشارات')}{chip('report','تقرير الاستشارات')}</div>;
+ if(tab==='consult'||tab==='report')return <div className="work-desk-grid solo"><Consultations access={access} view={tab} chips={chips} desk={desk}/></div>;
+ // At the front desk the next visitor is already at the counter: in the new look the form stays open beside the day's list,
+ // ready for a name, and goes back to empty once saved. A line's pencil brings that line into it.
+ const beside=desk&&edit&&roomy;
+ const side=beside&&day&&<aside className="dk-side" aria-label={tab==='moves'?'حركة':'حجز'}>{tab==='moves'
+  ?<><h2>{visit?.id?'تعديل حركة':'حركة جديدة'}</h2><VisitForm key={visit?.id||'new'+saved+date} value={visit||blankVisit(date)} people={day.people} busy={busy} onSave={v=>void saveVisit(v)} onClose={visit?.id?()=>setVisit(null):undefined}/></>
+  :<><h2>{booking?.id?'تعديل حجز':'حجز جديد'}</h2><BookingForm key={booking?.id||'new'+saved+date} value={booking||blankBooking(date)} advisors={day.advisors} busy={busy} onSave={b=>void saveBooking(b)} onClose={booking?.id?()=>setBooking(null):undefined}/></>}</aside>;
+ return <div className={'work-desk-grid'+(beside?' dk-split':' solo')}>{side}
   <section className="panel work-desk reception-desk">
-   <div className="work-desk-head"><h2>الاستقبال</h2>
+   <div className="work-desk-head"><DeskTitle desk={desk} classic="الاستقبال" title={tab==='moves'?'الحركة اليومية':'الحجوزات'} count={day?list.length:undefined}/>
     {chips}
     <div className="actions">
      <button className="icon-btn" aria-label="اليوم السابق" title="اليوم السابق" onClick={()=>{setDate(shift(date,-1));setPage(1)}}><ChevronRight size={16}/></button>
@@ -69,7 +79,7 @@ export default function Reception({access}:{access:Permissions}){
      <button className="icon-btn" aria-label="اليوم التالي" title="اليوم التالي" onClick={()=>{setDate(shift(date,1));setPage(1)}}><ChevronLeft size={16}/></button>
      {date!==todayISO()&&<button className="btn" onClick={()=>{setDate(todayISO());setPage(1)}}>اليوم</button>}
      {tab==='moves'&&access.canExport&&<button className="btn" onClick={print}><Printer size={15}/> طباعة الحركة اليومية</button>}
-     {edit&&(tab==='moves'?<button className="btn primary" onClick={()=>setVisit(blankVisit(date))}><Plus size={15}/> حركة جديدة</button>:<button className="btn primary" onClick={()=>setBooking(blankBooking(date))}><Plus size={15}/> حجز جديد</button>)}
+     {edit&&!beside&&(tab==='moves'?<button className="btn primary" onClick={()=>setVisit(blankVisit(date))}><Plus size={15}/> حركة جديدة</button>:<button className="btn primary" onClick={()=>setBooking(blankBooking(date))}><Plus size={15}/> حجز جديد</button>)}
     </div></div>
    {day&&<PulseStrip label="ملخص الاستقبال">
     {tab==='moves'?<PulseTile title="الحركة اليومية" value={day.visits.length} sub={'حركة · '+formatDate(date)} parts={[
@@ -105,15 +115,19 @@ export default function Reception({access}:{access:Permissions}){
     {list.length>PER_PAGE&&<PageNavigation page={current} pages={pages} total={list.length} onChange={setPage}/>}
    </div>
   </section>
-  {visit&&day&&<VisitDialog value={visit} people={day.people} busy={busy} onSave={v=>void saveVisit(v)} onClose={()=>setVisit(null)}/>}
-  {booking&&day&&<BookingDialog value={booking} advisors={day.advisors} busy={busy} onSave={b=>void saveBooking(b)} onClose={()=>setBooking(null)}/>}
+  {visit&&day&&!beside&&<VisitDialog value={visit} people={day.people} busy={busy} onSave={v=>void saveVisit(v)} onClose={()=>setVisit(null)}/>}
+  {booking&&day&&!beside&&<BookingDialog value={booking} advisors={day.advisors} busy={busy} onSave={b=>void saveBooking(b)} onClose={()=>setBooking(null)}/>}
  </div>;
 }
 
 function VisitDialog({value,people,busy,onSave,onClose}:{value:Visit;people:Person[];busy:boolean;onSave:(v:Visit)=>void;onClose:()=>void}){
+ return <EditorDialog title={value.id?'تعديل حركة':'حركة جديدة'} description="من دخل المكتب، ولمن جاء، ولماذا." busy={busy} onClose={onClose}><VisitForm value={value} people={people} busy={busy} onSave={onSave} onClose={onClose}/></EditorDialog>;
+}
+function VisitForm({value,people,busy,onSave,onClose}:{value:Visit;people:Person[];busy:boolean;onSave:(v:Visit)=>void;/** Missing where the form stays open: there is nothing to close. */onClose?:()=>void}){
  const [v,setV]=useState(value),set=(p:Partial<Visit>)=>setV(x=>({...x,...p}));
- return <EditorDialog title={value.id?'تعديل حركة':'حركة جديدة'} description="من دخل المكتب، ولمن جاء، ولماذا." busy={busy} onClose={onClose}>
-  <form className="office-form" onSubmit={e=>{e.preventDefault();if(!v.name.trim()){toast.error('اكتب اسم الزائر.');return}onSave(v)}}><div className="form-grid">
+ // A form that stayed open since the last visitor takes the time of this one, unless a time was typed.
+ const timed=()=>!onClose&&!v.id&&v.time_in===value.time_in?{...v,time_in:now()}:v;
+ return <form className="office-form" onSubmit={e=>{e.preventDefault();if(!v.name.trim()){toast.error('اكتب اسم الزائر.');return}onSave(timed())}}><div className="form-grid">
    <Field label="اسم الزائر" value={v.name} onChange={x=>set({name:x})}/>
    <Field label="الهاتف" value={v.phone} onChange={x=>set({phone:x})}/>
    <OfficeSelect label="جاء إلى" value={v.host_id||''} onChange={x=>set({host_id:x||null})} empty="غير محدد" options={people.map(p=>[p.id,p.name])}/>
@@ -122,14 +136,15 @@ function VisitDialog({value,people,busy,onSave,onClose}:{value:Visit;people:Pers
    <label className="field"><span>وقت الخروج</span><input type="time" value={v.time_out} onChange={e=>set({time_out:e.target.value})}/></label>
    <Field label="الغرض" value={v.purpose} onChange={x=>set({purpose:x})} wide/>
    <Field label="ملاحظات" value={v.notes} onChange={x=>set({notes:x})} wide multiline/>
-  </div><div className="actions"><button className="btn primary" disabled={busy}>حفظ</button><button type="button" className="btn" onClick={onClose}>إلغاء</button></div></form>
- </EditorDialog>;
+  </div><div className="actions"><button className="btn primary" disabled={busy}>حفظ</button>{onClose&&<button type="button" className="btn" onClick={onClose}>إلغاء</button>}</div></form>;
 }
 
 function BookingDialog({value,advisors,busy,onSave,onClose}:{value:Booking;advisors:Person[];busy:boolean;onSave:(b:Booking)=>void;onClose:()=>void}){
+ return <EditorDialog title={value.id?'تعديل حجز':'حجز جديد'} description="موعد مع مستشار أو محامٍ. لا يُقبل حجزان متداخلان لنفس الشخص." busy={busy} onClose={onClose}><BookingForm value={value} advisors={advisors} busy={busy} onSave={onSave} onClose={onClose}/></EditorDialog>;
+}
+function BookingForm({value,advisors,busy,onSave,onClose}:{value:Booking;advisors:Person[];busy:boolean;onSave:(b:Booking)=>void;onClose?:()=>void}){
  const [b,setB]=useState(value),set=(p:Partial<Booking>)=>setB(x=>({...x,...p}));
- return <EditorDialog title={value.id?'تعديل حجز':'حجز جديد'} description="موعد مع مستشار أو محامٍ. لا يُقبل حجزان متداخلان لنفس الشخص." busy={busy} onClose={onClose}>
-  <form className="office-form" onSubmit={e=>{e.preventDefault();if(!b.advisor_id){toast.error('اختر المستشار أو المحامي.');return}if(!b.start_time){toast.error('اختر وقت الموعد.');return}if(!b.client_name.trim()){toast.error('اكتب اسم العميل.');return}onSave(b)}}><div className="form-grid">
+ return <form className="office-form" onSubmit={e=>{e.preventDefault();if(!b.advisor_id){toast.error('اختر المستشار أو المحامي.');return}if(!b.start_time){toast.error('اختر وقت الموعد.');return}if(!b.client_name.trim()){toast.error('اكتب اسم العميل.');return}onSave(b)}}><div className="form-grid">
    <OfficeSelect label="المستشار أو المحامي" value={b.advisor_id} onChange={x=>set({advisor_id:x})} empty="اختر" options={advisors.map(a=>[a.id,a.name])}/>
    <DateField label="اليوم" value={b.day} onChange={x=>set({day:x})}/>
    <label className="field"><span>الوقت</span><input type="time" value={b.start_time} onChange={e=>set({start_time:e.target.value})}/></label>
@@ -138,6 +153,5 @@ function BookingDialog({value,advisors,busy,onSave,onClose}:{value:Booking;advis
    <Field label="الهاتف" value={b.phone} onChange={x=>set({phone:x})}/>
    <Field label="الغرض" value={b.purpose} onChange={x=>set({purpose:x})} wide/>
    <Field label="ملاحظات" value={b.notes} onChange={x=>set({notes:x})} wide multiline/>
-  </div><div className="actions"><button className="btn primary" disabled={busy}>حفظ الحجز</button><button type="button" className="btn" onClick={onClose}>إلغاء</button></div></form>
- </EditorDialog>;
+  </div><div className="actions"><button className="btn primary" disabled={busy}>حفظ الحجز</button>{onClose&&<button type="button" className="btn" onClick={onClose}>إلغاء</button>}</div></form>;
 }

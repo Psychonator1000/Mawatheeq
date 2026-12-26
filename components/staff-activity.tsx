@@ -14,16 +14,19 @@ type Person = { actorId: string | null; name: string; created: number; changed: 
 type Row = { id: number; caseId: string; revision: number; created: boolean; actorId: string | null; actor: string; createdAt: string; code: string | null; autoNumber: string | null; client: string | null; opponent: string | null; archived: boolean; fields: string[] };
 type Result = { people: Person[]; rows: Row[]; total: number };
 
+export type ActivityPage = 'cases' | 'team' | 'log';
+const TITLES: Record<ActivityPage, string> = { cases: 'التعديلات على القضايا', team: 'أداء الفريق', log: 'سجل النشاط' };
+
 /**
  * «نشاط الموظفين» (owner, 7 December 2026: «a page that makes me see what each employee did whether made a new case, change
  * anything inside each case and when»): per employee, the cases created and changed in the period; then every save, newest
  * first, with the case, what changed and when. A case opens from its line.
  */
-export default function StaffActivity({ onOpenCase, owner = false, work = [], members = [], canPrint = false, printedBy = '' }: { onOpenCase: (caseId: string) => void; owner?: boolean; work?: WorkItem[]; members?: Member[]; canPrint?: boolean; printedBy?: string }) {
+export default function StaffActivity({ onOpenCase, owner = false, work = [], members = [], canPrint = false, printedBy = '', page }: { onOpenCase: (caseId: string) => void; page?: ActivityPage; owner?: boolean; work?: WorkItem[]; members?: Member[]; canPrint?: boolean; printedBy?: string }) {
   // «سجل النشاط» (sign-ins, sections, cases, files, prints) is a second tab for the owner accounts only.
-  const [tab, setTab] = useState<'cases' | 'team' | 'log'>('cases');
-  const head = <div className="page-head"><div><h1>نشاط الموظفين</h1><p className="subtitle">{tab === 'log' ? 'كل دخول وخروج، وما فُتح من أقسام وقضايا، وما نُزّل وطُبع وصُدّر، ومن أين. الأوقات بتوقيت المكتب.' : tab === 'team' ? 'مهام كل موظف التي حل موعدها: ما أُنجز في موعده وما تأخر وما لم يُنجز.' : 'ما أنشأه كل موظف من قضايا وما عدّله فيها، ومتى. الأوقات بتوقيت المكتب.'}</p></div>
-    {<div className="seg" role="tablist" aria-label="عرض النشاط">{([['cases', 'التعديلات على القضايا'], ['team', 'أداء الفريق'], ...(owner ? [['log', 'سجل النشاط']] as const : [])] as const).map(([k, l]) =>
+  const [kept, setTab] = useState<ActivityPage>('cases'), tab = page ?? kept;
+  const head = <div className="page-head"><div><h1>{page ? TITLES[page] : 'نشاط الموظفين'}</h1><p className="subtitle">{tab === 'log' ? 'كل دخول وخروج، وما فُتح من أقسام وقضايا، وما نُزّل وطُبع وصُدّر، ومن أين. الأوقات بتوقيت المكتب.' : tab === 'team' ? 'مهام كل موظف التي حل موعدها: ما أُنجز في موعده وما تأخر وما لم يُنجز.' : 'ما أنشأه كل موظف من قضايا وما عدّله فيها، ومتى. الأوقات بتوقيت المكتب.'}</p></div>
+    {!page && <div className="seg" role="tablist" aria-label="عرض النشاط">{([['cases', 'التعديلات على القضايا'], ['team', 'أداء الفريق'], ...(owner ? [['log', 'سجل النشاط']] as const : [])] as const).map(([k, l]) =>
       <button key={k} type="button" role="tab" aria-selected={tab === k} className={'seg-opt' + (tab === k ? ' on show' : '')} onClick={() => setTab(k)}>{l}</button>)}</div>}</div>;
   if (tab === 'team') return <div className="list-desk staff-activity">{head}<Suspense fallback={<p role="status">جارٍ التحميل…</p>}><TeamPerformance work={work} members={members} canPrint={canPrint} printedBy={printedBy}/></Suspense></div>;
   if (tab === 'log') return <div className="list-desk staff-activity">{head}<Suspense fallback={<p role="status">جارٍ التحميل…</p>}><ActivityLogView onOpenCase={onOpenCase}/></Suspense></div>;

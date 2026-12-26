@@ -166,6 +166,24 @@ try{
   // On a phone, above the bar at the foot; and they go with the case.
   await page.setViewportSize({width:390,height:844});await pane.getByRole('tab',{name:/^المستندات/}).click();await float(A).click();await a.waitFor();await page.waitForTimeout(200);const small=await at(a),strip=await at(page.locator('.dk-strip'));assert.ok(small.x>=0&&small.x+small.width<=390&&small.y+small.height<=strip.y+1,'Within a phone, above its bar '+JSON.stringify([small,strip]));await shot('phone-paper');
   await page.setViewportSize({width:1440,height:900});await pane.getByRole('button',{name:'رجوع',exact:true}).click();await pane.waitFor({state:'detached'});assert.equal(await floats.count(),0,'They go with the case');}
+ // ── Every other workspace in the same shape (owner, 26 December 2026: «continue the overhaul throughout the entire app») ──
+ {const chooser=async()=>{await page.getByRole('button',{name:/^حساب /}).click();await page.getByRole('button',{name:'تغيير مساحة العمل',exact:true}).click();await page.getByRole('heading',{name:'اختر مساحة عملك'}).waitFor()};
+  await chooser();const names=(await page.locator('.workspace-option h2').allInnerTexts()).map(x=>x.trim()).filter(x=>!['القضايا','الملفات'].includes(x));assert.ok(names.length>=7,'Every workspace is offered: '+names.join('، '));
+  const title=page.locator('.dk-work :is(h1,h2)').filter({visible:true}).first();
+  for(const ws of names){await page.getByRole('button',{name:'فتح '+ws,exact:true}).click();await bar.waitFor();await away();
+   const edge=await box(bar),n=await page.locator('.dk-secs .dk-sec').count();assert.ok(n>=2,ws+' has its pages in the bar');
+   for(let i=0;i<n;i++){const go=page.locator('.dk-secs .dk-sec').nth(i).locator('.dk-main .dk-go'),name=ws+' › '+(await go.innerText()).trim();await go.click();await away();await title.waitFor();
+    assert.equal(await go.getAttribute('aria-current'),'page',name+' is marked in the bar');assert.deepEqual(await box(bar),edge,name+' leaves the bar where it was');await fits(name)}
+   await shot('work-'+names.indexOf(ws));
+   await page.setViewportSize({width:390,height:844});await page.locator('.dk-strip').waitFor();await page.waitForTimeout(250);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,ws+' fits a phone');
+   assert.equal(await page.locator('.dk-strip .on').count(),1,ws+': one button is lit at the foot of a phone');await page.setViewportSize({width:1440,height:900});await bar.waitFor();await chooser()}
+  // A department's window and a date's small calendar wear the dress too.
+  await page.getByRole('button',{name:'فتح التحصيل',exact:true}).click();await section('الملفات').click();await away();await page.getByRole('button',{name:'ملف تحصيل جديد',exact:true}).click();await over.waitFor();assert.equal(await over.evaluate(e=>e.classList.contains('dk-win')),true,'A collection file opens in the dress');
+  await over.locator('.date-picker-button').first().click();await page.locator('.date-popover.dk-win').waitFor();await page.keyboard.press('Escape');await page.locator('.date-popover').waitFor({state:'detached'});await shot('work-window');
+  await over.getByRole('button',{name:'إغلاق الملف',exact:true}).click();await over.waitFor({state:'detached'}).catch(async()=>{await page.getByRole('alertdialog').getByRole('button').last().click()});
+  // Its own look before is whole as well, and the choice is one for the whole app.
+  await look('السابق');await page.locator('.dk-bar').waitFor({state:'detached'});await page.getByRole('heading',{level:2,name:'التحصيل',exact:true}).waitFor();await look('الجديد');await bar.waitFor()}
+
  // ── Read only: everything is there to read, nothing to change ──
  const readerId=(await rpc('mawatheeq_office_request',[login.token,'context','{}'])).members.find(m=>m.username==='ui_reporter').id;
  await rpc('mawatheeq_office_request',[login.token,'set_member_access',JSON.stringify({id:readerId,revision:0,permissions:{sections:['cases','files'],caseScope:'all',caseIds:[],canEdit:false,canExport:false}})]);
@@ -174,5 +192,26 @@ try{
   await r.getByRole('button',{name:'فتح القضايا',exact:true}).click();await r.locator('.dk-table tbody tr').first().waitFor();assert.equal(await r.getByRole('button',{name:'إضافة قضية',exact:true}).count(),0);
   await r.getByRole('button',{name:'فتح القضية D-1',exact:true}).click();await r.locator('.dk-pane').getByRole('tab',{name:/^الجلسات/}).click();await r.locator('.dk-pane').getByText('تأجيل للإعلان').first().waitFor();assert.equal(await r.getByRole('button',{name:'تسجيل جلسة',exact:true}).count(),0);await r.screenshot({path:artifacts+'/reader-case.png'});
   await r.getByRole('button',{name:/^حساب /}).click();await r.getByRole('button',{name:'تغيير مساحة العمل',exact:true}).click();await r.getByRole('button',{name:'فتح الملفات',exact:true}).click();await r.getByText('حسابك للقراءة فقط في هذه المساحة.').waitFor();await r.screenshot({path:artifacts+'/reader-files.png'});await own.close();}
- assert.deepEqual(errors,[]);console.log('The new look of the cases and files pages verified.');
+ // ── A long list keeps its pages in every workspace, the «…» between them included, and nothing on a page is out of sight ──
+ await db.exec(`reset role;insert into public.mawatheeq_cases(id,payload,revision,archived) select 'long-'||i,jsonb_build_object('code','L-'||i,'autoNumber',(270000000+i)::text,'client','موكل قائمة طويلة '||i,'opponent','خصم '||i,'type','حكم أول درجة','date','2026-01-01','procedures','[]'::jsonb,'revision',0),1,false from generate_series(1,460) i;set role anon`);
+ await page.reload();await page.getByRole('button',{name:/^حساب /}).click();await page.getByRole('button',{name:'تغيير مساحة العمل',exact:true}).click();await page.getByRole('button',{name:'فتح القضايا',exact:true}).click();
+ await page.evaluate(()=>{location.hash='verification'});await heading('التحقق من القضايا');const pager=page.locator('.dk-work .pagination').filter({visible:true});await pager.locator('.page-gap').waitFor();
+ await pager.getByRole('button',{name:'الصفحة 3',exact:true}).click();await pager.locator('.page-number[aria-current=page]',{hasText:'3'}).waitFor();await pager.getByLabel('رقم الصفحة').fill('5');await pager.getByRole('button',{name:'انتقل',exact:true}).click();
+ await pager.locator('.page-number[aria-current=page]',{hasText:'5'}).waitFor();
+ const foot=async what=>{await pager.locator('.page-gap').waitFor();const b=await pager.boundingBox();assert.ok(b.y+b.height<=901,what+': the pages stand at the foot of the window, '+JSON.stringify(b))};await foot('The verification list');
+ {const sec=bar.locator('.dk-sec',{hasText:'القضايا بدون عقود'}),fold=sec.locator('.dk-arr');await bar.hover();if(await fold.getAttribute('aria-expanded')==='false')await fold.click();await sec.getByRole('button',{name:'القضايا بدون عقود'}).click();await away();await heading('القضايا بدون عقود');await foot('The cases without contracts')}await shot('long-list');
+ // ── In the windows too: whatever can be pressed or filled can be seen, on every tab, and a list opens under its box ──
+ {await db.exec(`reset role;insert into mawatheeq_private.department_records(id,workspace,kind,payload,created_by,updated_by) select '11111111-1111-4111-8111-111111111111','collections','file',jsonb_build_object('company','شركة اختبار','defendant','خصم للتحصيل','amount','100','phone','99990000','fileStatus','تحصيل ودي','arrivalDate','2026-01-01','evidence','[]'::jsonb),id,id from mawatheeq_private.accounts where username='ui_owner';set role anon`);
+  const seen=async what=>assert.deepEqual(await over.evaluate(w=>[...w.querySelectorAll('button,a[href],input:not([type=hidden],[type=file]),select,textarea')].filter(e=>!e.closest('[hidden],[role=tabpanel][data-state=inactive],details:not([open])')&&!(e.checkVisibility()&&e.getBoundingClientRect().width>8)).map(e=>e.getAttribute('aria-label')||e.placeholder||e.textContent.trim())),[],what+': nothing out of sight');
+  const into=async ws=>{await page.getByRole('button',{name:/^حساب /}).click();await page.getByRole('button',{name:'تغيير مساحة العمل',exact:true}).click();await page.getByRole('button',{name:'فتح '+ws,exact:true}).click();await bar.waitFor();await away()};
+  await into('التحصيل');await section('الملفات').click();await away();await page.locator('.row-open').filter({visible:true}).first().click();await over.waitFor();
+  const tabs=over.getByRole('tab');for(let i=0;i<await tabs.count();i++){await tabs.nth(i).click();await page.waitForTimeout(250);await seen('A collection file, tab '+(i+1));if(await over.locator('.phone-row').count()){const w=(await over.locator('.phone-row input').last().boundingBox()).width;assert.ok(w>=80,'The number called can be read, '+w);await shot('work-statements')}}
+  await shut();await over.waitFor({state:'detached'});
+  await into('السكرتارية');await page.getByRole('button',{name:'إضافة مهمة',exact:true}).filter({visible:true}).first().click();await over.waitFor();await seen('A new task');
+  {const steps=await over.locator('.work-extra').first().boundingBox(),add=await over.locator('.work-check-add .btn').boundingBox(),form=await over.locator('.form-grid').first().boundingBox();assert.ok(steps.width>form.width-4&&add.x>=steps.x,'The steps of a task have the whole line '+JSON.stringify([steps,add,form]))}
+  await shut();await over.waitFor({state:'detached'});
+  await page.emulateMedia({reducedMotion:'no-preference'});await into('المحاسبة');await section('الدفعات').click();await away();await page.getByRole('button',{name:'عقد موكل',exact:true}).filter({visible:true}).first().click();await over.waitFor();await page.waitForTimeout(1200);
+  {const list=await over.getByRole('listbox').boundingBox(),kind=await over.getByLabel('نوع العقد',{exact:true}).boundingBox();assert.ok(Math.abs(list.x+list.width-kind.x-kind.width)<4&&Math.abs(list.y-kind.y-kind.height)<16,'The list of the first box opens under it, though the window was still growing '+JSON.stringify([list,kind]))}
+  await seen('A new contract');await shot('work-contract');await page.emulateMedia({reducedMotion:'reduce'})}
+ assert.deepEqual(errors,[]);console.log('The new look of the whole app verified.');
 }catch(e){let n=0;for(const c of browser.contexts())for(const p of c.pages())await p.screenshot({path:artifacts+'/failure'+(n++||'')+'.png'}).catch(()=>{});console.error(errors.slice(0,5));throw e}finally{await browser.close();await db.close()}

@@ -1,20 +1,22 @@
 /*
- * The cases and files pages in the look the owner chose (26 December 2026): white pages, one red bar of icons that only
- * widens, the list beside the open case. The look before it is whole in the other style files; «شكل صفحات القضايا
- * والملفات» in «المظهر والحركة» picks between them. Loaded last (pages/main.tsx). Colours come from the theme's own.
+ * The look the owner chose (26 December 2026): white pages, one red bar of icons that only widens. Here: the bar, the cases
+ * and files pages and every window; desk-work.css: the frame and lists of the other workspaces; desk-pages.css: the rest of
+ * the cases workspace, the team, the sign-in, the inside of the windows and the phone. The look before it is whole in the
+ * other style files; «شكل البرنامج» in «المظهر والحركة» picks between them. Loaded last (pages/main.tsx). Colours come
+ * from the theme's own.
  */
 .dk,.dk-float,.dk-win{
  --dk-bar:var(--sidebar);--dk-bar-ink:var(--sidebar-foreground);--dk-on:var(--sidebar-primary);--dk-on-ink:var(--sidebar-primary-foreground);
- --dk-page:#fff;--dk-ink:color-mix(in srgb,var(--foreground) 94%,#000);--dk-soft:color-mix(in srgb,var(--foreground) 68%,#fff);--dk-faint:color-mix(in srgb,var(--foreground) 46%,#fff);
+ --dk-page:#fff;--dk-ink:color-mix(in srgb,var(--foreground) 94%,#000);--dk-soft:color-mix(in srgb,var(--foreground) 76%,#fff);--dk-faint:color-mix(in srgb,var(--foreground) 66%,#fff);
  --dk-tint:color-mix(in srgb,var(--background) 72%,#fff);--dk-line:color-mix(in srgb,var(--border) 78%,#fff);--dk-late:#a8323b;--dk-ok:#2f6b4f;--dk-pop:#fff;
  --dk-ease:.22s cubic-bezier(.2,.8,.2,1)}
 .dk{display:flex;height:calc((100dvh - var(--ann-h,0px))/var(--dk-zoom,1));width:100%;overflow:hidden;color:var(--foreground)}
 :root[data-text=large] .dk{--dk-zoom:1.1}
 :root[data-text=xlarge] .dk{--dk-zoom:1.22}
 :root[data-theme=sky] .dk{--dk-bar:#0b5c8f}
-:root:is([data-mode=dark],[data-theme=noir]) :is(.dk,.dk-float,.dk-win){--dk-page:var(--card);--dk-ink:var(--foreground);--dk-soft:color-mix(in srgb,var(--foreground) 74%,var(--card));--dk-faint:color-mix(in srgb,var(--foreground) 52%,var(--card));
-:root:is([data-mode=dark],[data-theme=noir]) :is(.dk,.dk-win) input:is([type=checkbox],[type=radio]){color-scheme:dark}
+:root:is([data-mode=dark],[data-theme=noir]) :is(.dk,.dk-float,.dk-win){--dk-page:var(--card);--dk-ink:var(--foreground);--dk-soft:color-mix(in srgb,var(--foreground) 74%,var(--card));--dk-faint:color-mix(in srgb,var(--foreground) 58%,var(--card));
  --dk-tint:color-mix(in srgb,var(--foreground) 7%,var(--card));--dk-line:color-mix(in srgb,var(--foreground) 13%,var(--card));--dk-late:#e08a90;--dk-ok:#8cc4a5;--dk-pop:color-mix(in srgb,var(--foreground) 4%,var(--card))}
+:root:is([data-mode=dark],[data-theme=noir]) :is(.dk,.dk-win) input:is([type=checkbox],[type=radio]){color-scheme:dark}
 
 /* ── The red bar: 84px of icons that never move; pointing at it only adds room beside them for the names ── */
 .dk-bar{position:relative;z-index:44;flex:none;width:84px;font-size:12px;color:var(--dk-bar-ink)}
@@ -27,21 +29,24 @@
 .dk-secs{flex:1;min-height:0;overflow:hidden auto;scrollbar-width:none;display:flex;flex-direction:column;gap:2px}
 .dk-secs::-webkit-scrollbar{display:none}
 .dk-sec{flex:none}
-.dk-main{position:relative;height:55px;display:flex;align-items:center}
+.dk-bar{--h:55px}
+.dk-main{position:relative;height:var(--h);display:flex;align-items:center}
+/* Twelve sections (the books) fit one screen: their rows give way before any of them scrolls out. */
+@media(min-width:901px){.dk-bar.many{--h:clamp(43px,calc((100dvh - 296px)/13),55px)}}
 .dk-main::before{content:'';position:absolute;inset:0 5px;border-radius:11px;transition:background-color .15s}
 .dk-main:hover::before{background:color-mix(in srgb,currentColor 9%,transparent)}
 .dk-sec.at>.dk-main::before{background:var(--dk-on)}
 .dk-sec.at>.dk-main{color:var(--dk-on-ink);font-weight:700}
 .dk-bar .dk-go{position:absolute;inset:0;text-align:right}
 /* The name slides from under its icon to beside it; the icon only settles to the middle of its row. */
-.dk-go>svg{position:absolute;right:32px;top:0;transform:translateY(9px);transition:transform var(--dk-ease)}
-.dk-nm{position:absolute;right:42px;top:31px;font-weight:inherit;font-size:12px;line-height:18px;white-space:nowrap;transform:translate(50%,0);transform-origin:right center;transition:transform var(--dk-ease)}
+.dk-go>svg{position:absolute;right:32px;top:0;transform:translateY(calc((var(--h) - 37px)/2));transition:transform var(--dk-ease)}
+.dk-nm{position:absolute;right:42px;top:calc(var(--h) - 24px);font-weight:inherit;font-size:12px;line-height:18px;white-space:nowrap;transform:translate(50%,0);transform-origin:right center;transition:transform var(--dk-ease)}
 .dk-sec.at .dk-nm{font-size:11.2px;letter-spacing:-.3px}
 .dk-go>em{position:absolute;right:50px;top:4px}
 .dk-bar em{font-style:normal;font-weight:500}
 .dk-go>em,.dk-subs em.al{background:#b23a45;color:#fff;font-size:11px;line-height:16px;padding:0 5px;border-radius:9px}
-.dk-bar:is(:hover,.wide,.menu) .dk-go>svg{transform:translateY(17.5px)}
-.dk-bar:is(:hover,.wide,.menu) .dk-nm{transform:translate(-33px,-13px) scale(1.17)}
+.dk-bar:is(:hover,.wide,.menu) .dk-go>svg{transform:translateY(calc(var(--h)/2 - 10px))}
+.dk-bar:is(:hover,.wide,.menu) .dk-nm{transform:translate(-33px,calc(14.5px - var(--h)/2)) scale(1.17)}
 .dk-bar .dk-arr{position:relative;margin-inline-start:auto;margin-inline-end:12px;width:30px;height:34px;display:grid;place-items:center;border-radius:8px;opacity:0;pointer-events:none;transition:opacity .18s}
 .dk-arr svg{transition:transform .2s}
 .dk-bar:is(:hover,.wide,.menu) .dk-arr{opacity:.8;pointer-events:auto}
@@ -95,7 +100,7 @@
 .dk-host{height:100%;min-height:0}
 
 /* ── «القضايا» ── */
-.dk-cases{flex:1!important;min-height:0;min-width:0;display:grid;background:var(--dk-page);font-size:14px;line-height:1.5;color:var(--dk-ink);
+.dk-cases{position:relative;flex:1!important;min-height:0;min-width:0;display:grid;background:var(--dk-page);font-size:14px;line-height:1.5;color:var(--dk-ink);
  grid-template:'head side' auto 'chips chips' auto 'table table' minmax(0,1fr) 'foot foot' auto/371px minmax(0,1fr)}
 .dk-cases :is(h1,h3,p,ul,ol,dl,dd){margin:0;padding:0}
 .dk-cases :is(ul,ol){list-style:none}
@@ -184,9 +189,13 @@
 .dk-cases.beside{grid-template:'head pane' auto 'chips pane' auto 'list pane' minmax(0,1fr)/371px minmax(0,1fr)}
 .beside .dk-slot{grid-area:pane;display:block;border-inline-start:1px solid var(--dk-line)}
 .beside .dk-tl{display:none}
+/* the whole table waits out of sight at the width it had, so it comes back without being drawn anew */
+.dk-table.kept{grid-area:auto;position:absolute;inset:0;content-visibility:hidden;pointer-events:none}
+@supports not (content-visibility:hidden){.dk-table.kept{display:none}}
 .beside .dk-chips{padding:0 16px}
 .dk-cases.wide{grid-template-columns:0 minmax(0,1fr)}
-.dk-cases.wide>:not(.dk-slot){visibility:hidden;overflow:hidden}
+.dk-swap{display:contents}
+.dk-cases.wide>:not(.dk-slot),.dk-cases.wide .dk-list{visibility:hidden;overflow:hidden}
 .wide .dk-slot{border:0}
 .dk-list{grid-area:list;min-height:0;display:flex;flex-direction:column}
 .dk-list ul{flex:1;min-height:0;overflow:auto;scrollbar-width:thin}

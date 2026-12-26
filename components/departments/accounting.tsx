@@ -17,7 +17,9 @@ import CopyChip from '../copy-chip';
 import {DayBars,PulseStrip,PulseTile} from '../pulse';
 import {amountInWords} from '@/lib/document-fields';
 import {printHtml,statementHtml,voucherHtml} from '@/lib/print';
-import Books,{useBooksAvailable} from './books';
+import Books,{openBooksAt,useBooksAvailable,type BooksPlace} from './books';
+import {DESK_PAGES,DeskTitle,useDeskPages} from '../desk/frame';
+import {CalendarCheck2,Banknote,SlidersHorizontal} from 'lucide-react';
 import {AttendanceSettingsPanel,AttendanceUnavailable,PayrollPanel,ProfilesPanel,useAttendanceEnabled} from './attendance';
 const caseCode=(cases:CaseSummary[],id:string)=>{const c=cases.find(x=>x.id===id);return c?c.code||c.autoNumber||c.id:'مكتبي'};
 const decimal=(minor:string,places:number)=>{const s=minor.padStart(places+1,'0');return s.slice(0,-places)+'.'+s.slice(-places)};
@@ -27,13 +29,17 @@ export default function Accounting({cases,access}:{cases:CaseSummary[];access:Pe
  // The double-entry books open first once they are available; the simple ledger stays beside them.
  const view=chosen??(books?'books':'ledger');
  const tabs=([['books','الدفاتر المحاسبية'],['ledger','دفتر الحركات'],['payroll','الرواتب والحضور'],['pay','رواتب الموظفين'],['settings','إعدادات الدوام']] as const).filter(([k])=>k==='ledger'||(k==='books'?books:attendance!==false));
- const views=<><h2>المحاسبة</h2>{tabs.length>1&&<div className="work-chips" role="group" aria-label="أقسام المحاسبة">{tabs.map(([k,label])=><button key={k} className={'work-chip'+(view===k?' on':'')} aria-pressed={view===k} onClick={()=>setView(k)}>{label}</button>)}</div>}</>;
- if(view==='books')return <Books cases={cases} access={access} views={views}/>;
+ // The red bar: the books' own groups, then the ledger and the payroll.
+ const [place,setPlace]=useState<BooksPlace|null>(null),has=(k:string)=>tabs.some(t=>t[0]===k),own=DESK_PAGES.accounting;
+ const desk=useDeskPages({here:view==='books'?place?.here||'books':view,go:id=>{if(id==='ledger'||id==='payroll'||id==='pay'||id==='settings'||id==='books')setView(id);else if(view==='books')place?.go(id);else{openBooksAt(id);setView('books')}},
+  sections:[...(has('books')?place?.sections||own.slice(0,1):[]),own[1],...(has('payroll')?[{...own[2],items:[{id:'payroll',label:'الرواتب والحضور',icon:Banknote},{id:'pay',label:'رواتب الموظفين',icon:CalendarCheck2},{id:'settings',label:'إعدادات الدوام',icon:SlidersHorizontal}]}]:[])]});
+ const views=desk?null:<><h2>المحاسبة</h2>{tabs.length>1&&<div className="work-chips" role="group" aria-label="أقسام المحاسبة">{tabs.map(([k,label])=><button key={k} className={'work-chip'+(view===k?' on':'')} aria-pressed={view===k} onClick={()=>setView(k)}>{label}</button>)}</div>}</>;
+ if(view==='books')return <Books cases={cases} access={access} views={views} onPlace={desk?setPlace:undefined}/>;
  // One screen: the section's header and its content scrolling inside one panel.
- if(view!=='ledger')return <section className="panel work-desk desk-full"><div className="work-desk-head">{views}</div><div className="work-desk-body"><div className="att-section">{attendance===false?<AttendanceUnavailable/>:view==='payroll'?<PayrollPanel canExport={access.canExport}/>:view==='pay'?<ProfilesPanel/>:<AttendanceSettingsPanel/>}</div></div></section>;
- return <LedgerView cases={cases} access={access} views={views}/>;
+ if(view!=='ledger')return <section className="panel work-desk desk-full">{!desk&&<div className="work-desk-head">{views}</div>}<div className="work-desk-body"><div className="att-section">{attendance===false?<AttendanceUnavailable/>:view==='payroll'?<PayrollPanel canExport={access.canExport}/>:view==='pay'?<ProfilesPanel/>:<AttendanceSettingsPanel/>}</div></div></section>;
+ return <LedgerView cases={cases} access={access} views={views} desk={desk}/>;
 }
-function LedgerView({cases,access,views}:{cases:CaseSummary[];access:Permissions;views:ReactNode}) {
+function LedgerView({cases,access,views,desk}:{cases:CaseSummary[];access:Permissions;views:ReactNode;desk:boolean}) {
  const {rows,loading,error,reload}=useRecords<LedgerData>('accounting');
  // Payers and payees already used, then the clients and opponents of visible cases.
  const parties=useMemo(()=>suggestions(rows,r=>r.payload.party,[],300).concat(suggestions(cases.flatMap(c=>[c.clientEntityName||c.client,c.opponent]),v=>v,[],300)).filter((v,i,a)=>a.indexOf(v)===i),[rows,cases]);
@@ -48,7 +54,7 @@ function LedgerView({cases,access,views}:{cases:CaseSummary[];access:Permissions
  const now=todayISO(),months=Array.from({length:6},(_,i)=>{const n=+now.slice(0,4)*12+ +now.slice(5,7)-1-5+i,y=Math.floor(n/12),mo=n%12+1,k=`${y}-${String(mo).padStart(2,'0')}`,end=new Date(Date.UTC(y,mo,0)).getUTCDate();return {k,from:k+'-01',to:k+'-'+String(end).padStart(2,'0'),label:String(mo)}});
  return <><div className="work-desk-grid solo">
  <section className="panel work-desk">
-  <div className="work-desk-head">{views}<div className="actions">{access.canExport&&<button className="btn" onClick={()=>void exportCsv('accounting','Mawatheeq-ledger',[['التاريخ','النوع','المرجع','الطرف','القضية','المبلغ','العملة','الحالة','سبب الإلغاء'],...filtered.map(r=>[r.payload.date,ENTRY_TYPES[r.payload.type],r.payload.reference,r.payload.party,cases.find(c=>c.id===r.caseId)?.code||r.caseId,moneyText(r.payload.amountMinor,r.payload.currency),r.payload.currency,r.payload.status==='void'?'ملغى':'مرحّل',r.payload.voidReason])]).catch(e=>toast.error(e.message))}>تصدير الحركات</button>}{access.canExport&&<button className="btn" onClick={()=>void printStatement()}>طباعة كشف حساب</button>}{access.canEdit&&<button className="btn primary" onClick={add}><Plus size={17}/> قيد جديد</button>}</div></div>
+  <div className="work-desk-head">{desk?<DeskTitle desk classic="" title="دفتر الحركات" count={filtered.length}/>:views}<div className="actions">{access.canExport&&<button className="btn" onClick={()=>void exportCsv('accounting','Mawatheeq-ledger',[['التاريخ','النوع','المرجع','الطرف','القضية','المبلغ','العملة','الحالة','سبب الإلغاء'],...filtered.map(r=>[r.payload.date,ENTRY_TYPES[r.payload.type],r.payload.reference,r.payload.party,cases.find(c=>c.id===r.caseId)?.code||r.caseId,moneyText(r.payload.amountMinor,r.payload.currency),r.payload.currency,r.payload.status==='void'?'ملغى':'مرحّل',r.payload.voidReason])]).catch(e=>toast.error(e.message))}>تصدير الحركات</button>}{access.canExport&&<button className="btn" onClick={()=>void printStatement()}>طباعة كشف حساب</button>}{access.canEdit&&<button className="btn primary" onClick={add}><Plus size={17}/> قيد جديد</button>}</div></div>
   {!loading&&!error&&<PulseStrip label="الأرصدة">
    <div className="pulse-tile ledger-pulse"><div className="pulse-head"><span className="pulse-title">الأتعاب المتبقية</span><b className="pulse-value" dir="ltr">{moneyText(totals.outstanding,currency)}</b><small>الأتعاب − المقبوضات · حسب التصفية</small></div>
     <div className="ledger-pulse-totals">{(['fee','receipt','expense','net'] as const).map(k=><span key={k}><small>{k==='net'?'صافي المقبوضات بعد المصروفات':ENTRY_TYPES[k]}</small><b dir="ltr">{moneyText(totals[k],currency)}</b></span>)}</div></div>
@@ -63,7 +69,7 @@ function LedgerView({cases,access,views}:{cases:CaseSummary[];access:Permissions
     <span>{ENTRY_TYPES[p.type]}</span><span>{p.party||'—'}</span><span className="nowrap">{cases.find(c=>c.id===r.caseId)?.code||'مكتبي'}</span>
     <span className="ledger-value" dir="ltr">{moneyText(p.amountMinor,p.currency)}</span>
     <span className="line-story">{[v?'ملغى: '+(p.voidReason||'بلا سبب'):'',p.notes].filter(Boolean).join(' · ')||'مرحّل'}</span>
-    <button className="btn" onClick={()=>setEditing(r)}>فتح القيد</button></div></li>})}</ul>:<Empty text="لا توجد حركات مطابقة. أضف قيداً أو غيّر التصفية."/>}<PageNavigation page={current} pages={pages} total={filtered.length} onChange={setPage}/></>}</div>
+    <button className="btn row-open" onClick={()=>setEditing(r)}>فتح القيد</button></div></li>})}</ul>:<Empty text="لا توجد حركات مطابقة. أضف قيداً أو غيّر التصفية."/>}<PageNavigation page={current} pages={pages} total={filtered.length} onChange={setPage}/></>}</div>
  </section></div>
  {editing&&<LedgerEditor parties={parties} key={editing.id} nav={nav} onNavigate={step} enter={enter} initial={editing} cases={cases} access={access} onClose={()=>setEditing(null)} onSaved={()=>{setEditing(null);reload()}}/>}</>;
 }

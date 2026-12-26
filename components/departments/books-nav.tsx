@@ -6,7 +6,7 @@ import {fold,type SearchHit} from '@/lib/finance';
 import {money,toFils} from '@/lib/books';
 
 export type NavItem={id:string;label:string;hint:string;badge?:number;alert?:boolean;words?:string};
-export type NavGroup={id:string;title:string;icon:LucideIcon;items:NavItem[]};
+export type NavGroup={id:string;title:string;/** Its name on the red bar, where it must fit under an icon. */short?:string;icon:LucideIcon;items:NavItem[]};
 export type NavAction={id:string;label:string;words?:string;run:()=>void};
 export type Attention={id:string;label:string;count:number;amount?:string;page:string;alert?:boolean};
 const KIND_LABELS:Record<SearchHit['kind'],string>={contract:'عقد',instalment:'دفعة',expense:'مصروف',paper:'مستند',cheque:'شيك',move:'مستند محاسبي',partner:'شريك'};
@@ -20,7 +20,8 @@ const matches=(q:string,text:string)=>{const words=fold(normalize(q)).split(' ')
  * The accounting menu: every page in groups an accountant thinks in, with counts where something waits, and one box
  * («/» from anywhere) to jump to a page, start a document or open one by its number, reference or partner.
  */
-export function BooksNav({groups,page,onPage,actions,onOpenHit}:{groups:NavGroup[];page:string;onPage:(id:string)=>void;actions:NavAction[];onOpenHit:(h:SearchHit)=>void}){
+export function BooksNav({groups,page,onPage,actions,onOpenHit,find=false}:{groups:NavGroup[];page:string;onPage:(id:string)=>void;actions:NavAction[];onOpenHit:(h:SearchHit)=>void;
+ /** The pages stand on the red bar: only the search box is drawn, what it finds dropping under it. */find?:boolean}){
  const [q,setQ]=useState(''),[active,setActive]=useState(0),[docs,setDocs]=useState<{q:string;rows:SearchHit[]}>({q:'',rows:[]}),[closed,setClosed]=useState<string[]>(readClosed),input=useRef<HTMLInputElement>(null),scroller=useRef<HTMLDivElement>(null),rail=useRef<HTMLSpanElement>(null);
  // «/» puts the cursor in the box from anywhere on the page, except while typing or with a window open.
  useEffect(()=>{const key=(e:KeyboardEvent)=>{const t=e.target as HTMLElement|null;
@@ -51,6 +52,14 @@ export function BooksNav({groups,page,onPage,actions,onOpenHit}:{groups:NavGroup
  }
  const toggle=(id:string)=>setClosed(c=>{const next=c.includes(id)?c.filter(x=>x!==id):[...c,id];try{localStorage.setItem(closedKey,JSON.stringify(next))}catch{/* this visit only */}return next});
  const icon={page:ChevronLeft,action:Plus,doc:FileText};
+ const results=<ul className="books-go-results" id="books-go-results" role="listbox" aria-label="النتائج">{hits.length?hits.map((h,i)=>{const Icon=icon[h.kind];return <li key={h.key} role="option" aria-selected={i===active}>
+   <button type="button" className={i===active?'active':''} onMouseEnter={()=>setActive(i)} onMouseDown={e=>e.preventDefault()} onClick={()=>pick(h)}><Icon size={14} aria-hidden/><span><b>{h.label}</b><small>{h.sub}</small></span></button></li>})
+   :<li className="muted books-go-none">{term.length<2?'اكتب حرفين على الأقل':'لا توجد نتيجة'}</li>}</ul>;
+ const keys=<p className="books-keys"><kbd>/</kbd> أو <kbd>F3</kbd> بحث · <kbd>F2</kbd> جديد · <kbd>F5</kbd> حفظ · <kbd>F9</kbd> ترحيل · <kbd>Esc</kbd> إغلاق</p>;
+ if(find)return <div className="books-find" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setQ('')}}>
+  <label className="books-go dk-find"><Search size={15} aria-hidden/><input ref={input} value={q} onChange={e=>{setQ(e.target.value);setActive(0)}} onKeyDown={onKey} aria-label="اذهب إلى صفحة أو ابحث عن مستند"
+   placeholder="صفحة أو اسم أو رقم أو مبلغ…" role="combobox" aria-expanded={!!term} aria-controls="books-go-results" autoComplete="off"/><kbd>/</kbd></label>
+  <div className="books-drop">{term&&results}{keys}</div></div>;
  return <nav className="books-nav" aria-label="أقسام المحاسبة">
   <label className="books-go"><Search size={15} aria-hidden/><input ref={input} value={q} onChange={e=>{setQ(e.target.value);setActive(0)}} onKeyDown={onKey} aria-label="اذهب إلى صفحة أو ابحث عن مستند"
    placeholder="ابحث عن أي شيء: اسم، رقم، مبلغ…" role="combobox" aria-expanded={!!term} aria-controls="books-go-results" autoComplete="off"/><kbd>/</kbd></label>
@@ -58,9 +67,7 @@ export function BooksNav({groups,page,onPage,actions,onOpenHit}:{groups:NavGroup
   <label className="books-nav-select"><span className="sr-only">الصفحة</span><select value={page} onChange={e=>onPage(e.target.value)} aria-label="صفحة المحاسبة">
    {groups.map(g=><optgroup key={g.id} label={g.title}>{g.items.map(i=><option key={i.id} value={i.id}>{i.label}{i.badge?` (${i.badge})`:''}</option>)}</optgroup>)}</select></label>
   <div className="books-nav-scroll-wrap"><div className="books-nav-scroll" ref={scroller}>
-  {term?<ul className="books-go-results" id="books-go-results" role="listbox" aria-label="النتائج">{hits.length?hits.map((h,i)=>{const Icon=icon[h.kind];return <li key={h.key} role="option" aria-selected={i===active}>
-   <button type="button" className={i===active?'active':''} onMouseEnter={()=>setActive(i)} onClick={()=>pick(h)}><Icon size={14} aria-hidden/><span><b>{h.label}</b><small>{h.sub}</small></span></button></li>})
-   :<li className="muted books-go-none">{term.length<2?'اكتب حرفين على الأقل':'لا توجد نتيجة'}</li>}</ul>
+  {term?results
   :<div className="books-nav-groups">{groups.map(g=>{const open=!closed.includes(g.id)||g.items.some(i=>i.id===page),Icon=g.icon,count=g.items.reduce((n,i)=>n+(i.badge||0),0);
    // A section is a heading with an arrow that turns as it folds; its pages sit indented under a guide line.
    return <section key={g.id} className="books-nav-group" data-open={open||undefined}><button type="button" className="books-nav-title" aria-expanded={open} aria-controls={'books-nav-'+g.id} title={open?'طي القسم':'فتح القسم'} onClick={()=>toggle(g.id)}>
@@ -68,7 +75,7 @@ export function BooksNav({groups,page,onPage,actions,onOpenHit}:{groups:NavGroup
     <div className="books-nav-drawer" id={'books-nav-'+g.id} inert={!open}><ul>{g.items.map(i=><li key={i.id}><button type="button" className="books-nav-item" aria-current={i.id===page?'page':undefined} title={i.badge?`${i.hint} (${i.badge})`:i.hint} onClick={()=>onPage(i.id)}>
      <span>{i.label}</span>{!!i.badge&&<i aria-hidden className={'books-badge'+(i.alert?' alert':'')}>{i.badge>99?'99+':i.badge}</i>}</button></li>)}</ul></div></section>})}</div>}
   </div><span className="books-nav-rail" ref={rail} aria-hidden><i/></span></div>
-  <p className="books-keys"><kbd>/</kbd> أو <kbd>F3</kbd> بحث · <kbd>F2</kbd> جديد · <kbd>F5</kbd> حفظ · <kbd>F9</kbd> ترحيل · <kbd>Esc</kbd> إغلاق</p>
+  {keys}
  </nav>;
 }
 

@@ -22,6 +22,8 @@ import BankCash,{type BankSetup,type BankTab} from './books-bank';
 import Advanced,{AnalyticPanel,CurrenciesPanel,TaxesPanel,type AdvSetup,type AdvancedTab} from './books-advanced';
 import OutsideView,{CollectionsToBooks,MonthlyChart} from './books-outside';
 import Controls,{type CtlSetup,type ControlsTab} from './books-controls';
+import {bookIcon} from '../desk/book-icons';
+import type {BarSection} from '../desk/bar';
 import {AttentionList,BooksNav,PageHeader,type Attention,type NavAction,type NavGroup,type NavItem} from './books-nav';
 import {InvoiceEditor,InvoicingPanel,PartnerSide,PaymentEditor,ProductsPanel,TermsPanel,blankDoc,type FullSetup} from './books-invoicing';
 import {Board,ContractWindow,Contracts,InstalmentWindow,Overview,RepeatWarning,useFinance,useWorkDate} from './finance';
@@ -49,7 +51,10 @@ export {booksAvailable,useBooksAvailable} from '@/lib/books-api';
  * posted (numbered per journal and year, reversed rather than edited once posted), the trial balance, the general
  * ledger, the profit and loss and the balance sheet, and the chart of accounts, journals, partners and lock dates.
  */
-export default function Books({cases,access,views}:{cases:CaseSummary[];access:Permissions;views:ReactNode}){
+/** What the red bar needs of the books: their groups, the page shown and how to go to another. */
+export type BooksPlace={sections:BarSection[];here:string;go:(page:string)=>void};
+export default function Books({cases,access,views,onPlace}:{cases:CaseSummary[];access:Permissions;views:ReactNode;
+ /** In the look of the cases page the groups stand on the red bar, not in a menu of their own. */onPlace?:(p:BooksPlace)=>void}){
  const [setup,setSetup]=useState<BooksSetup|null>(null),[error,setError]=useState(''),[version,setVersion]=useState(0),[page,setPage]=useState<string>(initialPage);
  const [editing,setEditing]=useState<Draft|null>(null),[doc,setDoc]=useState<Doc|null>(null),[journalFilter,setJournalFilter]=useState(''),[ledgerAccount,setLedgerAccount]=useState('');
  // The accountant's additions (owner, 1 December 2026): contracts and payments, staff affairs, cheques, trees, office reports.
@@ -90,16 +95,18 @@ export default function Books({cases,access,views}:{cases:CaseSummary[];access:P
    {id:'move',label:'قيد يومية جديد',words:'قيد تسوية',run:()=>newMove()}],[setup,full,newDoc,newMove]);
  const all=groups.flatMap(g=>g.items.map(i=>({g,i}))),here=all.find(x=>x.i.id===page)||all[0],current=here?.i.id||'dashboard';
  const onHit=useCallback((h:SearchHit)=>{if(h.kind==='move')void open(h.id);else if(h.kind==='partner')go('sales:partners');else if(h.kind==='cheque')go('bank:chequebooks');else setFocus(h)},[open,go]);
+ const barKey=JSON.stringify(groups.map(g=>[g.id,g.items.map(i=>[i.id,i.badge,i.alert])]));
+ useEffect(()=>{if(groups.length)onPlace?.({here:current,go,sections:groups.map(g=>({key:'books-'+g.id,label:g.short||g.title,icon:g.icon,home:g.items[0].id,items:g.items.map((i,at)=>({id:i.id,label:i.label,icon:bookIcon(i.id,at),count:i.badge,alert:i.alert}))}))})},[barKey,current,go,onPlace]);// eslint-disable-line react-hooks/exhaustive-deps
  const attention=setup?[...financeAttention(fin.data),...attentionItems(setup,full,bank,adv,ctl,links)]:[];
  const [section,tab]=current.split(':');
  const openId=(id:string)=>void open(id);
  return <>
   {/* One screen: the menu beside the page, each scrolling on its own. */}
-  <section className="panel work-desk desk-full"><div className="work-desk-head">{views}</div><div className="work-desk-body books-body">
+  <section className="panel work-desk desk-full">{!onPlace&&<div className="work-desk-head">{views}</div>}<div className="work-desk-body books-body">
   {error&&<p className="notice" role="alert">{error}</p>}{!setup&&!error&&<p role="status">جارٍ تحميل الدفاتر…</p>}
   {setup&&<div className="books-shell">
-   <BooksNav groups={groups} page={current} onPage={go} actions={actions} onOpenHit={onHit}/>
-   <div className="books-main"><div className="books-head-row"><PageHeader group={here?.g} item={here?.i}/>
+   {!onPlace&&<BooksNav groups={groups} page={current} onPage={go} actions={actions} onOpenHit={onHit}/>}
+   <div className="books-main"><div className="books-head-row"><PageHeader group={here?.g} item={here?.i}/>{onPlace&&<BooksNav find groups={groups} page={current} onPage={go} actions={actions} onOpenHit={onHit}/>}
     <label className={'fin-workday'+(wd!==today?' away':'')} title="التاريخ الذي تأخذه العقود والدفعات والمصروفات والسندات الجديدة اليوم"><span>يوم العمل</span>
      <CompactDate label="يوم العمل" value={wd} onChange={v=>v&&setWorkDate(v,today)}/>{wd!==today&&<button type="button" className="link" onClick={()=>setWorkDate(today,today)}>اليوم</button>}</label></div>
    <div className="att-section books">
@@ -125,6 +132,8 @@ export default function Books({cases,access,views}:{cases:CaseSummary[];access:P
 }
 
 const PAGE_KEY='mawatheeq.books-page.v1';
+/** The page the books open on, chosen on the red bar while another part of the accounting is shown. */
+export const openBooksAt=(p:string)=>{try{localStorage.setItem(PAGE_KEY,p);history.replaceState({...(history.state||{}),booksPage:p},'')}catch{/* this visit only */}};
 // The accountant's first page is the year's contracts and payments (owner, 1 December 2026).
 function initialPage(){try{return (history.state?.booksPage as string)||localStorage.getItem(PAGE_KEY)||'year:overview'}catch{return 'year:overview'}}
 const REPORT_HINTS:Record<string,string>={trial:'أرصدة كل الحسابات في فترة، مدين ودائن، مع الرصيد الافتتاحي.',ledger:'حركات حساب واحد أو كل الحسابات قيداً قيداً.',pl:'الإيرادات ناقص المصروفات في فترة، مع مقارنة.',
@@ -138,27 +147,27 @@ function navGroups(setup:BooksSetup,full:FullSetup|null,bank:BankSetup|null,adv:
  const reports=[...REPORTS,...('reports' in setup?EXTRA_REPORTS:[]).filter(([k])=>(k!=='taxes'||!!adv?.taxesEnabled)&&(k!=='analytic'||!!adv))];
  const groups:NavGroup[]=[];
  if(fin){const today=fin.today,due=fin.instalments.filter(i=>i.status!=='paid'&&daysBetween(today,i.dueDate)<=30),late=due.filter(i=>i.dueDate<today).length,papers=fin.papers.filter(p=>p.status==='active'&&p.expiryDate&&daysBetween(today,p.expiryDate)<=p.warnDays).length;
-  groups.push({id:'year',title:'الدفعات والعقود',icon:CalendarClock,items:[item('year:overview','الدفعات والعقود السنوية','ما يستحق ومتى وكم بقي، والعقود السنوية وما بقي من مدتها، ونسب المدفوع والمتبقي.',{badge:late,alert:true,words:'البداية الرئيسية استحقاق عقود سنوية'}),
+  groups.push({id:'year',title:'الدفعات والعقود',short:'الدفعات',icon:CalendarClock,items:[item('year:overview','الدفعات والعقود السنوية','ما يستحق ومتى وكم بقي، والعقود السنوية وما بقي من مدتها، ونسب المدفوع والمتبقي.',{badge:late,alert:true,words:'البداية الرئيسية استحقاق عقود سنوية'}),
    item('year:board','مجمع الدفعات','الدفعات شهراً بشهر: تم الإرسال، تم السداد، مؤجل.',{badge:due.length-late,words:'شهور دفعات أقساط'}),item('year:contracts','العقود','عقود الشركات وعقود الأفراد، والتزامات المكتب، وبطاقة تعاقد الموكل.',{words:'عقد تعاقد موكل شركة فرد إقرار دين'})]});
-  groups.push({id:'staff',title:'شئون العاملين',icon:Users,items:[item('staff:expenses','مصروفات العاملين','الإقامات والبوفيه ومصروفات الأقسام يومياً وأسبوعياً وشهرياً وسنوياً بنسبها.',{words:'إقامة بوفيه أقسام مصروف'}),
+  groups.push({id:'staff',title:'شئون العاملين',short:'العاملون',icon:Users,items:[item('staff:expenses','مصروفات العاملين','الإقامات والبوفيه ومصروفات الأقسام يومياً وأسبوعياً وشهرياً وسنوياً بنسبها.',{words:'إقامة بوفيه أقسام مصروف'}),
    item('staff:papers','الإقامات وأوراق الشئون','الإقامات والرخصة واعتماد التوقيع وترخيص الشركة والمستخرج ومدنيات صاحب المكتب، بتنبيه قبل الانتهاء بشهر.',{badge:papers,alert:true,words:'إقامة رخصة توقيع ترخيص مستخرج مدنية انتهاء'}),
    item('staff:leave','الإجازات ونهاية الخدمة','رصيد الإجازات واستهلاكه وبدله، ومكافأة نهاية الخدمة.',{words:'بدل اجازة نهاية خدمة رصيد مكافأة'})]});
-  groups.push({id:'oreports',title:'تقارير المكتب',icon:PieChart,items:REPORT_PAGES.map(([k,l,h])=>item('oreports:'+k,l,h,{words:'تقرير كشف'}))});}
+  groups.push({id:'oreports',title:'تقارير المكتب',short:'المكتب',icon:PieChart,items:REPORT_PAGES.map(([k,l,h])=>item('oreports:'+k,l,h,{words:'تقرير كشف'}))});}
  groups.push({id:'home',title:'الرئيسية',icon:LayoutDashboard,items:[item('dashboard','لوحة المحاسبة','ما ينتظرك اليوم، وأرصدة الدفاتر، والإيرادات والمصروفات شهرياً.',{words:'الرئيسية البداية'})]});
- if(full)groups.push({id:'sales',title:'المبيعات والتحصيل',icon:Receipt,items:[
+ if(full)groups.push({id:'sales',title:'المبيعات والتحصيل',short:'المبيعات',icon:Receipt,items:[
   item('sales:out_invoice','فواتير الموكلين','إنشاء فواتير الأتعاب وتأكيدها ومتابعة ما لم يُحصّل.',{badge:st('out_invoice')?.late,alert:true,words:'فاتورة بيع أتعاب'}),
   item('sales:customer_payment','المقبوضات','سندات القبض من الموكلين وربطها بفواتيرهم.',{words:'سند قبض تحصيل دفعات'}),
   item('sales:out_refund','إشعارات دائنة للموكلين','تخفيض فاتورة موكل أو ردّ مبلغ له.',{words:'مرتجع'}),
   item('sales:partners','أرصدة الموكلين','ما يستحق على كل موكل، وكشف حسابه.',{words:'كشف حساب ذمم مدينة'}),
   ...(adv?[item('sales:followups','متابعة التحصيل','تذكير الموكلين المتأخرين حسب درجة التأخير.',{badge:adv.due.followups,words:'تذكير مطالبة'})]:[]),
   ...(ctl?[item('sales:credit','حدود الائتمان','أقصى ما يُسمح أن يستحق على كل موكل.',{words:'حد سقف'})]:[])]});
- if(full)groups.push({id:'purchases',title:'المشتريات والدفع',icon:ShoppingCart,items:[
+ if(full)groups.push({id:'purchases',title:'المشتريات والدفع',short:'المشتريات',icon:ShoppingCart,items:[
   item('purchases:in_invoice','فواتير الموردين','تسجيل فواتير الإيجار والخدمات والمشتريات.',{badge:st('in_invoice')?.late,alert:true,words:'فاتورة شراء مصروف'}),
   item('purchases:vendor_payment','المدفوعات','سندات الصرف للموردين.',{words:'سند صرف دفع'}),
   item('purchases:in_refund','إشعارات الموردين','ما يخفّضه المورد من فاتورته.'),
   item('purchases:partners','أرصدة الموردين','ما يستحق لكل مورد، وكشف حسابه.',{words:'ذمم دائنة'}),
   ...(ctl?[item('purchases:run','دفعة الموردين','دفع كل ما يستحق حتى تاريخ في دفعة واحدة.',{words:'دفع جماعي'})]:[])]});
- if(bank||links||fin)groups.push({id:'bank',title:'البنك والنقد',icon:Landmark,items:[
+ if(bank||links||fin)groups.push({id:'bank',title:'البنك والنقد',short:'البنك',icon:Landmark,items:[
   ...(bank?[item('bank:reconcile','المطابقة','مطابقة حركات كشف البنك مع الفواتير والقيود.',{badge:toReconcile,alert:true,words:'تسوية بنكية'}),
    item('bank:statements','كشوف الحساب','إدخال كشف البنك أو استيراده من Excel.',{words:'كشف بنك استيراد'}),
    item('bank:cheques','الشيكات','الشيكات قيد التحصيل والمودعة والمرتجعة.',{badge:cheques}),
@@ -172,7 +181,7 @@ function navGroups(setup:BooksSetup,full:FullSetup|null,bank:BankSetup|null,adv:
    item('entries:asset','الأصول الثابتة','الأصول وإهلاكها الشهري.',{badge:adv.due.schedules,words:'إهلاك أصل'}),
    item('entries:deferred_revenue','الإيرادات المؤجلة','إيراد مقبوض يُوزّع على أشهر.'),item('entries:deferred_expense','المصروفات المؤجلة','مصروف مدفوع يُوزّع على أشهر.',{words:'مقدماً'})]:[])]});
  groups.push({id:'reports',title:'التقارير',icon:BarChart3,items:reports.map(([k,l])=>item('reports:'+k,l,REPORT_HINTS[k]||'',{words:'تقرير'}))});
- groups.push({id:'close',title:'الإقفال والرقابة',icon:ShieldCheck,items:[
+ groups.push({id:'close',title:'الإقفال والرقابة',short:'الإقفال',icon:ShieldCheck,items:[
   ...(ctl?[item('close:approvals','طلبات الاعتماد','ما يتجاوز حدود الموظفين بانتظار الاعتماد.',{badge:ctl.controls.pending,alert:ctl.controls.canApprove,words:'اعتماد موافقة'}),
    item('close:periods','الفترات الشهرية','إقفال كل شهر وإعادة فتحه.',{words:'إقفال شهر'})]:[]),
   item('close:locks','تواريخ الإقفال','إقفال الفترة والسنة المالية حتى تاريخ.',{words:'قفل'}),
@@ -229,7 +238,7 @@ function Moves({setup,cases,journal,onJournal,onOpen,onNew,version,canExport}:{s
  const jName=(id:string)=>setup.journals.find(j=>j.id===id)?.code||'',pName=(id:string)=>setup.partners.find(p=>p.id===id)?.name||'',cCode=(id:string)=>{const c=cases.find(x=>x.id===id);return c?c.code||c.autoNumber||'':''};
  const list=rows||[],pages=Math.max(1,Math.ceil(list.length/25)),current=Math.min(page,pages);
  const csv=()=>void exportCsv('accounting','Mawatheeq-journal-entries',[['التاريخ','الرقم','الدفتر','المرجع','الشريك','القضية','المبلغ','الحالة'],...list.map(m=>[m.date,m.name,jName(m.journalId),m.ref,pName(m.partnerId),cCode(m.caseId),m.amount,MOVE_STATES[m.state]])]).catch(fail);
- return <section className="panel"><div className="department-toolbar"><h2>القيود اليومية</h2><div className="actions">{canExport&&<button className="btn" onClick={csv}><Download size={15}/> تصدير</button>}{setup.canEdit&&<button className="btn primary" onClick={onNew}><Plus size={15}/> قيد يومية جديد</button>}</div></div>
+ return <section className="panel"><div className="department-toolbar"><h2 className="books-echo">القيود اليومية</h2><div className="actions">{canExport&&<button className="btn" onClick={csv}><Download size={15}/> تصدير</button>}{setup.canEdit&&<button className="btn primary" onClick={onNew}><Plus size={15}/> قيد يومية جديد</button>}</div></div>
   <div className="department-filters"><OfficeSelect label="الدفتر" value={journal} onChange={onJournal} empty="كل الدفاتر" options={setup.journals.map(j=>[j.id,`${j.code} · ${j.name}`])}/>
    <OfficeSelect label="الحالة" value={state} onChange={setState} empty="كل الحالات" options={Object.entries(MOVE_STATES) as [string,string][]}/>
    <DateField label="من تاريخ" value={from} onChange={setFrom}/><DateField label="إلى تاريخ" value={to} onChange={setTo}/></div>
@@ -246,7 +255,7 @@ function Moves({setup,cases,journal,onJournal,onOpen,onNew,version,canExport}:{s
     <span className="line-story">{[m.ref,pName(m.partnerId)].filter(Boolean).join(' · ')||'—'}</span><span className="nowrap">{cCode(m.caseId)||'—'}</span>
     <span className="ledger-value" dir="ltr">{amount(m.amount)}</span>
     <span><span className={'tag '+(m.state==='posted'?'green':m.state==='draft'?'amber':'')}>{MOVE_STATES[m.state]}</span>{m.reversedFrom&&<small className="muted"> عكسي</small>}</span>
-    <button className="btn" onClick={()=>onOpen(m.id)}>فتح القيد</button></div></li>)}</ul>}
+    <button className="btn row-open" onClick={()=>onOpen(m.id)}>فتح القيد</button></div></li>)}</ul>}
    {!list.length&&<Empty text="لا توجد قيود مطابقة. أنشئ قيداً أو غيّر التصفية."/>}<PageNavigation page={current} pages={pages} total={list.length} onChange={setPage}/></>}
  </section>;
 }

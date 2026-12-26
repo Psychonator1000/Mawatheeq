@@ -54,12 +54,12 @@ function Statements({setup,journalId,onOpen,onChanged,version}:{setup:BankSetup;
  const refresh=()=>{setV(x=>x+1);onChanged()};
  const view=(id:string)=>booksRequest<Statement>('get_statement',{id}).then(setOpen,fail);
  const blank=():Statement=>({id:'',journalId,name:'',date:todayISO(),balanceStart:rows?.[0]?.balanceEnd||'0',balanceEnd:'',note:'',sourceFile:'',revision:0,computedEnd:'0',lines:[]});
- return <section className="panel"><div className="department-toolbar"><h2>كشوف الحساب</h2>{setup.canEdit&&<div className="actions"><button className="btn" onClick={()=>setImporting(true)}><Upload size={15}/> استيراد كشف من ملف</button><button className="btn primary" onClick={()=>setEditing(blank())}><Plus size={15}/> كشف جديد</button></div>}</div>
+ return <section className="panel"><div className="department-toolbar"><h2 className="books-echo">كشوف الحساب</h2>{setup.canEdit&&<div className="actions"><button className="btn" onClick={()=>setImporting(true)}><Upload size={15}/> استيراد كشف من ملف</button><button className="btn primary" onClick={()=>setEditing(blank())}><Plus size={15}/> كشف جديد</button></div>}</div>
   {!rows&&<p role="status">جارٍ التحميل…</p>}
   {rows&&<div className="table-wrap"><table className="office-table books-table"><thead><tr><th>الكشف</th><th>التاريخ</th><th>رصيد البداية</th><th>رصيد النهاية</th><th>الحركات</th><th>غير مطابقة</th><th></th></tr></thead>
    <tbody>{rows.map(r=>{const off=toFils(r.computedEnd)!==toFils(r.balanceEnd);return <tr key={r.id}><td>{r.name}</td><td>{formatDate(r.date)}</td><td dir="ltr">{amount(r.balanceStart)}</td>
     <td dir="ltr">{amount(r.balanceEnd)}{off&&<small className="books-late"> المحسوب {amount(r.computedEnd)}</small>}</td><td>{r.lines}</td><td>{r.open?<span className="tag amber">{r.open}</span>:<span className="tag green">مكتمل</span>}</td>
-    <td><button className="btn" onClick={()=>void view(r.id)}>فتح</button></td></tr>})}</tbody></table>{!rows.length&&<Empty title="لا توجد كشوف" text="أضف كشف الحساب يدوياً أو استورده من ملف البنك."/>}</div>}
+    <td><button className="btn row-open" onClick={()=>void view(r.id)}>فتح</button></td></tr>})}</tbody></table>{!rows.length&&<Empty title="لا توجد كشوف" text="أضف كشف الحساب يدوياً أو استورده من ملف البنك."/>}</div>}
   {open&&<StatementView setup={setup} initial={open} onClose={()=>setOpen(null)} onEdit={()=>{setEditing(open);setOpen(null)}} onOpen={onOpen} onChanged={s=>{setOpen(s);refresh()}} onDeleted={()=>{setOpen(null);refresh()}}/>}
   {editing&&<StatementEditor setup={setup} initial={editing} onClose={()=>setEditing(null)} onSaved={s=>{setEditing(null);refresh();setOpen(s)}}/>}
   {importing&&<StatementImport setup={setup} journalId={journalId} onClose={()=>setImporting(false)} onSaved={s=>{setImporting(false);refresh();setOpen(s)}}/>}
@@ -170,7 +170,7 @@ function Cheques({setup,onOpen,onChanged,version}:{setup:BankSetup;onOpen:(id:st
  useEffect(()=>{let live=true;booksRequest<Cheque[]>('list_cheques',{state}).then(r=>{if(live)setRows(r)},fail);return()=>{live=false}},[state,version,v]);
  const set=(id:string,next:string,date='')=>{setBusy(true);booksRequest('set_cheque',{id,state:next,date}).then(()=>{toast.success('حُدّثت حالة الشيك');setBounce(null);setV(x=>x+1);onChanged()},fail).finally(()=>setBusy(false))};
  const today=todayISO();
- return <section className="panel"><div className="department-toolbar"><h2>الشيكات</h2><OfficeSelect label="الحالة" value={state} onChange={setState} empty="كل الشيكات" options={Object.entries(CHEQUE_STATES) as [string,string][]}/></div>
+ return <section className="panel"><div className="department-toolbar"><h2 className="books-echo">الشيكات</h2><OfficeSelect label="الحالة" value={state} onChange={setState} empty="كل الشيكات" options={Object.entries(CHEQUE_STATES) as [string,string][]}/></div>
   <p className="muted">الشيكات المستلمة والمصدرة المسجلة في الدفعات بطريقة «شيك». الشيك المرتجع يعكس دفعته فتعود الفاتورة مستحقة.</p>
   {rows&&<div className="table-wrap"><table className="office-table books-table"><thead><tr><th>الشيك</th><th>النوع</th><th>الطرف</th><th>البنك</th><th>تاريخ الاستحقاق</th><th>المبلغ</th><th>الحالة</th><th></th></tr></thead>
    <tbody>{rows.map(c=><tr key={c.id}><td className="mono">{c.chequeNumber}<small> · <button type="button" className="link" onClick={()=>onOpen(c.id)}>{c.name}</button></small></td><td>{c.paymentType==='inbound'?'مستلم':'مصدر'}</td><td>{c.partner}</td><td>{c.chequeBank||'—'}</td>
@@ -187,7 +187,7 @@ function Transfer({setup,from,onOpen,onChanged}:{setup:BankSetup;from:string;onO
  const [a,setA]=useState(from),[b,setB]=useState(journals.find(j=>j.value!==from)?.value||''),[value,setValue]=useState(''),[date,setDate]=useState(todayISO()),[ref,setRef]=useState(''),[busy,setBusy]=useState(false);
  let bad=false;try{if(toFils(value)<=0)bad=true}catch{bad=true}
  const needs=[a===b?'اختر حسابين مختلفين':'',bad?'اكتب مبلغ التحويل':'',date?'':'اختر التاريخ'];
- return <section className="panel"><h2><ArrowRightLeft size={18}/> التحويل بين الحسابات</h2><p className="muted">مثل إيداع نقد الصندوق في البنك أو سحب نقد للعهدة؛ يُسجل قيداً واحداً مرحّلاً.</p>
+ return <section className="panel"><h2 className="books-echo"><ArrowRightLeft size={18}/> التحويل بين الحسابات</h2><p className="muted">مثل إيداع نقد الصندوق في البنك أو سحب نقد للعهدة؛ يُسجل قيداً واحداً مرحّلاً.</p>
   <div className="form-grid"><FilterSelect label="من" value={a} onChange={setA} options={journals}/><FilterSelect label="إلى" value={b} onChange={setB} options={journals}/>
    <label className="field"><span>المبلغ</span><input dir="ltr" inputMode="decimal" value={value} onChange={e=>setValue(e.target.value)}/></label><DateField label="التاريخ" value={date} onChange={setDate}/><Field label="البيان" value={ref} onChange={setRef}/></div>
   <Needs items={needs}/>
@@ -200,7 +200,7 @@ function Batches({setup,onOpen,version}:{setup:BankSetup;onOpen:(id:string)=>voi
  useEffect(()=>{let live=true;booksRequest<Batch[]>('list_batches').then(r=>{if(live)setRows(r)},fail);return()=>{live=false}},[version]);
  const print=(b:Batch)=>{if(!printHtml(listHtml((b.type==='inbound'?'كشف إيداع ':'كشف دفعات ')+b.name,`${setup.journals.find(j=>j.id===b.journalId)?.name||''} · ${formatDate(b.date)} · ${PAYMENT_METHODS[b.method as keyof typeof PAYMENT_METHODS]||b.method}`,
   ['الدفعة','الطرف','المبلغ'],b.payments.map(p=>[p.name,p.partner,amount(p.amount)]),formatDate(todayISO()),'',[['الإجمالي',amount(b.total)]])))toast.error('اسمح بالنوافذ المنبثقة في المتصفح للطباعة.')};
- return <section className="panel"><h2>الدفعات المجمعة</h2><p className="muted">تُنشأ من «الموكلون» أو «الموردون»: حدّد عدة فواتير مفتوحة ثم «دفع المحدد»؛ تُسجل دفعة لكل شريك تحت رقم دفعة مجمعة واحد.</p>
+ return <section className="panel"><h2 className="books-echo">الدفعات المجمعة</h2><p className="muted">تُنشأ من «الموكلون» أو «الموردون»: حدّد عدة فواتير مفتوحة ثم «دفع المحدد»؛ تُسجل دفعة لكل شريك تحت رقم دفعة مجمعة واحد.</p>
   {rows&&<div className="table-wrap"><table className="office-table books-table"><thead><tr><th>الدفعة المجمعة</th><th>النوع</th><th>التاريخ</th><th>الدفعات</th><th>الإجمالي</th><th></th></tr></thead>
    <tbody>{rows.map(b=><tr key={b.id}><td className="mono">{b.name}</td><td>{b.type==='inbound'?'مقبوضات':'مدفوعات'}</td><td>{formatDate(b.date)}</td><td>{b.payments.map(p=><button key={p.id} type="button" className="link mono" onClick={()=>onOpen(p.id)}>{p.name} </button>)}</td>
     <td dir="ltr">{amount(b.total)}</td><td><button className="btn" onClick={()=>print(b)}><Printer size={14}/> طباعة</button></td></tr>)}</tbody></table>{!rows.length&&<Empty title="لا توجد دفعات مجمعة"/>}</div>}

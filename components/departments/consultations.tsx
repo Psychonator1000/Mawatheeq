@@ -13,6 +13,7 @@ import {OfficeSelect} from '../office-shared';
 import PageNavigation from '../page-navigation';
 import {PulseStrip,PulseTile} from '../pulse';
 import {EditorDialog,StatusMessage} from './shared';
+import {DeskTitle} from '../desk/frame';
 
 type Register={canEdit:boolean;next:number;rows:Consultation[];people:string[]};
 const PER_PAGE=12,FILTERS=['new','prog','late','done'] as const;
@@ -20,7 +21,7 @@ const blank=():Consultation=>({id:'',number:null,client_name:'',received_on:toda
 const send=(html:string)=>{if(!printHtml(html))toast.error('تعذرت الطباعة من هذا المتصفح.')};
 
 /** «سجل الاستشارات» in «الاستقبال» (owner, 24 December 2026): the register, with the sheet's columns and the office form, and its report. */
-export default function Consultations({access,view,chips}:{access:Permissions;view:'consult'|'report';chips:ReactNode}){
+export default function Consultations({access,view,chips,desk=false}:{access:Permissions;view:'consult'|'report';chips:ReactNode;desk?:boolean}){
  const [data,setData]=useState<Register|null>(null),[error,setError]=useState(''),[version,setVersion]=useState(0),[edited,setEdited]=useState<Consultation|null>(null),[busy,setBusy]=useState(false);
  const today=todayISO(),[find,setFind]=useState(''),[filter,setFilter]=useState<''|typeof FILTERS[number]>(''),[person,setPerson]=useState(''),[page,setPage]=useState(1);
  const [year,setYear]=useState(Number(today.slice(0,4))),[quarter,setQuarter]=useState(0);
@@ -38,7 +39,7 @@ export default function Consultations({access,view,chips}:{access:Permissions;vi
  const report=consultationReport(rows,year,quarter,today);
  const years=[...new Set([Number(today.slice(0,4)),...rows.filter(r=>r.received_on).map(r=>Number(r.received_on!.slice(0,4)))])].sort((a,b)=>b-a);
  return <section className="panel work-desk reception-desk">
-  <div className="work-desk-head"><h2>الاستقبال</h2>{chips}<div className="actions">
+  <div className="work-desk-head"><DeskTitle desk={desk} classic="الاستقبال" title={view==='report'?'تقرير الاستشارات':'سجل الاستشارات'} count={view==='report'?String(year):list.length}/>{chips}<div className="actions">
    {view==='report'?<>
     <div className="work-chips" role="group" aria-label="الفترة">{['السنة كاملة',...QUARTERS.map(q=>q[0])].map((label,q)=><button key={label} className={'work-chip'+(quarter===q?' on':'')} aria-pressed={quarter===q} disabled={q>0&&report.quarters[q-1].ahead} onClick={()=>setQuarter(q)}>{label}</button>)}</div>
     <OfficeSelect label="السنة" value={String(year)} onChange={v=>{setYear(Number(v)||year);setQuarter(0)}} options={years.map(y=>[String(y),String(y)])}/>

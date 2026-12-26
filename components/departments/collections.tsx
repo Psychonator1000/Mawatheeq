@@ -1,8 +1,10 @@
 import {Fragment,lazy,Suspense,useCallback,useEffect,useMemo,useRef,useState,type ReactElement} from 'react';
+import {useDesk} from '../desk/dress';
 import {useKeptState} from '@/lib/kept-state';
 import {COURTS,NATIONALITIES,WEEKDAYS,weekdayOf,suggestions} from '@/lib/choices';
 import {Plus,FileCheck2,Scale,Link2,Trash2,UserPlus,ListChecks,FileText,Users,ScrollText,Wallet,History,ClipboardList,Printer,Copy,UserCheck,type LucideIcon} from 'lucide-react';
 import BatchPrint from './batch-print';
+import {DeskTitle,useDeskPages} from '../desk/frame';
 import {DayBars,Meter,PulseStrip,PulseTile} from '../pulse';
 import {collectionLine} from '@/lib/collection-line';
 import WordPreview,{paperName,type WordItem} from './word-preview';
@@ -93,7 +95,8 @@ export default function Collections({cases,access}:{cases:CaseSummary[];access:P
  const opponents=useMemo(()=>[...new Set([...files.flatMap(r=>partyNames(r.payload.defendant,r.payload.defendants)),...cases.map(c=>(c.opponent||'').trim()).filter(Boolean)])].sort((a,b)=>arCompare(a,b)),[files,cases]);
  const companies=suggestions(files,r=>r.payload.company),assignees=suggestions(files,r=>r.payload.assignedTo),batches=suggestions(files,r=>r.payload.batchNumber),tags=suggestions(files.flatMap(r=>[r.payload.tag1,r.payload.tag2,r.payload.tag3,r.payload.tag4]),v=>v);
  const fileOf=(id:string)=>files.find(f=>f.id===id);
- const views=<div className="work-chips" role="group" aria-label="أقسام التحصيل">{([['files','ملفات التحصيل'],['due',`المتابعات المستحقة${due.length?` (${due.length})`:''}`],['payments','التحصيلات'],['print','طباعة الحافظة والدعوى']] as [View,string][]).map(([id,l])=><button key={id} className={'work-chip'+(view===id?' on':'')} aria-pressed={view===id} onClick={()=>setView(id)}>{l}</button>)}</div>;
+ const desk=useDeskPages({here:view,go:id=>setView(id as View),counts:{due:{n:due.length,alert:true}}});
+ const views=!desk&&<div className="work-chips" role="group" aria-label="أقسام التحصيل">{([['files','ملفات التحصيل'],['due',`المتابعات المستحقة${due.length?` (${due.length})`:''}`],['payments','التحصيلات'],['print','طباعة الحافظة والدعوى']] as [View,string][]).map(([id,l])=><button key={id} className={'work-chip'+(view===id?' on':'')} aria-pressed={view===id} onClick={()=>setView(id)}>{l}</button>)}</div>;
  // One name assigns every picked file to that person; several names (separated by «،») share them in turn.
  const staffList=assignTo.split(/[،,]/).map(x=>x.trim()).filter(Boolean);
  async function distribute(){
@@ -122,12 +125,12 @@ export default function Collections({cases,access}:{cases:CaseSummary[];access:P
    :<p className="muted sec-empty">لا توجد متابعات مستحقة.</p>}</div>
  </section></div>
  <section className="panel work-desk">
-  <div className="work-desk-head"><h2>التحصيل</h2>{views}
+  {(!desk||view==='files')&&<div className="work-desk-head"><DeskTitle desk={desk} classic="التحصيل" title="ملفات التحصيل" count={filtered.length}/>{views}
    {view==='files'&&<div className="actions">{(()=>{
     // The PDFs of the files shown, named by their automatic numbers, ready to paste into the upload window's «File name» box
     // (owner, 14 November 2026: «make it copy pastable»), so only those orders are read again.
     const names=[...new Set(filtered.map(r=>String(r.payload.orderAuto||r.payload.fileAutoNumber||'').trim()).filter(Boolean))];
-    return names.length>0&&names.length<files.filter(x=>!x.archived).length&&<button className="btn" title="الصقها في خانة «File name» في نافذة رفع أوامر الأداء فتُختار هذه الملفات وحدها" onClick={()=>void copyText(names.map(n=>`"${n}.pdf"`).join(' ')).then(()=>toast.success(`نُسخت أسماء ${names.length===1?'ملف واحد':names.length===2?'ملفين':names.length%100>=3&&names.length%100<=10?names.length+' ملفات':names.length+' ملفاً'}. افتح «من أوامر أداء (PDF)» والصقها في خانة اسم الملف (File name) ثم اضغط Open.`),()=>toast.error('تعذر النسخ؛ اسمح للمتصفح بالنسخ.'))}><Copy size={15}/> نسخ أسماء ملفات PDF ({names.length})</button>})()}{access.canExport&&<button className="btn" onClick={()=>void exportCsv('collections','Mawatheeq-collections',[['الكود','الموكل','الخصم','حالة الملف','الباتش','المسؤول','المطالبة','المسدد','الباقي'],...filtered.map(r=>{const p=pos(r);return [r.payload.code,r.payload.company,r.payload.defendant,r.payload.fileStatus||'',r.payload.batchNumber||'',r.payload.assignedTo||'',kwdPlain(p.total),kwdPlain(p.paid),kwdPlain(p.remaining)]})]).catch(e=>toast.error(e.message))}>تصدير القائمة</button>}{access.canEdit&&access.caseScope==='all'&&<CollectionImport files={files} clients={clients} onDone={reload}/>}{access.canEdit&&<OrderImport files={files}/>}{access.canEdit&&<button className="btn primary" onClick={()=>setEditing(newDepartmentRecord('collections','file',{...blankDocument(),sourceReference:'',notes:''}))}><Plus size={17}/> ملف تحصيل جديد</button>}</div>}</div>
+    return names.length>0&&names.length<files.filter(x=>!x.archived).length&&<button className="btn" title="الصقها في خانة «File name» في نافذة رفع أوامر الأداء فتُختار هذه الملفات وحدها" onClick={()=>void copyText(names.map(n=>`"${n}.pdf"`).join(' ')).then(()=>toast.success(`نُسخت أسماء ${names.length===1?'ملف واحد':names.length===2?'ملفين':names.length%100>=3&&names.length%100<=10?names.length+' ملفات':names.length+' ملفاً'}. افتح «من أوامر أداء (PDF)» والصقها في خانة اسم الملف (File name) ثم اضغط Open.`),()=>toast.error('تعذر النسخ؛ اسمح للمتصفح بالنسخ.'))}><Copy size={15}/> نسخ أسماء ملفات PDF ({names.length})</button>})()}{access.canExport&&<button className="btn" onClick={()=>void exportCsv('collections','Mawatheeq-collections',[['الكود','الموكل','الخصم','حالة الملف','الباتش','المسؤول','المطالبة','المسدد','الباقي'],...filtered.map(r=>{const p=pos(r);return [r.payload.code,r.payload.company,r.payload.defendant,r.payload.fileStatus||'',r.payload.batchNumber||'',r.payload.assignedTo||'',kwdPlain(p.total),kwdPlain(p.paid),kwdPlain(p.remaining)]})]).catch(e=>toast.error(e.message))}>تصدير القائمة</button>}{access.canEdit&&access.caseScope==='all'&&<CollectionImport files={files} clients={clients} onDone={reload}/>}{access.canEdit&&<OrderImport files={files}/>}{access.canEdit&&<button className="btn primary" onClick={()=>setEditing(newDepartmentRecord('collections','file',{...blankDocument(),sourceReference:'',notes:''}))}><Plus size={17}/> ملف تحصيل جديد</button>}</div>}</div>}
   {view==='due'&&<div className="work-desk-body"><DueList due={due} fileOf={fileOf} onOpen={open} canPrint={access.canExport}/></div>}
   {view==='payments'&&<div className="work-desk-body"><PaymentsList payments={allPayments} fileOf={fileOf} onOpen={open} canPrint={access.canExport}/></div>}
   {view==='print'&&<div className="work-desk-body"><BatchPrint canExport={access.canExport} canImport={access.canEdit&&access.caseScope==='all'} clients={clients} onImported={reload} version={rows}/></div>}
@@ -159,7 +162,7 @@ export default function Collections({cases,access}:{cases:CaseSummary[];access:P
     <td className="nowrap amount">{p.total?<Meter pct={l.pct} tone={l.paidAll?'green':l.pct>0?'amber':'grey'} label={l.paidAll?'مسدد بالكامل':`باقٍ ${kwd(Math.max(0,p.remaining))}`} title={`حُصّل ${kwd(p.paid)} من ${kwd(p.total)} د.ك`}/>:<span className="muted">—</span>}</td>
     <td>{r.payload.assignedTo||<span className="muted">غير موزّع</span>}</td>
     <td className="collection-story">{(()=>{const miss=problems(r),say=[miss.length?'ينقص: '+miss.join('، '):'',miss.length&&pdfOf(r)?'من الملف \u2068'+pdfOf(r)+'\u2069':'',l.story].filter(Boolean).join(' · ');return <span className={'line-story'+(miss.length?' has-problem':'')} title={say}>{say}</span>})()}</td>
-    <td><button className="btn" onClick={()=>setEditing(r)}>فتح الملف</button></td></tr>})}</tbody></table>:<Empty text="أضف ملفاً مرتبطاً بقضية وابدأ بإدخال البيانات من مصدرها."/>}<PageNavigation page={current} pages={pages} total={filtered.length} onChange={setPage}/></>}</div></>}
+    <td><button className="btn row-open" onClick={()=>setEditing(r)}>فتح الملف</button></td></tr>})}</tbody></table>:<Empty text="أضف ملفاً مرتبطاً بقضية وابدأ بإدخال البيانات من مصدرها."/>}<PageNavigation page={current} pages={pages} total={filtered.length} onChange={setPage}/></>}</div></>}
  </section></div>
  {access.canEdit&&<OrderReadingPanel files={files} clients={clients} onDone={reload}/>}
  {editing&&<CollectionEditor key={editing.id} clients={clients} opponents={opponents} related={sameDebtor(editing)} onOpenFile={setEditing} nav={nav} onNavigate={step} enter={enter} initial={editing} cases={cases} access={access} statements={statementsOf.get(editing.id)||[]} payments={paymentsOf.get(editing.id)||[]} assignees={assignees} batches={batches} tags={tags} onClose={()=>setEditing(null)} onChanged={reload}/>}</>;
@@ -167,7 +170,7 @@ export default function Collections({cases,access}:{cases:CaseSummary[];access:P
 
 /** Statements whose review date has come and that are not done yet, oldest first: how late each is, for which file and debtor. */
 function DueList({due,fileOf,onOpen,canPrint}:{due:StatementRecord[];fileOf:(id:string)=>CollectionRecord|undefined;onOpen:(id:string)=>void;canPrint:boolean}) {
- const [cat,setCat]=useState(''),[who,setWho]=useState(''),today=todayISO();
+ const [cat,setCat]=useState(''),[who,setWho]=useState(''),today=todayISO(),desk=useDesk();
  const catName=(id:string)=>STATEMENT_CATEGORIES.find(c=>c[0]===id)?.[1]||id,st=(id:string)=>STATEMENT_STATUSES.find(c=>c[0]===id)?.[1]||id;
  const all=[...due].sort((a,b)=>a.payload.reviewDate.localeCompare(b.payload.reviewDate));
  const late=(s:StatementRecord)=>Math.max(0,Math.round((Date.parse(today)-Date.parse(s.payload.reviewDate))/86400000));
@@ -184,11 +187,11 @@ function DueList({due,fileOf,onOpen,canPrint}:{due:StatementRecord[];fileOf:(id:
   <div className="panel-body">{!list.length?<Empty title="لا توجد متابعات مستحقة" text={all.length?'لا متابعات بهذا التصنيف.':'كل الإفادات المستحقة منجزة.'}/>:<ul className="story-list due-lines" aria-label="المتابعات المستحقة"><li className="story-head" aria-hidden><span>المراجعة</span><span>الملف</span><span>الإجراء</span><span>سجّلها</span><span>باختصار</span><span/></li>
    {list.map(s=>{const f=fileOf(s.subjectId),n=late(s);return <li key={s.id}><div className={'story-row e-'+(n>7?'red':n>0?'amber':'green')}>
     <span className="story-num">{formatDate(s.payload.reviewDate)}</span>
-    <span><b>{f?.payload.code||'—'}</b> <small className="muted">{tidyName(f?.payload.company||'')} ضد {tidyName(f?.payload.defendant||'—')}</small></span>
+    <span><b>{f?.payload.code||'—'}</b> <small className="muted">{tidyName(f?.payload.company||'')} ضد {tidyName(f?.payload.defendant||'—')}</small>{desk&&f?.payload.phone&&<small className="due-phone" dir="ltr">{f.payload.phone}</small>}</span>
     <span><b>{s.payload.action}</b>{s.payload.text&&<small className="muted"> · {s.payload.text}</small>}</span>
     <span>{s.createdBy||'—'}</span>
     <span className="line-story">{[lateAr(n),catName(s.payload.category),st(s.payload.status)].join(' · ')}</span>
-    <button className="btn" onClick={()=>onOpen(s.subjectId)}>فتح الملف</button></div></li>})}</ul>}</div></section>;
+    <button className="btn row-open" onClick={()=>onOpen(s.subjectId)}>فتح الملف</button></div></li>})}</ul>}</div></section>;
 }
 
 /** All payments across visible files, filtered by type and dates, with totals, month by month and per type. */
@@ -215,7 +218,7 @@ function PaymentsList({payments,fileOf,onOpen,canPrint}:{payments:PaymentRecord[
     <span><b>{f?.payload.code||'—'}</b> <small className="muted">ضد {tidyName(f?.payload.defendant||'—')}</small></span>
     <span className="story-num amount">{p.payload.type==='expense'?'−':''}{kwd(amount(p))} <small>د.ك</small></span>
     <span className="line-story">{[typeLabel(p.payload.type),p.payload.method,p.payload.reference,p.createdBy&&'سجّلها '+p.createdBy,v&&'ملغاة: '+(p.payload.voidReason||'')].filter(Boolean).join(' · ')}</span>
-    <button className="btn" onClick={()=>onOpen(p.subjectId)}>فتح الملف</button></div></li>})}</ul>}</div></section>;
+    <button className="btn row-open" onClick={()=>onOpen(p.subjectId)}>فتح الملف</button></div></li>})}</ul>}</div></section>;
 }
 
 function CollectionEditor({opponents,initial,cases:loadedCases,access,statements,payments,assignees,batches,tags,clients,related,onOpenFile,onClose,onChanged,nav,onNavigate,enter}:{opponents:string[];clients:ClientOption[];related:CollectionRecord[];onOpenFile:(f:CollectionRecord)=>void;initial:CollectionRecord;cases:CaseSummary[];access:Permissions;statements:StatementRecord[];payments:PaymentRecord[];assignees:string[];batches:string[];tags:string[];onClose:()=>void;onChanged:()=>void;nav?:WindowNav;onNavigate?:(dir:'prev'|'next')=>void;enter?:Enter}) {
@@ -256,7 +259,7 @@ function CollectionEditor({opponents,initial,cases:loadedCases,access,statements
   badges={<>{p.code&&<CopyChip label="رقم الملف" value={p.code}/>}{(p.fileAutoNumber||p.orderAuto)&&<CopyChip label="الرقم الآلي لأمر الأداء" value={p.fileAutoNumber||p.orderAuto||''}/>}{saved.payload.fileStatus&&<span className={'tag '+statusTone(saved.payload.fileStatus)}>{saved.payload.fileStatus}</span>}{saved.archived&&<span className="tag">مؤرشف</span>}</>}
   facts={[['إجمالي المطالبة',money.total?kwd(money.total)+' د.ك':''],['المسدد',saved.revision?kwd(money.paid)+' د.ك':''],['الباقي',saved.revision?kwd(money.remaining)+' د.ك':''],['المسؤول',saved.payload.assignedTo||''],['القضية',c?[c.code&&'كود '+c.code,c.autoNumber&&'آلي '+c.autoNumber].filter(Boolean).join(' · ')||'بلا كود':''],['إفادات مفتوحة',openStatements||'']]}
   pin={p.amountWords?<p className="amount-words">{p.amountWords}</p>:undefined}
-  quick={<>{saved.revision&&<><button type="button" className="btn" onClick={()=>setTab('statements')}><ClipboardList size={16}/> إفادات الملف</button><button type="button" className="btn" onClick={()=>setTab('money')}><Wallet size={16}/> الوضع المالي</button><button type="button" className="btn" onClick={()=>setTab('papers')}><FileCheck2 size={16}/> المستندات</button></>}{editable&&<div className="case-actions"><button type="button" className="btn" disabled={linkNeeds.some(Boolean)||busy} title={linkNeeds.filter(Boolean).join(' · ')||undefined} onClick={()=>{setTab('parties');setLinkAsk(n=>n+1)}}><Link2 size={16}/> {saved.caseId?'تغيير القضية':'ربط بقضية'}</button>{!saved.caseId&&<button type="button" className="btn primary make-case" disabled={caseBlocked||busy} onClick={()=>setMaking(true)}><Scale size={16}/> إنشاء قضية من الملف</button>}</div>}{editable&&<Needs items={saved.caseId?linkNeeds:caseNeeds} className="make-case-needs"/>}</>}
+  quick={<>{!!saved.revision&&<><button type="button" className="btn" onClick={()=>setTab('statements')}><ClipboardList size={16}/> إفادات الملف</button><button type="button" className="btn" onClick={()=>setTab('money')}><Wallet size={16}/> الوضع المالي</button><button type="button" className="btn" onClick={()=>setTab('papers')}><FileCheck2 size={16}/> المستندات</button></>}{editable&&<div className="case-actions"><button type="button" className="btn" disabled={linkNeeds.some(Boolean)||busy} title={linkNeeds.filter(Boolean).join(' · ')||undefined} onClick={()=>{setTab('parties');setLinkAsk(n=>n+1)}}><Link2 size={16}/> {saved.caseId?'تغيير القضية':'ربط بقضية'}</button>{!saved.caseId&&<button type="button" className="btn primary make-case" disabled={caseBlocked||busy} onClick={()=>setMaking(true)}><Scale size={16}/> إنشاء قضية من الملف</button>}</div>}{editable&&<Needs items={saved.caseId?linkNeeds:caseNeeds} className="make-case-needs"/>}</>}
   nav={nav} onNavigate={onNavigate} unit="الملف" enter={enter} dirty={dirty&&editable} busy={busy} onSave={editable?save:undefined} onClose={onClose}
   needs={editable?[!draft.caseId&&!allScope&&'اربط الملف بقضية في «الأطراف والمطالبة»؛ حسابك يرى قضايا محددة فقط']:[]}
   footer={<>{editable&&<button className="btn primary" type="button" onClick={save} disabled={busy||(!draft.caseId&&!allScope)||(!dirty&&!!saved.revision)}>حفظ ملف التحصيل</button>}{!!saved.revision&&access.canEdit&&<button className="btn" title={dirty?'احفظ تعديلات الملف أولاً':undefined} disabled={busy||dirty} onClick={()=>void mutate('archive_record',{archived:!saved.archived})}>{saved.archived?'إعادة فتح الملف':'أرشفة الملف'}</button>}{books&&!!saved.revision&&<button type="button" className="btn" disabled={busy||dirty||!saved.payload.company} title={!saved.payload.company?'أدخل اسم الموكل في «الأطراف والمطالبة»':dirty?'احفظ تعديلات الملف أولاً':undefined} onClick={()=>setInvoicing(true)}><FileText size={15}/> فاتورة أتعاب</button>}<button type="button" className="btn" disabled={busy} onClick={onClose}>إغلاق الملف</button></>}>

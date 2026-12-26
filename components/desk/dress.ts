@@ -6,3 +6,5 @@ export const DeskDress = createContext(false);
 const PARTS = { window: 'dk-win dk-body', frame: 'dk-win', shade: 'dk-shade' };
 /** The classes of that dress, or none in the look before it. */
 export const useDress = (part: keyof typeof PARTS) => useContext(DeskDress) ? PARTS[part] : '';
+/** Whether the page around is in the new look, for what it words or places differently. */
+export const useDesk = () => useContext(DeskDress);

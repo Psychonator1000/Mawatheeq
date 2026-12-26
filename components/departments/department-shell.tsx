@@ -23,15 +23,13 @@ const Reception=lazy(()=>import('./reception'));
 const ReadyToPrint=lazy(()=>import('./ready-to-print'));
 import {useReadyPapers} from './ready-to-print';
 import BrandLogo from '../brand-logo';
-import {Building2,CalendarDays,FolderSearch,FolderTree,Inbox,Scale} from 'lucide-react';
-import DeskBar,{type BarSection} from '../desk/bar';
+import DeskBar from '../desk/bar';
+import {barOf,DeskFrame,openRow,type DeskPages} from '../desk/frame';
 import TopbarClock from '../topbar-clock';
 import {useLook} from '@/lib/use-look';
 import {DeskDress} from '../desk/dress';
 import {useKeptState} from '@/lib/kept-state';
 import type {Tab as FilesTab} from './file-room';
-// «الملفات» in the look of the cases page: its sections on the red bar (owner, 26 December 2026).
-const FILE_SECTIONS:BarSection[]=([['inbox','الوارد',Inbox],['daily','المسح اليومي',CalendarDays],['cases','ملفات القضايا',Scale],['orders','أوامر الأداء',Building2],['explore','استكشاف',FolderSearch],['setup','المجلدات',FolderTree]] as const).map(([id,label,icon])=>({key:id,label,icon,home:id,items:[{id,label,icon}]}));
 // Sections laid out to fit one screen, their lists scrolling inside their panels.
 const DESKS:Department[]=['secretary','collections','hr','archive','accounting','files','reception'];
 export default function DepartmentWorkspace({workspace,access}:{workspace:Department;access:Permissions}) {
@@ -61,24 +59,36 @@ export default function DepartmentWorkspace({workspace,access}:{workspace:Depart
  // The secretaries print every paper of «تحضير الملفات» from «جاهزة للطباعة» (owner, 10 December 2026); the batch
  // print of collection files stays in «التحصيل».
  const {ready,printed,refresh:refreshReady}=useReadyPapers(workspace==='secretary'),waiting=ready?.length||0;
- const look=useLook(),[filesTab,setFilesTab]=useKeptState<FilesTab>('files-tab','inbox'),[remoteFiles,setRemoteFiles]=useState(false);
- if(workspace==='files'&&look==='desk')return <DeskDress.Provider value><div className="dk" dir="rtl"><DeskBar label="أقسام الملفات" here={filesTab} go={id=>setFilesTab(id as FilesTab)} sections={remoteFiles?FILE_SECTIONS.filter(s=>s.key!=='setup'):FILE_SECTIONS} account={<><AccountMenu/><TopbarClock short/></>} tools={<><MailBell/><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/></>}/>
-  <main className="main dk-page on-desk full"><div className="workspace"><div className="fade-in">{loading||error?<section className="dk-cases dk-plain"><div className="dk-body case-window"><StatusMessage loading={loading} error={error}/></div></section>
-   :<Suspense fallback={<section className="dk-cases dk-plain"><div className="dk-body case-window"><StatusMessage loading error=""/></div></section>}><FileRoom key={version} cases={cases} access={access} desk={{tab:filesTab,setTab:setFilesTab,setRemote:setRemoteFiles}}/></Suspense>}</div></div></main><Toaster position="bottom-left" dir="rtl" theme="light"/></div></DeskDress.Provider>;
- return <main className={'department-shell theme-'+workspace+(DESKS.includes(workspace)?' on-desk':'')} dir="rtl"><header className="department-topbar"><div className="department-brand"><BrandLogo/><span>مواثيق <small>{meta.name}</small></span></div><div className="actions"><MailBell/><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/><AccountMenu/></div></header>
- <div className={'department-content'+(DESKS.includes(workspace)?' desk-page':'')}>{workspace==='secretary'&&<div className="department-tabs view-switch mail-switch" role="group" aria-label="صفحات المساحة"><button className={'btn '+(!print?'primary':'')} aria-pressed={!print} onClick={()=>setPrint(false)}>{meta.name}</button>
- <button className={'btn '+(print?'primary':'')} aria-pressed={print} onClick={()=>setPrint(true)}>جاهزة للطباعة{waiting>0&&<span className="nav-count alert" aria-label={waiting+' بانتظار الطباعة'}>{waiting}</span>}</button></div>}
- <StatusMessage loading={loading} error={error}/>{!loading&&!error&&<Suspense fallback={<StatusMessage loading error=""/>}>
- {!access.canEdit&&<p className="notice">حسابك للقراءة فقط في هذه المساحة.</p>}
+ const look=useLook(),desk=look==='desk',[filesTab,setFilesTab]=useKeptState<FilesTab>('files-tab','inbox'),[remoteFiles,setRemoteFiles]=useState(false);
+ const [pages,setPages]=useState<DeskPages|null>(null);
+ const summary=selected&&<EditorDialog title="ملخص القضية" description="بيانات تعريف القضية المرتبطة بهذا العمل." busy={false} onClose={()=>setSelected(null)}><dl className="summary-grid"><dt>الكود</dt><dd>{selected.code||'—'}</dd><dt>الرقم الآلي</dt><dd>{selected.autoNumber||'—'}</dd><dt>الموكل</dt><dd>{clientName(selected)}</dd><dt>الخصم</dt><dd>{selected.opponent}</dd><dt>الحالة</dt><dd>{selected.archived?'مؤرشفة':'نشطة'}</dd></dl><button className="btn" onClick={()=>setSelected(null)}>إغلاق</button></EditorDialog>;
+ const rooms=<>
  {workspace==='secretary'&&context&&!print&&<Secretary items={work} context={context} records={cases} onChanged={refresh} onOpenCase={setSelected}/>}
  {workspace==='secretary'&&print&&<ReadyToPrint ready={ready} printed={printed} refresh={refreshReady}/>}
  {workspace==='collections'&&<Collections key={version} cases={cases} access={access}/>}
  {workspace==='accounting'&&<Accounting key={version} cases={cases} access={access}/>}
  {workspace==='hr'&&<HR key={version} access={access}/>}
  {workspace==='archive'&&<ArchiveRoom key={version} cases={cases} access={access}/>}
- {workspace==='files'&&<FileRoom key={version} cases={cases} access={access}/>}
- {workspace==='reception'&&<Reception key={version} access={access}/>}
+ {workspace==='files'&&<FileRoom key={version} cases={cases} access={access} desk={desk?{tab:filesTab,setTab:setFilesTab,setRemote:setRemoteFiles}:undefined}/>}
+ {workspace==='reception'&&<Reception key={version} access={access}/>}</>;
+ // The look of the cases page: the workspace's pages on the red bar, the page itself white and as wide as the screen.
+ const own:DeskPages|null=workspace==='files'?{here:filesTab,go:id=>setFilesTab(id as FilesTab),hide:remoteFiles?['setup']:[]}
+  :workspace==='secretary'?{here:print?'print':'desk',go:id=>setPrint(id==='print'),counts:{print:{n:waiting,alert:true}}}:pages;
+ if(desk){const files=workspace==='files',state=(l:boolean,e:string)=>files?<section className="dk-cases dk-plain"><div className="dk-body case-window"><StatusMessage loading={l} error={e}/></div></section>:<div className="dk-wait"><StatusMessage loading={l} error={e}/></div>;
+  return <DeskDress.Provider value><DeskFrame.Provider value={setPages}><div className="dk" dir="rtl">
+   <DeskBar label={'أقسام '+meta.name} here={own?.here||''} go={id=>own?.go(id)} sections={barOf(workspace,own)} account={<><AccountMenu/><TopbarClock short/></>} tools={<><MailBell/><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/></>}/>
+   <main className="main dk-page on-desk full"><div className={'workspace'+(files?'':' dk-work dk-body w-'+workspace)} onClick={files?undefined:openRow}><div className="fade-in">
+    {!files&&!access.canEdit&&!loading&&!error&&<p className="notice dk-only">حسابك للقراءة فقط في هذه المساحة.</p>}
+    {!files&&!loading&&!error&&workspace!=='hr'&&workspace!=='reception'&&access.caseScope!=='all'&&<p className="notice dk-only">تظهر هنا القضايا المحددة لحسابك فقط.</p>}
+    {loading||error?state(loading,error):<Suspense fallback={state(true,'')}>{rooms}</Suspense>}</div></div></main>
+   {summary}<Toaster position="bottom-left" dir="rtl" theme="light"/></div></DeskFrame.Provider></DeskDress.Provider>}
+ return <main className={'department-shell theme-'+workspace+(DESKS.includes(workspace)?' on-desk':'')} dir="rtl"><header className="department-topbar"><div className="department-brand"><BrandLogo/><span>مواثيق <small>{meta.name}</small></span></div><div className="actions"><MailBell/><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/><AccountMenu/></div></header>
+ <div className={'department-content'+(DESKS.includes(workspace)?' desk-page':'')}>{workspace==='secretary'&&<div className="department-tabs view-switch mail-switch" role="group" aria-label="صفحات المساحة"><button className={'btn '+(!print?'primary':'')} aria-pressed={!print} onClick={()=>setPrint(false)}>{meta.name}</button>
+ <button className={'btn '+(print?'primary':'')} aria-pressed={print} onClick={()=>setPrint(true)}>جاهزة للطباعة{waiting>0&&<span className="nav-count alert" aria-label={waiting+' بانتظار الطباعة'}>{waiting}</span>}</button></div>}
+ <StatusMessage loading={loading} error={error}/>{!loading&&!error&&<Suspense fallback={<StatusMessage loading error=""/>}>
+ {!access.canEdit&&<p className="notice">حسابك للقراءة فقط في هذه المساحة.</p>}
+ {rooms}
  </Suspense>}</div><footer className="department-footer">مواثيق · {meta.name}{workspace!=='hr'&&workspace!=='reception'&&' · '+(access.caseScope==='all'?'جميع القضايا':'القضايا المحددة لحسابك')}</footer>
- {selected&&<EditorDialog title="ملخص القضية" description="بيانات تعريف القضية المرتبطة بهذا العمل." busy={false} onClose={()=>setSelected(null)}><dl className="summary-grid"><dt>الكود</dt><dd>{selected.code||'—'}</dd><dt>الرقم الآلي</dt><dd>{selected.autoNumber||'—'}</dd><dt>الموكل</dt><dd>{clientName(selected)}</dd><dt>الخصم</dt><dd>{selected.opponent}</dd><dt>الحالة</dt><dd>{selected.archived?'مؤرشفة':'نشطة'}</dd></dl><button className="btn" onClick={()=>setSelected(null)}>إغلاق</button></EditorDialog>}
+ {summary}
  <Toaster position="bottom-left" dir="rtl" theme="light"/></main>;
 }

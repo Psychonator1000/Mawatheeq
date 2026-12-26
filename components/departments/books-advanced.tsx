@@ -48,11 +48,11 @@ function Schedules({setup,cases,kind,onOpen,onChanged,version}:{setup:AdvSetup;c
   value:'',salvage:'0',months:kind==='asset'?36:12,firstDate:todayISO(),state:'draft',partnerId:'',caseId:'',analyticId:'',ref:'',revision:0,posted:'0',lines:[]});
  const postDue=()=>{setBusy(true);booksRequest<{posted:number}>('post_schedules',{date:todayISO()}).then(r=>{toast.success(r.posted?`رُحّل ${r.posted} قسط`:'لا توجد أقساط مستحقة');refresh()},fail).finally(()=>setBusy(false))};
  const desc=kind==='asset'?'شراء أصل (أثاث، أجهزة، سيارة) يُهلك بالتساوي على عمره، فيُرحّل كل شهر قيد الإهلاك إلى المصروفات.':kind==='deferred_revenue'?'أتعاب مقبوضة مقدماً عن فترة (مثل عقد استشارة سنوي) تُثبت إيراداً شهراً بشهر.':'مصروف مدفوع مقدماً (مثل إيجار سنة أو تأمين) يُحمّل على المصروفات شهراً بشهر.';
- return <section className="panel"><div className="department-toolbar"><h2>{k.label}</h2><div className="actions">{setup.canEdit&&<><button className="btn" disabled={busy} onClick={postDue}><Play size={15}/> ترحيل المستحق حتى اليوم</button><button className="btn primary" onClick={()=>setEditing(blank())}><Plus size={15}/> {k.one} جديد</button></>}</div></div>
+ return <section className="panel"><div className="department-toolbar"><h2 className="books-echo">{k.label}</h2><div className="actions">{setup.canEdit&&<><button className="btn" disabled={busy} onClick={postDue}><Play size={15}/> ترحيل المستحق حتى اليوم</button><button className="btn primary" onClick={()=>setEditing(blank())}><Plus size={15}/> {k.one} جديد</button></>}</div></div>
   <p className="muted">{desc}</p>
   {rows&&<div className="table-wrap"><table className="office-table books-table"><thead><tr><th>الاسم</th><th>القيمة</th><th>المرحّل</th><th>الباقي</th><th>الأشهر</th><th>يبدأ</th><th>الحالة</th><th></th></tr></thead>
    <tbody>{rows.map(s=><tr key={s.id} className={s.state==='closed'?'ledger-void':''}><td>{s.name}</td><td dir="ltr">{amount(s.value)}</td><td dir="ltr">{amount(s.posted)}</td><td dir="ltr">{money(toFils(s.value)-toFils(s.salvage)-toFils(s.posted))}</td><td>{s.months}</td><td>{formatDate(s.firstDate)}</td>
-    <td><span className={'tag '+(s.state==='running'?'green':s.state==='draft'?'amber':'')}>{s.state==='draft'?'مسودة':s.state==='running'?'جارٍ':'مغلق'}</span></td><td><button className="btn" onClick={()=>setOpen(s)}>فتح</button></td></tr>)}</tbody></table>
+    <td><span className={'tag '+(s.state==='running'?'green':s.state==='draft'?'amber':'')}>{s.state==='draft'?'مسودة':s.state==='running'?'جارٍ':'مغلق'}</span></td><td><button className="btn row-open" onClick={()=>setOpen(s)}>فتح</button></td></tr>)}</tbody></table>
    {!rows.length&&<Empty title={'لا يوجد '+k.one} text={desc}/>}</div>}
   {editing&&<ScheduleEditor setup={setup} cases={cases} initial={editing} onClose={()=>setEditing(null)} onSaved={s=>{setEditing(null);refresh();setOpen(s)}}/>}
   {open&&<ScheduleView setup={setup} initial={open} onClose={()=>setOpen(null)} onEdit={s=>{setOpen(null);setEditing(s)}} onOpen={onOpen} onChanged={s=>{refresh();setOpen(s)}}/>}
@@ -106,7 +106,7 @@ function RecurringPanel({setup,onOpen,onChanged,version}:{setup:AdvSetup;onOpen:
  useEffect(()=>{let live=true;booksRequest<Recurring[]>('list_recurring').then(r=>{if(live)setRows(r)},fail);return()=>{live=false}},[version,v]);
  const run=()=>{setBusy(true);booksRequest<{created:{id:string;name:string}[]}>('run_recurring',{date:todayISO()}).then(r=>{toast.success(r.created.length?`أُنشئ ${r.created.length} مستند`:'لا شيء مستحق اليوم');setV(x=>x+1);onChanged();if(r.created.length===1)onOpen(r.created[0].id)},fail).finally(()=>setBusy(false))};
  const kinds={entry:'قيد يومية',out_invoice:'فاتورة موكل',in_invoice:'فاتورة مورد'};
- return <section className="panel"><div className="department-toolbar"><h2>القيود والفواتير المتكررة</h2><div className="actions">{setup.canEdit&&<><button className="btn" disabled={busy} onClick={run}><Play size={15}/> إنشاء المستحق حتى اليوم</button>
+ return <section className="panel"><div className="department-toolbar"><h2 className="books-echo">القيود والفواتير المتكررة</h2><div className="actions">{setup.canEdit&&<><button className="btn" disabled={busy} onClick={run}><Play size={15}/> إنشاء المستحق حتى اليوم</button>
    <button className="btn primary" onClick={()=>setEditing({id:'',name:'',kind:'entry',template:{journalId:setup.journals.find(j=>j.type==='general')?.id||'',lines:[]},interval:1,nextDate:todayISO(),endDate:null,autoPost:false,active:true,lastRun:null,revision:0})}><Plus size={15}/> جديد</button></>}</div></div>
   <p className="muted">مثل الإيجار الشهري أو أتعاب الاستشارة الشهرية لموكل: يُنشأ المستند في موعده، مسودة أو مرحّلاً مباشرة.</p>
   {rows&&<div className="table-wrap"><table className="office-table books-table"><thead><tr><th>الاسم</th><th>النوع</th><th>كل</th><th>الموعد القادم</th><th>ينتهي</th><th>ترحيل تلقائي</th><th></th></tr></thead>
@@ -150,7 +150,7 @@ function Budgets({setup,version}:{setup:AdvSetup;version:number}){
  const [rows,setRows]=useState<BudgetData[]|null>(null),[v,setV]=useState(0),[editing,setEditing]=useState<BudgetData|null>(null);
  useEffect(()=>{let live=true;booksRequest<BudgetData[]>('budget_report').then(r=>{if(live)setRows(r)},fail);return()=>{live=false}},[version,v]);
  const y=todayISO().slice(0,4);
- return <section className="panel"><div className="department-toolbar"><h2>الموازنات</h2>{setup.canEdit&&<button className="btn primary" onClick={()=>setEditing({id:'',name:'موازنة '+y,from:y+'-01-01',to:y+'-12-31',note:'',revision:0,lines:[]})}><Plus size={15}/> موازنة جديدة</button>}</div>
+ return <section className="panel"><div className="department-toolbar"><h2 className="books-echo">الموازنات</h2>{setup.canEdit&&<button className="btn primary" onClick={()=>setEditing({id:'',name:'موازنة '+y,from:y+'-01-01',to:y+'-12-31',note:'',revision:0,lines:[]})}><Plus size={15}/> موازنة جديدة</button>}</div>
   <p className="muted">المخطط لكل حساب (ولكل مركز تكلفة إن أردت) مقابل الفعلي المرحّل في الفترة.</p>
   {rows?.map(b=><div key={b.id} className="books-budget"><div className="department-toolbar"><h3>{b.name} <small className="muted">{formatDate(b.from)} – {formatDate(b.to)}</small></h3>{setup.canEdit&&<button className="btn" onClick={()=>setEditing(b)}>تعديل</button>}</div>
    <div className="table-wrap"><table className="office-table books-table"><thead><tr><th>الحساب</th><th>مركز التكلفة</th><th>المخطط</th><th>الفعلي</th><th>الفرق</th><th>نسبة الإنجاز</th></tr></thead>
@@ -183,7 +183,7 @@ function Followups({setup,onOpen,version}:{setup:AdvSetup;onOpen:(id:string)=>vo
  const letter=(p:FollowupPartner)=>{const l=p.level;if(!printHtml(listHtml((l?.name||'تذكير بالسداد')+' — '+p.name,(l?.message||'')+` إجمالي المتأخر: ${amount(p.overdue)} د.ك`,['الفاتورة','التاريخ','الاستحقاق','أيام التأخير','المبلغ المتبقي'],
   p.invoices.map(i=>[i.name,formatDate(i.date),formatDate(i.due),String(i.days),amount(i.amount)]),formatDate(todayISO()),'',[['الإجمالي المتأخر',amount(p.overdue)]])))popupBlocked()};
  const done=(p:FollowupPartner)=>{setBusy(true);booksRequest('followup_done',{partnerId:p.partnerId,levelId:p.level?.id||''}).then(()=>{toast.success('سُجلت المتابعة');setV(x=>x+1)},fail).finally(()=>setBusy(false))};
- return <section className="panel"><div className="department-toolbar"><h2>متابعة التحصيل</h2>{setup.canConfigure&&<button className="btn" onClick={()=>setLevels(true)}>مستويات التذكير</button>}</div>
+ return <section className="panel"><div className="department-toolbar"><h2 className="books-echo">متابعة التحصيل</h2>{setup.canConfigure&&<button className="btn" onClick={()=>setLevels(true)}>مستويات التذكير</button>}</div>
   <p className="muted">الموكلون الذين تأخرت فواتيرهم، والمستوى المناسب لكل منهم حسب أيام التأخير. اطبع الخطاب ثم سجّل أنه أُرسل.</p>
   {data&&<div className="table-wrap"><table className="office-table books-table"><thead><tr><th>الموكل</th><th>المتأخر</th><th>أقصى تأخير</th><th>المستوى المستحق</th><th>آخر متابعة</th><th></th></tr></thead>
    <tbody>{data.partners.map(p=>{const due=p.level&&(!p.last||p.last.levelDays<p.level.days);return <tr key={p.partnerId}><td>{p.name}{p.phone&&<small dir="ltr"> · {p.phone}</small>}<div className="books-mini">{p.invoices.map(i=><button key={i.moveId} type="button" className="link mono" onClick={()=>onOpen(i.moveId)}>{i.name}</button>)}</div></td>
@@ -209,7 +209,7 @@ function YearEndPanel({setup,onChanged}:{setup:AdvSetup;onChanged:()=>void}){
  const [end,setEnd]=useState(setup.settings.fiscalLockDate&&setup.settings.fiscalLockDate>=lastEnd?todayISO().slice(0,4)+'-'+setup.settings.fiscalYearEnd:lastEnd),[check,setCheck]=useState<YearEnd|null>(null),[busy,setBusy]=useState(false);
  useEffect(()=>{let live=true;if(end)booksRequest<YearEnd>('year_end',{yearEnd:end}).then(r=>{if(live)setCheck(r)},fail);return()=>{live=false}},[end]);
  const items:[string,number,string][]=check?[['مسودات حتى نهاية السنة',check.drafts,'رحّلها أو ألغها (شرط للإقفال)'],['حركات كشف بنك غير مطابقة',check.statementLines,'طابقها من البنك والنقد'],['أقساط إهلاك أو تأجيل لم تُرحّل',check.schedules,'رحّلها من المحاسبة المتقدمة'],['قيود متكررة مستحقة',check.recurring,'أنشئها من القيود المتكررة']]:[];
- return <section className="panel"><h2><Lock size={18}/> إقفال السنة المالية</h2>
+ return <section className="panel"><h2 className="books-echo"><Lock size={18}/> إقفال السنة المالية</h2>
   <p className="muted">قبل الإقفال: راجع القائمة أدناه. الإقفال يمنع أي قيد أو تعديل حتى نهاية السنة لكل المستخدمين، ونتيجة السنة تظهر تلقائياً في الميزانية العمومية ضمن «نتائج سنوات سابقة».</p>
   <div className="form-grid"><DateField label="نهاية السنة المالية" value={end} onChange={setEnd}/></div>
   {check&&<><ul className="books-checklist">{items.map(([label,n,hint])=><li key={label} className={n?'todo':'ok'}><b>{n?n:'✓'}</b> {label}{n?<small> — {hint}</small>:null}</li>)}</ul>

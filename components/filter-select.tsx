@@ -8,7 +8,9 @@ export type FilterOption = { value: string; label: string; hint?: string; terms?
 /**
  * Where an open list is drawn: in the window, dialog or page that holds its box, not inside the box, so table scroll
  * areas and the layers of animated rows and panels cannot clip or cover it. It opens on the side with more room, is
- * never taller than the room it has, and follows the box while anything scrolls.
+ * never taller than the room it has, and follows the box while anything scrolls. A window that is still growing as it
+ * opens is measured at its own scale, and once more when whatever moves the box has settled. A list wider than its box
+ * keeps to the box's right edge, where the line starts.
  */
 export function useListHost(open:boolean,input:React.RefObject<HTMLInputElement|null>,list:React.RefObject<HTMLUListElement|null>,key:unknown){
  const [host,setHost]=useState<HTMLElement|null>(null);
@@ -16,17 +18,20 @@ export function useListHost(open:boolean,input:React.RefObject<HTMLInputElement|
  const aim=()=>setHost((input.current?.closest('[role=dialog],[data-record-window]') as HTMLElement|null)||document.body);
  useLayoutEffect(()=>{if(!open||!host)return;
   const place=()=>{const el=input.current,ul=list.current;if(!el||!ul)return;
-   const r=el.getBoundingClientRect(),body=host===document.body,h=body?{top:-scrollY,left:-scrollX}:host.getBoundingClientRect();
+   const r=el.getBoundingClientRect(),body=host===document.body,h=body?{top:-scrollY,left:-scrollX}:host.getBoundingClientRect(),k=body?1:host.getBoundingClientRect().width/host.offsetWidth||1;
    const offTop=body?0:host.scrollTop-host.clientTop,offLeft=body?0:host.scrollLeft-host.clientLeft;
    // The room the list may use: what is left of the dialog (or window) above and below the box.
-   const view=body?{top:0,bottom:innerHeight}:{top:Math.max(h.top,0),bottom:Math.min(h.top+host.clientHeight,innerHeight)};
-   const below=view.bottom-r.bottom-10,above=r.top-view.top-10,full=ul.scrollHeight,up=below<Math.min(full,300)&&above>below;
-   const height=Math.max(Math.min(full,300,up?above:below),96);
-   Object.assign(ul.style,{position:'absolute',insetInline:'auto',left:r.left-h.left+offLeft+'px',width:Math.max(r.width,200)+'px',maxHeight:height+'px',
-    top:(up?r.top-h.top+offTop-Math.min(full,height)-4:r.bottom-h.top+offTop+4)+'px',zIndex:'1000'});
+   const view=body?{top:0,bottom:innerHeight}:{top:Math.max(h.top,0),bottom:Math.min(h.top+host.clientHeight*k,innerHeight)};
+   const below=(view.bottom-r.bottom)/k-10,above=(r.top-view.top)/k-10,full=ul.scrollHeight,up=below<Math.min(full,300)&&above>below;
+   const height=Math.max(Math.min(full,300,up?above:below),96),wide=Math.max(r.width/k,200);
+   Object.assign(ul.style,{position:'absolute',insetInline:'auto',left:Math.max((r.right-h.left)/k+offLeft-wide,4)+'px',width:wide+'px',maxHeight:height+'px',
+    top:(up?(r.top-h.top)/k+offTop-Math.min(full,height)-4:(r.bottom-h.top)/k+offTop+4)+'px',zIndex:'1000'});
    ul.classList.toggle('more',full>height)};
-  place();addEventListener('scroll',place,true);addEventListener('resize',place);
-  return()=>{removeEventListener('scroll',place,true);removeEventListener('resize',place)}},[open,host,key,input,list]);
+  let gone=false;place();
+  const moving=(host===document.body?document.getAnimations():host.getAnimations({subtree:true})).filter(a=>((a.effect as KeyframeEffect|null)?.target)?.contains(input.current));
+  if(moving.length)void Promise.allSettled(moving.map(a=>a.finished)).then(()=>{if(!gone)place()});
+  addEventListener('scroll',place,true);addEventListener('resize',place);
+  return()=>{gone=true;removeEventListener('scroll',place,true);removeEventListener('resize',place)}},[open,host,key,input,list]);
  return {host:open?host:null,aim};
 }
 

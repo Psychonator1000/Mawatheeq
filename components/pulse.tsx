@@ -29,7 +29,7 @@ export function PulseTile({ title, value, sub, parts, on, onClick, icon }: {
     const num = typeof n === 'number' ? n.toLocaleString('en') : n;
     // Read as «name number» (as the tiles were), drawn number over name.
     const inner = <><b aria-hidden>{num}</b>{' '}<span aria-hidden>{label}</span></>;
-    const cls = 'sum-chip' + (tone ? ' t-' + tone : '') + (total ? ' total' : '');
+    const cls = 'sum-chip' + (tone ? ' t-' + tone : '') + (total ? ' total' : '') + (!total && !pressed && (n === 0 || n === '0') ? ' zero' : '');
     return click
       ? <button key={key} type="button" className={cls} aria-pressed={pressed} onClick={click} aria-label={name || label + ' ' + num} title={pressed ? 'إلغاء التصفية' : 'عرض ' + label + ' فقط'}>{inner}</button>
       : <span key={key} className={cls + ' static'} aria-label={name || label + ' ' + num}>{inner}</span>;

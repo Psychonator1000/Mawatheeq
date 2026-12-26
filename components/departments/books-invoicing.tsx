@@ -52,7 +52,7 @@ export function Documents({setup,cases,kind,partner,onPartner,onOpen,onNew,onCha
  const list=rows||[],pages=Math.max(1,Math.ceil(list.length/25)),current=Math.min(page,pages),open=list.filter(d=>d.state==='posted').reduce((t,d)=>t+toFils(d.amountResidual),0);
  const csv=()=>void exportCsv('accounting','Mawatheeq-'+kind,[['الرقم','الشريك','التاريخ',...(pay?[]:['الاستحقاق']),'المرجع','القضية','الإجمالي','المتبقي','الحالة'],
   ...list.map(d=>[d.name,pName(d.partnerId),d.date,...(pay?[]:[d.dueDate||'']),d.ref,cCode(d.caseId),d.amountTotal,d.amountResidual,d.state==='posted'?(pay?PAYMENT_MATCH:PAYMENT_STATES)[d.paymentState]:MOVE_STATES[d.state]])]).catch(fail);
- return <section className="panel"><div className="department-toolbar"><h2>{DOC_KINDS[kind].label}</h2><div className="actions">{canExport&&<button className="btn" onClick={csv}><Download size={15}/> تصدير</button>}
+ return <section className="panel"><div className="department-toolbar"><h2 className="books-echo">{DOC_KINDS[kind].label}</h2><div className="actions">{canExport&&<button className="btn" onClick={csv}><Download size={15}/> تصدير</button>}
    {picked.length>0&&<button className="btn primary" onClick={()=>setPaying(true)}>دفع المحدد ({picked.length})</button>}
    {setup.canEdit&&<button className="btn primary" onClick={onNew}><Plus size={15}/> {DOC_KINDS[kind].one} جديد{kind.endsWith('invoice')?'ة':''}</button>}</div></div>
   <div className="department-filters"><FilterSelect label={sideOf(kind)==='customer'?'الموكل':'المورد'} value={partner} onChange={onPartner} empty="الكل" options={partnerOptions(setup,sideOf(kind),partner)}/>
@@ -65,7 +65,7 @@ export function Documents({setup,cases,kind,partner,onPartner,onOpen,onNew,onCha
    <tbody>{list.slice((current-1)*25,current*25).map(d=>{const late=pay?0:daysLate(d.dueDate,today,d.state==='posted'?d.amountResidual:'0');
     return <tr key={d.id} className={d.state==='cancel'?'ledger-void':''}>{!pay&&setup.canEdit&&<td>{payable(d)&&<input type="checkbox" aria-label={'تحديد '+d.name} checked={picked.includes(d.id)} onChange={e=>setPicked(p=>e.target.checked?[...p,d.id]:p.filter(x=>x!==d.id))}/>}</td>}<td className="mono">{d.name==='/'?'مسودة':d.name}</td><td>{pName(d.partnerId)||'—'}</td><td>{formatDate(d.date)}</td>
      {!pay&&<td>{d.dueDate?formatDate(d.dueDate):'—'}{late>0&&<small className="books-late"> متأخرة {late} يوماً</small>}</td>}<td>{d.ref||'—'}</td><td>{cCode(d.caseId)||'—'}</td>
-     <td className="ledger-value" dir="ltr">{amount(d.amountTotal)}</td><td className="ledger-value" dir="ltr">{d.state==='posted'?amount(d.amountResidual):'—'}</td><td>{stateTag(d)}</td><td><button className="btn" onClick={()=>onOpen(d.id)}>فتح</button></td></tr>})}</tbody>
+     <td className="ledger-value" dir="ltr">{amount(d.amountTotal)}</td><td className="ledger-value" dir="ltr">{d.state==='posted'?amount(d.amountResidual):'—'}</td><td>{stateTag(d)}</td><td><button className="btn row-open" onClick={()=>onOpen(d.id)}>فتح</button></td></tr>})}</tbody>
    {list.length>0&&<tfoot><tr><th colSpan={pay?6:setup.canEdit?8:7}>المتبقي المفتوح</th><th dir="ltr">{money(open)}</th><th colSpan={2}></th></tr></tfoot>}</table></div>
    {!list.length&&<Empty text="لا توجد مستندات مطابقة."/>}<PageNavigation page={current} pages={pages} total={list.length} onChange={setPage}/></>}
   {paying&&<BatchPay setup={setup} ids={picked} onClose={()=>setPaying(false)} onDone={()=>{setPaying(false);setPicked([]);setAgain(x=>x+1);onChanged?.()}}/>}

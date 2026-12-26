@@ -175,8 +175,8 @@ export default function SharedApp() {
     {error && <div className="auth-message error" role="alert">{error}</div>}
   </AccountContext.Provider>;
 
-  return <><Suspense fallback={null}><MotionLayer /></Suspense><ConnectionStatus /><main className="auth-page"><section className="auth-card">
-    <BrandLogo full/><h1 className="sr-only">مواثيق</h1><p>مساحة المكتب المشتركة للأحكام والتنفيذ والمستندات.</p>
+  return <><Suspense fallback={null}><MotionLayer /></Suspense><ConnectionStatus /><main className={'auth-page'+(look==='desk'?' dk dk-auth':'')} dir={look==='desk'?'rtl':undefined}><section className="auth-card">
+    <div className="auth-brand"><BrandLogo full/><h1 className="sr-only">مواثيق</h1><p>مساحة المكتب المشتركة للأحكام والتنفيذ والمستندات.</p></div>
     {!ready ? <p role="status">جارٍ فتح مساحة العمل…</p> : passwordForm ? <>
       <h2>تغيير كلمة المرور</h2><p>{passwordRequired ? 'عيّن كلمة مرور خاصة بك لفتح مساحة المكتب.' : 'تُسجّل الجلسات الأخرى خروجها عند تغيير كلمة المرور.'}</p>
       <form onSubmit={updatePassword}>

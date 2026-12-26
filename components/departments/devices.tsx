@@ -11,6 +11,7 @@ import {Field,Empty} from '../shared';
 import {OfficeSelect} from '../office-shared';
 import {EditorDialog} from './shared';
 import Needs from '../needs';
+import {useDesk} from '../desk/dress';
 
 const fail=(e:unknown)=>toast.error((e as Error).message);
 const ago=(iso:string|null)=>{if(!iso)return 'لم يتصل بعد';const m=Math.round((Date.now()-new Date(iso).getTime())/60000);return m<1?'الآن':m<60?`قبل ${m} د`:m<1440?`قبل ${Math.round(m/60)} س`:formatDate(iso.slice(0,10))};
@@ -27,6 +28,7 @@ function ConfirmDialog({confirm,onClose}:{confirm:Confirm;onClose:()=>void}){
 
 /** Fingerprint and door devices: add, edit, remove, open doors and run device commands through the office bridge. */
 export default function DevicesPanel(){
+ const desk=useDesk();
  const [devices,setDevices]=useState<AttDevice[]|null>(null),[commands,setCommands]=useState<AttCommand[]>([]),[bridges,setBridges]=useState<AttBridge[]>([]),[ctx,setCtx]=useState<AttContext|null>(null),[error,setError]=useState(''),[version,setVersion]=useState(0),[loadedAt,setLoadedAt]=useState(0);
  const [editing,setEditing]=useState<AttDevice|null>(null),[usersOf,setUsersOf]=useState<AttDevice|null>(null),[newKey,setNewKey]=useState(''),[bridgeName,setBridgeName]=useState(''),[confirm,setConfirm]=useState<Confirm|null>(null);
  const reload=()=>setVersion(v=>v+1);
@@ -51,7 +53,7 @@ export default function DevicesPanel(){
    <dl><dt>الموقع</dt><dd>{d.location||'—'}</dd><dt>الرقم التسلسلي</dt><dd dir="ltr">{d.serial||'—'}</dd><dt>المستخدمون</dt><dd>{d.userCount}</dd><dt>آخر اتصال</dt><dd>{ago(d.lastSeen)}</dd><dt>آخر مزامنة</dt><dd>{ago(d.lastSync)}</dd>{Object.keys(d.info||{}).length>0&&<><dt>السجلات</dt><dd>{String(d.info.logs??d.info.logCounts??'—')} / {String(d.info.capacity??d.info.logCapacity??'—')}</dd></>}</dl>
    {d.notes&&<p className="subtitle device-notes">{d.notes}</p>}
    {d.lastError&&d.status==='offline'&&<p className="office-alert device-error">{d.lastError}</p>}{d.pendingCommands>0&&<p className="subtitle">{d.pendingCommands} طلب بانتظار الجسر</p>}
-   <footer><button className="btn" onClick={()=>setUsersOf(d)}><Users size={15}/> مستخدمو {d.name}</button>{manage&&<><button className="btn" disabled={!d.enabled} onClick={()=>send(d,'sync_logs')}><RefreshCw size={15}/> مزامنة</button><button className="btn" onClick={()=>setEditing(d)}><Pencil size={15}/> تعديل {d.name}</button></>}</footer>
+   <footer><button className="btn" aria-label={'مستخدمو '+d.name} onClick={()=>setUsersOf(d)}><Users size={15}/> {desk?'المستخدمون':'مستخدمو '+d.name}</button>{manage&&<><button className="btn" disabled={!d.enabled} onClick={()=>send(d,'sync_logs')}><RefreshCw size={15}/> مزامنة</button><button className="btn" aria-label={'تعديل '+d.name} onClick={()=>setEditing(d)}><Pencil size={15}/> {desk?'تعديل':'تعديل '+d.name}</button></>}</footer>
    {manage&&<details className="device-more"><summary>خيارات الجهاز</summary><div className="device-more-actions">
     <button className="btn" disabled={!d.enabled} onClick={()=>send(d,'set_time')}><Clock size={15}/> ضبط الساعة</button>
     <button className="btn" disabled={!d.enabled} onClick={()=>send(d,'read_info')}><Info size={15}/> قراءة المعلومات</button>

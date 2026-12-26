@@ -36,7 +36,7 @@
 /* Progress, the next sitting and the side buttons: quiet. */
 :root:root:root .case-window .next-hearing{margin:0;padding:9px 12px;border-radius:10px;background:color-mix(in srgb,var(--brand) 6%,transparent);font-size:14px;line-height:1.7}
 :root:root:root .case-window .case-quick{gap:6px}
-:root:root:root .case-window .case-quick .btn{justify-content:flex-start;min-height:38px;font-size:14px;font-weight:600;background:transparent;box-shadow:none}
+:root:root:root .case-window .case-quick .btn{justify-content:flex-start;min-height:38px;font-size:14px;font-weight:600;box-shadow:none}:root:root:root .case-window .case-quick .btn:not(.primary){background:transparent}
 :root:root:root .case-window .case-quick .btn:hover{background:color-mix(in srgb,var(--brand) 7%,transparent)}
 :root:root:root .case-window .case-nav{font-size:13px}
 :root:root:root .case-window .case-keys{font-size:11.5px}
@@ -132,7 +132,7 @@
 :root:root:root .list-desk .case-table-rows tbody tr.case-row>td{background:none;border:0;box-shadow:none;padding-block:12px}
 :root:root:root .list-desk .case-table-rows tbody tr.case-row:hover>td{background:color-mix(in srgb,var(--brand) 4%,transparent)}
 :root:root:root .list-desk .case-table-rows tbody tr.case-row>td:first-child{border-inline-start:0}
-:root:root:root .list-desk .case-table-rows tr[class*=edge-]>td:first-child,:root:root:root .list-desk .case-table-rows tr[class*=edge-]{box-shadow:none;border-inline-start-color:transparent}
+:root:root:root .list-desk .case-table-rows tr:is(.edge-red,.edge-amber,.edge-green,.edge-grey)>td:first-child,:root:root:root .list-desk .case-table-rows tr:is(.edge-red,.edge-amber,.edge-green,.edge-grey){box-shadow:none;border-inline-start-color:transparent}
 :root:root:root .list-desk .case-table-rows .party strong{font-size:15.5px;font-weight:700;color:var(--foreground)}
 :root:root:root .list-desk .case-table-rows .party small{font-size:13px;color:var(--muted-foreground)}
 :root:root:root .list-desk .case-table-rows .number-link{font-size:15px;font-weight:700}
@@ -202,6 +202,7 @@
 :root:root:root .staff-activity .activity-heavy{font-size:12px;max-width:260px}
 :root:root:root .staff-activity .activity-legend{font-size:12px;margin:6px 0 0}
 /* A task's steps, progress and attachments in its window (owner, 12 December 2026). */
+.form-grid>.work-extra{grid-column:1/-1}
 .work-extra{border:1px solid var(--border);border-radius:12px;padding:10px 12px;display:grid;gap:8px}
 .work-extra-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .work-extra-head .btn{margin-inline-start:auto}

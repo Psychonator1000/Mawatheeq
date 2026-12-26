@@ -22,6 +22,8 @@ import type {CaseSummary} from '@/lib/departments';
 import {clientName} from '@/lib/clients';
 import {matchesCivilId,normalizeSearch} from '@/lib/case-browse';
 import {WorkChecklist,WorkFiles} from './work-extras';
+import {DeskTitle} from './desk/frame';
+import {useLook} from '@/lib/use-look';
 import {type OfficeContext,type WorkItem,type Change,REMIND_OPTIONS,checkProgress,WORK_STATUSES,WORK_BUCKETS,workBucket,workNoteLabel,workNoteNeeded,monthGrid,shiftMonth} from '@/lib/office';
 
 /** A colleague as people know them: the name set by the administrator, else the sign-in name. */
@@ -37,7 +39,7 @@ export default function OfficeWork({canModerate=false,items,context,records,onCh
  const hints=useMemo(()=>({titles:suggestions(items,w=>w.title,WORK_TITLES,200),places:suggestions(items,w=>w.location,COURTS,200)}),[items]);
  const [search,setSearch]=useState(''),[bucket,setBucket]=useState('active'),[assignee,setAssignee]=useState(''),[kind,setKind]=useState(''),[page,setPage]=useState(1),[editing,setEditingRaw]=useState<WorkItem|null>(()=>items.find(w=>w.id===focusId)||null);
  const [layout,setLayout]=useState<'list'|'calendar'>('list'),[month,setMonth]=useState(todayISO().slice(0,7)),[rollDate,setRollDate]=useState(addDays(todayISO(),1));
- const today=todayISO(),caseMap=useMemo(()=>new Map(records.map(c=>[c.id,c])),[records]);
+ const desk=useLook()==='desk',today=todayISO(),caseMap=useMemo(()=>new Map(records.map(c=>[c.id,c])),[records]);
  const filtered=items.filter(w=>{const b=workBucket(w,today),c=caseMap.get(w.caseId);return (bucket==='active'?b!=='closed':!bucket||b===bucket)&&(!assignee||(assignee===NOBODY?!w.assigneeId:w.assigneeId===assignee))&&(!kind||w.kind===kind)&&normalizeSearch([w.title,w.notes,c?.code,c?.autoNumber,c?.opponent,c&&clientName(c)].join(' ')).includes(normalizeSearch(search))}).sort((a,b)=>(a.dueDate+a.dueTime).localeCompare(b.dueDate+b.dueTime)||a.id.localeCompare(b.id));
  // eslint-disable-next-line react-hooks/set-state-in-effect -- back to the first page when the filters change
  useEffect(()=>setPage(1),[search,bucket,assignee,kind]);
@@ -61,10 +63,10 @@ export default function OfficeWork({canModerate=false,items,context,records,onCh
    <span>{c?<button type="button" className="text-link" onClick={()=>onOpenCase(c)} title={`${caseCode(c)||c.autoNumber||''} · ${clientName(c)}`}>{caseCode(c)||c.autoNumber||clientName(c)} · {clientName(c)}{c.archived?' · مؤرشفة':''}</button>:<span className="muted">عمل مكتبي عام</span>}</span>
    <span>{!w.assigneeId?<span className="muted">بلا مسؤول</span>:memberName(context.members.find(m=>m.id===w.assigneeId))||'غير متاح'}</span>
    <span className="line-story" title={l.story}>{l.story}</span>
-   <button type="button" className="icon-btn work-open" aria-label="فتح العمل" title="فتح العمل" onClick={()=>setEditing(w)}><ArrowUpLeft size={15}/></button></div></li>})}</ul>}<PageNavigation page={current} pages={pages} total={filtered.length} onChange={setPage}/></>);
+   <button type="button" className="icon-btn work-open row-open" aria-label="فتح العمل" title="فتح العمل" onClick={()=>setEditing(w)}><ArrowUpLeft size={15}/></button></div></li>})}</ul>}<PageNavigation page={current} pages={pages} total={filtered.length} onChange={setPage}/></>);
  const editor=editing&&<WorkEditor hints={hints} canModerate={canModerate} key={editing.id} nav={nav} onNavigate={step} enter={enter} onOpenCase={onOpenCase} item={editing} records={records} context={context} onClose={()=>setEditing(null)} onSaved={()=>{setEditing(null);onChanged()}}/>;
  if(compact)return <div className={'work-desk-grid'+(aside?'':' solo')}>{aside&&<aside className="work-desk-aside">{aside(setEditing,add,printRoll)}</aside>}
-  <section className="panel work-desk"><div className="work-desk-head"><h2>المهام والجلسات</h2>
+  <section className="panel work-desk"><div className="work-desk-head"><DeskTitle desk={desk} classic="المهام والجلسات" title="المهام والجلسات" count={filtered.length}/>
    <div className="work-chips" role="group" aria-label="المواعيد">{(['active','overdue','today','upcoming','closed'] as const).map(k=><button key={k} className={'work-chip'+(bucket===k?' on':'')+(k==='overdue'?' late':'')} aria-pressed={bucket===k} onClick={()=>setBucket(k)}>{k==='active'?'المفتوحة':WORK_BUCKETS[k]}<b>{k==='active'?items.filter(w=>workBucket(w,today)!=='closed').length:items.filter(w=>workBucket(w,today)===k).length}</b></button>)}</div>{adds}</div>
    {layout==="list"&&pulse}<div className="work-desk-filters"><Field label="بحث بالعنوان أو القضية" value={search} onChange={setSearch}/>{people}{kinds}{toggle}{!aside&&roll}</div>
    <div className="work-desk-body">{list}</div></section>{editor}</div>;
