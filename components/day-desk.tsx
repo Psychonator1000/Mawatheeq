@@ -13,7 +13,7 @@ import {type Member,type WorkItem,monthGrid,shiftMonth} from '@/lib/office';
 import {dailyRequest,officeRequest} from '@/lib/local-auth';
 import {printHtml} from '@/lib/print';
 import {LINE_EXAMPLES,duplicateLines,reportGaps,splitDone,MISSION_FILTERS,MISSION_KINDS,REPORT_PARTS,STATUS_LABELS,cleanReport,emptyReport,memberLabel,missionsFor,namesPerson,performance,periods,performanceHtml,type PersonStats,daySummary,lineText,ORDINALS,NOTES,type ReportPart,datesAhead,DATES_FILTERS,passesDates,agendaBetween,type DatesFilter,type AgendaDay,passesFilter,readReport,lineCase,ref as caseRef,type LineField,reportCount,reportText,reportsHtml,teamDay,type TeamDayRow,withDone,
- CONFIRM_LABELS,carriesHeld,toBeWritten,type WaitingReport,type DailyPayload,type Mission,type MissionFilter,type Person,type ReportLine,type StoredReport} from '@/lib/daily-report';
+ CONFIRM_LABELS,lineStand,type WaitingReport,type DailyPayload,type Mission,type MissionFilter,type Person,type ReportLine,type StoredReport} from '@/lib/daily-report';
 import {MorningCard} from './night';
 import {DateField,api} from './shared';
 import {CompactDate} from './date-picker';
@@ -22,6 +22,9 @@ import {normalizeSearch} from '@/lib/case-browse';
 import type {TeamInfo} from '@/lib/team';
 import {dropReturned,goingToCases,heldWords,reportsWaiting,setReportDesk,useReportDesk,type HeldSitting} from '@/lib/report-waiting';
 import {HeldMine,WaitingSitting} from './held-sittings';
+import {PART_SHORT,clock,lineCaseId,teamLines,weekday,type TeamLine} from '@/lib/team-day';
+import {OneAtATime,TeamTable,goingOf,settleReport,turnsOf,type Turn} from './team-day';
+import {useLook} from '@/lib/use-look';
 import {courtChoices} from '@/lib/court-names';
 import {COURTS} from '@/lib/choices';
 
@@ -40,8 +43,6 @@ const sentTone=(r:{submittedAt:string|null;confirm?:StoredReport['confirm']})=>r
 const TAB_HINTS:Record<Mode,string>={day:'قائمة اليوم والتقرير عنه',posting:'كل جلسات المكتب في اليوم: سجّل ما تم فيها وحدد القادمة',dates:'مواعيد الطعن والمتابعات',calendar:'الشهر كاملاً بجلساته ومهامه',perf:'عمل كل محامٍ في الأسبوع أو الشهر'};
 const monthName=(d:string)=>new Intl.DateTimeFormat('ar-KW-u-nu-latn',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(d.slice(0,7)+'-01T12:00:00Z'));
 const WEEKDAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
-const weekday=(d:string)=>new Intl.DateTimeFormat('ar-KW',{weekday:'long',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'));
-const clock=(iso?:string|null)=>iso?new Intl.DateTimeFormat('ar-KW-u-nu-latn',{hour:'numeric',minute:'2-digit'}).format(new Date(iso)):'';
 
 /**
  * «مهام اليوم والتقرير»: one screen for the day. The missions of the day each with its one action (post a sitting,
@@ -60,6 +61,8 @@ export default function DayDesk(p:Props){
   adjust();let frame=0;const later=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(adjust)};
   addEventListener('resize',later);void document.fonts?.ready.then(later);const t=setTimeout(later,600);
   return()=>{removeEventListener('resize',later);cancelAnimationFrame(frame);clearTimeout(t)}},[]);
+ // The new look tells the team's day as one table, and confirms one thing at a time; the look before keeps its own page.
+ const fresh=useLook()==='desk';
  const today=todayISO(),[date,setDate]=useState(today),[who,setWho]=useState<string>(p.reviewer?'team':'me'),[filter,setFilter]=useState<MissionFilter>('all');
  // «الهيكل الوظيفي»: an account with people under it does its own day and also reads their reports and performance, and
  // those of everyone under them (the owner and admins read everyone's). The server sends a lead nobody else's report.
@@ -73,7 +76,7 @@ export default function DayDesk(p:Props){
   // eslint-disable-next-line react-hooks/exhaustive-deps -- person follows `who`
   [p.missionsOn,p.records,p.work,p.members,p.rules,date,today,who,p.ownCasesOnly,p.user.id]);
  // A lead's team view lists the sittings and tasks of his team only.
- const missions=useMemo(()=>{if(!team||!teamIds)return everyMission;const names=new Set(p.members.filter(m=>teamIds.has(m.id)).map(m=>memberLabel(m)));return everyMission.filter(m=>names.has(m.who))},[everyMission,team,teamIds,p.members]);
+ const missions=useMemo(()=>{if(!team||!teamIds)return everyMission;const names=new Set(p.members.filter(m=>teamIds.has(m.id)).map(m=>memberLabel(m)));return everyMission.filter(m=>names.has(m.who)||(fresh&&!m.who))},[everyMission,team,teamIds,p.members,fresh]);
  // The cases of the day's hearings come first when a hearing is added to the report by hand.
  const dayCases=useMemo(()=>[...new Set(missions.filter(m=>m.kind==='hearing'&&m.c).map(m=>m.c!.id))],[missions]);
  const [lateOpen,setLateOpen]=useState(false),[mode,setMode]=useState<Mode>('day'),[datesFilter,setDatesFilter]=useState<DatesFilter>('all');
@@ -108,7 +111,7 @@ export default function DayDesk(p:Props){
   [p.missionsOn,self,p.ownCasesOnly,p.records,p.members]);
  const shown=missions.filter(m=>passesFilter(m,filter));
  const approver=scope?.approver?.name?titled(scope.approver.name):'',report=useOwnReport(p.canReport&&self,date,today,missions,approver);
- const [list,setList]=useState<(TeamList&{waiting?:WaitingReport[];sittings?:HeldSitting[]})|null>(null),[reading,setReading]=useState('');
+ const [list,setList]=useState<(TeamList&{waiting?:WaitingReport[];sittings?:HeldSitting[]})|null>(null),[reading,setReading]=useState(''),[turn,setTurn]=useState<{start:string;only?:Turn}|null>(null),[entered,setEntered]=useState<{of:CaseRecord[];keys:ReadonlySet<string>}>({of:[],keys:new Set()});
  // The reports waiting for this person, whatever their day: kept while another day loads, so the list does not blink.
  const [waiting,setWaiting]=useState<WaitingReport[]>([]),[sittings,setSittings]=useState<HeldSitting[]>([]);
  // Read again without emptying the page: when a report changed while it was read, and when the count heard each minute
@@ -116,13 +119,13 @@ export default function DayDesk(p:Props){
  const [again,setAgain]=useState(0),listed=useRef(''),desk=useReportDesk(),behind=reviewer&&!self&&!!list&&(desk.waiting!==waiting.length||desk.sittings!==sittings.length);
  // eslint-disable-next-line react-hooks/set-state-in-effect -- the loader resets its state before fetching
  useEffect(()=>{if(!reviewer||self){listed.current='';setList(null);return}let on=true;if(listed.current!==date)setList(null);listed.current=date;dailyRequest<typeof list>('list',{from:date,to:date}).then(d=>{if(!on)return;setList(d);const w=d?.waiting||[],s=d?.sittings||[];setWaiting(w);setSittings(s);setReportDesk({waiting:w.length,sittings:s.length})}).catch(e=>{if(on)toast.error((e as Error).message)});return()=>{on=false}},[reviewer,self,date,again,behind]);
- const go=(d:string)=>{void report.flush();setDate(d);setReading('')};
+ const go=(d:string)=>{void report.flush();setDate(d);setReading('');setTurn(null)};
  const readWaiting=(w:WaitingReport)=>{if(w.date!==date)go(w.date);setReading(w.userId)};
  // Confirmed or returned: the copy here follows, the waiting list loses it, and the team is shown again.
  const settled=(r:StoredReport&{unwritten?:number})=>{setList(l=>l&&{...l,reports:l.reports.map(x=>x.userId===r.userId&&x.date===r.date?r:x)});
   const w=waiting.filter(x=>!(x.userId===r.userId&&x.date===r.date));setWaiting(w);setReportDesk({waiting:w.length});if(r.heldCases?.length)setAgain(n=>n+1);if(team&&!r.unwritten)setReading('')};
  const openCase=(id:string)=>{const c=p.records.find(x=>x.id===id);return c&&(()=>p.onOpen(c))};
- const pick=(v:string)=>{void report.flush();setWho(v);setReading('')};
+ const pick=(v:string)=>{void report.flush();setWho(v);setReading('');setTurn(null)};
  const added=(part:'hearings'|'tasks',line:ReportLine)=>{if(self&&p.canReport)report.add(part,line)};
  const people=p.members.filter(m=>m.enabled&&m.id!==p.user.id&&(!teamIds||teamIds.has(m.id))).sort((a,b)=>memberLabel(a).localeCompare(memberLabel(b),'ar'));
  const colleague=!self&&!team?list?.reports.find(r=>r.userId===who&&r.date===date):undefined;
@@ -155,8 +158,17 @@ export default function DayDesk(p:Props){
    {grid.map(d=>{const a=agenda.get(d);return <button key={d} type="button" role="gridcell" className={'day-cal-cell'+(d.slice(0,7)!==date.slice(0,7)?' out':'')+(d===today?' today':'')+(d===date?' picked':'')} onClick={()=>{setMode('day');go(d)}} aria-label={formatDate(d)+(a?` · ${a.hearings} جلسة · ${a.tasks} مهمة`:'')}>
     <span className="mono">{Number(d.slice(8))}</span>{a&&<span className="day-cal-counts">{a.hearings>0&&<b className="k-hearing">{a.hearings}<span> جلسة</span></b>}{a.tasks>0&&<b className="k-task">{a.tasks}<span> مهمة</span></b>}</span>}
     {a&&a.items.slice(0,2).map((x,i)=><small key={i} className={x.done?'done':''}>{x.title}</small>)}{a&&a.items.length>2&&<small className="more">+{a.items.length-2}</small>}</button>})}</div></section>;
- const board=useMemo(()=>team&&list?teamDay({expected:list.expected,reports:list.reports,date,today,records:p.records,work:p.work,members:p.members,rules:p.rules}):null,
-  [team,list,date,today,p.records,p.work,p.members,p.rules]);
+ const board=useMemo(()=>team&&!fresh&&list?teamDay({expected:list.expected,reports:list.reports,date,today,records:p.records,work:p.work,members:p.members,rules:p.rules}):null,
+  [team,fresh,list,date,today,p.records,p.work,p.members,p.rules]);
+ const lines=useMemo(()=>team&&fresh&&list?teamLines({expected:list.expected,reports:list.reports,missions,only:filter,held:sittings,waiting,date,entered:entered.of===p.records?entered.keys:undefined}):null,[team,fresh,list,missions,filter,sittings,waiting,date,entered,p.records]);
+ // Confirmed a moment ago: in their cases already, until the cases here are read again.
+ const enter=(ids:string[],day:string)=>setEntered(e=>({of:p.records,keys:new Set([...(e.of===p.records?e.keys:[]),...ids.map(id=>id+'|'+day)])}));
+ const settledSitting=(h:HeldSitting,ok?:boolean)=>{if(ok===undefined)return setAgain(n=>n+1);const s=sittings.filter(x=>x.id!==h.id);setSittings(s);setReportDesk({sittings:s.length});if(ok)enter([h.caseId],h.date)};
+ const turns=useMemo(()=>turnsOf(waiting,sittings),[waiting,sittings]);
+ // What of a person's waits here first; else his report as it stands.
+ const read=(l:TeamLine)=>{const t=turns.find(x=>x.report?.userId===l.id&&x.report.date===date)||turns.find(x=>x.sitting?.userId===l.id);
+  if(t&&l.mine)setTurn({start:t.key});else if(l.report)setTurn({start:'',only:{key:'r:'+l.id+':'+date,name:l.name,report:{userId:l.id,date}}})};
+ const printSent=()=>{const sent=(list?.reports||[]).filter(r=>r.date===date&&r.submittedAt);if(!printHtml(reportsHtml(sent.map(r=>({name:r.displayName?titled(r.displayName):r.username,date:formatDate(date),payload:cleanReport(readReport(r.payload)),sent:sentText(r)})),p.printedBy,formatDate(today))))toast.error('تعذر فتح الطباعة.')};
  const name=memberLabel(person==='all'?undefined:person);
  // The day is one column read from the top: numbered sections, and for one's own report a bar fixed at the bottom
  // with what the report holds and the buttons to save and send it.
@@ -167,7 +179,13 @@ export default function DayDesk(p:Props){
     <div className="day-empty day-empty-action"><p>التقرير اليومي غير مفعّل لهذا الحساب، لذلك لا يظهر هنا ما يُكتب ويُرسل. يفعّله المسؤول من «فريق المكتب» ← «تعديل الصلاحيات» على الحساب ← الضغط على «مهام اليوم والتقرير» في المعاينة حتى يصبح «ظاهر»، ثم الحفظ. ولترحيل الجلسات وإتمام المهام يُفعَّل معه «السماح بالتعديل».</p></div></section>}</>
   :<>{missionsCol}<section className="day-sec" aria-label="تقرير الزميل"><div className="day-sec-head"><h2><span className="day-sec-n" aria-hidden>{p.missionsOn?'٢':'١'}</span>تقرير {name}</h2>{colleague&&<span className={'tag '+sentTone(colleague)}>{sentText(colleague)}</span>}</div>
    {!list?<p role="status" className="day-empty"><LoaderCircle className="spin" size={14}/> جارٍ التحميل…</p>:colleague?<ReportReader r={colleague} printedBy={p.printedBy}/>:<p className="day-empty">لم يكتب تقريراً لهذا اليوم.</p>}</section></>;
- const dayPath=<section className={'panel day-path'+(team?' team-day':'')} aria-label={team?'يوم الفريق':self?(p.canReport?'تقريري اليومي':'يومي'):'يوم '+name}>
+ const tableDay=<section className="panel day-path table-day" aria-label="يوم الفريق">{turn?<OneAtATime turns={turns} only={turn.only} start={turn.start} records={p.records} printedBy={p.printedBy} openCase={openCase} onClose={()=>setTurn(null)} onStale={()=>setAgain(n=>n+1)}
+   onSettled={(t,ok,r)=>{if(!r)settledSitting(t.sitting!,ok);else{settled(r);if(ok)enter(readReport(r.payload).hearings.filter(l=>l.logged).map(lineCaseId),r.date)}}}/>
+  :<TeamTable lines={lines} date={date} today={today} waiting={turns.length?reportsWaiting(waiting.length,sittings.length):''} members={p.members} work={p.work} canAssign={p.canWork&&p.missionsOn} openCase={openCase}
+   row={(m,shut)=><MissionRow key={m.key} m={m} p={p} showWho={false} onShut={shut} onDone={added}/>} onDay={id=>pick(id===p.user.id?'me':id)} onRead={read} onConfirm={()=>setTurn({start:turns[0].key})} onSettled={settledSitting} onAssigned={p.onWorkChanged} onPrint={printSent} empty={<NoReporters canManage={p.canManageTeam}/>}
+   filterTasks={missions.length>0&&<SelectList className="team-show" aria-label="تصفية المهام" value={filter} onChange={e=>setFilter(e.target.value as MissionFilter)}>{MISSION_FILTERS.map(([k,l])=><option key={k} value={k}>{k==='all'?'الجلسات والمهام':l} ({missions.filter(m=>passesFilter(m,k)).length})</option>)}</SelectList>}
+   addTask={p.canWork&&<AddTask date={date} members={teamIds?p.members.filter(m=>teamIds.has(m.id)):p.members} assignee={p.user.id} reviewer onSaved={p.onWorkChanged}/>}/>}</section>;
+ const dayPath=team&&fresh?tableDay:<section className={'panel day-path'+(team?' team-day':'')} aria-label={team?'يوم الفريق':self?(p.canReport?'تقريري اليومي':'يومي'):'يوم '+name}>
   <div className="day-path-body">{self&&<HeldMine rows={desk.held} named/>}{sections}</div>
   {self&&p.canReport&&<ReportBar r={report} date={date} today={today} name={memberLabel(me)} printedBy={p.printedBy} to={approver||(scope?.lead?.name?titled(scope.lead.name):'')}/>}
   {!self&&toConfirm&&<ConfirmBar key={toConfirm.userId+toConfirm.date} r={toConfirm} onDone={settled} onChanged={()=>setAgain(n=>n+1)}/>}</section>;
@@ -184,35 +202,37 @@ export default function DayDesk(p:Props){
  };
  const purpose=<p className="day-purpose"><Info size={15} aria-hidden/><span>{PURPOSE[mode]}</span>
   {mode==='day'&&!self&&!team&&reviewer&&<button type="button" className="btn day-purpose-act" onClick={()=>pick('team')}><ChevronRight size={15}/> رجوع إلى الفريق</button>}</p>;
- const sub=mode==='perf'?'أداء الفريق':mode==='calendar'?monthName(date):mode==='dates'?'المواعيد القادمة والفائتة':`${weekday(date)} ${formatDate(date)} · ${mode==='posting'?'ترحيل جلسات المكتب':team?'الفريق':self?(p.missionsOn?'قائمتك وتقريرك':'تقريرك'):name}`;
+ // The team's table says its own hint in its head: one line above it, the day's name beside the day.
+ const slim=mode==='day'&&team&&fresh,sub=mode==='perf'?'أداء الفريق':mode==='calendar'?monthName(date):mode==='dates'?'المواعيد القادمة والفائتة':`${weekday(date)} ${formatDate(date)} · ${mode==='posting'?'ترحيل جلسات المكتب':team?'الفريق':self?(p.missionsOn?'قائمتك وتقريرك':'تقريرك'):name}`;
  return <div className="day-desk" ref={fit}>
-  <div className="page-head day-head"><h1>مهام اليوم والتقرير</h1><p className="subtitle" title={sub}>{sub}</p>
+  <div className={'page-head day-head'+(slim?' slim':'')}><h1>مهام اليوم والتقرير</h1>{!slim&&<p className="subtitle" title={sub}>{sub}</p>}
    {<div className="day-modes" role="tablist" aria-label="العرض">{((p.missionsOn?[['day','اليوم'],...(p.canPost?[['posting','ترحيل الجلسات']]:[]),['dates','المواعيد'],['calendar','التقويم'],...(reviewer?[['perf','الأداء']]:[])]:[['day','اليوم'],['calendar','تقويمي']]) as [Mode,string][]).map(([k,l])=><button key={k} role="tab" aria-selected={mode===k} title={TAB_HINTS[k]} className={'work-chip'+(mode===k?' on':'')} onClick={()=>{void report.flush();setMode(k)}}>{l}</button>)}</div>}
-   <div className={'day-controls'+(reviewer?'':' solo')}>
+   <div className={'day-controls'+(reviewer?'':' solo')}>{slim&&<span className="day-name">{weekday(date)}</span>}
     {(mode==='day'||mode==='posting')&&<div className="day-nav" role="group" aria-label="اليوم">{date!==today&&<button className="btn day-back" aria-label="العودة لليوم" title="العودة لليوم" onClick={()=>go(today)}><CalendarCheck size={15}/><span>العودة لليوم</span></button>}<button className="icon-btn" aria-label="اليوم السابق" onClick={()=>go(shiftDays(date,-1))}><ChevronRight size={16}/></button>
      <DateField label="اختر يوماً" value={date} onChange={v=>v&&go(v)}/><button className="icon-btn" aria-label="اليوم التالي" onClick={()=>go(shiftDays(date,1))}><ChevronLeft size={16}/></button></div>}
     {reviewer&&mode!=='posting'&&mode!=='perf'&&(p.missionsOn||mode!=='calendar')&&<SelectList className="day-who" aria-label="تقرير من" value={self?'me':who} onChange={e=>pick(e.target.value)}><option value="me">أنا</option><option value="team">{lead?'فريقي':'الفريق (كل التقارير)'}</option>{people.map(m=><option key={m.id} value={m.id}>{memberLabel(m)}</option>)}</SelectList>}
    </div></div>
-  {purpose}
+  {!slim&&purpose}
   {mode==='day'&&self&&date===today&&p.missionsOn&&<MorningCard wordsOnly onOpen={()=>{}}/>}
   <div className="day-grid solo">{mainCol}</div>
  </div>;
 }
 
 /** One mission and its single action. */
-function MissionRow({m,p,showWho,onDone}:{m:Mission;p:Props;showWho:boolean;onDone:(part:'hearings'|'tasks',l:ReportLine)=>void}){
- const [open,setOpen]=useState(false),Icon=ICONS[m.kind],held=useReportDesk().held,waits=m.kind==='hearing'&&m.state!=='done'&&held.some(h=>h.state==='waiting'&&h.caseId===m.c?.id&&h.date===m.date);
- const action=m.state==='done'?null:waits?<span className="tag amber">بانتظار الاعتماد</span>:m.kind==='hearing'&&p.canPost?<button className="btn primary" aria-expanded={open} onClick={()=>setOpen(!open)}>ترحيل</button>
+function MissionRow({m,p,showWho,onShut,onDone}:{m:Mission;p:Props;showWho:boolean;/** Given where it was opened by pressing it: its form is open at once, and closing the form closes it. */onShut?:()=>void;onDone:(part:'hearings'|'tasks',l:ReportLine)=>void}){
+ const [open,setOpen]=useState(!!onShut&&m.state!=='done'&&(m.kind==='hearing'?p.canPost:m.kind==='task'&&p.canWork)),Icon=ICONS[m.kind],held=useReportDesk().held,waits=m.kind==='hearing'&&m.state!=='done'&&held.some(h=>h.state==='waiting'&&h.caseId===m.c?.id&&h.date===m.date);
+ const shut=()=>{setOpen(false);onShut?.()},go=m.c&&<button className="btn" onClick={()=>p.onOpen(m.c!)}><ArrowUpLeft size={15}/> فتح القضية</button>;
+ const action=onShut&&(open||m.state==='done')?go:m.state==='done'?null:waits?<span className="tag amber">بانتظار الاعتماد</span>:m.kind==='hearing'&&p.canPost?<button className="btn primary" aria-expanded={open} onClick={()=>setOpen(!open)}>ترحيل</button>
   :m.kind==='task'&&p.canWork?<button className="btn primary" aria-expanded={open} onClick={()=>setOpen(!open)}><Check size={15}/> تم</button>
-  :m.c?<button className="btn" onClick={()=>p.onOpen(m.c!)}><ArrowUpLeft size={15}/> فتح القضية</button>:null;
+  :go;
  return <article className={'mission '+m.state}>
   <div className="mission-line"><span className={'mission-kind k-'+m.kind} title={MISSION_KINDS[m.kind]}><Icon size={14}/>{MISSION_KINDS[m.kind]}</span>
    <span className="mission-time mono">{m.state==='late'||m.kind==='deadline'?formatDate(m.date):m.time||''}</span>
    <button type="button" className="mission-main" disabled={!m.c} onClick={()=>m.c&&p.onOpen(m.c)}><b>{m.title}</b><small>{m.sub}</small></button>
    <span className="mission-place">{m.place}{showWho&&m.who&&<small className={m.place?'after':undefined}>{m.who}</small>}</span>
-   {m.state==='done'?<span className="mission-result" title={m.result}><Check size={14}/> {m.result||'تم'}</span>:action}</div>
-  {open&&m.kind==='hearing'&&m.c&&<PostForm c={m.c} date={m.date} p={p} onClose={()=>setOpen(false)} onPosted={(decision,next)=>onDone('hearings',{key:m.key,text:m.title,court:m.place,result:decision,next})}/>}
-  {open&&m.kind==='task'&&m.work&&<DoneForm w={m.work} onClose={()=>setOpen(false)} onSaved={note=>{onDone('tasks',{key:m.key,text:m.title,result:note});p.onWorkChanged()}}/>}
+   {m.state==='done'?<span className="mission-result" title={m.result}><Check size={14}/> {m.result||'تم'}</span>:action}{onShut&&m.state==='done'&&action}</div>
+  {open&&m.kind==='hearing'&&m.c&&<PostForm c={m.c} date={m.date} p={p} onClose={shut} onPosted={(decision,next)=>onDone('hearings',{key:m.key,text:m.title,court:m.place,result:decision,next})}/>}
+  {open&&m.kind==='task'&&m.work&&<DoneForm w={m.work} onClose={shut} onSaved={note=>{onDone('tasks',{key:m.key,text:m.title,result:note});p.onWorkChanged()}}/>}
  </article>;
 }
 
@@ -252,7 +272,7 @@ function AddTask({date,members,assignee,reviewer,onSaved}:{date:string;members:M
   try{await officeRequest('save_work',{item:{id:crypto.randomUUID(),revision:0,caseId:'',title:title.trim(),kind:'task',dueDate:date,dueTime:'',assigneeId:to,priority:'normal',status:'open',location:'',notes:'',completionNote:''}});
    toast.success('أُضيفت المهمة');setTitle('');setOpen(false);onSaved()}catch(e){toast.error((e as Error).message)}finally{setBusy(false)}}
  if(!open)return <button className="btn day-add" aria-label="إضافة مهمة" title="إضافة مهمة" onClick={()=>setOpen(true)}><Plus size={15}/><span> مهمة جديدة</span></button>;
- return <form className="mission-form day-add-form" onSubmit={e=>{e.preventDefault();void save()}}><input autoFocus aria-label="عنوان المهمة" value={title} onChange={e=>setTitle(e.target.value)} placeholder="عنوان المهمة"/>
+ return <form className="mission-form day-add-form" onSubmit={e=>{e.preventDefault();void save()}} onKeyDown={e=>{if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();setOpen(false)}}}><input autoFocus aria-label="عنوان المهمة" value={title} onChange={e=>setTitle(e.target.value)} placeholder="عنوان المهمة"/>
   {reviewer&&<SelectList aria-label="المسؤول عن المهمة" value={to} onChange={e=>setTo(e.target.value)}>{members.filter(m=>m.enabled).map(m=><option key={m.id} value={m.id}>{memberLabel(m)}</option>)}</SelectList>}
   <button className="btn primary" disabled={busy||!title.trim()}>{busy?<LoaderCircle className="spin" size={15}/>:<Plus size={15}/>} إضافة</button><button type="button" className="icon-btn" aria-label="إلغاء" onClick={()=>setOpen(false)}><X size={15}/></button></form>;
 }
@@ -308,14 +328,9 @@ function useOwnReport(on:boolean,date:string,today:string,missions:Mission[],app
  * will reach the cases, then «اعتماد», or «إعادة للتعديل» with a word on what to change. Until then nothing is in a case.
  */
 function ConfirmBar({r,onDone,onChanged}:{r:StoredReport;onDone:(r:StoredReport&{unwritten?:number})=>void;onChanged:()=>void}){
- const [note,setNote]=useState<string|null>(null),[busy,setBusy]=useState(false),payload=useMemo(()=>cleanReport(readReport(r.payload)),[r.payload]);
- const going=goingToCases(payload.hearings.filter(l=>toBeWritten(l,'hearings')||carriesHeld(l,r.heldCases)).length,payload.admin.filter(l=>toBeWritten(l,'admin')).length),who=r.displayName?titled(r.displayName):r.username;
+ const [note,setNote]=useState<string|null>(null),[busy,setBusy]=useState(false),going=goingOf(r),who=r.displayName?titled(r.displayName):r.username;
  const act=async(action:'confirm'|'return')=>{setBusy(true);
-  try{const done=await dailyRequest<StoredReport&{unwritten?:number}>(action,{userId:r.userId,date:r.date,revision:r.revision,...(action==='return'?{note}:{})});
-   if(action==='return')toast.success('أُعيد التقرير إلى '+who);
-   else if(done.unwritten)toast.warning('اعتُمد تقرير '+who+'، وتعذر تسجيل بعض أسطره',{description:`عدد الأسطر التي لم تُسجّل: ${done.unwritten}. هي معلّمة في التقرير، وتُسجَّل من القضية نفسها.`});
-   else toast.success('اعتُمد تقرير '+who+(going?` · سُجّل في القضايا: ${going}`:''));
-   onDone(done)}
+  try{onDone(await settleReport(r,action,note||'',going))}
   // Changed or settled by someone else meanwhile: the copy shown is brought up to date with the message.
   catch(e){toast.error((e as Error).message);onChanged()}finally{setBusy(false)}};
  if(note!==null)return <form className="day-bar confirm-bar" aria-label="إعادة التقرير للتعديل" onSubmit={e=>{e.preventDefault();void act('return')}}>
@@ -474,7 +489,7 @@ function ReportBar({r,date,today,name,printedBy,to}:{r:OwnReport;date:string;tod
 function ReportReader({r,printedBy}:{r:StoredReport;printedBy:string}){
  const payload=cleanReport(readReport(r.payload)),name=r.displayName?titled(r.displayName):r.username;
  const print=()=>{if(!printHtml(reportsHtml([{name,date:formatDate(r.date),payload,sent:sentText(r)}],printedBy,formatDate(todayISO()))))toast.error('تعذر فتح الطباعة.')};
- const mark=(l:ReportLine,key:ReportPart)=>!r.confirm?null:key==='hearings'&&r.confirm==='waiting'&&carriesHeld(l,r.heldCases)?<small className="read-mark not">تُسجَّل بعد الاعتماد</small>:l.logged?<small className="read-mark">في القضية</small>:toBeWritten(l,key)?<small className="read-mark not">{r.confirm==='confirmed'?'لم تُسجّل في القضية':'تُسجَّل بعد الاعتماد'}</small>:null;
+ const mark=(l:ReportLine,key:ReportPart)=>{const s=lineStand(r,l,key);return s&&<small className={'read-mark'+(s.written?'':' not')}>{s.text}</small>};
  return <div className="day-report-body report-read">{r.confirm==='returned'&&<div className="report-back"><Undo2 size={15} aria-hidden/><p><b>أُعيد للتعديل{r.confirmBy?' من '+titled(r.confirmBy):''}:</b> {r.returnNote}</p></div>}
   {REPORT_PARTS.map(({key,title},n)=>payload[key].length?<div key={key} className="report-part"><div className="report-part-head"><b>{ORDINALS[n]}: {title}</b><span className="report-count">{payload[key].length}</span></div>
   <ol>{payload[key].map((l,i)=><li key={i}>{lineText(l,key)}{mark(l,key)}</li>)}</ol></div>:null)}
@@ -489,8 +504,6 @@ function NoReporters({canManage}:{canManage?:boolean}){
  return <div className="day-empty day-empty-action"><p>لا أحد مكلف بالتقرير اليومي بعد. ليظهر محامٍ هنا: «فريق المكتب» ← «تعديل الصلاحيات» على حسابه ← اضغط «مهام اليوم والتقرير» في المعاينة لمنحه.</p>
   {canManage&&<button type="button" className="btn primary" onClick={()=>openWorkspace('team')}><UsersRound size={15}/> فتح فريق المكتب</button>}</div>;
 }
-/** The short name of each part of the report, for a person's line on «الفريق اليوم». */
-const PART_SHORT:Record<ReportPart,string>={hearings:'جلسات',tasks:'مهام',admin:'إداري',external:'خارجي',other:'أخرى',pending:'متابعة'};
 /**
  * A person's day in one line (owner, 11 November 2026: «each person briefly tell the whole story»): what their report
  * holds when they wrote one, and the next thing still open on the day.

@@ -138,4 +138,29 @@ assert.equal(matchLawyer('احمد ابواليزيد', ['ا/ احمد ابوا�
  assert.deepEqual([...m.duplicateLines([{ text: 'تم دفع رسوم تظلم', result: '' }, { text: 'تم دفع  رسوم تظلم', result: '' }, { text: '', result: '' }, { text: '', result: '' }])], [1]);
  const gaps = m.reportGaps({ ...emptyReport(), tasks: [{ text: 'تسجيل دعوى', result: '' }, { text: 'دفع', result: 'تم' }, { text: 'دفع', result: 'تم' }] });
  assert.deepEqual(gaps.empty.map(g => g.text), ['تسجيل دعوى']); assert.deepEqual(gaps.repeated.map(g => g.index), [2]);}
+// The team's day as one table (owner, 26 December 2026: «Build E with G»): a line a person, each sitting once, where it stands.
+{const { teamLines, passesLine, lineCaseId } = await import('../lib/team-day.ts');
+ const day = '2026-12-27', people = [['a', 'أحمد'], ['b', 'بدر'], ['c', 'جاسم'], ['d', 'دانة']].map(([userId, displayName]) => ({ userId, username: userId, displayName }));
+ const hearing = (code, whoId, state = 'open', date = day, time = '') => ({ key: 'h:' + code + ':' + date, kind: 'hearing', date, time, title: code, sub: 'موكل ضد خصم', place: 'تجاري / 3', state, result: '', c: { id: code }, who: whoId || '', whoId });
+ const job = (title, whoId, state = 'open') => ({ key: 'w:' + title, kind: 'task', date: day, time: '', title, sub: '', place: '', state, result: '', who: whoId || '', whoId });
+ const told = (userId, confirm, hearings, more = {}) => ({ userId, username: userId, displayName: '', date: day, payload: { ...emptyReport(), hearings, ...more }, submittedAt: day + 'T10:00:00Z', updatedAt: '', revision: 1, confirm });
+ const missions = [hearing('20', 'a'), hearing('3', 'a'), hearing('100', 'a', 'open', day, '09:00'), hearing('7', 'b', 'late', '2026-12-24'), hearing('8', 'b', 'done'), hearing('30', 'c'), hearing('31', 'c'), hearing('40', ''), hearing('50', 'z'), job('إعلان', 'b', 'late'), job('قيد', 'c')];
+ const waiting = [{ userId: 'c', username: 'c', displayName: 'جاسم', date: day }], held = [{ id: 's1', userId: 'd', name: 'دانة', caseId: '60', code: '60', client: 'موكل', opponent: 'خصم', kind: 'جلسة', date: day, court: '', text: 'حجز للحكم', next: '' }];
+ const report = told('c', 'waiting', [{ text: '30', result: 'تأجيل', caseId: '30' }, { text: '31', result: 'تأجيل', caseId: '31' }, { text: '99', result: 'تأجيل', caseId: '99' }], { admin: [{ text: 'قيد', result: 'تم' }] });
+ const all = { expected: people, reports: [report], missions, held, waiting, date: day }, lines = teamLines(all), of = n => lines.find(l => l.name.includes(n)), at = l => l.tiles.map(t => t.code + ':' + t.state);
+ assert.deepEqual(lines.map(l => l.id), ['c', 'd', 'a', 'b', 'z', ''], 'What waits for the reader first, those without a report after the team, what nobody has last');
+ assert.deepEqual(at(of('أحمد')), ['100:open', '3:open', '20:open'], 'A sitting with an hour first, then by its number');
+ assert.deepEqual([at(of('بدر')), of('بدر').late.map(t => t.code), of('بدر').lateCount], [['8:done'], ['7'], 2], 'Late ones apart, counted with the late tasks');
+ assert.deepEqual(at(of('جاسم')), ['30:waiting', '31:waiting', '99:waiting'], 'A sitting his report names waits, one attended for a colleague too');
+ assert.equal(of('جاسم').said, 'إداري 1'); assert.ok(of('جاسم').mine && of('دانة').mine && !of('بدر').mine);
+ assert.deepEqual(at(of('دانة')), ['60:waiting'], 'One entered straight into its case waits on its own'); assert.ok(of('دانة').tiles[0].held);
+ const codes = lines.flatMap(l => [...l.tiles, ...l.late].map(t => t.code)); assert.equal(new Set(codes).size, codes.length, 'Each sitting is told once');
+ // Confirmed a moment ago: in its case, though the cases here are not read again yet.
+ const after = teamLines({ ...all, reports: [{ ...report, confirm: 'confirmed' }], waiting: [], held: [], entered: new Set(['30|' + day]) }).find(l => l.id === 'c');
+ assert.deepEqual(at(after).slice(0, 2), ['31:open', '30:done']); assert.equal(after.mine, false);
+ // The page's filter changes what a line shows, never who is on the table.
+ const jobs = teamLines({ ...all, only: 'task' }); assert.equal(jobs.length, lines.length); assert.ok(jobs.every(l => !l.tiles.length && !l.late.length)); assert.equal(jobs.find(l => l.id === 'c').work.length, 1);
+ const late = teamLines({ ...all, only: 'late' }).find(l => l.id === 'b'); assert.deepEqual([late.tiles.length, late.late.length, late.work.length], [0, 1, 1]);
+ assert.deepEqual(['all', 'none', 'sent', 'draft', 'late'].map(f => lines.filter(l => passesLine(l, f)).length), [6, 3, 1, 0, 1]);
+ assert.equal(lineCaseId({ text: '', result: '', key: 'h:abc:2026-12-27' }), 'abc'); assert.equal(lineCaseId({ text: 'x', result: '' }), '');}
 console.log('Passed daily report: missions by person (named lawyer, assigned attendee, own cases), late and done states, filters, the report filling itself once, safe reading, text and print, team status, names shown with «أ/».');

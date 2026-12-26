@@ -13,7 +13,7 @@ export const MISSION_KINDS: Record<MissionKind, string> = { hearing: 'جلسة',
 export type Mission = {
   key: string; kind: MissionKind; date: string; time: string; title: string; sub: string; place: string;
   /** open: still to do on its day; late: its day has passed and it is still open; done: finished. */
-  state: 'open' | 'late' | 'done'; result: string; c?: CaseRecord; work?: WorkItem; who: string;
+  state: 'open' | 'late' | 'done'; result: string; c?: CaseRecord; work?: WorkItem; who: string; /** The account of `who`, when it is one of the office's. */ whoId?: string;
   /** A posted sitting's decision and what follows it, for its line in the report. */
   decision?: string; next?: string;
 };
@@ -81,7 +81,7 @@ export const fieldText = (l: ReportLine, f: LineField) => { const v = (l[f] || '
 export const lineText = (l: ReportLine, part: ReportPart) => (REPORT_PARTS.find(x => x.key === part)!.fields.map(([f]) => fieldText(l, f)).filter(Boolean)).join(' — ');
 
 export const ref = (c: CaseRecord) => caseCode(c) || c.autoNumber || 'بلا كود';
-const parties = (c: CaseRecord) => `${clientName(c) || '—'} ضد ${c.opponent || '—'}`;
+export const parties = (c: CaseRecord) => `${clientName(c) || '—'} ضد ${c.opponent || '—'}`;
 // Names show with «أ/» before them, added here (the names themselves are kept plain).
 export const memberLabel = (m?: { username: string; displayName?: string }) => m ? (m.displayName ? titled(m.displayName) : m.username) : '';
 
@@ -108,12 +108,12 @@ function ownerOf(work: WorkItem[], members: Member[], person: Person, ownCasesOn
   const all = person === 'all', who = (id?: string) => memberLabel(members.find(m => m.id === id));
   const attendee = new Map<string, WorkItem>();
   for (const w of work) if (w.kind === 'hearing' && w.caseId && w.status !== 'cancelled') attendee.set(w.caseId + '|' + w.dueDate, w);
-  return (c: CaseRecord, day: string): { mine: boolean; who: string } => {
+  return (c: CaseRecord, day: string): { mine: boolean; who: string; whoId?: string } => {
     const w = attendee.get(c.id + '|' + day);
-    if (w) return { mine: all || w.assigneeId === (person as Exclude<Person, 'all'>).id, who: who(w.assigneeId) };
+    if (w) return { mine: all || w.assigneeId === (person as Exclude<Person, 'all'>).id, who: who(w.assigneeId), whoId: w.assigneeId };
     const named = members.find(m => namesPerson(String(c.lawyer || ''), m));
-    if (person === 'all') return { mine: true, who: named ? memberLabel(named) : String(c.lawyer || '') };
-    return { mine: namesPerson(String(c.lawyer || ''), person) || (ownCasesOnly && person.id === viewerId && !named), who: memberLabel(person) };
+    if (person === 'all') return { mine: true, who: named ? memberLabel(named) : String(c.lawyer || ''), whoId: named?.id };
+    return { mine: namesPerson(String(c.lawyer || ''), person) || (ownCasesOnly && person.id === viewerId && !named), who: memberLabel(person), whoId: person.id };
   };
 }
 
@@ -142,24 +142,24 @@ export function missionsFor({ records, work, members, rules, date, today, person
     const k = factsOf(c, rules, date, facts), next = k.next, last = k.last;
     if (next && next >= from && next <= date) {
       const o = caseOwner(c, next);
-      if (o.mine) out.push({ key: 'h:' + c.id + ':' + next, kind: 'hearing', date: next, time: String(last?.nextTime || attendee.get(c.id + '|' + next)?.dueTime || ''), title: ref(c), sub: parties(c), place: String(last?.court || c.court || ''), state: next < today ? 'late' : 'open', result: '', c, who: o.who });
+      if (o.mine) out.push({ key: 'h:' + c.id + ':' + next, kind: 'hearing', date: next, time: String(last?.nextTime || attendee.get(c.id + '|' + next)?.dueTime || ''), title: ref(c), sub: parties(c), place: String(last?.court || c.court || ''), state: next < today ? 'late' : 'open', result: '', c, who: o.who, whoId: o.whoId });
     }
     const posted = k.posted;
     if (posted) {
       const o = caseOwner(c, date);
       const decision = String(posted.text || posted.decision || ''), next = posted.followup ? 'الجلسة القادمة ' + formatDate(posted.followup) : '';
-      if (o.mine) out.push({ key: 'h:' + c.id + ':' + date, kind: 'hearing', date, time: '', title: ref(c), sub: parties(c), place: String(posted.court || c.court || ''), state: 'done', result: [decision, next].filter(Boolean).join(' · '), decision, next, c, who: o.who });
+      if (o.mine) out.push({ key: 'h:' + c.id + ':' + date, kind: 'hearing', date, time: '', title: ref(c), sub: parties(c), place: String(posted.court || c.court || ''), state: 'done', result: [decision, next].filter(Boolean).join(' · '), decision, next, c, who: o.who, whoId: o.whoId });
     }
     // Follow-ups set on a procedure other than a sitting (a sitting's own next date is its posting).
     for (const p of k.followups) {
       const o = caseOwner(c, date);
-      if (o.mine) out.push({ key: 'f:' + c.id + ':' + p.id, kind: 'followup', date, time: '', title: ref(c), sub: p.text || parties(c), place: '', state: 'open', result: '', c, who: o.who });
+      if (o.mine) out.push({ key: 'f:' + c.id + ':' + p.id, kind: 'followup', date, time: '', title: ref(c), sub: p.text || parties(c), place: '', state: 'open', result: '', c, who: o.who, whoId: o.whoId });
     }
     // Appeal deadlines: due within the warning days, or passed in the last week (still worth a look).
     const s = k.state;
     if ((s.alert === 'خلال خمسة أيام' || (s.alert === 'انتهت المهلة' && (s.remaining ?? -99) >= -7)) && s.due) {
       const o = caseOwner(c, date);
-      if (o.mine) out.push({ key: 'd:' + c.id, kind: 'deadline', date: String(s.due), time: '', title: ref(c), sub: parties(c), place: s.alert === 'انتهت المهلة' ? 'انتهت المهلة' : `يبقى ${s.remaining} يوم`, state: s.alert === 'انتهت المهلة' ? 'late' : 'open', result: '', c, who: o.who });
+      if (o.mine) out.push({ key: 'd:' + c.id, kind: 'deadline', date: String(s.due), time: '', title: ref(c), sub: parties(c), place: s.alert === 'انتهت المهلة' ? 'انتهت المهلة' : `يبقى ${s.remaining} يوم`, state: s.alert === 'انتهت المهلة' ? 'late' : 'open', result: '', c, who: o.who, whoId: o.whoId });
     }
   }
   const caseOf = new Map(records.map(c => [c.id, c]));
@@ -170,7 +170,7 @@ export function missionsFor({ records, work, members, rules, date, today, person
     const done = w.status === 'done', day = w.dueDate;
     if (done ? day !== date : !(day === date || (isToday && day >= from && day < date))) continue;
     const c = caseOf.get(w.caseId);
-    out.push({ key: 'w:' + w.id, kind: 'task', date: day, time: w.dueTime, title: w.title, sub: c ? ref(c) + ' · ' + parties(c) : w.notes, place: w.location, state: done ? 'done' : day < date ? 'late' : 'open', result: w.completionNote, c, work: w, who: who(w.assigneeId) });
+    out.push({ key: 'w:' + w.id, kind: 'task', date: day, time: w.dueTime, title: w.title, sub: c ? ref(c) + ' · ' + parties(c) : w.notes, place: w.location, state: done ? 'done' : day < date ? 'late' : 'open', result: w.completionNote, c, work: w, who: who(w.assigneeId), whoId: w.assigneeId });
   }
   const rank = { late: 0, open: 1, done: 2 };
   return out.sort((a, b) => rank[a.state] - rank[b.state] || (a.time || '99').localeCompare(b.time || '99') || a.place.localeCompare(b.place) || a.title.localeCompare(b.title));
@@ -212,6 +212,10 @@ export type WaitingReport = { userId: string; username: string; displayName: str
 export const toBeWritten = (l: ReportLine, part: ReportPart) => (part === 'hearings' || part === 'admin') && !!l.caseId && !l.logged && !l.key;
 /** A line whose sitting was entered straight into the case and waits there (`cases`): it is confirmed with the report. */
 export const carriesHeld = (l: ReportLine, cases?: string[]) => !!cases?.some(id => l.caseId === id || !!l.key?.startsWith('h:' + id + ':'));
+/** Where a report's line stands with its case, for whoever reads the report: nothing for a line that goes to no case. */
+export const lineStand = (r: StoredReport, l: ReportLine, part: ReportPart): { text: string; written: boolean } | null => !r.confirm ? null
+  : part === 'hearings' && r.confirm === 'waiting' && carriesHeld(l, r.heldCases) ? { text: 'تُسجَّل بعد الاعتماد', written: false } : l.logged ? { text: 'في القضية', written: true }
+  : toBeWritten(l, part) ? { text: r.confirm === 'confirmed' ? 'لم تُسجّل في القضية' : 'تُسجَّل بعد الاعتماد', written: false } : null;
 /** Who has sent, who has a draft and who has written nothing, for the team view. */
 export function teamStatus(expected: { userId: string; username: string; displayName: string }[], reports: StoredReport[], date: string) {
   const on = reports.filter(r => r.date === date), byUser = new Map(on.map(r => [r.userId, r]));
@@ -288,11 +292,11 @@ export function datesAhead({ records, work, members, rules, today, person, ownCa
     const s = caseState(c, rules, today), due = String(s.due || '');
     if (due && due >= from && due <= to && s.alert !== 'تم اتخاذ الإجراء' && s.alert !== 'ملف منتهي' && s.alert !== 'نهائي') {
       const o = owner(c, today);
-      if (o.mine) out.push({ key: 'd:' + c.id, kind: 'deadline', date: due, time: '', title: ref(c), sub: parties(c), place: due < today ? 'انتهت المهلة' : `يبقى ${s.remaining} يوم`, state: due < today ? 'late' : 'open', result: '', c, who: o.who });
+      if (o.mine) out.push({ key: 'd:' + c.id, kind: 'deadline', date: due, time: '', title: ref(c), sub: parties(c), place: due < today ? 'انتهت المهلة' : `يبقى ${s.remaining} يوم`, state: due < today ? 'late' : 'open', result: '', c, who: o.who, whoId: o.whoId });
     }
     for (const p of c.procedures || []) if (!isSessionEntry(p) && p.kind !== 'قيد الدعوى' && p.followup && p.followup >= from && p.followup <= to) {
       const o = owner(c, p.followup);
-      if (o.mine) out.push({ key: 'f:' + c.id + ':' + p.id, kind: 'followup', date: p.followup, time: '', title: ref(c), sub: p.text || parties(c), place: '', state: p.followup < today ? 'late' : 'open', result: '', c, who: o.who });
+      if (o.mine) out.push({ key: 'f:' + c.id + ':' + p.id, kind: 'followup', date: p.followup, time: '', title: ref(c), sub: p.text || parties(c), place: '', state: p.followup < today ? 'late' : 'open', result: '', c, who: o.who, whoId: o.whoId });
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));

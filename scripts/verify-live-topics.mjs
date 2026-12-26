@@ -8,4 +8,6 @@ for (const write of ['save_record', 'archive_record', 'link_case', 'generate', '
 for (const read of ['records_page', 'case_files', 'history', 'check_export', 'outputs']) assert.equal(dept(read), null, read);
 assert.equal(dept('save_record', 'archive'), 'paper', 'The archive keeps its own news');
 assert.equal(liveTopicOf('mawatheeq_local_request', 'save_case', {}), 'cases');
+// A report or a sitting confirmed is written into its cases then: the cases on screen follow (26 December 2026).
+for (const [action, topic] of [['confirm', 'cases'], ['confirm_sitting', 'cases'], ['return', null], ['return_sitting', null], ['list', null], ['save', null]]) assert.equal(liveTopicOf('mawatheeq_daily_request', action, {}), topic, action);
 console.log('Live news: collection files changed are told to the files list and the print page; reads are not.');

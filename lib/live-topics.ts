@@ -18,6 +18,8 @@ export function liveTopicOf(endpoint: string, action: string, data: Record<strin
   if (endpoint === 'mawatheeq_case_delete_request') return ['delete', 'restore'].includes(action) ? 'cases' : null;
   // An announcement written, changed or removed shows on everyone's strip at once.
   if (endpoint === 'mawatheeq_announcement_request') return ['save', 'remove'].includes(action) ? 'announcements' : null;
+  // A confirmed report or sitting is written into its cases then: every copy, this one too, reads them again.
+  if (endpoint === 'mawatheeq_daily_request') return ['confirm', 'confirm_sitting'].includes(action) ? 'cases' : null;
   if (endpoint === 'mawatheeq_ticket_request') return ['create', 'note', 'status'].includes(action) ? 'tickets' : null;
   if (endpoint === 'mawatheeq_department_request' && data.workspace === 'archive')
     return ['records_page', 'people', 'cases_page', 'check_export', 'history', 'desk_mine', 'desk_case', 'desk_journeys', 'log_clears'].includes(action) ? null : 'paper';
