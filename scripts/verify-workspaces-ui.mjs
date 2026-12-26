@@ -1,6 +1,7 @@
 // Synthetic end-to-end test. Run the Pages dev server on 127.0.0.1:4175 first.
 // Uses an isolated in-memory database and browser; never contacts the real backend.
 import {supportFilterSelects} from './filter-select-helper.mjs';
+import {classicLook} from './classic-look.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -27,7 +28,7 @@ const rpc=async(name,args)=>(await db.query(`select public.${name}(${args.map((_
 const login=await rpc('mawatheeq_local_login',['ui_owner','Synthetic-password-123']);
 for(let i=0;i<25;i++)await rpc('mawatheeq_local_request',[login.token,'save_case',JSON.stringify({case:{id:'ui-case-'+i,code:'TEST-'+i,...(i===3?{code2:'1015',code2Letter:'و'}:{}),autoNumber:String(1000+i),client:'شركة اختبار الواجهة',clientGroup:'شركة اختبار الواجهة',opponent:'خصم تجريبي '+i,date:'2026-09-01',type:i===0?'':'حكم أول درجة',outcome:'لصالحنا',ruling:'حكم تجريبي لا يمثل بيانات حقيقية',notificationDate:'2026-09-10',appealConfirmation:'لا يوجد',procedures:[],revision:0}})]);
 // A UTF-8 locale, as on the office's computers: Chromium on Linux names Arabic downloads «download» without one.
-const browser=await chromium.launch({headless:true,args:['--no-sandbox'],env:{...process.env,LANG:'C.UTF-8',LC_ALL:'C.UTF-8'},...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
+const browser=classicLook(await chromium.launch({headless:true,args:['--no-sandbox'],env:{...process.env,LANG:'C.UTF-8',LC_ALL:'C.UTF-8'},...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})}));
 const context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});
 const page=await context.newPage();const errors=[];const calls=[];
 supportFilterSelects(page.locator('body'));

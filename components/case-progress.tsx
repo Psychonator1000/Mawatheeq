@@ -3,10 +3,10 @@ import {type CaseRecord,type Rules,caseState,formatDate,elapsedDaysLabel} from '
 import {LEVELS,LEVEL_TYPE,LEVEL_LABEL,LEVEL_TITLE,currentLevel,remandedFrom,stagesOf,type CaseStage} from '@/lib/case-stages';
 import {Badge} from './shared';
 
-type Step={label:string;value:string;note?:string;state:'done'|'current'|'next'|'todo'|'late';stage?:CaseStage};
+export type Step={label:string;value:string;note?:string;state:'done'|'current'|'next'|'todo'|'late';stage?:CaseStage};
 const LEVEL_TYPES=[...Object.values(LEVEL_TYPE),'حكم ابتدائي'];
-/** Where the case stands at a glance: first instance → appeal → cassation, the appeal deadline, and the latest procedure. Closed levels open their record. */
-export default function CaseProgress({c,rules,asOf,onStage}:{c:CaseRecord;rules:Rules;asOf:string;onStage?:(id:string)=>void}){
+/** The case's steps through the courts and its appeal deadline in words, for the bar below and the new page's header. */
+export function progressOf(c:CaseRecord,rules:Rules,asOf:string){
  const st=caseState(c,rules,asOf),stages=stagesOf(c);
  // Objections and records needing review sit outside the three levels until the case has been moved through them.
  const other=!c.stage&&!stages.length&&!LEVEL_TYPES.includes(c.type);
@@ -18,6 +18,11 @@ export default function CaseProgress({c,rules,asOf,onStage}:{c:CaseRecord;rules:
   :i===level?{label:LEVEL_LABEL[l]+(back?' (مُعادة)':''),value:c.date?formatDate(c.date):st.awaiting?'بانتظار الحكم':'تاريخ الحكم غير مسجل',note:back&&!c.date?'أُعيدت من '+LEVEL_TITLE[back.level]:st.awaiting?undefined:deadline,state:late?'late':final?'done':'current'}
   :i===level+1&&appealed?{label:LEVEL_LABEL[l],value:'تم الطعن — انقل الملف',state:'next'}
   :{label:LEVEL_LABEL[l],value:'—',state:'todo'}});
+ return {st,other,deadline,appealed,steps};
+}
+/** Where the case stands at a glance: first instance → appeal → cassation, the appeal deadline, and the latest procedure. Closed levels open their record. */
+export default function CaseProgress({c,rules,asOf,onStage}:{c:CaseRecord;rules:Rules;asOf:string;onStage?:(id:string)=>void}){
+ const {st,other,deadline,appealed,steps}=progressOf(c,rules,asOf);
  // How much of the appeal window has gone (0–100), while it is running.
  const window=!other&&st.days&&st.remaining!==null&&!appealed?Math.min(100,Math.max(0,Math.round((st.days-st.remaining)/st.days*100))):null;
  const latest=[...(c.procedures||[])].filter(p=>p.text).sort((a,b)=>(b.date||'').localeCompare(a.date||''))[0];

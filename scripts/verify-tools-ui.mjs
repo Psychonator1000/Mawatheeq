@@ -1,6 +1,8 @@
 // Synthetic end-to-end test for notifications, quick search, personal work, calendar and printing.
 // Run the Pages dev server on 127.0.0.1:4175 first. Uses an isolated in-memory database; never contacts the real backend.
 import {supportFilterSelects} from './filter-select-helper.mjs';
+import {classicLook} from './classic-look.mjs';
+// Pages opened before stay in the document, hidden, so going back is instant: «:visible» counts only the rows on screen.
 import {handle as passkeyHandle} from '../supabase/functions/passkey/core.ts';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -49,7 +51,7 @@ await rpc('mawatheeq_comment_request',[clerkSession.token,'post',JSON.stringify(
 const leaveYear=today.slice(0,4),leaveStart=leaveYear+'-02-10',leaveEnd=leaveYear+'-02-12';
 await dept('hr',{id:'77777777-7777-4777-8777-777777777772',workspace:'hr',kind:'leave',subjectId:'77777777-7777-4777-8777-777777777771',payload:{type:'سنوية',fromDate:leaveStart,toDate:leaveEnd,status:'approved',notes:'',decisionNote:'معتمدة'}});
 
-const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
+const browser=classicLook(await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})}));
 const context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce',timezoneId:'Asia/Kuwait'});
 // The test machine has few cores; pin full effects so automatic light mode does not hide what is being tested.
 await context.addInitScript(()=>{try{const k='mawatheeq.appearance.v1',a=JSON.parse(localStorage.getItem(k)||'{}');if(!a.performance){a.performance='full';localStorage.setItem(k,JSON.stringify(a))}}catch{/* test setup */}});
@@ -513,7 +515,9 @@ await page.keyboard.press('Escape');await lv.waitFor({state:'hidden'});
  const tool2=after.find(c=>c.id==='tools-case-2').payload;assert.ok(tool2.procedures.some(p=>p.date===before&&p.decision==='حجز للحكم'&&p.followup===soon),'The held session is in the case\'s session log');
  await page.locator('.work-lines').getByText('النطق بالحكم · أول درجة · 7002').first().waitFor();
  // The same roll again adds nothing.
- await page.evaluate(()=>{location.hash='cases'});await page.getByLabel('ملف رول الجلسات').setInputFiles(artifacts+'/roll.xls');await dlg.getByText(/موجود من قبل ولن يتكرر/).waitFor();
+ await page.evaluate(()=>{location.hash='cases'});await page.getByRole('button',{name:'استيراد وتصدير',exact:true}).click();
+ {const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.getByRole('button',{name:'استيراد الجلسات من Excel'}).click()]);await chooser.setFiles(artifacts+'/roll.xls')}
+ await dlg.getByText(/موجود من قبل ولن يتكرر/).waitFor();
  assert.equal(await dlg.getByRole('button',{name:'تطبيق الاستيراد'}).isDisabled(),true,'Nothing new to apply');await page.keyboard.press('Escape');}
 // The lawyer is picked from the office's lawyers, or typed when new; the case list offers it afterwards.
 await page.keyboard.press('Control+k');await page.getByRole('dialog',{name:'بحث سريع'}).getByRole('group',{name:'فُتحت مؤخراً'}).getByText(/TOOL-0/).click();
@@ -635,7 +639,7 @@ await motion.locator('.nav-button',{hasText:'سجل الأحكام'}).first().cl
 await motion.evaluate(()=>{scrollTo(0,0);window.__flips=new Set();document.addEventListener('animationstart',e=>{if(e.animationName.startsWith('row-rise'))window.__flips.add(e.target.parentElement)})});await motion.waitForTimeout(600);
 {const b=await motion.locator('.list-desk-panel .table-wrap').boundingBox();await motion.mouse.move(b.x+b.width/2,b.y+Math.min(60,b.height/2))}for(let i=0;i<8;i++){await motion.mouse.wheel(0,120);await motion.waitForTimeout(90)}
 await motion.waitForTimeout(250);assert.ok(await motion.evaluate(()=>window.__flips.size)>0,'Rows entering while scrolling rise in');
-await motion.waitForTimeout(2200);assert.equal(await motion.locator('tr.row-reveal').count(),0,'The reveal class is removed after the animation');
+await motion.waitForTimeout(2200);assert.equal(await motion.locator('tr.row-reveal:visible').count(),0,'The reveal class is removed after the animation');
 await motion.evaluate(()=>document.getElementById('short-list')?.remove());
 await motion.setViewportSize({width:1280,height:900});
 await motion.mouse.wheel(0,600);await motion.waitForTimeout(1500);
@@ -898,7 +902,7 @@ await lively.close();
   await box.getByLabel('سؤالك').fill('where is the judgments register');await page.keyboard.press('Enter');
   {let r=null;for(let i=0;i<40&&!r;i++){r=(await as('next')).request;if(!r)await page.waitForTimeout(250)}await as('answer',{id:r.id,answer:{text:'It is in the cases workspace.',open:{page:'cases',filters:{}}}})}
   await box.getByText('It is in the cases workspace.').waitFor();await box.locator('.asst-open').filter({hasText:'Open سجل الأحكام'}).first().click();
-  await box.waitFor({state:'detached'});await page.locator('.register-row,.cases-table,.case-register,table').first().waitFor();assert.match(await page.evaluate(()=>location.hash),/^#cases/);await page.screenshot({path:artifacts+'/assistant-open-page.png'});
+  await box.waitFor({state:'detached'});await page.locator('table:visible').first().waitFor();assert.match(await page.evaluate(()=>location.hash),/^#cases/);await page.screenshot({path:artifacts+'/assistant-open-page.png'});
   await page.getByRole('button',{name:'المساعد',exact:true}).click();await box.waitFor()}
  await box.getByRole('button',{name:'إغلاق'}).click();}
 // Signing out deletes the stored account and every stored copy of its records from this browser.

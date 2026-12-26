@@ -2,6 +2,7 @@
 // sideways overflow, elements sticking out of the screen, controls without a name or label, clipped button text,
 // duplicate ids and runtime errors. Screenshots go to OFFICE_TEST_ARTIFACTS/audit. Run the Pages dev server on 127.0.0.1:4175.
 import {supportFilterSelects} from './filter-select-helper.mjs';
+import {classicLook} from './classic-look.mjs';
 import fs from 'node:fs';
 import {createRequire} from 'node:module';
 import {PGlite} from '@electric-sql/pglite';
@@ -26,6 +27,7 @@ for(let i=0;i<30;i++)await rpc('mawatheeq_local_request',[login.token,'save_case
 for(let i=0;i<8;i++)await rpc('mawatheeq_office_request',[login.token,'save_work',JSON.stringify({item:{id:crypto.randomUUID(),revision:0,caseId:i%2?'ui-case-'+i:'',title:'عمل تجريبي بعنوان طويل نسبياً رقم '+i,kind:i%3?'task':'hearing',dueDate:new Date(Date.now()+(i-3)*86400000).toISOString().slice(0,10),dueTime:'09:'+String(10+i),assigneeId:login.user.id,priority:i%4?'normal':'urgent',status:'open',location:'محكمة تجريبية',notes:'',completionNote:''}})]).catch(()=>{});
 
 const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
+const classic=process.env.AUDIT_LOOK==='classic';if(classic)classicLook(browser);
 const context=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
 await context.route('**/app-config.json',route=>route.fulfill({json:{supabaseUrl:'https://office-fixture.supabase.co',supabasePublishableKey:'sb_publishable_synthetic'}}));
 await context.route('https://office-fixture.supabase.co/**',async route=>{
@@ -48,10 +50,10 @@ async function audit(name){
    const vis=e=>{const s=getComputedStyle(e),b=e.getBoundingClientRect();return s.display!=='none'&&s.visibility!=='hidden'&&b.width>0&&b.height>0};
    const path=e=>{const p=[];for(let x=e;x&&x!==document.body&&p.length<4;x=x.parentElement)p.unshift(x.tagName.toLowerCase()+(x.classList.length?'.'+[...x.classList].slice(0,2).join('.'):''));return p.join('>')};
    const clipped=e=>{for(let x=e.parentElement;x&&x!==document.body;x=x.parentElement){const o=getComputedStyle(x).overflowX;if(o!=='visible')return true}return false};
-   const name=e=>(e.getAttribute('aria-label')||e.getAttribute('title')||e.innerText||e.getAttribute('aria-labelledby')&&document.getElementById(e.getAttribute('aria-labelledby'))?.innerText||e.querySelector('img[alt]')?.alt||'').trim();
+   const name=e=>(e.getAttribute('aria-label')||e.getAttribute('title')||e.innerText||e.getAttribute('aria-labelledby')&&document.getElementById(e.getAttribute('aria-labelledby'))?.innerText||e.querySelector('img[alt]')?.alt||e.closest('label')?.innerText||'').trim();
    const all=[...document.querySelectorAll('body *')].filter(vis);
    const sticking=all.filter(e=>{const b=e.getBoundingClientRect();return (b.right>innerWidth+2||b.left<-2)&&!clipped(e)&&!e.closest('[data-sonner-toaster],[role=dialog] [data-radix-scroll-area-viewport]')}).slice(0,6).map(e=>path(e)+' «'+(e.innerText||'').slice(0,30).replace(/\s+/g,' ')+'» '+Math.round(e.getBoundingClientRect().left)+'→'+Math.round(e.getBoundingClientRect().right));
-   const unnamed=all.filter(e=>e.matches('button,[role=button],a[href]')&&!name(e)).slice(0,6).map(path);
+   const unnamed=all.filter(e=>e.matches('button,[role=button],a[href]')&&!e.closest('details:not([open])>:not(summary)')&&!name(e)).slice(0,6).map(path);
    const unlabeled=all.filter(e=>e.matches('input:not([type=hidden]):not([type=file]),select,textarea')&&!(e.getAttribute('aria-label')||e.getAttribute('aria-labelledby')||e.closest('label')||(e.id&&document.querySelector(`label[for="${CSS.escape(e.id)}"]`))||e.getAttribute('title'))).slice(0,6).map(e=>path(e)+' '+(e.getAttribute('placeholder')||e.type));
    // Clipped text: what the element holds (its text and icons) is wider than its box. Measured on the content itself, so a
    // decorative layer kept off to the side (the primary buttons' shine, waiting for the pointer) does not count.
@@ -93,7 +95,15 @@ try{
  const options=await page.locator('.workspace-option h2').allInnerTexts();
  for(const ws of options){
   await click('فتح '+ws);await settle();await settle();
-  if(ws==='القضايا'){
+  // The red bar of the look of 26 December 2026: each of its sections, and the pages kept inside them.
+  if(!classic&&(ws==='القضايا'||ws==='الملفات')){
+   const secs=page.locator('.dk-secs .dk-sec');for(let i=0;i<await secs.count();i++){const sec=secs.nth(i);const name=(await sec.locator('.dk-nm').innerText()).trim();await sec.locator('.dk-go').click();await settle();await audit(ws+' › '+name);
+    if(await page.locator('.mailroom').count()){await page.getByRole('button',{name:'إغلاق البريد',exact:true}).click();await settle()}
+    if(await sec.locator('.dk-arr[aria-expanded=false]').count()){await page.locator('.dk-bar').hover();await sec.locator('.dk-arr').click()}
+    const subs=sec.locator('.dk-subs button');for(let k=0;k<await subs.count();k++){const t=(await subs.nth(k).getAttribute('aria-label')||await subs.nth(k).innerText()).trim();await subs.nth(k).click();await settle();await audit(ws+' › '+name+' › '+t);
+     if(await page.locator('.mailroom').count()){await page.getByRole('button',{name:'إغلاق البريد',exact:true}).click();await settle()}}}
+   if(ws==='القضايا'){await page.evaluate(()=>{location.hash='cases'});await page.mouse.move(400,880);await page.locator('.dk-table').getByRole('button',{name:/^فتح القضية/}).first().click();await settle();await audit('القضايا › قضية مفتوحة')}
+  }else if(ws==='القضايا'){
    const navs=await page.locator('[data-sidebar=sidebar] .nav-button').allInnerTexts();
    for(const n of navs.map(x=>x.replace(/\s*\d+$/,'').trim()).filter(Boolean)){await page.locator('[data-sidebar=sidebar] .nav-button').filter({hasText:n}).first().click().catch(()=>{});await settle();await audit('القضايا › '+n);
     // The mail opens over the page and covers the list of pages: it is closed before the next one.

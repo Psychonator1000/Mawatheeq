@@ -27,7 +27,7 @@ export function SessionTable({sessions,onEdit,onDelete,editingId}:{sessions:Proc
  * Record what happened at a session. The session is saved in the case at once; an adjournment or reserved
  * judgment also schedules the next session in «المهام والجلسات», and the hearing held that day is closed with the decision.
  */
-export default function CaseSessions({courts,c,canEdit,canSchedule,canManage=false,busy,username,assigneeId,work,onRecord,onUpdate,onDone,onJudgment,onCourt,onFirst}:{/** The case's first sitting was entered: its papers are made. */onFirst?:(date:string,p:Procedure)=>Promise<void>;onCourt?:(court:string)=>void;courts?:string[];onDone:()=>void;c:CaseRecord;canEdit:boolean;canSchedule:boolean;canManage?:boolean;busy:boolean;username:string;assigneeId:string;work:WorkItem[];onRecord:(p:Procedure)=>Promise<boolean>;onUpdate?:(id:string,p:Procedure|null)=>Promise<boolean>;onJudgment:(date:string)=>void}){
+export default function CaseSessions({form,courts,c,canEdit,canSchedule,canManage=false,busy,username,assigneeId,work,onRecord,onUpdate,onDone,onJudgment,onCourt,onFirst}:{/** The entry form shown only when asked for, over the list (the new page). */form?:{open:boolean;set:(open:boolean)=>void};/** The case's first sitting was entered: its papers are made. */onFirst?:(date:string,p:Procedure)=>Promise<void>;onCourt?:(court:string)=>void;courts?:string[];onDone:()=>void;c:CaseRecord;canEdit:boolean;canSchedule:boolean;canManage?:boolean;busy:boolean;username:string;assigneeId:string;work:WorkItem[];onRecord:(p:Procedure)=>Promise<boolean>;onUpdate?:(id:string,p:Procedure|null)=>Promise<boolean>;onJudgment:(date:string)=>void}){
  const level=LEVEL_TITLE[currentLevel(c)],sessions=(c.procedures||[]).filter(isSession);
  const last=[...sessions].sort((a,b)=>b.date.localeCompare(a.date))[0];
  const blank=():SessionInput=>({date:last?.followup&&last.followup<=todayISO()?last.followup:todayISO(),venue:(last?nextVenue({date:'',venue:(last.venue as Venue)||'المحكمة',court:'',decision:last.decision||'',details:'',nextDate:'',nextTime:'',recordedBy:''}):'المحكمة'),court:last?.court||String(c.court||''),expert:last?.expert||'',expertFloor:last?.expertFloor||'',expertOffice:last?.expertOffice||'',committee:!!last?.committee,expert2:last?.expert2||'',expert3:last?.expert3||'',decision:'',details:'',nextDate:'',nextTime:'',recordedBy:username});
@@ -78,6 +78,7 @@ export default function CaseSessions({courts,c,canEdit,canSchedule,canManage=fal
      catch(e){toast.error('سُجلت الجلسة، لكن تعذر إضافة الجلسة التالية: '+(e as Error).message)}
     }else toast.success('سُجلت الجلسة');
    }else toast.success('سُجلت الجلسة');
+   form?.set(false);
    const first=firstSittingDate(c.procedures||[],proc,todayISO());if(first)await onFirst?.(first,proc);
    onDone();
    if(d?.judgment)onJudgment(s.date);
@@ -86,7 +87,7 @@ export default function CaseSessions({courts,c,canEdit,canSchedule,canManage=fal
  }
  const options=(s.venue==='إدارة الخبراء'?EXPERT_DECISIONS:DECISIONS).map(x=>x.label);
  return <div className="case-sessions">
-  {canEdit&&<form className="session-form" onSubmit={e=>{e.preventDefault();void record()}}><h3 className="section-title">{editing?<><Pencil size={17}/> تعديل جلسة {formatDate(editing.date)} · {level}</>:<><Gavel size={17}/> تسجيل جلسة · {level}</>}</h3>
+  {canEdit&&<form className="session-form" hidden={!!form&&!form.open&&!editing} onSubmit={e=>{e.preventDefault();void record()}}><h3 className="section-title">{editing?<><Pencil size={17}/> تعديل جلسة {formatDate(editing.date)} · {level}</>:<><Gavel size={17}/> تسجيل جلسة · {level}</>}</h3>
    <fieldset disabled={busy||saving}><div className="form-grid">
     <DateField label="تاريخ الجلسة" value={s.date} onChange={v=>set('date',v)}/>
     <div className="field" role="radiogroup" aria-label="جهة الجلسة"><span>الجهة</span><div className="venue-choice">{VENUES.map(v=><label key={v} className="checkbox-line"><input type="radio" name="session-venue" checked={s.venue===v} onChange={()=>{set('venue',v);set('decision','')}}/>{v}</label>)}</div></div>
@@ -105,7 +106,7 @@ export default function CaseSessions({courts,c,canEdit,canSchedule,canManage=fal
    {s.nextDate&&s.nextDate<s.date&&<p className="notice">موعد الجلسة التالية قبل تاريخ هذه الجلسة.</p>}
    <Needs items={[!s.date&&'اختر «تاريخ الجلسة»',!s.decision&&'اختر «قرار الجلسة»',needsNext&&!s.nextDate&&`اختر «${d?.next==='judgment'?'موعد النطق بالحكم':'موعد الجلسة التالية'}»`]}/>
    <div className="form-actions"><button type="submit" className="btn primary" disabled={!ready||busy||saving}>{saving?'جارٍ الحفظ…':editing?'حفظ التعديل':'تسجيل الجلسة'}</button>
-    {editing&&<button type="button" className="btn" onClick={stopEdit}>إلغاء التعديل</button>}</div></fieldset></form>}
+    {editing&&<button type="button" className="btn" onClick={stopEdit}>إلغاء التعديل</button>}{form&&!editing&&<button type="button" className="btn" onClick={()=>form.set(false)}>إلغاء</button>}</div></fieldset></form>}
   <section className="session-list-box"><h3 className="section-title"><CalendarDays size={17}/> جلسات {level} ({sessions.length})</h3>
   <SessionTable sessions={sessions} editingId={editing?.id} onEdit={manage?startEdit:undefined} onDelete={manage?p=>{setCancelNext(true);setRemoving(p)}:undefined}/></section>
   <AlertDialog open={!!removing} onOpenChange={o=>{if(!o&&!saving)setRemoving(null)}}><AlertDialogContent dir="rtl"><AlertDialogHeader><AlertDialogTitle>حذف جلسة {removing&&formatDate(removing.date)}؟</AlertDialogTitle>

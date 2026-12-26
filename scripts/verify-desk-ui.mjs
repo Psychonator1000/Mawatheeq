@@ -1,0 +1,140 @@
+// The cases and files pages in the look of 26 December 2026 (one red bar, the list beside what is open): that it keeps one
+// shape while moving about, and that its own buttons do what they say. What both looks share is checked by the others. Run the Pages dev server on 127.0.0.1:4175 first.
+// Uses an isolated in-memory database and browser; never contacts the real backend.
+import {supportFilterSelects} from './filter-select-helper.mjs';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {createRequire} from 'node:module';
+import {PGlite} from '@electric-sql/pglite';
+import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto';
+const require=createRequire(import.meta.url);
+const {chromium}=require(require.resolve('playwright',{paths:[process.env.PLAYWRIGHT_MODULES_PATH||process.cwd()]}));
+const artifacts=(process.env.OFFICE_TEST_ARTIFACTS||'/tmp/mawatheeq-office-ui')+'/desk';fs.mkdirSync(artifacts,{recursive:true});
+const db=new PGlite({extensions:{pgcrypto}});
+await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
+create schema auth;create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+grant usage on schema auth to anon,authenticated,service_role;
+create schema storage;create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text references storage.buckets(id),name text);
+alter table storage.objects enable row level security;grant usage on schema storage to anon,authenticated,service_role;grant select,insert,update,delete on storage.objects to anon,authenticated;`);
+for(const file of fs.readdirSync('supabase/migrations').filter(f=>f.endsWith('.sql')).sort())await db.exec(fs.readFileSync('supabase/migrations/'+file,'utf8'));
+await db.query("insert into mawatheeq_private.accounts(username,password_hash,must_change_password) values ('ui_owner',extensions.crypt($1,extensions.gen_salt('bf',4)),false)",['Synthetic-password-123']);
+await db.query("insert into mawatheeq_private.accounts(username,password_hash,must_change_password) values ('ui_reporter',extensions.crypt($1,extensions.gen_salt('bf',4)),false)",['Synthetic-password-123']);
+await db.exec("insert into public.mawatheeq_members(user_id,role) select id,case when username='ui_owner' then 'owner' else 'editor' end from mawatheeq_private.accounts;set role anon");
+const rpc=async(name,args)=>(await db.query(`select public.${name}(${args.map((_,i)=>'$'+(i+1)).join(',')}) result`,args)).rows[0].result;
+const login=await rpc('mawatheeq_local_login',['ui_owner','Synthetic-password-123']);
+const day=n=>{const d=new Date(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kuwait'}).format(new Date())+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+const save=c=>rpc('mawatheeq_local_request',[login.token,'save_case',JSON.stringify({case:{autoNumber:'',client:'شركة اختبار',clientGroup:'شركة اختبار',opponent:'خصم تجريبي',type:'',outcome:'',ruling:'',appealConfirmation:'',revision:0,...c}})]);
+for(let i=1;i<=46;i++)await save({id:'d-'+i,code:'D-'+i,autoNumber:String(260000000+i),client:'موكل تجريبي '+i,clientGroup:'موكل تجريبي '+i,opponent:'خصم رقم '+i,type:i%2?'حكم أول درجة':'حكم استئناف',date:day(-i),outcome:i%3?'':'لصالحنا',procedures:i===1?[{id:'s1',kind:'جلسة',date:day(-9),court:'المحكمة الكلية',venue:'المحكمة',decision:'تأجيل للإعلان',text:'تأجيل للإعلان',followup:day(3)}]:[]});
+const caseOf=async id=>(await rpc('mawatheeq_local_request',[login.token,'cases_page',JSON.stringify({})])).map(r=>({...r.payload,id:r.id})).find(c=>c.id===id);
+const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
+const context=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});const errors=[];
+const wire=async context=>{await context.route('**/app-config.json',r=>r.fulfill({json:{supabaseUrl:'https://office-fixture.supabase.co',supabasePublishableKey:'sb_publishable_synthetic'}}));
+await context.route('https://office-fixture.supabase.co/**',async route=>{const req=route.request(),url=new URL(req.url());
+ if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'}});
+ const name=url.pathname.split('/').pop(),body=req.postDataJSON();if(!name.startsWith('mawatheeq_'))return route.fulfill({status:200,json:{synced:0,added:0,more:false,errors:[]}});
+ const args=name==='mawatheeq_local_login'?[body.p_username,body.p_password]:[body.p_key||body.p_token,body.p_action,JSON.stringify(body.p_data||{})];
+ try{await route.fulfill({json:await rpc(name,args)})}catch(e){await route.fulfill({status:400,json:{message:e.message,code:e.code||'P0001'}})}});};
+await wire(context);
+const makeRoots=async()=>{if(!navigator.storage)return;const root=await navigator.storage.getDirectory(),roots={};window.__mawatheeqFileRoots=roots;for(const k of ['inbox','daily','cases','orders'])roots[k]=await root.getDirectoryHandle(k,{create:true});return roots};
+const page=await context.newPage();await page.addInitScript(`(${makeRoots})()`);page.setDefaultTimeout(15000);page.on('pageerror',e=>errors.push(e.message));supportFilterSelects(page.locator('body'));
+const shot=n=>page.screenshot({path:artifacts+'/'+n+'.png'}),pane=page.locator('.dk-pane'),row=n=>page.getByRole('button',{name:'فتح القضية D-'+n,exact:true}),box=async l=>{const b=await l.boundingBox();return b&&[b.x,b.y,b.width].map(Math.round)};
+const heading=async(name,scope=page)=>scope.getByRole('heading',{level:1,name,exact:true}).waitFor();
+const fits=async what=>assert.deepEqual(await page.evaluate(()=>[document.documentElement.scrollWidth>innerWidth,document.documentElement.scrollHeight>innerHeight+1]),[false,false],what+' fits the window');
+const bar=page.locator('.dk-bar'),section=name=>bar.locator('.dk-secs .dk-go',{hasText:name}),away=()=>page.mouse.move(420,880);
+try{
+ await page.goto('http://127.0.0.1:4175/Mawatheeq/');await page.getByLabel('اسم المستخدم',{exact:true}).fill('ui_owner');await page.getByLabel('كلمة المرور',{exact:true}).fill('Synthetic-password-123');await page.getByRole('button',{name:'فتح مساحة العمل',exact:true}).click();
+ await page.getByRole('button',{name:'فتح القضايا',exact:true}).click();await section('القضايا').click();await away();await heading('القضايا');await page.locator('.dk-table tbody tr').first().waitFor();
+
+ // ── The bar: pointing at it only makes it wider; every icon stays where it is, and what is unfolded stays unfolded ──
+ const icons=()=>page.evaluate(()=>[...document.querySelectorAll('.dk-secs .dk-go>svg')].map(e=>Math.round(e.getBoundingClientRect().x)));
+ const still=await icons(),table=await box(page.locator('.dk-table'));assert.equal((await bar.boundingBox()).width,84);
+ await bar.hover();await page.waitForFunction(()=>document.querySelector('.dk-in').offsetWidth===248);assert.deepEqual(await icons(),still,'The icons do not move sideways when the bar widens');assert.deepEqual(await box(page.locator('.dk-table')),table,'The page beside it does not move');
+ const today=bar.locator('.dk-sec',{hasText:'اليوم'}).first(),fold=today.locator('.dk-arr');if(await fold.getAttribute('aria-expanded')==='true')await fold.click();
+ await fold.click();await today.getByRole('button',{name:'مهام اليوم والتقرير'}).waitFor();await shot('bar-wide');await away();await page.waitForFunction(()=>document.querySelector('.dk-in').offsetWidth===84);
+ assert.equal(await today.evaluate(e=>e.classList.contains('open')),true,'An unfolded section stays unfolded after the mouse leaves');await page.reload();await heading('القضايا');assert.equal(await today.evaluate(e=>e.classList.contains('open')),true,'and on the next visit');
+
+ // ── The table, its search, sections and filters ──
+ assert.equal(await page.locator('.dk-table tbody tr').count(),20);await page.locator('.dk-lh header b',{hasText:'46'}).waitFor();await fits('The table');await shot('table');
+ const search=page.getByLabel('بحث في الأحكام');await search.fill('D-17');await page.locator('.dk-lh header b',{hasText:/^1$/}).waitFor();await row(17).waitFor();await search.press('Escape');await page.locator('.dk-lh header b',{hasText:'46'}).waitFor();
+ await page.locator('.dk-lh').getByRole('button',{name:'تصفية',exact:true}).click();await page.locator('.dk-find .sheet').getByLabel('كل النتائج',{exact:true}).selectOption('لصالحنا');await page.keyboard.press('Escape');await page.locator('.dk-lh header b',{hasText:'15'}).waitFor();
+ await page.locator('.dk-lh').getByRole('button',{name:'تصفية',exact:true}).click();await page.locator('.dk-find .sheet').getByRole('button',{name:'مسح الكل'}).click();await page.keyboard.press('Escape');await page.locator('.dk-lh header b',{hasText:'46'}).waitFor();
+ await page.getByRole('button',{name:'الصفحة 2',exact:true}).click();await row(21).waitFor();await page.getByRole('button',{name:'الصفحة 1',exact:true}).click();await row(1).waitFor();
+ await page.getByLabel('تحديد القضية D-2',{exact:true}).check();await page.getByText('محدد 1').waitFor();await page.getByRole('button',{name:'إلغاء التحديد'}).click();
+
+ // ── A case beside the list: the head of the page and of the case stay put whatever tab is shown ──
+ const head=await box(page.locator('.dk-lh h1'));await row(1).click();await pane.waitFor();await heading('موكل تجريبي 1',pane);assert.deepEqual(await box(page.locator('.dk-lh h1')),head,'The page keeps its head where it was');
+ const frame=async()=>[await box(pane.locator('h1')),await box(pane.locator('.dk-tabs')),await box(page.locator('.dk-list'))],first=await frame();
+ for(const name of ['الجلسات','المستندات','الطعن والتنفيذ','الأعمال الإدارية','المالية','النقاش','السير الزمني']){await pane.getByRole('tab',{name:new RegExp('^'+name)}).click();await pane.getByRole('tabpanel').first().waitFor();assert.deepEqual(await frame(),first,'«'+name+'» keeps the shape of the case');}
+ await pane.locator('.dk-tabs').getByRole('button',{name:'المزيد',exact:true}).click();await pane.getByRole('button',{name:'درجات التقاضي'}).click();assert.deepEqual(await frame(),first,'and so does what is under «المزيد»');
+ await pane.locator('.dk-tabs').getByRole('button',{name:'تحضير الأوراق',exact:true}).click();await pane.getByRole('button',{name:'مذكرة',exact:true}).click();assert.deepEqual(await frame(),first,'and the papers');await fits('An open case');
+ await pane.getByRole('tab',{name:/^الجلسات/}).click();await shot('sittings');assert.equal(await pane.locator('.session-form').isVisible(),false,'The sitting form waits until asked for');
+ await pane.getByRole('button',{name:'تسجيل جلسة',exact:true}).first().click();await pane.locator('.session-form').waitFor();await pane.locator('.session-form').getByRole('button',{name:'إلغاء',exact:true}).click();await pane.locator('.session-form').waitFor({state:'hidden'});
+
+ // ── Changes: saved from the foot, and never lost by moving on ──
+ await pane.getByRole('tab',{name:'البيانات'}).click();const number=pane.getByLabel('رقم القضية / السنة',{exact:true});assert.equal(await page.locator('.dk-save').count(),0);
+ await number.fill('11/2026');await pane.getByRole('button',{name:'حفظ التغييرات'}).click();await page.locator('.dk-save').waitFor({state:'detached'});assert.equal(Object.values(await caseOf('d-1')).includes('11/2026'),true,'The change is on the server');await pane.waitFor();
+ await number.fill('99/2026');await page.locator('.dk-list li').nth(4).locator('button').click();const ask=page.getByRole('alertdialog');await ask.getByRole('button',{name:'متابعة التعديل'}).click();await heading('موكل تجريبي 1',pane);assert.equal(await number.inputValue(),'99/2026');
+ await pane.getByRole('button',{name:'تراجع'}).click();assert.equal(await number.inputValue(),'11/2026');
+ await number.fill('98/2026');await page.locator('.dk-list li').nth(4).locator('button').click();await ask.getByRole('button',{name:'المتابعة دون حفظ'}).click();await heading('موكل تجريبي 5',pane);assert.equal(Object.values(await caseOf('d-1')).includes('98/2026'),false);
+ await page.keyboard.press('Alt+ArrowLeft');await heading('موكل تجريبي 6',pane);assert.equal(await page.locator('.dk-list li.on').count(),1);
+ await pane.locator('.dk-acts').getByRole('button',{name:'التفاصيل',exact:true}).click();await pane.getByRole('complementary',{name:'تفاصيل القضية'}).waitFor();await pane.locator('.dk-acts').getByRole('button',{name:'التفاصيل',exact:true}).click();
+ await pane.locator('.dk-acts').getByRole('button',{name:'المزيد',exact:true}).click();await pane.getByRole('button',{name:'توسيع القضية'}).click();await page.locator('.dk-cases.wide').waitFor();await pane.getByRole('button',{name:'إظهار القائمة'}).click();
+ await page.keyboard.press('Escape');await pane.waitFor({state:'detached'});await page.locator('.dk-table').waitFor();
+ await page.getByRole('button',{name:'إضافة قضية',exact:true}).click();await heading('قضية جديدة',pane);await pane.getByRole('button',{name:'حفظ القضية'}).waitFor();await shot('new-case');await page.keyboard.press('Escape');await pane.waitFor({state:'detached'});
+ // Opened from another page, the case covers that page and goes back to it.
+ await page.evaluate(()=>{location.hash='verification'});await heading('التحقق من القضايا');await page.getByRole('button',{name:'فتح التحقق'}).first().click();await page.locator('.dk-over .dk-pane').waitFor();await shot('over-another-page');await pane.getByRole('button',{name:'رجوع',exact:true}).click();await heading('التحقق من القضايا');
+
+ // The mail is a page of its own over the whole window, the bar included.
+ await section('البريد').click();const mail=page.getByRole('region',{name:'صفحة البريد'});await mail.waitFor();await page.waitForTimeout(450);assert.equal(await page.evaluate(()=>!!document.elementFromPoint(innerWidth-20,300)?.closest('.mailroom')),true,'The bar does not lie over the mail');await shot('mail');await mail.getByRole('button',{name:'إغلاق البريد',exact:true}).click();await mail.waitFor({state:'detached'});
+ // ── The look before it is whole, one choice away ──
+ const look=async name=>{await page.getByRole('button',{name:/^حساب /}).click();await page.getByRole('button',{name:'المظهر والحركة',exact:true}).click();await page.getByRole('radio',{name:new RegExp('^'+name)}).first().click({force:true});await page.getByRole('radio',{name:new RegExp('^'+name),checked:true}).first().waitFor();await shot('look-choice');await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'detached'})};
+ await page.evaluate(()=>{location.hash='cases'});await heading('القضايا');await look('السابق');await page.locator('[data-sidebar=sidebar] .nav-button').first().waitFor();assert.equal(await page.locator('.dk').count(),0);await shot('look-before');
+ await page.locator('.nav-button',{hasText:'سجل الأحكام'}).first().click();await page.locator('.case-table tbody tr').first().waitFor();await look('الجديد');await page.locator('.dk-table tbody tr').first().waitFor();assert.equal(await page.locator('[data-sidebar=sidebar]').count(),0);
+
+ // ── A phone: the bar at the foot, the list or the case ──
+ await page.setViewportSize({width:390,height:844});await page.locator('.dk-list li').first().waitFor();await fits('The list on a phone');await shot('phone-list');await page.locator('.dk-list li').nth(1).locator('button').click();await heading('موكل تجريبي 2',pane);await fits('A case on a phone');await shot('phone-case');
+ assert.equal(await page.locator('.dk-list').isVisible(),false);await pane.getByRole('button',{name:'رجوع إلى القائمة'}).click();await page.locator('.dk-list li').first().waitFor();
+ await page.locator('.dk-strip').getByRole('button',{name:'القائمة'}).click();await bar.getByRole('button',{name:'سجل الجلسات'}).click();await heading('سجل الجلسات');await page.setViewportSize({width:1440,height:900});
+
+ // ── «الملفات» in the same shape ──
+ await page.evaluate(async src=>{const make=eval(src),root=await navigator.storage.getDirectory();for await(const [n] of root.entries())await root.removeEntry(n,{recursive:true});const roots=await make();
+  const put=async(dir,name)=>{const w=await (await dir.getFileHandle(name,{create:true})).createWritable();await w.write(new Blob(['%PDF-1.4 '+name],{type:'application/pdf'}));await w.close()};
+  await put(roots.inbox,'scan-1.pdf');await put(roots.inbox,'scan-2.pdf');for(const c of ['D-1','D-2']){const d=await roots.cases.getDirectoryHandle(c,{create:true});await put(d,'صحيفة '+c+'.pdf');await put(d,'بلا كود.pdf')}
+  const o=await roots.orders.getDirectoryHandle('شركة اختبار',{create:true});await put(o,'order-1.pdf');const d=await roots.daily.getDirectoryHandle('20-12-2026',{create:true});await put(d,'DOC001.pdf')},`(${makeRoots})`);
+ await page.getByRole('button',{name:/^حساب /}).click();await page.getByRole('button',{name:'تغيير مساحة العمل',exact:true}).click();await page.getByRole('button',{name:'فتح الملفات',exact:true}).click();await section('الوارد').click();await away();await heading('الوارد');
+ const files=page.locator('.dk-files'),lists=await box(page.locator('.dk-lh'));
+ for(const name of ['المسح اليومي','ملفات القضايا','أوامر الأداء','استكشاف','الوارد']){await section(name).click();await away();await heading(name);assert.deepEqual(await box(page.locator('.dk-lh')),lists,'«'+name+'» keeps the shape of the page')}
+ await page.getByRole('list',{name:'ملفات الوارد'}).getByRole('button',{name:/scan-2/}).click();await page.locator('iframe.file-preview').waitFor();await page.getByLabel('اسم المستند',{exact:true}).fill('حكم أول درجة');await page.getByLabel('كود القضية',{exact:true}).selectOption('D-3');await shot('files-inbox');
+ await page.getByRole('button',{name:'حفظ في ملف القضية'}).click();await page.getByText('حُفظ في ملف القضية D-3.').waitFor();await page.getByRole('list',{name:'ملفات الوارد'}).getByRole('button',{name:/scan-2/}).waitFor({state:'detached'});
+ await section('ملفات القضايا').click();await away();await page.getByLabel('بحث في ملفات القضايا').fill('حكم أول');await page.getByRole('button',{name:'مجلد D-3',exact:true}).click();await page.getByRole('list',{name:'ملفات D-3'}).getByText('حكم أول درجة D-3.pdf').waitFor();
+ await page.getByLabel('بحث في ملفات القضايا').fill('');await page.getByRole('button',{name:'مجلد D-1',exact:true}).click();const own=page.getByRole('list',{name:'ملفات D-1'});await own.getByText('الاسم لا ينتهي بالكود').waitFor();await page.getByRole('button',{name:'إصلاح الأسماء (1)'}).click();await own.getByText('بلا كود D-1.pdf').waitFor();
+ await own.getByRole('button',{name:/^صحيفة D-1/}).click();await page.locator('iframe.file-preview').waitFor();await fits('A case folder and its paper');await shot('files-case');
+ await page.locator('.dk-view').getByRole('button',{name:'إعادة تسمية'}).click();await page.getByLabel('الاسم الجديد لـ صحيفة D-1.pdf').fill('صحيفة الدعوى D-1');await page.getByRole('button',{name:'حفظ الاسم'}).click();await own.getByText('صحيفة الدعوى D-1.pdf').waitFor();await page.locator('.dk-view header',{hasText:'صحيفة الدعوى D-1.pdf'}).waitFor();
+ await files.getByRole('button',{name:'الملخص',exact:true}).click();await page.getByRole('group',{name:'ملخص ملفات القضايا'}).waitFor();
+ await section('المسح اليومي').click();await away();await page.getByRole('list',{name:'الأيام'}).getByRole('button',{name:/20\/12\/2026/}).click();await page.getByRole('list',{name:'ملفات 20/12/2026'}).getByRole('button',{name:/DOC001/}).click();
+ await page.getByLabel('ما هو المستند',{exact:true}).fill('حافظة مستندات');await page.getByLabel('الكود',{exact:true}).fill('D-2');await page.getByText('✓ ',{exact:false}).first().waitFor();await shot('files-day');await page.getByRole('button',{name:'حفظ والتالي'}).click();await page.getByRole('list',{name:'ملفات 20/12/2026'}).getByText(/مواثيق:.*حافظة مستندات.*D-2/).waitFor();
+ await section('أوامر الأداء').click();await away();await page.getByRole('button',{name:'ملفات شركة اختبار'}).click();await page.getByRole('list',{name:'ملفات شركة اختبار'}).getByRole('button',{name:/^order-1/}).click();await page.locator('iframe.file-preview').waitFor();await page.getByRole('button',{name:'الحافظة والصحيفة'}).click();await page.getByRole('region',{name:'طباعة شركة اختبار'}).getByText(/لا ملف تحصيل/).first().waitFor();await shot('files-orders');
+ await section('استكشاف').click();await away();await page.getByRole('list',{name:'المجلدات'}).getByRole('button',{name:/ملفات القضايا/}).click();await page.getByRole('list',{name:'مجلدات ملفات القضايا'}).getByRole('button',{name:'D-2',exact:true}).click();await page.getByRole('list',{name:'محتوى D-2'}).getByRole('button',{name:/^صحيفة D-2/}).waitFor();
+ await section('المجلدات').click();await away();await heading('المجلدات');await page.getByRole('button',{name:'السماح بالوصول من الفروع'}).waitFor();await fits('The folders\' places');
+ // From another branch: what the office computer holds, how it is reached told at the list's foot; then with that computer off.
+ await page.getByRole('button',{name:'السماح بالوصول من الفروع'}).click();await page.getByText(/^متصل: يمكن لزملاء الفروع/).waitFor({timeout:30000});
+ const elsewhere=async()=>{const far=await context.newPage();far.setDefaultTimeout(15000);far.on('pageerror',e=>errors.push('far: '+e.message));supportFilterSelects(far.locator('body'));await far.addInitScript(`delete window.showDirectoryPicker;delete Window.prototype.showDirectoryPicker;window.__mawatheeqFilesHelper='http://127.0.0.1:9';`);
+  await far.goto('http://127.0.0.1:4175/Mawatheeq/');await far.getByRole('button',{name:'فتح الملفات',exact:true}).click();return far};
+ {const far=await elsewhere();await far.locator('.dk-reach',{hasText:'متصل بـ جهاز مكتب الكويت'}).waitFor();assert.equal(await far.locator('.dk-secs .dk-go',{hasText:'المجلدات'}).count(),0,'The folders are set on the office computer only');
+  await far.locator('.dk-secs .dk-go',{hasText:'ملفات القضايا'}).click();await far.getByRole('button',{name:'مجلد D-1',exact:true}).click();await far.getByRole('list',{name:'ملفات D-1'}).getByRole('button',{name:/^صحيفة الدعوى D-1/}).click();await far.locator('iframe.file-preview').waitFor();
+  await far.locator('button.dk-reach').click();await far.getByRole('link',{name:'تنزيل برنامج الملفات'}).waitFor();await far.screenshot({path:artifacts+'/files-elsewhere.png'});await far.close();}
+ await page.getByRole('button',{name:'إيقاف الوصول'}).click();await page.getByText('أُوقف الوصول من الفروع.').first().waitFor();
+ // From a case's papers to the case itself.
+ await section('ملفات القضايا').click();await away();await page.getByRole('button',{name:'مجلد D-1',exact:true}).click();await page.getByRole('button',{name:'فتح القضية',exact:true}).click();await heading('موكل تجريبي 1',pane);
+ // ── Read only: everything is there to read, nothing to change ──
+ const readerId=(await rpc('mawatheeq_office_request',[login.token,'context','{}'])).members.find(m=>m.username==='ui_reporter').id;
+ await rpc('mawatheeq_office_request',[login.token,'set_member_access',JSON.stringify({id:readerId,revision:0,permissions:{sections:['cases','files'],caseScope:'all',caseIds:[],canEdit:false,canExport:false}})]);
+ {const own=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});await wire(own);const r=await own.newPage();r.setDefaultTimeout(15000);r.on('pageerror',e=>errors.push('reader: '+e.message));
+  await r.goto('http://127.0.0.1:4175/Mawatheeq/');await r.getByLabel('اسم المستخدم',{exact:true}).fill('ui_reporter');await r.getByLabel('كلمة المرور',{exact:true}).fill('Synthetic-password-123');await r.getByRole('button',{name:'فتح مساحة العمل',exact:true}).click();
+  await r.getByRole('button',{name:'فتح القضايا',exact:true}).click();await r.locator('.dk-table tbody tr').first().waitFor();assert.equal(await r.getByRole('button',{name:'إضافة قضية',exact:true}).count(),0);
+  await r.getByRole('button',{name:'فتح القضية D-1',exact:true}).click();await r.locator('.dk-pane').getByRole('tab',{name:/^الجلسات/}).click();await r.locator('.dk-pane').getByText('تأجيل للإعلان').first().waitFor();assert.equal(await r.getByRole('button',{name:'تسجيل جلسة',exact:true}).count(),0);await r.screenshot({path:artifacts+'/reader-case.png'});
+  await r.getByRole('button',{name:/^حساب /}).click();await r.getByRole('button',{name:'تغيير مساحة العمل',exact:true}).click();await r.getByRole('button',{name:'فتح الملفات',exact:true}).click();await r.getByText('حسابك للقراءة فقط في هذه المساحة.').waitFor();await r.screenshot({path:artifacts+'/reader-files.png'});await own.close();}
+ assert.deepEqual(errors,[]);console.log('The new look of the cases and files pages verified.');
+}catch(e){let n=0;for(const c of browser.contexts())for(const p of c.pages())await p.screenshot({path:artifacts+'/failure'+(n++||'')+'.png'}).catch(()=>{});console.error(errors.slice(0,5));throw e}finally{await browser.close();await db.close()}

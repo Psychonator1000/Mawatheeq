@@ -1,7 +1,7 @@
 'use client';
-import {useCallback,useEffect,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {useCallback,useEffect,useId,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {useKeptState} from '@/lib/kept-state';
-import {ChevronDown,Download,FolderInput,FolderOpen,FolderPlus,FolderTree,Inbox,CalendarDays,Scale,Building2,LoaderCircle,RefreshCw,ExternalLink,ShieldCheck,FileText,ArrowLeftRight,MonitorCog,Save,Globe,PencilLine,Wand2,Check,X,FolderDown,Printer,FolderSearch,ChevronLeft,ArrowDownWideNarrow} from 'lucide-react';
+import {ChevronDown,Download,FolderInput,FolderOpen,FolderPlus,FolderTree,Inbox,CalendarDays,Scale,Building2,LoaderCircle,RefreshCw,ExternalLink,ShieldCheck,FileText,ArrowLeftRight,MonitorCog,Save,Globe,PencilLine,Wand2,Check,X,FolderDown,Printer,FolderSearch,ChevronLeft,ArrowDownWideNarrow,ArrowUp,MoreHorizontal} from 'lucide-react';
 import {toast} from 'sonner';
 import {createPortal} from 'react-dom';
 import type {CaseSummary} from '@/lib/departments';
@@ -28,7 +28,11 @@ import {allowBrowserBridge,keptBridge,onBridgeState,startBrowserBridge,stopBrows
 import type {BridgeState} from '@/lib/file-bridge';
 import {DayBars,PulseStrip,PulseTile} from '../pulse';
 import {FilterBox} from '../filter-select';
-import PdfPages from '../pdf-pages';
+import PdfFrame from './pdf-frame';
+import {FilesDesk,FilesFrame,FileRows,FileView,FolderPane,ListRow,useFilesDesk} from '../desk/files';
+import Pop from '../desk/pop';
+import {usePhone} from '@/lib/use-look';
+import {requestOpen} from '@/lib/open-record';
 import {DateField,Empty,api,saveBlob} from '../shared';
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from '../ui/dialog';
 import {zipFileName} from '@/lib/zip-names';
@@ -37,7 +41,7 @@ import {hintKey,scanReading,useScanReading} from '@/lib/scan-reading';
 import {useOrderReading} from '@/lib/order-reading';
 import {addOrders,joinReading,leaveReading,shareStore,sharedFiles,useSharedReading,type SharedFile} from '@/lib/order-share';
 
-type Tab='inbox'|'daily'|'cases'|'orders'|'explore'|'setup';
+export type Tab='inbox'|'daily'|'cases'|'orders'|'explore'|'setup';
 /** How this browser reaches the folders: through «برنامج الملفات» (any browser), the browser's own folder access (Chrome or Edge), or not yet. */
 type Way={kind:'helper';status:HelperStatus}|{kind:'browser';roots:Roots;ok:Record<string,boolean>}|{kind:'remote';bridge:Bridge;bridges:Bridge[];offline?:boolean}|{kind:'none';bridges:Bridge[]};
 const size=(n:number)=>n>=1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
@@ -53,8 +57,12 @@ const placedFilesAr=(n:number)=>n===1?'رُتب ملف واحد':n===2?'رُتب
  * is placed by day into «المسح اليومي» by itself, and each document is copied into its case's folder as «الاسم الكود»
  * or into a company's payment orders. The originals always stay in «الوارد». Every list says what it holds.
  */
-export default function FileRoom({cases,access}:{cases:CaseSummary[];access:Permissions}){
- const [way,setWay]=useState<Way|null>(null),[tab,setTab]=useKeptState<Tab>('files-tab','inbox'),[tick,setTick]=useState(0),[fresh,setFresh]=useState(false),[held,setHeld]=useState(false);
+/** The sections, in the order they are used; «المجلدات» is the office computer's own and not shown from another branch. */
+const FILE_TABS:[Tab,string,typeof Inbox][]=[['inbox','الوارد',Inbox],['daily','المسح اليومي',CalendarDays],['cases','ملفات القضايا',Scale],['orders','أوامر الأداء',Building2],['explore','استكشاف',FolderSearch],['setup','المجلدات',FolderTree]];
+/** `desk`: in the new look the sections stand on the red bar (department-shell.tsx), which holds the one shown. */
+export default function FileRoom({cases,access,desk}:{cases:CaseSummary[];access:Permissions;desk?:{tab:Tab;setTab:(t:Tab)=>void;/** Whether the folders are reached from another branch. */setRemote:(on:boolean)=>void}}){
+ const own=useKeptState<Tab>('files-tab','inbox'),[tab,setTab]=desk?[desk.tab,desk.setTab]:own;
+ const [way,setWay]=useState<Way|null>(null),[tick,setTick]=useState(0),[fresh,setFresh]=useState(false),[held,setHeld]=useState(false);
  const reload=useCallback(()=>setTick(t=>t+1),[]);
  // A newer listing from the office computer than the one shown is taken in by itself, with a small notice (owner, 24
  // November 2026: «can this be an automatic process with only a notification … instead of it taking the whole page»);
@@ -92,33 +100,52 @@ export default function FileRoom({cases,access}:{cases:CaseSummary[];access:Perm
  useEffect(()=>{if(!awayFrom)return;const t=setInterval(()=>{filesRequest<{bridges:Bridge[]}>('bridges').then(r=>{if(r.bridges.some(b=>b.online))reload()}).catch(()=>{})},30000);return()=>clearInterval(t)},[awayFrom,reload]);
  const ready=useCallback((k:RootKey)=>!way||way.kind==='none'?false:way.kind==='helper'?!!way.status.roots[k]?.ok:way.kind==='remote'?!!way.bridge.roots[k]?.ok:!!way.roots[k]&&!!way.ok[k],[way]);
  const store=useMemo<Store|null>(()=>way?.kind==='helper'?helperStore(way.status):way?.kind==='browser'?browserStore(way.roots):way?.kind==='remote'?remoteStore(way.bridge,(a,d)=>filesRequest(a,d),undefined,{offline:way.offline}):null,[way]);
- if(!way)return <p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ تجهيز الملفات…</p>;
- if(way.kind==='none'||!store)return <section className="panel file-room"><div className="work-desk-head"><h2>الملفات</h2><div className="actions"><button type="button" className="btn" onClick={reload}><RefreshCw size={15}/> إعادة الفحص</button></div></div>
-  {way.kind==='none'&&<div className="notice" role="status"><Globe size={16} aria-hidden/><span>{way.bridges.length>0?<>{way.bridges.map(b=>`«${b.name}»`).join('، ')} {way.bridges.length===1?'غير متصل':'غير متصلة'} الآن{way.bridges[0].lastSeen?` (آخر اتصال ${when(Date.parse(way.bridges[0].lastSeen))})`:''}. لفتح ملفاته من هنا يجب أن يكون الجهاز يعمل ومواثيق مفتوحاً عليه.</>
+ const tellRemote=desk?.setRemote,far=way?.kind==='remote';
+ useEffect(()=>{tellRemote?.(far)},[tellRemote,far]);
+ const plain=(title:string,content:ReactNode)=><section className="dk-cases dk-plain" aria-label={title}><div className="dk-body case-window"><h1>{title}</h1>{content}</div></section>;
+ if(!way){const wait=<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ تجهيز الملفات…</p>;return desk?plain('الملفات',wait):wait}
+ if(way.kind==='none'||!store){const none=<>{way.kind==='none'&&<div className="notice" role="status"><Globe size={16} aria-hidden/><span>{way.bridges.length>0?<>{way.bridges.map(b=>`«${b.name}»`).join('، ')} {way.bridges.length===1?'غير متصل':'غير متصلة'} الآن{way.bridges[0].lastSeen?` (آخر اتصال ${when(Date.parse(way.bridges[0].lastSeen))})`:''}. لفتح ملفاته من هنا يجب أن يكون الجهاز يعمل ومواثيق مفتوحاً عليه.</>
    :<>لا يوجد جهاز مكتب يتيح ملفاته للفروع بعد. على جهاز المكتب (في Chrome): افتح «الملفات» ثم «المجلدات» واضغط «السماح بالوصول من الفروع». بعدها اضغط «إعادة الفحص» هنا.</>}</span></div>}
-  <details className="file-helper-more"><summary>تشغيل الملفات على هذا الجهاز نفسه</summary><HelperGuide/></details></section>;
+  <details className="file-helper-more"><summary>تشغيل الملفات على هذا الجهاز نفسه</summary><HelperGuide/></details></>,again=<button type="button" className="btn" onClick={reload}><RefreshCw size={15}/> إعادة الفحص</button>;
+  return desk?plain('الملفات',<>{none}<div className="actions">{again}</div></>):<section className="panel file-room"><div className="work-desk-head"><h2>الملفات</h2><div className="actions">{again}</div></div>{none}</section>}
  const remote=way.kind==='remote';
  const missing=ROOT_KEYS.filter(k=>!ready(k)),blocked=way.kind==='browser'?ROOT_KEYS.filter(k=>way.roots[k]&&!way.ok[k]):[];
  async function allowAll(){if(way?.kind!=='browser')return;const ok={...way.ok};for(const k of blocked)ok[k]=await allowed(way.roots[k]!,true);setWay({...way,ok});void startBrowserBridge(way.roots).catch(()=>{})}
- const tabs:[Tab,string,typeof Inbox][]=([['inbox','الوارد',Inbox],['daily','المسح اليومي',CalendarDays],['cases','ملفات القضايا',Scale],['orders','أوامر الأداء',Building2],['explore','استكشاف',FolderSearch],['setup','المجلدات',FolderTree]] as [Tab,string,typeof Inbox][]).filter(([id])=>!remote||id!=='setup');
- const need=(k:RootKey)=>remote?<Empty title={'لم يُحدد مجلد «'+ROOTS[k].label+'» على جهاز المكتب'} text="يُحدد من صفحة الملفات على جهاز المكتب نفسه."/>:<NeedRoot k={k} onSetup={()=>setTab('setup')}/>;
+ const tabs=FILE_TABS.filter(([id])=>!remote||id!=='setup');
+ const rootNeed=(k:RootKey)=>remote?<Empty title={'لم يُحدد مجلد «'+ROOTS[k].label+'» على جهاز المكتب'} text="يُحدد من صفحة الملفات على جهاز المكتب نفسه."/>:<NeedRoot k={k} onSetup={()=>setTab('setup')}/>;
+ const reads=!access.canEdit&&<p className="notice">حسابك للقراءة فقط في هذه المساحة.</p>;
+ const need=(k:RootKey)=>desk?plain(ROOTS[k].label,<>{reads}{allow}{rootNeed(k)}</>):rootNeed(k);
+ // A case's own page opens from its files for whoever reads the cases.
+ const openable=canReadCases(access)&&access.sections.includes('cases');
+ const allow=blocked.length>0&&<div className="notice file-room-allow" role="status"><ShieldCheck size={16}/><span>يحتاج المتصفح إذنك لفتح مجلدات الشبكة في هذه الجلسة.</span><button type="button" className="btn primary" onClick={()=>void allowAll()}>السماح بالوصول</button></div>;
+ const lacks=missing.length>0&&!blocked.length&&tab!=='setup'&&!remote&&<div className="notice" role="status"><FolderPlus size={16}/><span>لم يُحدد بعد: {missing.map(k=>ROOTS[k].label).join('، ')}.</span><button type="button" className="btn" onClick={()=>setTab('setup')}>تحديد المجلدات</button></div>;
+ const shared=ready('orders')&&access.canEdit&&canOpen(access,'collections')&&!(remote&&way.offline)&&<SharedReadingNotice store={store}/>;
+ const shown=<>
+   {tab==='setup'&&(way.kind==='helper'?<HelperSetup status={way.status} onSaved={status=>setWay({kind:'helper',status})}/>:way.kind==='browser'?<BrowserSetup roots={way.roots} ok={way.ok} onSaved={reload}/>:null)}
+   {tab==='inbox'&&(ready('inbox')?<InboxTab store={store} ready={ready} cases={cases} canOpenCase={openable} canEdit={access.canEdit&&!remote} canMove={access.canEdit&&!(remote&&way.offline)} onHold={setHeld}/>:need('inbox'))}
+   {tab==='daily'&&(ready('daily')?<DailyTab store={store} cases={cases} canEdit={access.canEdit&&!(way.kind==='remote'&&way.offline)} canRecord={access.canEdit&&canReadCases(access)} ready={ready} onHold={setHeld}/>:need('daily'))}
+   {tab==='cases'&&(ready('cases')?<CasesTab store={store} cases={cases} canOpenCase={openable} canEdit={access.canEdit&&!(way.kind==='remote'&&way.offline)}/>:need('cases'))}
+   {tab==='explore'&&<ExplorerTab store={store} ready={ready}/>}
+   {tab==='orders'&&(ready('orders')?<OrdersTab store={store} onHold={setHeld} canPrint={access.canExport&&canOpen(access,'collections')} canRename={access.canEdit&&!!store.rename&&!(way.kind==='remote'&&way.offline)}/>:need('orders'))}
+  </>;
+ if(desk){const name=way.kind==='remote'?way.bridge.name:way.kind==='helper'?'برنامج الملفات':'المتصفح',seen=way.kind==='remote'&&way.bridge.lastSeen?` (آخر اتصال ${when(Date.parse(way.bridge.lastSeen))})`:'';
+  // How the folders are reached, at the list's foot; what it means, and the program itself, open from it.
+  const state=<Pop stay className={'dk-reach'+(way.kind==='remote'&&way.offline?' off':'')} side="start" button={<><i aria-hidden/>{way.kind==='remote'?(way.offline?'غير متصل: '+name:'متصل بـ '+name):'على هذا الجهاز عبر '+name}</>}>
+   <p>{way.kind==='remote'?(way.offline?`«${name}» غير متصل الآن${seen}. تُعرض قوائم مجلداته كما رآها هذا الجهاز آخر مرة؛ فتح الملفات وتنزيلها يعودان حين يتصل.`:`تتصفح ملفات «${name}» من فرع آخر: عرض وتنزيل وتسمية الملفات في المسح اليومي وملفات القضايا، والنسخ إلى القضايا وأوامر الأداء من جهاز المكتب نفسه. تظهر القوائم فوراً كما رآها هذا الجهاز آخر مرة، وتُحدَّث من جهاز المكتب في الخلفية.`)
+     :way.kind==='helper'?'يعمل في أي متصفح عبر برنامج الملفات على هذا الجهاز.':'عبر وصول المتصفح إلى المجلدات (Chrome أو Edge).'}</p>
+   <span className="dk-reach-acts">{way.kind==='remote'&&<a className="dk-btn" href={assetUrl('/'+HELPER_SETUP)} download="Mawatheeq-Files-Setup.cmd" title={helperAdvice(way.bridge)} onClick={()=>toast('نُزّل برنامج الملفات',{description:helperAdvice(way.bridge),duration:12000})}><Download size={14} aria-hidden/>تنزيل برنامج الملفات</a>}<button type="button" className="dk-btn" onClick={reload}><RefreshCw size={14} aria-hidden/>إعادة الفحص</button></span></Pop>;
+  const notes=<>{reads}{allow}{lacks}{shared}</>;
+  return <FilesDesk.Provider value={{state,notes}}>{tab==='setup'&&!remote?plain('المجلدات',<>{reads}{allow}{shown}</>):shown}<FileViewer/></FilesDesk.Provider>}
  return <section className="panel work-desk file-room">
   <div className="work-desk-head"><h2>الملفات</h2>
    <div className="work-chips" role="group" aria-label="أقسام الملفات">{tabs.map(([id,l,Icon])=><button key={id} type="button" className={'work-chip'+(tab===id?' on':'')} aria-pressed={tab===id} onClick={()=>setTab(id)}><Icon size={14}/> {l}</button>)}</div>
    <div className="actions">{way.kind==='remote'&&<a className="btn" href={assetUrl('/'+HELPER_SETUP)} download="Mawatheeq-Files-Setup.cmd" title={helperAdvice(way.bridge)} onClick={()=>toast('نُزّل برنامج الملفات',{description:helperAdvice(way.bridge),duration:12000})}><Download size={14} aria-hidden/> تنزيل برنامج الملفات</a>}{way.kind==='remote'?<span className="tag blue" title="ملفات جهاز المكتب عبر الخادم"><Globe size={13} aria-hidden/> {way.offline?'غير متصل':'عن بُعد'}: {way.bridge.name}</span>:<span className="tag" title={way.kind==='helper'?'يعمل في أي متصفح عبر برنامج الملفات على هذا الجهاز':'عبر وصول المتصفح إلى المجلدات (Chrome أو Edge)'}>{way.kind==='helper'?'عبر برنامج الملفات':'عبر المتصفح'}</span>}</div></div>
-  {blocked.length>0&&<div className="notice file-room-allow" role="status"><ShieldCheck size={16}/><span>يحتاج المتصفح إذنك لفتح مجلدات الشبكة في هذه الجلسة.</span><button type="button" className="btn primary" onClick={()=>void allowAll()}>السماح بالوصول</button></div>}
+  {allow}
   {remote&&(way.offline?<div className="notice soft" role="status"><Globe size={16} aria-hidden/><span>«{way.bridge.name}» غير متصل الآن{way.bridge.lastSeen?` (آخر اتصال ${when(Date.parse(way.bridge.lastSeen))})`:''}. تُعرض قوائم مجلداته كما رآها هذا الجهاز آخر مرة؛ فتح الملفات وتنزيلها يعودان حين يتصل. اضغط «تحديث» بعد تشغيله.</span></div>
    :<div className="notice" role="status"><Globe size={16} aria-hidden/><span>تتصفح ملفات «{way.bridge.name}» من فرع آخر: عرض وتنزيل وتسمية الملفات في المسح اليومي وملفات القضايا، والنسخ إلى القضايا وأوامر الأداء من جهاز المكتب نفسه. تظهر القوائم فوراً كما رآها هذا الجهاز آخر مرة، وتُحدَّث من جهاز المكتب في الخلفية.</span></div>)}
-  {missing.length>0&&!blocked.length&&tab!=='setup'&&!remote&&<div className="notice" role="status"><FolderPlus size={16}/><span>لم يُحدد بعد: {missing.map(k=>ROOTS[k].label).join('، ')}.</span><button type="button" className="btn" onClick={()=>setTab('setup')}>تحديد المجلدات</button></div>}
-  {ready('orders')&&access.canEdit&&canOpen(access,'collections')&&!(remote&&way.offline)&&<SharedReadingNotice store={store}/>}
-  <div className="work-desk-body">
-   {tab==='setup'&&(way.kind==='helper'?<HelperSetup status={way.status} onSaved={status=>setWay({kind:'helper',status})}/>:way.kind==='browser'?<BrowserSetup roots={way.roots} ok={way.ok} onSaved={reload}/>:null)}
-   {tab==='inbox'&&(ready('inbox')?<InboxTab store={store} ready={ready} cases={cases} canEdit={access.canEdit&&!remote} canMove={access.canEdit&&!(remote&&way.offline)} onHold={setHeld}/>:need('inbox'))}
-   {tab==='daily'&&(ready('daily')?<DailyTab store={store} cases={cases} canEdit={access.canEdit&&!(way.kind==='remote'&&way.offline)} canRecord={access.canEdit&&canReadCases(access)} ready={ready} onHold={setHeld}/>:need('daily'))}
-   {tab==='cases'&&(ready('cases')?<CasesTab store={store} cases={cases} canEdit={access.canEdit&&!(way.kind==='remote'&&way.offline)}/>:need('cases'))}
-   {tab==='explore'&&<ExplorerTab store={store} ready={ready}/>}
-   {tab==='orders'&&(ready('orders')?<OrdersTab store={store} onHold={setHeld} canPrint={access.canExport&&canOpen(access,'collections')} canRename={access.canEdit&&!!store.rename&&!(way.kind==='remote'&&way.offline)}/>:need('orders'))}
-  </div><FileViewer/></section>;
+  {lacks}
+  {shared}
+  <div className="work-desk-body">{shown}</div><FileViewer/></section>;
 }
 
 function NeedRoot({k,onSetup}:{k:RootKey;onSetup:()=>void}){return <div className="file-room-need"><Empty title={'لم يُحدد مجلد «'+ROOTS[k].label+'»'} text={ROOTS[k].hint}/><button type="button" className="btn primary" onClick={onSetup}><FolderPlus size={15}/> تحديد المجلدات</button></div>}
@@ -246,13 +273,6 @@ function BrowserBranchAccess({roots}:{roots:Roots}){
  </fieldset>;
 }
 
-/** A PDF preview that empties itself before it is taken away: Chrome's PDF viewer, removed while showing a document, raises an error in the page. */
-function PdfFrame({title,src}:{title:string;src:string}){
- const ref=useRef<HTMLIFrameElement>(null);
- useLayoutEffect(()=>{const f=ref.current;return()=>{if(f)f.src='about:blank'}},[]);
- if(!canDownload())return <div className="file-preview pdf-pages-frame"><PdfPages src={src} title={title}/></div>;
- return <iframe ref={ref} className="file-preview" title={title} src={src}/>;
-}
 /** The page's own viewer for a document opened from any list: shown inside Mawatheeq, printed or downloaded from there. */
 function FileViewer(){
  const [v,setV]=useState<Viewing|null>(null),[url,setUrl]=useState('');
@@ -273,7 +293,7 @@ function FileViewer(){
 type Show='pending'|'case'|'orders'|'all';
 /** «الوارد»: what the scanner put on the share; each scan copied by day by itself, then into a case or a company's payment orders. */
 // `canMove`: the scans moved into their days from here, from another branch too (owner, 26 November 2026: «can't I do it from egypt?»).
-function InboxTab({store,ready,cases,canEdit,canMove,onHold}:{store:Store;ready:(k:RootKey)=>boolean;cases:CaseSummary[];canEdit:boolean;canMove:boolean;onHold:(on:boolean)=>void}){
+function InboxTab({store,ready,cases,canOpenCase,canEdit,canMove,onHold}:{store:Store;canOpenCase:boolean;ready:(k:RootKey)=>boolean;cases:CaseSummary[];canEdit:boolean;canMove:boolean;onHold:(on:boolean)=>void}){
  const [files,setFiles]=useState<FileItem[]|null>(null),[placed,setPlaced]=useState<Placed>({}),[open,setOpen]=useState<FileItem|null>(null),[busy,setBusy]=useState(false),[show,setShow]=useState<Show>('pending');
  useEffect(()=>{onHold(!!open);return()=>onHold(false)},[open,onHold]);
  const [title,setTitle]=useState(''),[code,setCode]=useState(''),[company,setCompany]=useState(''),[preview,setPreview]=useState(''),[previewError,setPreviewError]=useState('');
@@ -297,7 +317,8 @@ function InboxTab({store,ready,cases,canEdit,canMove,onHold}:{store:Store;ready:
  const caseOptions=useMemo(()=>cases.filter(c=>!c.archived).flatMap(c=>{const hint=`${tidyName(clientName(c))} ضد ${tidyName(c.opponent||'—')}`,w=wafiCode(c);
   return [...(caseCode(c)?[{value:caseCode(c),label:caseCode(c),hint}]:[]),...(w?[{value:w,label:w,hint:`وافي${caseCode(c)?' · ملف '+caseCode(c):''} · ${hint}`}]:[])]}),[cases]);
  const theCase=cases.find(c=>caseCode(c)===code)||cases.find(c=>!!code&&wafiCode(c)===code);
- if(!files)return <p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ قراءة الوارد…</p>;
+ const desk=useFilesDesk();
+ if(!files)return <Reading title="الوارد">جارٍ قراءة الوارد…</Reading>;
  const where=(f:FileItem)=>placesOf(placed,f),filed=(f:FileItem,w:'cases'|'orders')=>where(f).some(p=>p.where===w);
  const pending=files.filter(f=>!filed(f,'cases')&&!filed(f,'orders')),inCase=files.filter(f=>filed(f,'cases')),inOrders=files.filter(f=>filed(f,'orders'));
  const list=(show==='pending'?pending:show==='case'?inCase:show==='orders'?inOrders:files).slice(0,300);
@@ -323,15 +344,35 @@ function InboxTab({store,ready,cases,canEdit,canMove,onHold}:{store:Store;ready:
   if(moved)toast.success(`نُقل ${moved===1?'ملف واحد':moved===2?'ملفان':moved%100>=3&&moved%100<=10?moved+' ملفات':moved+' ملفاً'} إلى المسح اليومي في ${days.size===1?'يوم واحد':days.size===2?'يومين':days.size+' أيام'}.`);
   if(failed.length)toast.error('تعذر نقل '+failed.length+': '+failed.slice(0,3).join(' · '),{duration:9000});
  }
+ const summary=<PulseStrip label="ملخص الوارد">
+   <PulseTile icon={<Inbox size={16} aria-hidden/>} title="في الوارد" value={files.length} sub="تبقى الأصول هنا" on={show==='all'} onClick={()=>setShow('all')} parts={[{label:'لم يُحفظ في مكانه بعد',value:pending.length,tone:'amber',on:show==='pending',onClick:pick('pending')},{label:'في ملف قضية',value:inCase.length,tone:'green',on:show==='case',onClick:pick('case')},{label:'في أوامر الأداء',value:inOrders.length,tone:'blue',on:show==='orders',onClick:pick('orders')}]}/>
+   <DayBars title="الوارد يوماً بيوم" sub="آخر سبعة أيام" days={days}/>
+  </PulseStrip>;
+ const forms=canEdit&&<div className="file-actions">
+     {ready('cases')&&<fieldset className="file-action"><legend><Scale size={14} aria-hidden/> إلى ملف قضية</legend>
+      <label className="field"><span>اسم المستند</span><input value={title} onChange={e=>setTitle(e.target.value)} placeholder="مثل: صحيفة الدعوى، حكم أول درجة"/></label>
+      <div className="field"><span>كود القضية</span><FilterBox label="كود القضية" value={code} onChange={setCode} options={caseOptions} placeholder="اكتب الكود أو جزءاً منه"/></div>
+      {theCase&&<p className="subtitle">{tidyName(clientName(theCase))} ضد {tidyName(theCase.opponent||'—')}</p>}
+      {title.trim()&&code&&<p className="subtitle">ستُحفظ نسخة باسم: <bdi>{`${title.trim()} ${code}`}</bdi></p>}
+      <button type="button" className="btn primary" disabled={busy||!title.trim()||!code} onClick={()=>{const folder=theCase?caseFolderCode(theCase):code;void file(`حُفظ في ملف القضية ${folder}.`,'cases',f=>fileToCase(store,f,code,title.trim(),folder),[safeName(folder)])}}><ArrowLeftRight size={15}/> حفظ في ملف القضية</button></fieldset>}
+     {ready('orders')&&<fieldset className="file-action"><legend><Building2 size={14} aria-hidden/> إلى أوامر الأداء</legend>
+      <label className="field"><span>الشركة</span><input list="file-room-companies" value={company} onChange={e=>setCompany(e.target.value)} placeholder="اختر الشركة أو اكتب اسماً جديداً"/><datalist id="file-room-companies">{companies.map(c=><option key={c} value={c}/>)}</datalist></label>
+      <button type="button" className="btn" disabled={busy||!company.trim()} onClick={()=>void file(`حُفظ في أوامر أداء ${company}.`,'orders',f=>fileToOrders(store,f,company.trim()),[company.trim()])}><Building2 size={15}/> حفظ في أوامر الأداء</button></fieldset>}
+    </div>;
+ if(desk){const pdfs=files.filter(f=>/\.pdf$/i.test(f.name)).length,segs:[Show,string,number][]=[['pending','لم يُحفظ',pending.length],['case','في قضية',inCase.length],['orders','أوامر الأداء',inOrders.length],['all','الكل',files.length]];
+  return <FilesFrame title="الوارد" count={files.length} open={!!open} onRest={()=>setOpen(null)} rest={summary} hint="اختر ملفاً من القائمة لمعاينته وحفظه في مكانه."
+   segments={segs.map(([key,label,count])=>({key,label,count,on:show===key,onPick:()=>setShow(key)}))}
+   list={!list.length?<p className="dk-none">{files.length?'لا ملفات بهذا التصنيف.':'الوارد فارغ. تظهر هنا الملفات فور حفظها في مجلد الوارد.'}</p>:<ul aria-label="ملفات الوارد">{list.map(f=>{const done=filed(f,'cases')||filed(f,'orders');return <ListRow key={f.name} on={open?.name===f.name} title={<bdi>{f.name}</bdi>} sub={story(f)} side={when(f.modified).replace(/ .*/,'')} small={size(f.size)} late={!done&&now-f.modified>7*86400000} onOpen={()=>setOpen(f)}/>})}</ul>}
+   foot={canMove&&pdfs>0&&<button type="button" className="dk-list-act" disabled={!store.moves||!!moving} title={store.moves?'ينقل كل ملف PDF إلى مجلد يوم مسحه في المسح اليومي (يُنشأ المجلد إن لم يوجد)، ويُخرجه من الوارد. ملفات Word وExcel تبقى في الوارد.':'حدّث برنامج الملفات على جهاز المكتب إلى الإصدار 1.6 لنقل الملفات'} onClick={()=>void moveAll()}>{moving?<LoaderCircle className="spin" size={15}/>:<FolderInput size={15} aria-hidden/>}{moving?`جارٍ النقل ${moving.done} من ${moving.total}`:`نقل ملفات PDF إلى المسح اليومي (${pdfs})`}</button>}>
+   {open&&<FolderPane onBack={()=>setOpen(null)} line={<span>{when(open.modified)} · {size(open.size)}</span>} title={<bdi>{open.name}</bdi>} sub={story(open)}
+    acts={theCase&&canOpenCase&&canEdit?<button type="button" className="dk-btn" onClick={()=>requestOpen({type:'case',id:theCase.id})}><Scale size={16} aria-hidden/>فتح القضية</button>:null} view={<FileView store={store} file={open}/>}>{canEdit?forms:null}</FolderPane>}
+  </FilesFrame>}
  return <>
   {canMove&&files.some(f=>/\.pdf$/i.test(f.name))&&<div className="batch-bar file-move-bar">
    <button type="button" className="btn" disabled={!store.moves||!!moving} title={store.moves?'ينقل كل ملف إلى مجلد يوم مسحه في المسح اليومي (يُنشأ المجلد إن لم يوجد)، ويُخرجه من الوارد':'حدّث برنامج الملفات على جهاز المكتب إلى الإصدار 1.6 لنقل الملفات'} onClick={()=>void moveAll()}>
     {moving?<LoaderCircle className="spin" size={15}/>:<FolderInput size={15}/>} {moving?`جارٍ النقل ${moving.done} من ${moving.total}`:`نقل ملفات PDF إلى المسح اليومي (${files.filter(f=>/\.pdf$/i.test(f.name)).length})`}</button>
    <small className="muted">{store.moves?'ملفات PDF فقط، كل ملف إلى مجلد يوم مسحه؛ ملفات Word وExcel تبقى في الوارد.':'يحتاج برنامج الملفات 1.6 على جهاز المكتب.'}</small></div>}
-  <PulseStrip label="ملخص الوارد">
-   <PulseTile icon={<Inbox size={16} aria-hidden/>} title="في الوارد" value={files.length} sub="تبقى الأصول هنا" on={show==='all'} onClick={()=>setShow('all')} parts={[{label:'لم يُحفظ في مكانه بعد',value:pending.length,tone:'amber',on:show==='pending',onClick:pick('pending')},{label:'في ملف قضية',value:inCase.length,tone:'green',on:show==='case',onClick:pick('case')},{label:'في أوامر الأداء',value:inOrders.length,tone:'blue',on:show==='orders',onClick:pick('orders')}]}/>
-   <DayBars title="الوارد يوماً بيوم" sub="آخر سبعة أيام" days={days}/>
-  </PulseStrip>
+  {summary}
   {!files.length?<Empty title="الوارد فارغ" text="تظهر هنا الملفات فور حفظها في مجلد الوارد."/>:<div className="file-inbox">
    <div className="file-inbox-list">
     {!list.length?<Empty title="لا ملفات بهذا التصنيف" text="اضغط «في الوارد» لعرض كل الملفات."/>:<ul className="story-list file-lines" aria-label="ملفات الوارد"><li className="story-head" aria-hidden><span>الملف</span><span>مُسح</span><span>الحجم</span><span>باختصار</span></li>
@@ -342,17 +383,7 @@ function InboxTab({store,ready,cases,canEdit,canMove,onHold}:{store:Store;ready:
     <div className="file-preview-head"><b><bdi>{open.name}</bdi></b>{canDownload()&&<button type="button" className="icon-btn" aria-label="تنزيل" title="تنزيل" onClick={()=>{saveFile(store,open).catch(e=>toast.error('تعذر تنزيل الملف: '+(e as Error).message))}}><Download size={15}/></button>}<button type="button" className="icon-btn" aria-label="فتح في نافذة" title="فتح في نافذة" onClick={()=>{openFile(store,open).catch(e=>toast.error('تعذر فتح الملف: '+(e as Error).message))}}><ExternalLink size={15}/></button></div>
     {previewError?<p className="day-empty" role="alert">{previewError}</p>:preview&&/\.pdf$/i.test(open.name)?<PdfFrame title={'معاينة '+open.name} src={preview}/>:preview&&/\.(png|jpe?g)$/i.test(open.name)?<img className="file-preview" onContextMenu={canDownload()?undefined:e=>e.preventDefault()} alt={'معاينة '+open.name} src={preview}/>:<p className="day-empty">لا معاينة لهذا النوع؛ افتحه في نافذة.</p>}
     <p className="subtitle">{story(open)}</p>
-    {canEdit&&<div className="file-actions">
-     {ready('cases')&&<fieldset className="file-action"><legend><Scale size={14} aria-hidden/> إلى ملف قضية</legend>
-      <label className="field"><span>اسم المستند</span><input value={title} onChange={e=>setTitle(e.target.value)} placeholder="مثل: صحيفة الدعوى، حكم أول درجة"/></label>
-      <div className="field"><span>كود القضية</span><FilterBox label="كود القضية" value={code} onChange={setCode} options={caseOptions} placeholder="اكتب الكود أو جزءاً منه"/></div>
-      {theCase&&<p className="subtitle">{tidyName(clientName(theCase))} ضد {tidyName(theCase.opponent||'—')}</p>}
-      {title.trim()&&code&&<p className="subtitle">ستُحفظ نسخة باسم: <bdi>{`${title.trim()} ${code}`}</bdi></p>}
-      <button type="button" className="btn primary" disabled={busy||!title.trim()||!code} onClick={()=>{const folder=theCase?caseFolderCode(theCase):code;void file(`حُفظ في ملف القضية ${folder}.`,'cases',f=>fileToCase(store,f,code,title.trim(),folder),[safeName(folder)])}}><ArrowLeftRight size={15}/> حفظ في ملف القضية</button></fieldset>}
-     {ready('orders')&&<fieldset className="file-action"><legend><Building2 size={14} aria-hidden/> إلى أوامر الأداء</legend>
-      <label className="field"><span>الشركة</span><input list="file-room-companies" value={company} onChange={e=>setCompany(e.target.value)} placeholder="اختر الشركة أو اكتب اسماً جديداً"/><datalist id="file-room-companies">{companies.map(c=><option key={c} value={c}/>)}</datalist></label>
-      <button type="button" className="btn" disabled={busy||!company.trim()} onClick={()=>void file(`حُفظ في أوامر أداء ${company}.`,'orders',f=>fileToOrders(store,f,company.trim()),[company.trim()])}><Building2 size={15}/> حفظ في أوامر الأداء</button></fieldset>}
-    </div>}</>}</aside></div>}
+    {forms}</>}</aside></div>}
  </>;
 }
 
@@ -421,6 +452,7 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready,onHold}:{store:Stor
  // corresponds to which case … change the current status»): the handwriting is typed by the person reading it, never guessed.
  const [rec,setRec]=useState(false),[recDate,setRecDate]=useState(''),[recDecision,setRecDecision]=useState(''),[recNext,setRecNext]=useState(''),[recDetails,setRecDetails]=useState('');
  const [days,setDays]=useState<Map<string,{count:number;dir:string[]}>|null>(null),[day,setDay]=useState(''),[files,setFiles]=useState<FileItem[]>([]),[kept,setKept]=useState<FileItem[]>([]),[now]=useState(()=>Date.now()),[zipping,setZipping]=useState('');
+ const [view,setView]=useState<FileItem|null>(null);
  const [naming,setNaming]=useState<FileItem|null>(null),[title,setTitle]=useState(''),[code,setCode]=useState(''),[busy,setBusy]=useState(false),[last,setLast]=useState(''),[preview,setPreview]=useState('');
  const [folderCodes,setFolderCodes]=useState<string[]>([]),[copyChoice,setCopyChoice]=useState<boolean|null>(null);
  const [copying,setCopying]=useState<{done:number;total:number}|null>(null);
@@ -459,7 +491,8 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready,onHold}:{store:Stor
    if(w&&!m.get(normalizeSearch(w))?.known)m.set(normalizeSearch(w),{code:w,hint:`وافي${k?' · ملف '+k:''} · ${hint}`,known:true,folder})}
   return m},[cases,folderCodes]);
  const codeOptions=useMemo(()=>[...codes.values()].map(c=>({value:c.code,hint:c.hint})),[codes]);
- if(!days)return <p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ قراءة المسح اليومي…</p>;
+ const desk=useFilesDesk();
+ if(!days)return <Reading title="المسح اليومي">جارٍ قراءة المسح اليومي…</Reading>;
  const keys=[...days.keys()].sort(),total=keys.reduce((n,k)=>n+days.get(k)!.count,0),month=todayISO().slice(0,7);
  const last14=Array.from({length:14},(_,i)=>{const d=new Date(now-(13-i)*86400000).toISOString().slice(0,10);return {label:formatDate(d).slice(0,5),value:days.get(d)?.count||0,tone:(d===day?'amber':'brand') as 'amber'|'brand',on:d===day,onClick:()=>{choose(d);setDay(d)}}});
  // Done: kept under Mawatheeq's name in «مواثيق». Every scan of the day is, named by hand in Windows or not (owner, 24
@@ -558,26 +591,14 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready,onHold}:{store:Stor
    <span className="line-story">{bare&&h?(canRename?<button type="button" className="text-link" title="فتحه في شريط التسمية لتعديله" onClick={()=>start(f)}><bdi>{h.title?officeName(h.title,h.code):'— · '+h.code}</bdi></button>:<bdi>{h.title?officeName(h.title,h.code):'— · '+h.code}</bdi>):bare?(unnamed(f.name)?'لم يُسمَّ بعد':hintOf(f)?'لم يُعرف كوده في مواثيق':'يُقرأ لمعرفة كوده في مواثيق'):copy?<span className="muted" title={`نسخة باسم مواثيق في مجلد «${KEPT_DIR}» لهذا اليوم`}>{KEPT_DIR}: <bdi>{copy.name.replace(/\.[a-z0-9]{2,5}$/i,'')}</bdi></span>:''}</span>
    <span className="row-actions">{canRename&&bare&&proposed(f)&&<button type="button" className="btn scan-accept" aria-label={'اعتماد الاسم المقترح لـ '+f.name} title={`يحفظ نسخة في مجلد «${KEPT_DIR}» باسم: `+officeName(p.title,p.code)} disabled={busy} onClick={()=>void accept([f])}><Check size={14}/> اعتماد</button>}
     {canRename&&<button type="button" className="icon-btn" aria-label={'تسمية '+f.name} title="تسمية" disabled={busy} onClick={()=>start(f)}><PencilLine size={15}/></button>}</span></div></li>})}</ul>;
- return <>
-  <PulseStrip label="ملخص المسح اليومي">
+ const btn=desk?'dk-btn':'btn';
+ const summary=<PulseStrip label="ملخص المسح اليومي">
    <PulseTile icon={<CalendarDays size={16} aria-hidden/>} title="المسح اليومي" value={total} sub={keys.length===1?'في يوم واحد':keys.length===2?'في يومين':`في ${keys.length} ${keys.length%100>=3&&keys.length%100<=10?'أيام':'يوماً'}`} parts={[{label:'هذا الشهر',value:keys.filter(k=>k.startsWith(month)).reduce((n,k)=>n+days.get(k)!.count,0),tone:'brand'},{label:'قبل ذلك',value:keys.filter(k=>!k.startsWith(month)).reduce((n,k)=>n+days.get(k)!.count,0),tone:'grey'}]}/>
    <DayBars title="آخر أسبوعين" sub="اضغط يوماً لعرض ملفاته" days={last14}/>
-  </PulseStrip>
-  <div className="file-day-pick"><div className="field"><span id="file-day-label">اليوم</span>
-   {/* The day and its buttons on one line, the same height (owner, 16 November 2026: «you always never align the buttons»). */}
-   <div className="file-day-row"><select aria-labelledby="file-day-label" aria-label="اليوم" value={day} onChange={e=>{start(null);choose(e.target.value);setDay(e.target.value)}}>{[...keys].reverse().map(k=><option key={k} value={k}>{formatDate(k)} ({days.get(k)!.count})</option>)}</select>
-   {canDownload()&&files.length>0&&<button type="button" className="btn" disabled={!!zipping} onClick={()=>{const dir=days.get(day)?.dir;setZipping('…');zipDownload(store,files,dir?.join('-')||day,n=>setZipping(`${n} من ${files.length}`)).catch(e=>toast.error('تعذر التنزيل: '+(e as Error).message)).finally(()=>setZipping(''))}}>{zipping?<LoaderCircle className="spin" size={14}/>:<FolderDown size={14}/>} {zipping?`جارٍ التجهيز ${zipping}`:`تنزيل ملفات اليوم (${files.length})`}</button>}
-   {canRename&&raw.length>0&&<button type="button" className="btn" disabled={busy} onClick={()=>start(naming&&!done(naming)?naming:raw[0])}><PencilLine size={14}/> تسمية الملفات ({raw.length})</button>}
-   {canRename&&suggested.length>0&&<button type="button" className="btn" disabled={busy} title={`يحفظ نسخة من كل ملف له اسم مقترح، بهذا الاسم وكوده، في مجلد «${KEPT_DIR}» لهذا اليوم`} onClick={()=>void accept(suggested)}><Check size={14}/> اعتماد المقترحات ({suggested.length})</button>}
-   {canRename&&ready('cases')&&kept.some(k=>splitOfficeName(k.name)?.code)&&<button type="button" className="btn" disabled={busy||!!copying} title={`ينسخ نسخ «${KEPT_DIR}» لهذا اليوم إلى مجلد كل قضية في «ملفات القضايا»، ويُنشئ مجلد القضية إن لم يكن موجوداً`} onClick={()=>void toCases()}>{copying?<><LoaderCircle className="spin" size={14}/> النسخ {copying.done} من {copying.total}</>:<><FolderInput size={14}/> نسخ إلى ملفات القضايا ({kept.filter(k=>splitOfficeName(k.name)?.code).length})</>}</button>}
-   {canRename&&(job?<button type="button" className="btn" title="تستمر القراءة وإن انتقلت إلى قسم أو صفحة أخرى" onClick={()=>scanReading.stop()}><LoaderCircle className="spin" size={14}/> قراءة {job.done} من {job.total} · إيقاف</button>
-    :raw.some(f=>/\.pdf$/i.test(f.name)&&!hintOf(f))&&<button type="button" className="btn" title="يقرأ الصفحة الأولى من كل ملف على هذا الجهاز ويقترح اسمه وكوده، ويستمر وإن انتقلت إلى قسم أو صفحة أخرى" onClick={()=>void scanReading.start(store,raw,cases)}><Wand2 size={14}/> اقتراح الأسماء تلقائياً</button>)}</div></div></div>
-  {olderHelper&&<p className="subtitle" role="status">لحفظ الأسماء من هنا يلزم تحديث برنامج الملفات على جهاز المكتب إلى الإصدار 1.5: ضع هذا الملف مكان القديم في <bdi dir="ltr">C:\Mawatheeq\Files</bdi> <a className="btn" href={assetUrl('/helper/mawatheeq-files.mjs')} download aria-label="تنزيل mawatheeq-files.mjs"><Download size={14}/> <bdi>mawatheeq-files.mjs</bdi></a> ثم شغّل <bdi>install-mawatheeq-files.bat</bdi> بنقرة مزدوجة مرة أخرى (تبقى المجلدات كما هي).</p>}
-  {canRename&&<p className="subtitle file-named-last" role="status">{last?<>آخر ما سُمّي: <bdi>{last}</bdi>{!raw.length?' · سُمّيت كل ملفات هذا اليوم.':''} · </>:null}تبقى ملفات اليوم بأسمائها في المكتب؛ تُحفظ أسماء مواثيق نسخاً في مجلد «{KEPT_DIR}» لهذا اليوم وفي مجلد القضية.</p>}
-  {!files.length?<Empty title="لا ملفات في هذا اليوم" text="اختر يوماً آخر."/>:!naming?list:<div className="file-inbox">
-   <div className="file-inbox-list">{list}</div>
-   <aside className="file-inbox-side" aria-label="تسمية الملف">
-    <form className="scan-rename" onSubmit={e=>{e.preventDefault();void save()}} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();start(null)}}}>
+  </PulseStrip>;
+ const older=olderHelper&&<p className="subtitle" role="status">لحفظ الأسماء من هنا يلزم تحديث برنامج الملفات على جهاز المكتب إلى الإصدار 1.5: ضع هذا الملف مكان القديم في <bdi dir="ltr">C:\Mawatheeq\Files</bdi> <a className={btn} href={assetUrl('/helper/mawatheeq-files.mjs')} download aria-label="تنزيل mawatheeq-files.mjs"><Download size={14}/> <bdi>mawatheeq-files.mjs</bdi></a> ثم شغّل <bdi>install-mawatheeq-files.bat</bdi> بنقرة مزدوجة مرة أخرى (تبقى المجلدات كما هي).</p>;
+ const told=canRename&&<p className="subtitle file-named-last" role="status">{last?<>آخر ما سُمّي: <bdi>{last}</bdi>{!raw.length?' · سُمّيت كل ملفات هذا اليوم.':''} · </>:null}تبقى ملفات اليوم بأسمائها في المكتب؛ تُحفظ أسماء مواثيق نسخاً في مجلد «{KEPT_DIR}» لهذا اليوم وفي مجلد القضية.</p>;
+ const form=naming&&<form className="scan-rename" onSubmit={e=>{e.preventDefault();void save()}} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();start(null)}}}>
      <div className="file-preview-head"><b><bdi>{naming.name}</bdi></b>{position>=0&&<small className="muted">{position+1} من {raw.length} بلا اسم</small>}</div>
      <div className="scan-rename-row">
       <div className="field scan-title"><span>ما هو المستند</span><SuggestBox label="ما هو المستند" inputRef={titleInput} value={title} onChange={setTitle} options={kindOptions} placeholder="مثل: حافظة مستندات" disabled={busy}/></div>
@@ -594,18 +615,51 @@ function DailyTab({store,cases,canEdit,canRecord=false,ready,onHold}:{store:Stor
       </div>}</fieldset>}
      {title.trim()&&<p className="subtitle">تُحفظ نسخة في «{KEPT_DIR}» باسم: <bdi>{typedName(naming.name,officeName(recording?title.replace(/^نوتة حضور جلسة/,'نوتة حضور + قرار جلسة'):title,typed)).replace(/\.[a-z0-9]{2,5}$/i,'')}</bdi>{willCopy&&<> · ونسخة في مجلد القضية <bdi>{typed}</bdi></>}</p>}
      <div className="scan-rename-actions"><button type="submit" className="btn primary" disabled={busy||!title.trim()}>{busy?<LoaderCircle className="spin" size={14}/>:<Check size={15}/>} حفظ والتالي</button>
-      <button type="button" className="btn" disabled={busy} onClick={()=>start(nextAfter(naming.name,files))}>تخطٍّ</button><button type="button" className="btn" onClick={()=>start(null)}><X size={15}/> إغلاق</button></div>
+      <button type="button" className={btn} disabled={busy} onClick={()=>start(nextAfter(naming.name,files))}>تخطٍّ</button><button type="button" className={btn} onClick={()=>start(null)}><X size={15}/> إغلاق</button></div>
      <small className="muted">Enter يحفظ ويفتح الملف التالي · Esc يغلق</small>
-    </form>
+    </form>;
+ const zipB=canDownload()&&files.length>0&&<button type="button" className={btn} disabled={!!zipping} onClick={()=>{const dir=days.get(day)?.dir;setZipping('…');zipDownload(store,files,dir?.join('-')||day,n=>setZipping(`${n} من ${files.length}`)).catch(e=>toast.error('تعذر التنزيل: '+(e as Error).message)).finally(()=>setZipping(''))}}>{zipping?<LoaderCircle className="spin" size={14}/>:<FolderDown size={14}/>} {zipping?`جارٍ التجهيز ${zipping}`:`تنزيل ملفات اليوم (${files.length})`}</button>;
+ const nameB=canRename&&raw.length>0&&<button type="button" className={btn} disabled={busy} onClick={()=>start(naming&&!done(naming)?naming:raw[0])}><PencilLine size={14}/> تسمية الملفات ({raw.length})</button>;
+ const acceptB=canRename&&suggested.length>0&&<button type="button" className={btn} disabled={busy} title={`يحفظ نسخة من كل ملف له اسم مقترح، بهذا الاسم وكوده، في مجلد «${KEPT_DIR}» لهذا اليوم`} onClick={()=>void accept(suggested)}><Check size={14}/> اعتماد المقترحات ({suggested.length})</button>;
+ const copyB=canRename&&ready('cases')&&kept.some(k=>splitOfficeName(k.name)?.code)&&<button type="button" className={btn} disabled={busy||!!copying} title={`ينسخ نسخ «${KEPT_DIR}» لهذا اليوم إلى مجلد كل قضية في «ملفات القضايا»، ويُنشئ مجلد القضية إن لم يكن موجوداً`} onClick={()=>void toCases()}>{copying?<><LoaderCircle className="spin" size={14}/> النسخ {copying.done} من {copying.total}</>:<><FolderInput size={14}/> نسخ إلى ملفات القضايا ({kept.filter(k=>splitOfficeName(k.name)?.code).length})</>}</button>;
+ const readB=canRename&&(job?<button type="button" className={btn} title="تستمر القراءة وإن انتقلت إلى قسم أو صفحة أخرى" onClick={()=>scanReading.stop()}><LoaderCircle className="spin" size={14}/> قراءة {job.done} من {job.total} · إيقاف</button>
+    :raw.some(f=>/\.pdf$/i.test(f.name)&&!hintOf(f))&&<button type="button" className={btn} title="يقرأ الصفحة الأولى من كل ملف على هذا الجهاز ويقترح اسمه وكوده، ويستمر وإن انتقلت إلى قسم أو صفحة أخرى" onClick={()=>void scanReading.start(store,raw,cases)}><Wand2 size={14}/> اقتراح الأسماء تلقائياً</button>);
+ if(desk){const named=files.filter(done).length,quit=()=>{start(null);setView(null);setDay('')},opened=naming||view;
+  return <FilesFrame title="المسح اليومي" count={total} open={!!day} onRest={quit} rest={summary} hint="اختر يوماً من القائمة لعرض ملفاته."
+   list={!keys.length?<p className="dk-none">لا أيام بعد. يُنشأ مجلد كل يوم عند ترتيب أول ملف فيه.</p>:<ul aria-label="الأيام">{[...keys].reverse().map(k=><ListRow key={k} on={k===day} title={dayName(k)} sub={formatDate(k)} side={filesAr(days.get(k)!.count)} onOpen={()=>{start(null);setView(null);choose(k);setDay(k)}}/>)}</ul>}>
+   {day&&<FolderPane onBack={quit} line={<span>{filesAr(files.length)}{canRename&&named>0?` · سُمّي منها ${named}`:''}</span>} title={dayName(day)+' '+formatDate(day)} acts={<>{nameB}{acceptB}{(zipB||copyB||readB)&&(zipping||copying||job?<>{zipping?zipB:copying?copyB:readB}</>:<Pop className="dk-ic" label="المزيد" button={<MoreHorizontal size={17}/>}>{readB}{copyB}{zipB}</Pop>)}</>} note={told||older?<>{older}{told}</>:null}
+    view={opened&&<FileView store={store} file={opened} onClose={()=>{start(null);setView(null)}}>{form}</FileView>}>
+    <FileRows label={'ملفات '+formatDate(day)} empty="لا ملفات في هذا اليوم." rows={files.map(f=>{const copy=keptOf(f),p=proposal(f),h=!copy&&(proposed(f)||hintOf(f)&&unnamed(f.name))?p:undefined;return {key:f.name,name:f.name,when:new Date(f.modified).toTimeString().slice(0,5),on:opened?.name===f.name,onOpen:()=>{if(canRename)start(f);else setView(f)},
+     sub:copy?<span title={`نسخة باسم مواثيق في مجلد «${KEPT_DIR}» لهذا اليوم`}>{KEPT_DIR}: <bdi>{copy.name.replace(/\.[a-z0-9]{2,5}$/i,'')}</bdi></span>:h?<>الاسم المقترح: <bdi>{h.title?officeName(h.title,h.code):'— · '+h.code}</bdi></>:unnamed(f.name)?'لم يُسمَّ بعد':hintOf(f)?'لم يُعرف كوده في مواثيق':canRename?'يُقرأ لمعرفة كوده في مواثيق':size(f.size),
+     tools:canRename&&!copy&&proposed(f)?<button type="button" className="dk-btn" aria-label={'اعتماد الاسم المقترح لـ '+f.name} title={`يحفظ نسخة في مجلد «${KEPT_DIR}» باسم: `+officeName(p.title,p.code)} disabled={busy} onClick={()=>void accept([f])}><Check size={14}/>اعتماد</button>:undefined}})}/>
+   </FolderPane>}
+  </FilesFrame>}
+ return <>
+  {summary}
+  <div className="file-day-pick"><div className="field"><span id="file-day-label">اليوم</span>
+   {/* The day and its buttons on one line, the same height (owner, 16 November 2026: «you always never align the buttons»). */}
+   <div className="file-day-row"><select aria-labelledby="file-day-label" aria-label="اليوم" value={day} onChange={e=>{start(null);choose(e.target.value);setDay(e.target.value)}}>{[...keys].reverse().map(k=><option key={k} value={k}>{formatDate(k)} ({days.get(k)!.count})</option>)}</select>
+   {zipB}{nameB}{acceptB}{copyB}{readB}</div></div></div>
+  {older}
+  {told}
+  {!files.length?<Empty title="لا ملفات في هذا اليوم" text="اختر يوماً آخر."/>:!naming?list:<div className="file-inbox">
+   <div className="file-inbox-list">{list}</div>
+   <aside className="file-inbox-side" aria-label="تسمية الملف">
+    {form}
     {preview&&/\.pdf$/i.test(naming.name)?<PdfFrame title={'معاينة '+naming.name} src={preview}/>:preview?<img className="file-preview" onContextMenu={canDownload()?undefined:e=>e.preventDefault()} alt={'معاينة '+naming.name} src={preview}/>:<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ فتح الملف…</p>}
    </aside></div>}
  </>;
 }
 
+/** «الخميس» of a day folder. */
+const dayName=(iso:string)=>new Intl.DateTimeFormat('ar',{weekday:'long',timeZone:'UTC'}).format(new Date(iso+'T00:00:00Z'));
+/** What stands while a section's folders are read: its own frame in the new look, so nothing jumps when they arrive. */
+function Reading({title,children}:{title:string;children:ReactNode}){const desk=useFilesDesk(),wait=<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> {children}</p>;
+ return desk?<FilesFrame title={title} open={false} onRest={()=>{}} rest={null} hint="" list={wait}/>:wait}
 /** «5 من الجاسم، 6 من الوافي» for a case whose papers lie in Wafi's folder too. */
 const placesAr=(files:FileItem[])=>{const w=files.filter(x=>placeOf(x)==='wafi').length;return !w?'':w===files.length?'من الوافي':`${files.length-w} من الجاسم، ${w} من الوافي`};
 /** «ملفات القضايا»: a folder per case code; each line tells its case, how many files and whether their names end with the code. */
-function CasesTab({store,cases,canEdit}:{store:Store;cases:CaseSummary[];canEdit:boolean}){
+function CasesTab({store,cases,canOpenCase,canEdit}:{store:Store;cases:CaseSummary[];canOpenCase:boolean;canEdit:boolean}){
  const [folders,setFolders]=useState<Folder[]|null>(null),[progress,setProgress]=useState<[number,number]>([0,0]),[q,setQ]=useKeptState('files-cases-q',''),[show,setShow]=useState<''|'nocase'|'misnamed'|'empty'>(''),[open,setOpen]=useKeptState('files-cases-open',''),[wafi,setWafi]=useState<WafiGroup[]|null|'missing'>(null);
  // Wafi's folder, read beside Al Jasim's (owner, 23 December 2026: «the cumulative files of both in one window»).
  useEffect(()=>{let live=true;wafiGroups(store).then(g=>{if(live)setWafi(g)}).catch(()=>{if(live)setWafi('missing')});return()=>{live=false}},[store]);
@@ -622,7 +676,8 @@ function CasesTab({store,cases,canEdit}:{store:Store;cases:CaseSummary[];canEdit
  const keyed=useMemo(()=>cases.map(c=>({c,folder:caseFolderCode(c),wafi:wafiNumber(c)})),[cases]);
  const rows=useMemo(()=>joinLines(folders||[],Array.isArray(wafi)?wafi:[],keyed,normalizeSearch).map(({f,c})=>{const also=c?[wafiCode(c)]:[],bad=(f.files||[]).filter(x=>x.root==='cases'&&!endsWithCode(x.name,f.name,also)).length;return {f,c,bad}}),[folders,wafi,keyed]);
  const more=progress[1]>0&&progress[0]<progress[1];
- if(!folders)return <p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> {store.kind==='remote'?'جهاز المكتب يقرأ مجلدات القضايا…':'جارٍ قراءة مجلدات القضايا…'} {progress[1]?`${progress[0]} من ${progress[1]}`:''}</p>;
+ const desk=useFilesDesk();
+ if(!folders)return <Reading title="ملفات القضايا">{store.kind==='remote'?'جهاز المكتب يقرأ مجلدات القضايا…':'جارٍ قراءة مجلدات القضايا…'} {progress[1]?`${progress[0]} من ${progress[1]}`:''}</Reading>;
  const named=new Set(rows.map(r=>normalizeSearch(r.f.name))),active=cases.filter(c=>!c.archived&&caseFolderCode(c)),noFolder=active.filter(c=>!named.has(normalizeSearch(caseFolderCode(c)))).length;
  const total=rows.reduce((n,r)=>n+r.f.count,0),fromWafi=rows.reduce((n,r)=>n+(r.f.files||[]).filter(x=>placeOf(x)==='wafi').length,0),noCase=rows.filter(r=>!r.c).length,misnamed=rows.filter(r=>r.bad).length,empty=rows.filter(r=>!r.f.count).length;
  const t=normalizeSearch(q),found=rows.filter(r=>(!show||(show==='nocase'?!r.c:show==='misnamed'?r.bad>0:!r.f.count))&&(!t||normalizeSearch([r.f.name,r.c&&wafiCode(r.c),r.c&&clientName(r.c),r.c?.opponent,...(r.f.files||[]).map(x=>x.name)].join(' ')).includes(t)));
@@ -634,14 +689,24 @@ function CasesTab({store,cases,canEdit}:{store:Store;cases:CaseSummary[];canEdit
  if(/^[0-9٠-٩]+$/.test(q.trim()))found.sort((a,b)=>exact(a)-exact(b)||num(a.f.name)-num(b.f.name)||a.f.name.localeCompare(b.f.name,'ar'));
  const shown=found.slice(0,300);
  const most=Math.max(1,...rows.map(r=>r.f.count)),pick=(v:typeof show)=>()=>setShow(show===v?'':v);
- return <>
-  {more&&<p className="subtitle file-room-more" role="status"><LoaderCircle className="spin" size={13}/> جارٍ قراءة المزيد… {progress[0]} من {progress[1]}. المعروض أدناه ما قُرئ حتى الآن.</p>}
-  {wafi===null?<p className="subtitle file-room-more" role="status"><LoaderCircle className="spin" size={13}/> جارٍ قراءة مجلد الوافي وضم ملفاته…</p>:wafi==='missing'&&<p className="subtitle file-room-more" role="status">تعذرت قراءة مجلد الوافي («{WAFI_DIR.join(' / ')}» داخل مجلد الوارد)؛ المعروض ملفات الجاسم وحدها.</p>}
-  <PulseStrip label="ملخص ملفات القضايا">
+ const reading=<>{more&&<p className="subtitle file-room-more" role="status"><LoaderCircle className="spin" size={13}/> جارٍ قراءة المزيد… {progress[0]} من {progress[1]}. المعروض أدناه ما قُرئ حتى الآن.</p>}
+  {wafi===null?<p className="subtitle file-room-more" role="status"><LoaderCircle className="spin" size={13}/> جارٍ قراءة مجلد الوافي وضم ملفاته…</p>:wafi==='missing'&&<p className="subtitle file-room-more" role="status">تعذرت قراءة مجلد الوافي («{WAFI_DIR.join(' / ')}» داخل مجلد الوارد)؛ المعروض ملفات الجاسم وحدها.</p>}</>;
+ const summary=<PulseStrip label="ملخص ملفات القضايا">
    <PulseTile icon={<FolderTree size={16} aria-hidden/>} title="مجلدات القضايا" value={rows.length} sub={filesAr(total)+(fromWafi?`، منها ${fromWafi} من الوافي`:'')} parts={[{label:'مطابقة للسجل',value:rows.length-noCase,tone:'green'},{label:'بلا قضية في السجل',value:noCase,tone:'red',on:show==='nocase',onClick:pick('nocase')},{label:'فارغة',value:empty,tone:'grey',on:show==='empty',onClick:pick('empty')}]}/>
    <PulseTile icon={<Scale size={16} aria-hidden/>} title="قضايا السجل" value={active.length} parts={[{label:'لها مجلد',value:active.length-noFolder,tone:'green'},{label:'بلا مجلد بعد',value:noFolder,tone:'amber'}]}/>
    <PulseTile icon={<FileText size={16} aria-hidden/>} title="تسمية الملفات" sub="تنتهي أسماؤها بالكود" parts={[{label:'سليمة',value:rows.length-misnamed,tone:'green'},{label:'فيها أسماء لا تنتهي بالكود',value:misnamed,tone:'amber',on:show==='misnamed',onClick:pick('misnamed')}]}/>
-  </PulseStrip>
+  </PulseStrip>;
+ const renamed=(f:Folder)=>(from:string,to:string)=>setFolders(fs=>fs&&fs.map(g=>normalizeSearch(g.name)!==normalizeSearch(f.name)?g:{...g,files:(g.files||[]).map(y=>y.name===from?{...y,name:to}:y)}));
+ if(desk){const at=rows.find(r=>r.f.name===open),seg=(key:typeof show,label:string,count?:number)=>({key,label,count,on:show===key,onPick:()=>setShow(key)});
+  return <FilesFrame title="ملفات القضايا" count={rows.length} open={!!at} onRest={()=>setOpen('')} rest={summary} note={reading} hint="اختر قضية من القائمة لعرض ملفاتها."
+   find={{value:q,set:setQ,label:'بحث في ملفات القضايا',placeholder:'الكود، الموكل، الخصم أو اسم ملف'}} segments={[seg('','الكل'),seg('nocase','بلا قضية',noCase),seg('empty','فارغة',empty),seg('misnamed','أسماء تُراجع',misnamed)]}
+   list={!shown.length?<p className="dk-none">لا مجلدات مطابقة. غيّر البحث أو التصفية.</p>:<><ul aria-label="مجلدات القضايا">{shown.map(({f,c,bad})=><ListRow key={f.name} on={open===f.name} label={'مجلد '+f.name} title={c?tidyName(clientName(c)):<bdi>{f.name}</bdi>} sub={c?'ضد '+tidyName(c.opponent||'—'):'لا قضية بهذا الكود في السجل'}
+     side={<bdi>{f.name}</bdi>} small={bad?`${filesAr(f.count)} · ${bad===1?'اسم يُراجع':bad===2?'اسمان يُراجعان':bad+' تُراجع'}`:filesAr(f.count)} late={!c||bad>0} onOpen={()=>setOpen(f.name)}/>)}</ul>{found.length>shown.length&&<p className="dk-none small">تُعرض أول 300 مجلد؛ ابحث للوصول إلى غيرها.</p>}</>}>
+   {at&&<CaseFolder key={at.f.name} folder={at.f} also={at.c?[wafiCode(at.c)]:[]} store={store} canRename={canEdit&&!!store.rename} onRenamed={renamed(at.f)} frame={{onBack:()=>setOpen(''),line:<span>كود <bdi>{at.f.name}</bdi>{at.c&&wafiCode(at.c)&&wafiCode(at.c)!==at.f.name&&<> · الوافي <bdi>{wafiCode(at.c)}</bdi></>} · {filesAr(at.f.count)}{at.f.latest?' · آخرها '+formatDate(new Date(at.f.latest).toISOString().slice(0,10)):''}</span>,title:at.c?tidyName(clientName(at.c)):<bdi>{at.f.name}</bdi>,sub:at.c?'ضد '+tidyName(at.c.opponent||'—'):'لا قضية بهذا الكود في السجل؛ تحقق من الكود',caseId:canOpenCase?at.c?.id:undefined}}/>}
+  </FilesFrame>}
+ return <>
+  {reading}
+  {summary}
   <div className="work-desk-filters"><label className="field"><span>بحث في ملفات القضايا</span><input value={q} onChange={e=>setQ(e.target.value)} placeholder="الكود، الموكل، الخصم أو اسم ملف"/></label></div>
   {!shown.length?<Empty title="لا مجلدات مطابقة" text="غيّر البحث أو التصفية."/>:<ul className="story-list case-folders" aria-label="مجلدات القضايا"><li className="story-head" aria-hidden><span>الكود</span><span>القضية</span><span>الملفات</span><span>آخر ملف</span><span>باختصار</span><span/></li>
    {shown.map(({f,c,bad})=>{const toggle=()=>setOpen(open===f.name?'':f.name);return <li key={f.name}>
@@ -653,7 +718,7 @@ function CasesTab({store,cases,canEdit}:{store:Store;cases:CaseSummary[];canEdit
     <span className="story-num">{f.latest?formatDate(new Date(f.latest).toISOString().slice(0,10)):'—'}</span>
     <span className="line-story">{[filesAr(f.count),placesAr(f.files||[]),bad?`${bad===1?'اسم واحد':bad===2?'اسمان':bad+' أسماء'} لا ${bad===1?'ينتهي':'تنتهي'} بالكود`:'',!c?'تحقق من الكود':''].filter(Boolean).join(' · ')}</span>
     <span className="row-actions folder-tools-slot" data-slot={f.name}/></div>
-    {open===f.name&&<CaseFolder folder={f} also={c?[wafiCode(c)]:[]} store={store} canRename={canEdit&&!!store.rename} onRenamed={(from,to)=>setFolders(fs=>fs&&fs.map(g=>normalizeSearch(g.name)!==normalizeSearch(f.name)?g:{...g,files:(g.files||[]).map(y=>y.name===from?{...y,name:to}:y)}))}/>}</li>})}</ul>}
+    {open===f.name&&<CaseFolder folder={f} also={c?[wafiCode(c)]:[]} store={store} canRename={canEdit&&!!store.rename} onRenamed={renamed(f)}/>}</li>})}</ul>}
   {rows.length>shown.length&&shown.length===300&&<p className="subtitle">تُعرض أول 300 مجلد؛ ابحث للوصول إلى غيرها.</p>}
  </>;
 }
@@ -757,6 +822,22 @@ function ExplorerTab({store,ready}:{store:Store;ready:(k:RootKey)=>boolean}){
  const folders=list.filter(e=>e.kind==='dir').sort(byName),files=list.filter(e=>e.kind==='file').sort(sort==='name'?byName:(a,b)=>b.modified-a.modified);
  const item=(e:Entry):FileItem=>({name:e.name,size:e.size,modified:e.modified,root:at.root!,dir:at.dir});
  async function zipAll(){if(!at.root||!files.length)return;setZipping('…');try{await zipDownload(store,files.map(item),at.dir[at.dir.length-1]||ROOTS[at.root].label,n=>setZipping(`${n} من ${files.length}`))}catch(e){toast.error('تعذر التنزيل: '+(e as Error).message)}finally{setZipping('')}}
+ const desk=useFilesDesk(),phone=usePhone(),[view,setView]=useState<Entry|null>(null);
+ if(desk){const here=at.dir.at(-1)||(at.root?ROOTS[at.root].label:''),shown=view&&files.find(e=>e.name===view.name)&&at.root?item(view):null,step=(root:RootKey|null,dir:string[]=[])=>{setView(null);go(root,dir)},up=()=>at.dir.length?step(at.root,at.dir.slice(0,-1)):step(null);
+  // On a phone the folder's files stand in the list too: its own page opens only for a file.
+  const inside=phone?files.map(e=><ListRow key={'f'+e.name} on={false} title={<bdi>{e.name}</bdi>} sub={size(e.size)} side={e.modified?formatDate(new Date(e.modified).toISOString().slice(0,10)):''} onOpen={()=>setView(e)}/>):null;
+  return <FilesFrame title="استكشاف" open={!!at.root&&(!phone||!!shown)} onRest={()=>step(null)} rest={null} hint="اختر مجلداً من القائمة لتتصفحه بكل مجلداته الفرعية." find={at.root?{value:q,set:setQ,label:'بحث في هذا المجلد',placeholder:'بحث في «'+here+'»'}:undefined}
+   note={at.root&&<nav className="dk-path" aria-label="المسار"><button type="button" onClick={()=>step(null)}>كل المجلدات</button>{[ROOTS[at.root].label,...at.dir].map((d,i,l)=><span key={i}><ChevronLeft size={12} aria-hidden/>{i===l.length-1?<b><bdi>{d}</bdi></b>:<button type="button" onClick={()=>step(at.root,at.dir.slice(0,i))}><bdi>{d}</bdi></button>}</span>)}</nav>}
+   list={!at.root?<ul aria-label="المجلدات">{ROOT_KEYS.map(k=><ListRow key={k} on={false} title={ROOTS[k].label} sub={ready(k)?store.label(k):'لم يُحدد'} onOpen={()=>{if(ready(k))step(k)}}/>)}</ul>
+    :<ul aria-label={'مجلدات '+here}><li className="dk-up"><button type="button" onClick={up}><ArrowUp size={15} aria-hidden/>{at.dir.length?'إلى المجلد الأعلى':'كل المجلدات'}</button></li>{folders.map(e=><ListRow key={'d'+e.name} on={false} title={<><FolderOpen size={15} aria-hidden/><bdi>{e.name}</bdi></>} onOpen={()=>step(at.root,[...at.dir,e.name])}/>)}{inside}</ul>}>
+   {at.root&&<FolderPane onBack={()=>setView(null)} line={<span>{[ROOTS[at.root].label,...at.dir.slice(0,-1)].filter(d=>d!==here).join(' ‹ ')||'استكشاف'}</span>} title={<bdi>{here}</bdi>} sub={loading?'جارٍ قراءة المجلد…':[folders.length?`${folders.length} مجلد`:'',filesAr(files.length)].filter(Boolean).join(' · ')}
+     acts={<><button type="button" className="dk-btn" onClick={()=>setSort(sort==='name'?'date':'name')} title="ترتيب الملفات"><ArrowDownWideNarrow size={16} aria-hidden/>{sort==='name'?'بالاسم':'الأحدث أولاً'}</button>
+      {canDownload()&&files.length>0&&<button type="button" className="dk-btn" disabled={!!zipping} onClick={()=>void zipAll()}>{zipping?<LoaderCircle className="spin" size={16}/>:<FolderDown size={16} aria-hidden/>}{zipping?`جارٍ التجهيز ${zipping}`:`تنزيل المجلد (${files.length})`}</button>}</>}
+     view={shown&&<FileView store={store} file={shown} onClose={()=>setView(null)}/>}>
+    {loading?<p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ قراءة المجلد…</p>:got?.error?<p className="notice" role="alert">{got.error}</p>
+    :<FileRows label={'محتوى '+here} empty={q?'لا ملف بهذا الاسم. جرّب جزءاً آخر منه.':folders.length?'لا ملفات في هذا المجلد نفسه؛ مجلداته في القائمة.':'المجلد فارغ.'} rows={files.map(e=>({key:e.name,name:e.name,sub:size(e.size),when:e.modified?formatDate(new Date(e.modified).toISOString().slice(0,10)):'—',on:view?.name===e.name,onOpen:()=>setView(e),
+      tools:canDownload()?<button type="button" className="dk-ic" aria-label={'تنزيل '+e.name} title="تنزيل" onClick={()=>{saveFile(store,item(e)).catch(x=>toast.error('تعذر التنزيل: '+(x as Error).message))}}><Download size={15}/></button>:undefined}))}/>}</FolderPane>}
+  </FilesFrame>}
  if(!at.root)return <div className="file-explore">
   <p className="subtitle">اختر مجلداً لتتصفحه بكل مجلداته الفرعية.</p>
   <ul className="explore-roots" aria-label="المجلدات">{ROOT_KEYS.map(k=><li key={k}><button type="button" className="explore-root" disabled={!ready(k)} onClick={()=>go(k)}><FolderOpen size={22} aria-hidden/><b>{ROOTS[k].label}</b><small>{ready(k)?store.label(k):'لم يُحدد'}</small></button></li>)}</ul></div>;
@@ -795,7 +876,8 @@ async function zipDownload(store:Store,files:FileItem[],zipName:string,onStep:(n
  * downloaded or renamed from there (owner, 15 November 2026: «make use of this space by adding useful functions»); the
  * names that do not end with the code put right at once, and the whole folder downloaded as one zip.
  */
-function CaseFolder({folder,also=[],store,canRename,onRenamed}:{folder:Folder;also?:string[];store:Store;canRename:boolean;onRenamed:(from:string,to:string)=>void}){
+function CaseFolder({folder,also=[],store,canRename,onRenamed,frame}:{folder:Folder;also?:string[];store:Store;canRename:boolean;onRenamed:(from:string,to:string)=>void;/** In the new look: its head, beside the list. */frame?:{onBack:()=>void;line:ReactNode;title:ReactNode;sub:ReactNode;caseId?:string}}){
+ const [view,setView]=useState(''),[place,setPlace]=useState<''|'jasim'|'wafi'>('');
  const [editing,setEditing]=useState<{name:string;value:string}|null>(null),[busy,setBusy]=useState(''),[slot,setSlot]=useState<Element|null>(null);
  // The folder's buttons sit at the end of its own line, above.
  useLayoutEffect(()=>{
@@ -805,22 +887,33 @@ function CaseFolder({folder,also=[],store,canRename,onRenamed}:{folder:Folder;al
  const files=folder.files||[],both=files.some(x=>placeOf(x)==='wafi'),misnamed=files.filter(x=>x.root==='cases'&&!endsWithCode(x.name,folder.name,also));
  async function rename(x:FileItem,value:string){const to=typedName(x.name,value);if(!to){toast.error('اكتب اسماً للملف.');return}
   if(to===x.name){setEditing(null);return}
-  setBusy(x.name);try{const got=await store.rename!('cases',x.dir,x.name,to);onRenamed(x.name,got);setEditing(null);toast.success('أُعيدت تسمية الملف.')}catch(e){toast.error((e as Error).message)}finally{setBusy('')}}
+  setBusy(x.name);try{const got=await store.rename!('cases',x.dir,x.name,to);onRenamed(x.name,got);setView(v=>v===[x.root,...x.dir,x.name].join('/')?[x.root,...x.dir,got].join('/'):v);setEditing(null);toast.success('أُعيدت تسمية الملف.')}catch(e){toast.error((e as Error).message)}finally{setBusy('')}}
  async function fixAll(){setBusy('*');let done=0;const failed:string[]=[];
   const got=await runBatch(store,misnamed.map(x=>({kind:'rename' as const,root:'cases' as const,dir:x.dir,from:x.name,to:suggestName(x.name,folder.name)})));
   got.forEach((r,i)=>{const x=misnamed[i];if(r.ok&&r.name){onRenamed(x.name,r.name);done++}else failed.push(`${x.name}: ${r.error}`)});
   setBusy('');if(done)toast.success(done===1?'صُحح اسم ملف واحد.':done===2?'صُحح اسما ملفين.':`صُححت أسماء ${filesAr(done)}.`);if(failed.length)toast.error(failed.join(' · '))}
  async function downloadAll(){setBusy('zip');try{await zipDownload(store,files,folder.name,n=>setBusy(`zip:${n}`))}catch(e){toast.error('تعذر تنزيل المجلد: '+(e as Error).message)}finally{setBusy('')}}
  const open=(x:FileItem)=>{openFile(store,x).catch(e=>toast.error('تعذر فتح الملف: '+(e as Error).message))};
+ const rework=(x:FileItem)=>setEditing({name:x.name,value:(x.root!=='cases'||endsWithCode(x.name,folder.name,also)?x.name:suggestName(x.name,folder.name)).replace(/\.[a-z0-9]{2,5}$/i,'')});
+ const btn=frame?'dk-btn':'btn';
+ const fixB=canRename&&misnamed.length>0&&<button type="button" className={btn} disabled={!!busy} onClick={()=>void fixAll()} title="ينقل الكود إلى آخر كل اسم لا ينتهي به">{busy==='*'?<LoaderCircle className="spin" size={14}/>:<Wand2 size={14}/>} إصلاح الأسماء ({misnamed.length})</button>;
+ const zipB=canDownload()&&files.length>0&&<button type="button" className={btn} disabled={!!busy} onClick={()=>void downloadAll()}>{busy.startsWith('zip')?<LoaderCircle className="spin" size={14}/>:<FolderDown size={14}/>} {busy.startsWith('zip:')?`جارٍ التجهيز ${busy.slice(4)} من ${files.length}…`:`تنزيل المجلد (${files.length})`}</button>;
+ const nameForm=(x:FileItem)=><form className="case-file-rename" onSubmit={e=>{e.preventDefault();void rename(x,editing!.value)}}><input aria-label={'الاسم الجديد لـ '+x.name} value={editing!.value} onChange={e=>setEditing({name:x.name,value:e.target.value})} autoFocus disabled={busy===x.name}/>
+      <button type="submit" className="icon-btn" aria-label="حفظ الاسم" title="حفظ الاسم" disabled={busy===x.name}>{busy===x.name?<LoaderCircle className="spin" size={14}/>:<Check size={15}/>}</button><button type="button" className="icon-btn" aria-label="إلغاء" title="إلغاء" onClick={()=>setEditing(null)}><X size={15}/></button></form>;
+ if(frame){const id=(x:FileItem)=>[x.root,...x.dir,x.name].join('/'),shown=files.filter(x=>!place||(placeOf(x)==='wafi')===(place==='wafi')),at=files.find(x=>id(x)===view),wafis=files.filter(x=>placeOf(x)==='wafi').length,tab=(key:typeof place,label:string,count:number)=>({key,label,count,on:place===key,onPick:()=>setPlace(key)});
+  return <FolderPane onBack={frame.onBack} line={frame.line} title={frame.title} sub={frame.sub} tabs={both?[tab('','الكل',files.length),tab('jasim',PLACE.jasim,files.length-wafis),tab('wafi',PLACE.wafi,wafis)]:undefined}
+   acts={<>{frame.caseId&&<button type="button" className="dk-btn" onClick={()=>requestOpen({type:'case',id:frame.caseId!})}><Scale size={16} aria-hidden/>فتح القضية</button>}{fixB}{zipB}</>} view={at&&<FileView store={store} file={at} onClose={()=>setView('')} tools={canRename&&at.root==='cases'&&<button type="button" className="dk-ic" aria-label="إعادة تسمية" title="إعادة تسمية" disabled={!!busy} onClick={()=>rework(at)}><PencilLine size={16}/></button>}/>}>
+   <FileRows label={'ملفات '+folder.name} empty="لا ملفات في هذا المجلد." rows={shown.map(x=>{const own=x.root==='cases',ok=!own||endsWithCode(x.name,folder.name,also);return {key:id(x),name:x.name,warn:!ok,on:id(x)===view,when:x.modified?formatDate(new Date(x.modified).toISOString().slice(0,10)):'—',onOpen:()=>setView(id(x)),
+    sub:[both?PLACE[placeOf(x)]:'',ok?'':'الاسم لا ينتهي بالكود',size(x.size)].filter(Boolean).join(' · '),edit:own&&editing?.name===x.name?nameForm(x):undefined,
+    tools:<>{canDownload()&&<button type="button" className="dk-ic" aria-label={'تنزيل '+x.name} title="تنزيل" onClick={()=>{saveFile(store,x).catch(e=>toast.error('تعذر تنزيل الملف: '+(e as Error).message))}}><Download size={15}/></button>}
+     {canRename&&own&&<button type="button" className="dk-ic" aria-label={'إعادة تسمية '+x.name} title="إعادة تسمية" disabled={!!busy} onClick={()=>rework(x)}><PencilLine size={15}/></button>}</>}})}/></FolderPane>}
  return <div className="case-folder-open">
   {slot&&createPortal(<span className="case-folder-tools">
-   {canRename&&misnamed.length>0&&<button type="button" className="btn" disabled={!!busy} onClick={()=>void fixAll()} title="ينقل الكود إلى آخر كل اسم لا ينتهي به">{busy==='*'?<LoaderCircle className="spin" size={14}/>:<Wand2 size={14}/>} إصلاح الأسماء ({misnamed.length})</button>}
-   {canDownload()&&files.length>0&&<button type="button" className="btn" disabled={!!busy} onClick={()=>void downloadAll()}>{busy.startsWith('zip')?<LoaderCircle className="spin" size={14}/>:<FolderDown size={14}/>} {busy.startsWith('zip:')?`جارٍ التجهيز ${busy.slice(4)} من ${files.length}…`:`تنزيل المجلد (${files.length})`}</button>}
+   {fixB}{zipB}
   </span>,slot)}
   {!files.length?<p className="day-empty">لا ملفات في هذا المجلد.</p>:<ul className="story-list case-files" aria-label={'ملفات '+folder.name}>{files.map(x=>{const own=x.root==='cases',ok=!own||endsWithCode(x.name,folder.name,also),edit=own&&editing?.name===x.name;
    return <li key={[x.root,...x.dir,x.name].join('/')}><div className={'story-row e-'+(ok?'green':'amber')}>
-    <span className="story-name">{edit?<form className="case-file-rename" onSubmit={e=>{e.preventDefault();void rename(x,editing!.value)}}><input aria-label={'الاسم الجديد لـ '+x.name} value={editing!.value} onChange={e=>setEditing({name:x.name,value:e.target.value})} autoFocus disabled={busy===x.name}/>
-      <button type="submit" className="icon-btn" aria-label="حفظ الاسم" title="حفظ الاسم" disabled={busy===x.name}>{busy===x.name?<LoaderCircle className="spin" size={14}/>:<Check size={15}/>}</button><button type="button" className="icon-btn" aria-label="إلغاء" title="إلغاء" onClick={()=>setEditing(null)}><X size={15}/></button></form>
+    <span className="story-name">{edit?nameForm(x)
      :<button type="button" className="text-link" onClick={()=>open(x)} title="فتح"><FileText size={14} aria-hidden/> <bdi>{x.name}</bdi></button>}</span>
     <span className="story-num">{x.modified?formatDate(new Date(x.modified).toISOString().slice(0,10)):'—'}</span>
     <span className="muted">{size(x.size)}</span>
@@ -828,7 +921,7 @@ function CaseFolder({folder,also=[],store,canRename,onRenamed}:{folder:Folder;al
     <span className="row-actions">
      <button type="button" className="icon-btn" aria-label={'فتح '+x.name} title="فتح" onClick={()=>open(x)}><ExternalLink size={15}/></button>
      {canDownload()&&<button type="button" className="icon-btn" aria-label={'تنزيل '+x.name} title="تنزيل" onClick={()=>{saveFile(store,x).catch(e=>toast.error('تعذر تنزيل الملف: '+(e as Error).message))}}><Download size={15}/></button>}
-     {canRename&&own&&<button type="button" className="icon-btn" aria-label={'إعادة تسمية '+x.name} title="إعادة تسمية" disabled={!!busy} onClick={()=>setEditing({name:x.name,value:(ok?x.name:suggestName(x.name,folder.name)).replace(/\.[a-z0-9]{2,5}$/i,'')})}><PencilLine size={15}/></button>}
+     {canRename&&own&&<button type="button" className="icon-btn" aria-label={'إعادة تسمية '+x.name} title="إعادة تسمية" disabled={!!busy} onClick={()=>rework(x)}><PencilLine size={15}/></button>}
     </span></div></li>})}</ul>}
  </div>;
 }
@@ -840,7 +933,7 @@ function OrdersTab({store,canPrint,canRename,onHold}:{store:Store;canPrint:boole
  async function rename(f:Folder,x:FileItem,value:string){const to=typedName(x.name,value);if(!to){toast.error('اكتب اسماً للملف.');return}
   if(to===x.name){setNaming(null);return}
   setRenaming(true);try{const got=await store.rename!('orders',x.dir,x.name,to);
-   setFolders(fs=>fs&&fs.map(g=>g.name!==f.name?g:{...g,files:(g.files||[]).map(y=>y.name===x.name?{...y,name:got}:y)}));setNaming(null);toast.success('أُعيدت تسمية الملف.')}
+   setFolders(fs=>fs&&fs.map(g=>g.name!==f.name?g:{...g,files:(g.files||[]).map(y=>y.name===x.name?{...y,name:got}:y)}));setView(v=>v===x.name?got:v);setNaming(null);toast.success('أُعيدت تسمية الملف.')}
   catch(e){toast.error((e as Error).message)}finally{setRenaming(false)}}
  const [folders,setFolders]=useState<Folder[]|null>(null),[open,setOpen]=useKeptState('files-orders-open',''),[now]=useState(()=>Date.now());
  const [busy,setBusy]=useState<{folder:string;what:string}|null>(null),[printing,setPrinting]=useKeptState('files-orders-printing','');
@@ -867,16 +960,33 @@ function OrdersTab({store,canPrint,canRename,onHold}:{store:Store;canPrint:boole
   }
   if(set&&live){collectionFiles=null;toast.message(`سُجّل التسليم لـ ${set} من ملفات التحصيل.`,{id:'deliveries'})}
  })();return()=>{live=false}},[folders,canRename]);
- if(!folders)return <p className="day-empty" role="status"><LoaderCircle className="spin" size={14}/> جارٍ قراءة أوامر الأداء…</p>;
+ const desk=useFilesDesk(),[view,setView]=useState('');
+ if(!folders)return <Reading title="أوامر الأداء">جارٍ قراءة أوامر الأداء…</Reading>;
  const total=folders.reduce((n,f)=>n+f.count,0),most=Math.max(1,...folders.map(f=>f.count)),tones=['brand','blue','amber','green'] as const,top=folders.slice(0,4),week=now-7*86400000;
  const recent=folders.reduce((n,f)=>n+(f.files||[]).filter(x=>x.modified>=week).length,0);
- return <>
-  <PulseStrip label="ملخص أوامر الأداء">
+ const summary=<PulseStrip label="ملخص أوامر الأداء">
    <PulseTile icon={<Building2 size={16} aria-hidden/>} title="أوامر الأداء" value={total} sub={`من ${folders.length} شركة`} parts={[...top.map((f,i)=>({label:f.name,value:f.count,tone:tones[i]})),...(folders.length>4?[{label:'الباقي',value:total-top.reduce((n,f)=>n+f.count,0),tone:'grey' as const}]:[])]}/>
    <PulseTile title="الوارد حديثاً" sub="آخر سبعة أيام" value={recent} parts={[{label:'هذا الأسبوع',value:recent,tone:'amber'},{label:'قبل ذلك',value:total-recent,tone:'grey'}]}/>
-  </PulseStrip>
+  </PulseStrip>;
+ const nameForm=(f:Folder,x:FileItem,at:{folder:string;name:string;value:string})=><form className="case-file-rename" onSubmit={e=>{e.preventDefault();void rename(f,x,at.value)}}><input aria-label={'الاسم الجديد لـ '+x.name} value={at.value} onChange={e=>setNaming({...at,value:e.target.value})} autoFocus disabled={!!renaming}/>
+      <button type="submit" className="icon-btn" aria-label="حفظ الاسم" disabled={!!renaming}>{renaming?<LoaderCircle className="spin" size={14}/>:<Check size={14}/>}</button><button type="button" className="icon-btn" aria-label="إلغاء" disabled={!!renaming} onClick={()=>setNaming(null)}><X size={14}/></button></form>;
+ const zipOf=(f:Folder)=>{const mine=busy?.folder===f.name;return canDownload()&&f.count>0&&<button type="button" className={desk?'dk-btn':'btn'} disabled={!!busy} onClick={()=>void download(f)} title={'تنزيل ملفات '+f.name+' في ملف مضغوط واحد'}>{mine?<LoaderCircle className="spin" size={14}/>:<FolderDown size={14}/>} {mine?`جارٍ التجهيز ${busy!.what}`:`تنزيل (${f.count})`}</button>};
+ const startNaming=(f:Folder,x:FileItem)=>setNaming({folder:f.name,name:x.name,value:x.name.replace(/\.[^.]+$/,'')});
+ if(desk){const f=folders.find(x=>x.name===open),files=f?.files||[],at=files.find(x=>x.name===view),week7=files.filter(x=>x.modified>=week).length,pickFolder=(name:string)=>{setOpen(name);setView('');if(printing!==name)setPrinting('')};
+  return <FilesFrame title="أوامر الأداء" count={total} open={!!f} onRest={()=>pickFolder('')} rest={summary} hint="اختر شركة من القائمة لعرض أوامرها."
+   list={!folders.length?<p className="dk-none">لا شركات بعد. تُنشأ مجلدات الشركات عند حفظ أول أمر أداء لكل شركة من الوارد.</p>:<ul aria-label="شركات أوامر الأداء">{folders.map(x=><ListRow key={x.name} on={open===x.name} label={'ملفات '+x.name} title={<bdi>{x.name}</bdi>} sub={x.latest?'آخر ملف '+formatDate(new Date(x.latest).toISOString().slice(0,10)):'—'} side={filesAr(x.count)} onOpen={()=>pickFolder(x.name)}/>)}</ul>}>
+   {f&&<FolderPane onBack={()=>pickFolder('')} line={<span>أوامر الأداء · {filesAr(f.count)}{week7?' · هذا الأسبوع: '+week7:''}</span>} title={<bdi>{f.name}</bdi>} acts={<>{canPrint&&f.count>0&&<button type="button" className={'dk-btn'+(printing===f.name?' solid':'')} aria-expanded={printing===f.name} onClick={()=>setPrinting(printing===f.name?'':f.name)}><Printer size={16} aria-hidden/>الحافظة والصحيفة</button>}{zipOf(f)}</>}
+    view={at&&<FileView store={store} file={at} onClose={()=>setView('')} tools={canRename&&<button type="button" className="dk-ic" aria-label="إعادة تسمية" title="إعادة تسمية" disabled={renaming} onClick={()=>startNaming(f,at)}><PencilLine size={16}/></button>}/>}>
+    {printing===f.name&&<FolderPapers folder={f} store={store} canSave={canRename} onClose={()=>setPrinting('')}/>}
+    <SubFolders store={store} dir={[f.name]}/>
+    <FileRows label={'ملفات '+f.name} empty="لا ملفات في هذا المجلد." rows={files.map(x=>({key:x.name,name:x.name,sub:size(x.size),on:x.name===view,when:formatDate(new Date(x.modified).toISOString().slice(0,10)),onOpen:()=>setView(x.name),
+     edit:naming?.name===x.name&&naming.folder===f.name?nameForm(f,x,naming):undefined,tools:<>{canDownload()&&<button type="button" className="dk-ic" aria-label={'تنزيل '+x.name} title="تنزيل" onClick={()=>{saveFile(store,x).catch(e=>toast.error('تعذر تنزيل الملف: '+(e as Error).message))}}><Download size={15}/></button>}
+      {canRename&&<button type="button" className="dk-ic" aria-label={'إعادة تسمية '+x.name} title="إعادة تسمية" disabled={renaming} onClick={()=>startNaming(f,x)}><PencilLine size={15}/></button>}</>}))}/></FolderPane>}
+  </FilesFrame>}
+ return <>
+  {summary}
   {!folders.length?<Empty title="لا شركات بعد" text="تُنشأ مجلدات الشركات عند حفظ أول أمر أداء لكل شركة من الوارد."/>:<ul className="story-list order-folders" aria-label="شركات أوامر الأداء"><li className="story-head" aria-hidden><span>الشركة</span><span>الملفات</span><span>آخر ملف</span><span>باختصار</span><span/></li>
-   {folders.map(f=>{const toggle=()=>setOpen(open===f.name?'':f.name),week7=(f.files||[]).filter(x=>x.modified>=week).length,mine=busy?.folder===f.name;return <li key={f.name}>
+   {folders.map(f=>{const toggle=()=>setOpen(open===f.name?'':f.name),week7=(f.files||[]).filter(x=>x.modified>=week).length;return <li key={f.name}>
     {/* Each company's folder downloaded whole, and its files' bundles and claims printed, from its own line (owner, 19 November 2026). */}
     <div className={'story-row folder-line e-'+(f.count?'green':'grey')+(open===f.name||printing===f.name?' on':'')} onClick={toggle}>
     <span className="story-name"><button type="button" className="folder-toggle" aria-expanded={open===f.name} aria-label={'ملفات '+f.name} onClick={e=>{e.stopPropagation();toggle()}}><Building2 size={14} aria-hidden/><b><bdi>{f.name}</bdi></b></button></span>
@@ -884,17 +994,16 @@ function OrdersTab({store,canPrint,canRename,onHold}:{store:Store;canPrint:boole
     <span className="story-num">{f.latest?formatDate(new Date(f.latest).toISOString().slice(0,10)):'—'}</span>
     <span className="line-story">{filesAr(f.count)}{week7?' · هذا الأسبوع: '+week7:''}</span>
     <span className="row-actions" onClick={e=>e.stopPropagation()}>
-     {canDownload()&&f.count>0&&<button type="button" className="btn" disabled={!!busy} onClick={()=>void download(f)} title={'تنزيل ملفات '+f.name+' في ملف مضغوط واحد'}>{mine?<LoaderCircle className="spin" size={14}/>:<FolderDown size={14}/>} {mine?`جارٍ التجهيز ${busy!.what}`:`تنزيل (${f.count})`}</button>}
+     {zipOf(f)}
      {canPrint&&f.count>0&&<button type="button" className={'btn'+(printing===f.name?' primary':'')} aria-expanded={printing===f.name} onClick={()=>setPrinting(printing===f.name?'':f.name)}><Printer size={14}/> الحافظة والصحيفة</button>}
     </span></div>
     {printing===f.name&&<FolderPapers folder={f} store={store} canSave={canRename} onClose={()=>setPrinting('')}/>}
     {open===f.name&&<SubFolders store={store} dir={[f.name]}/>}
     {open===f.name&&<ul className="file-sublist" aria-label={'ملفات '+f.name}>{(f.files||[]).map(x=><li key={x.name}>{naming?.name===x.name&&naming.folder===f.name
-     ?<form className="case-file-rename" onSubmit={e=>{e.preventDefault();void rename(f,x,naming.value)}}><input aria-label={'الاسم الجديد لـ '+x.name} value={naming.value} onChange={e=>setNaming({...naming,value:e.target.value})} autoFocus disabled={!!renaming}/>
-      <button type="submit" className="icon-btn" aria-label="حفظ الاسم" disabled={!!renaming}>{renaming?<LoaderCircle className="spin" size={14}/>:<Check size={14}/>}</button><button type="button" className="icon-btn" aria-label="إلغاء" disabled={!!renaming} onClick={()=>setNaming(null)}><X size={14}/></button></form>
+     ?nameForm(f,x,naming)
      :<button type="button" className="text-link" onClick={()=>{openFile(store,x).catch(e=>toast.error('تعذر فتح الملف: '+(e as Error).message))}}><FileText size={13} aria-hidden/> <bdi>{x.name}</bdi></button>}
      <small className="muted">{formatDate(new Date(x.modified).toISOString().slice(0,10))}</small>
-     {canRename&&naming?.name!==x.name&&<button type="button" className="icon-btn" aria-label={'إعادة تسمية '+x.name} title="إعادة تسمية" disabled={!!renaming} onClick={()=>setNaming({folder:f.name,name:x.name,value:x.name.replace(/\.[^.]+$/,'')})}><PencilLine size={13}/></button>}</li>)}</ul>}
+     {canRename&&naming?.name!==x.name&&<button type="button" className="icon-btn" aria-label={'إعادة تسمية '+x.name} title="إعادة تسمية" disabled={!!renaming} onClick={()=>startNaming(f,x)}><PencilLine size={13}/></button>}</li>)}</ul>}
    </li>})}</ul>}
  </>;
 }

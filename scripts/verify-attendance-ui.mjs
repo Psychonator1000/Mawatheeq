@@ -1,6 +1,7 @@
 // Synthetic end-to-end test for attendance, devices, the office bridge and payroll. Run the Pages dev server on 127.0.0.1:4175 first.
 // Uses an isolated in-memory database and browser; never contacts the real backend or a real device.
 import {supportFilterSelects} from './filter-select-helper.mjs';
+import {classicLook} from './classic-look.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {createRequire} from 'node:module';
@@ -32,7 +33,7 @@ const prev=new Date(Date.UTC(Number(today.slice(0,4)),Number(today.slice(5,7))-2
 const workdays=[];for(let d=1;d<=28;d++){const date=new Date(Date.UTC(prev.getUTCFullYear(),prev.getUTCMonth(),d));if(date.getUTCDay()<=4)workdays.push(date.toISOString().slice(0,10))}
 const [lateDay,onTimeDay]=workdays;
 await att('import_punches',{punches:[{pin:'101',wall:lateDay+' 08:40:00'},{pin:'101',wall:lateDay+' 16:00:00'},{pin:'101',wall:onTimeDay+' 07:58:00'},{pin:'101',wall:onTimeDay+' 16:05:00'},{pin:'999',wall:onTimeDay+' 08:00:00'}]});
-const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
+const browser=classicLook(await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})}));
 const context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});
 const page=await context.newPage();const errors=[];
 supportFilterSelects(page.locator('body'));

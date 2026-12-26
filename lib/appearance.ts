@@ -29,6 +29,9 @@ export const FONTS = {
   plain: { label: 'البسيط', hint: 'Noto Sans Arabic لكل شيء (الخط السابق)' },
 } as const;
 export const DENSITIES = { comfortable: { label: 'مريحة' }, compact: { label: 'مضغوطة', hint: 'صفوف أقل ارتفاعاً لعرض سجلات أكثر' } } as const;
+/** The cases and files pages: the new page (a red bar of icons, the list beside the open case) or the page before it, kept whole
+ * (owner, 26 December 2026: «don't overright the old one, just keep it as a backup just in case they don't like it»). */
+export const LOOKS = { desk: { label: 'الجديد', hint: 'شريط أيقونات يتسع عند الإشارة إليه، والقضية بجانب القائمة' }, classic: { label: 'السابق', hint: 'القائمة الجانبية الكاملة، والقضية في نافذة' } } as const;
 export const isHidden = (t: string) => !!(THEMES as Record<string, ThemeInfo>)[t]?.hidden;
 export const BACKDROPS = {
   calligraphy: { label: 'خط عربي', hint: 'خط المكتب بلون السمة، بعمق خفيف يتبع المؤشر' },
@@ -77,8 +80,8 @@ export const CURSORS = {
   themed: { label: 'بألوان السمة', hint: 'مؤشر الفأرة يتلون مع السمة' },
   system: { label: 'مؤشر النظام' },
 } as const;
-export type Appearance = { theme: keyof typeof THEMES; backdrop: keyof typeof BACKDROPS; motion: keyof typeof MOTION_LEVELS; text: keyof typeof TEXT_SIZES; font: keyof typeof FONTS; density: keyof typeof DENSITIES; mode: keyof typeof MODES; performance: keyof typeof PERFORMANCE; follower: keyof typeof FOLLOWERS; cursor: keyof typeof CURSORS; pattern: keyof typeof PATTERNS; unlocked: string[]; previous?: keyof typeof THEMES };
-export const DEFAULT_APPEARANCE: Appearance = { theme: 'burgundy', backdrop: 'calligraphy', motion: 'full', text: 'normal', font: 'gulf', density: 'comfortable', mode: 'auto', performance: 'auto', follower: 'ring', cursor: 'themed', pattern: 'calligraphy', unlocked: [] };
+export type Appearance = { theme: keyof typeof THEMES; backdrop: keyof typeof BACKDROPS; motion: keyof typeof MOTION_LEVELS; text: keyof typeof TEXT_SIZES; font: keyof typeof FONTS; density: keyof typeof DENSITIES; mode: keyof typeof MODES; performance: keyof typeof PERFORMANCE; follower: keyof typeof FOLLOWERS; cursor: keyof typeof CURSORS; pattern: keyof typeof PATTERNS; look: keyof typeof LOOKS; unlocked: string[]; previous?: keyof typeof THEMES };
+export const DEFAULT_APPEARANCE: Appearance = { theme: 'burgundy', backdrop: 'calligraphy', motion: 'full', text: 'normal', font: 'gulf', density: 'comfortable', mode: 'auto', performance: 'auto', follower: 'ring', cursor: 'themed', pattern: 'calligraphy', look: 'desk', unlocked: [] };
 /** Themes whose own look is dark. */
 const DARK_NATIVE = new Set<string>(['noir']);
 /**
@@ -117,6 +120,7 @@ export function loadAppearance(): Appearance {
       follower: saved.follower in FOLLOWERS ? saved.follower : DEFAULT_APPEARANCE.follower,
       cursor: saved.cursor in CURSORS ? saved.cursor : DEFAULT_APPEARANCE.cursor,
       pattern: saved.pattern in PATTERNS ? saved.pattern : DEFAULT_APPEARANCE.pattern,
+      look: saved.look in LOOKS ? saved.look : DEFAULT_APPEARANCE.look,
       unlocked: Array.isArray(saved.unlocked) ? saved.unlocked.filter((t: string) => t in THEMES) : [],
       previous: saved.previous in THEMES ? saved.previous : undefined,
     };

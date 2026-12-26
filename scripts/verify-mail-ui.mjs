@@ -4,6 +4,7 @@
 // mail option answers from it until the handover ends. Run the Pages dev server on 127.0.0.1:4175 first; run with --experimental-strip-types.
 // Needs postal-mime (installed, or MAIL_TEST_MODULES) and Playwright (PLAYWRIGHT_MODULES_PATH).
 import {supportFilterSelects} from './filter-select-helper.mjs';
+import {classicLook} from './classic-look.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -46,7 +47,7 @@ const fnDeps=token=>({connect:fake.connect,parse:raw=>PostalMime.parse(raw),
  rpc:async(action,data={})=>{await db.exec('reset role;set role service_role');try{return await rpc('mawatheeq_mail_service',[token,action,JSON.stringify(data)])}catch(e){throw Object.assign(new Error(e.message),{code:e.code,db:true})}finally{await db.exec('reset role;set role anon')}},
  upload:async(p,d)=>{store.set(p,d)},download:async p=>store.get(p),signUpload:async()=>'synthetic',signDownload:async p=>'https://office-fixture.supabase.co/storage/v1/object/sign/mawatheeq-mail/'+p+'?token=synthetic'});
 
-const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
+const browser=classicLook(await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})}));
 const errors=[];
 async function open(username){
  const context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});

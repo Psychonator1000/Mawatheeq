@@ -1,6 +1,8 @@
 // Synthetic end-to-end test. Run the Pages dev server on 127.0.0.1:4175 first.
 // Uses an isolated in-memory database and browser; never contacts the real backend.
 import {supportFilterSelects} from './filter-select-helper.mjs';
+import {classicLook} from './classic-look.mjs';
+// Pages opened before stay in the document, hidden, so going back is instant: «:visible» counts only the rows on screen.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {createRequire} from 'node:module';
@@ -23,7 +25,7 @@ await db.exec("insert into public.mawatheeq_members(user_id,role) select id,'own
 const rpc=async(name,args)=>(await db.query(`select public.${name}(${args.map((_,i)=>'$'+(i+1)).join(',')}) result`,args)).rows[0].result;
 const login=await rpc('mawatheeq_local_login',['ui_owner','Synthetic-password-123']);
 for(let i=0;i<25;i++)await rpc('mawatheeq_local_request',[login.token,'save_case',JSON.stringify({case:{id:'ui-case-'+i,code:'TEST-'+i,autoNumber:String(1000+i),client:'شركة اختبار الواجهة',clientGroup:'شركة اختبار الواجهة',opponent:'خصم تجريبي '+i,date:'2026-09-01',type:i===0?'':'حكم أول درجة',outcome:'لصالحنا',ruling:'حكم تجريبي لا يمثل بيانات حقيقية',notificationDate:'2026-09-10',appealConfirmation:'لا يوجد',lawyer:i>=20?'ا/ سالم تجريبي':'',procedures:[],revision:0}})]);
-const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
+const browser=classicLook(await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})}));
 const context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});
 const page=await context.newPage();const errors=[];const calls=[];
 supportFilterSelects(page.locator('body'));
@@ -56,11 +58,11 @@ try{
  await page.goto(base);await page.getByLabel('اسم المستخدم',{exact:true}).fill('ui_owner');await page.getByLabel('كلمة المرور',{exact:true}).fill('Synthetic-password-123');await go('فتح مساحة العمل');await go('فتح القضايا');
  await page.getByRole('heading',{name:'كل قضاياك، في مكان واحد'}).waitFor();await page.getByRole('button',{name:/بيانات أحكام معتمدة بالمراجعة/}).waitFor();
  await go('التحليل والإحصائيات');await page.getByRole('button',{name:'يحتاج مراجعة 1',exact:true}).click();
- await page.getByText('من التحليل:',{exact:false}).waitFor();assert.match(page.url(),/analysisField=type/);assert.equal(await page.locator('tbody tr').count(),1);
- await page.reload();await page.getByText('من التحليل:',{exact:false}).waitFor();assert.equal(await page.locator('tbody tr').count(),1);
- await go('سجل الأحكام');await page.getByRole('button',{name:'الصفحة 2',exact:true}).click();assert.equal(await page.locator('tbody tr').count(),5);
+ await page.getByText('من التحليل:',{exact:false}).waitFor();assert.match(page.url(),/analysisField=type/);assert.equal(await page.locator('tbody tr:visible').count(),1);
+ await page.reload();await page.getByText('من التحليل:',{exact:false}).waitFor();assert.equal(await page.locator('tbody tr:visible').count(),1);
+ await go('سجل الأحكام');await page.getByRole('button',{name:'الصفحة 2',exact:true}).click();assert.equal(await page.locator('tbody tr:visible').count(),5);
  // A click anywhere on a row opens the case.
- await page.screenshot({path:artifacts+'/case-list.png'});await page.locator('tbody tr.case-row').first().locator('td.party').click();await page.getByRole('dialog').waitFor();await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});
+ await page.screenshot({path:artifacts+'/case-list.png'});await page.locator('tbody tr.case-row:visible').first().locator('td.party').click();await page.getByRole('dialog').waitFor();await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});
  // Sortable headers: numbers ascending, then descending; back to newest judgment first.
  const numbers=async()=>(await page.locator('tbody tr.case-row .number-link').allInnerTexts()).map(Number);
  await page.getByRole('button',{name:/^القضية/}).click();let ns=await numbers();assert.deepEqual(ns,[...ns].sort((a,b)=>a-b),'Ascending auto numbers');assert.equal(await page.locator('th[aria-sort=ascending]').count(),1);
@@ -68,7 +70,7 @@ try{
  await page.getByRole('button',{name:/^الحكم/}).click();
  // «رول الأحكام»: pick two cases, preview, group, print only those without the site address.
  const firstTwo=(await page.locator('tbody tr.case-row .number-link').allInnerTexts()).slice(0,2);
- for(const i of [0,1])await page.locator('tbody tr.case-row').nth(i).getByRole('checkbox').check();
+ for(const i of [0,1])await page.locator('tbody tr.case-row:visible').nth(i).getByRole('checkbox').check();
  await page.locator('.pick-bar').getByText('تم تحديد 2 قضية').waitFor();await page.locator('.pick-bar').getByRole('button',{name:/رول الأحكام للمحدد/}).click();
  const roll=page.getByRole('dialog');await roll.getByRole('radio',{name:/القضايا المحددة/}).isChecked().then(v=>assert.equal(v,true,'Selected cases are the default scope'));
  await roll.getByLabel('التجميع').selectOption('outcome');await page.frameLocator('.roll-preview').getByRole('heading',{name:/لصالحنا|غير محدد|غير صالحنا/}).first().waitFor();
@@ -83,7 +85,7 @@ try{
  await page.evaluate(()=>{window.__printed=''});await roll.getByRole('button',{name:/طباعة الرول/}).click();assert.ok(!(await page.evaluate(()=>window.__printed)).includes('<th>الكود</th>'),'An unticked column is not printed');
  await roll.getByRole('button',{name:'الأعمدة المعتادة'}).click();
  await roll.getByRole('button',{name:'إغلاق',exact:true}).first().click();await page.locator('.pick-bar').getByRole('button',{name:'إلغاء التحديد'}).click();
- await page.setViewportSize({width:390,height:844});await page.locator('tbody tr.case-row').first().scrollIntoViewIfNeeded();await page.screenshot({path:artifacts+'/case-list-mobile.png'});await page.setViewportSize({width:1440,height:1000});
+ await page.setViewportSize({width:390,height:844});await page.locator('tbody tr.case-row:visible').first().scrollIntoViewIfNeeded();await page.screenshot({path:artifacts+'/case-list-mobile.png'});await page.setViewportSize({width:1440,height:1000});
  await go('إضافة قضية');const sheet=page.getByRole('dialog');await sheet.getByRole('button',{name:'تعديل الكود',exact:true}).click();await sheet.getByLabel('ترقيم 1 (كود المكتب)',{exact:true}).fill('NEW-FORM');await sheet.getByLabel('الرقم الآلي',{exact:true}).fill('9000');
  // The existing client selector is a native select.
  await sheet.getByLabel('الموكل / الجهة',{exact:true}).selectOption({index:1});
@@ -136,7 +138,7 @@ try{
  await staff.goto(base+'#cases');await staff.getByLabel('اسم المستخدم',{exact:true}).fill('ui_staff');await staff.getByLabel('كلمة المرور',{exact:true}).fill('Temporary-synthetic-123');await staffGo('فتح مساحة العمل');
  await staff.getByLabel('كلمة المرور الحالية',{exact:true}).fill('Temporary-synthetic-123');await staff.getByLabel('كلمة المرور الجديدة',{exact:true}).fill('Staff-synthetic-123');await staff.getByLabel('تأكيد كلمة المرور الجديدة',{exact:true}).fill('Staff-synthetic-123');await staffGo('حفظ كلمة المرور');
  await staff.getByRole('heading',{name:'سجل الأحكام',exact:true}).waitFor();await staff.getByRole('button',{name:'فتح القضية TEST-2',exact:true}).waitFor();
- assert.equal(await staff.locator('tbody tr').count(),1);assert.equal(await staff.getByRole('button',{name:'الإعدادات والبيانات',exact:true}).count(),0);assert.equal(await staff.getByRole('button',{name:'إعداد المستندات',exact:true}).count(),0);
+ assert.equal(await staff.locator('tbody tr:visible').count(),1);assert.equal(await staff.getByRole('button',{name:'الإعدادات والبيانات',exact:true}).count(),0);assert.equal(await staff.getByRole('button',{name:'إعداد المستندات',exact:true}).count(),0);
  assert.equal(await staff.getByRole('button',{name:'إضافة قضية',exact:true}).count(),0);assert.equal(await staff.getByRole('button',{name:'تصدير',exact:true}).count(),0);
  await staffGo('فتح القضية TEST-2');assert.equal(await staffSheet.getByLabel('الخصم',{exact:true}).isDisabled(),true);assert.equal(await staff.getByRole('button',{name:'حفظ التغييرات',exact:true}).count(),0);
  await staff.getByRole('tab',{name:'التحقق والمصادر',exact:true}).click();await staff.getByText('سجل التغييرات',{exact:true}).waitFor();assert.equal(await staff.getByRole('button',{name:'حفظ طلب المراجعة',exact:true}).count(),0);await staff.keyboard.press('Escape');
@@ -181,7 +183,7 @@ try{
  // The account opens on its own first page, not on the owner's team page left in the address.
  await page.locator('main h1').first().waitFor();assert.notEqual(await page.evaluate(()=>location.hash),'#settings');assert.equal(await page.getByRole('heading',{name:'هذا القسم غير متاح لحسابك',exact:true}).count(),0);
  await page.evaluate(()=>{location.hash='cases'});await page.getByRole('heading',{name:'سجل الأحكام',exact:true}).waitFor();
- assert.equal(await page.locator('.case-table tbody tr').count(),5,'the lawyer sees only the cases under their name');assert.equal(await page.locator('[data-sidebar="sidebar"]').getByRole('button',{name:'مهام اليوم والتقرير',exact:true}).count(),1,'the day page is there before it is hidden');assert.equal(await page.getByRole('button',{name:'الإعدادات والبيانات',exact:true}).count(),0);
+ assert.equal(await page.locator('.case-table tbody tr:visible').count(),5,'the lawyer sees only the cases under their name');assert.equal(await page.locator('[data-sidebar="sidebar"]').getByRole('button',{name:'مهام اليوم والتقرير',exact:true}).count(),1,'the day page is there before it is hidden');assert.equal(await page.getByRole('button',{name:'الإعدادات والبيانات',exact:true}).count(),0);
  await page.screenshot({path:artifacts+'/switched-user-desktop.png'});
  const ownerKeys=async()=>page.evaluate(()=>new Promise(res=>{const r=indexedDB.open('mawatheeq-cache',1);r.onsuccess=()=>{const q=r.result.transaction('snapshots').objectStore('snapshots').getAllKeys();q.onsuccess=()=>res(q.result.map(String))}}));
  const before=(await ownerKeys()).filter(k=>k.endsWith(':case-rows'));
@@ -367,7 +369,7 @@ try{
   await page.locator('.switch-banner').getByRole('button',{name:'العودة إلى حسابي',exact:true}).click();await page.locator('.switch-banner').waitFor({state:'detached'});await page.getByRole('heading',{name:'فريق المكتب والصلاحيات'}).waitFor();}
  // The lawyer's account follows his name on the cases: «قضاياه فقط» is selected and new cases are included.
  await page.getByRole('row').filter({has:page.getByText('salem.ui',{exact:true})}).getByText(/قضاياه فقط: 5 قضية/).waitFor();
- await page.getByLabel('بحث في فريق المكتب').fill('سالم');assert.equal(await page.locator('.office-staff tbody tr').count(),1,'Staff search finds the lawyer by name');await page.getByLabel('بحث في فريق المكتب').fill('');
+ await page.getByLabel('بحث في فريق المكتب').fill('سالم');assert.equal(await page.locator('.office-staff tbody tr:visible').count(),1,'Staff search finds the lawyer by name');await page.getByLabel('بحث في فريق المكتب').fill('');
  await page.getByRole('row').filter({has:page.getByText('salem.ui',{exact:true})}).getByRole('button',{name:'تعديل الصلاحيات',exact:true}).click();
  await page.getByRole('checkbox',{name:'محامٍ',exact:true,checked:true}).waitFor();await nav('القضايا التي يراها');
  assert.equal(await page.getByRole('radio',{name:/قضاياه فقط/}).isChecked(),true,'Bulk lawyer accounts see their own cases by name');
