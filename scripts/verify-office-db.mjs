@@ -33,7 +33,8 @@ await assert.rejects(()=>request('a'.repeat(64),'context'),/الجلسة/);
 await assert.rejects(()=>db.query('select * from mawatheeq_private.case_reviews'),/permission denied/);
 let c=await local(owner.token,'save_case',{case:{id:'office-fixture',client:'Synthetic Client',opponent:'Synthetic Opponent',code:'TEST',autoNumber:'123456789',date:'2026-01-01',type:'حكم أول درجة',outcome:'لصالحنا',ruling:'Synthetic ruling',notificationDate:'2026-02-01',procedures:[],revision:0}});
 const review={caseId:c.id,caseRevision:c.revision,scope:'judgment',decision:'verified',notes:'Compared the judgment and parties',confirmed:true,evidenceIds:[],sourceType:'court_record',sourceReference:'Synthetic court register 123, checked judgment parties'};
-await assert.rejects(()=>request(owner.token,'review',{...review,sourceReference:''}),/المصدر/);
+await assert.rejects(()=>request(owner.token,'review',{...review,sourceType:'hearsay'}),/المصدر/);
+{const {sourceType:_t,sourceReference:_r,...plain}=review;assert.equal((await request(owner.token,'review',plain)).current,true,'no source is asked for')}
 assert.equal((await request(owner.token,'review',review)).current,true,'review with a recorded source does not require a PDF');
 await assert.rejects(()=>request(editor.token,'review',review),/مسؤول/);
 const id='50000000-0000-4000-8000-000000000001';

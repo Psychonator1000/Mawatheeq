@@ -449,6 +449,7 @@ await page.keyboard.press('Escape');await lv.waitFor({state:'hidden'});
   await saving(false);await docs.getByRole('button',{name:'إعادة البحث في مجلدات المكتب'}).click();await docs.locator('.share-folder-list li').nth(3).waitFor();
   await docs.getByRole('button',{name:'عرض صحيفة الدعوى TOOL-1.pdf'}).click();const pages=docs.locator('.pdf-pages-list canvas');await pages.nth(1).waitFor();
   for(let i=0;i<50&&!await pages.first().evaluate(c=>c.width&&c.getContext('2d').getImageData(c.width/2|0,c.height/2|0,1,1).data[0]>200&&c.getContext('2d').getImageData(c.width/2|0,c.height/2|0,1,1).data[1]<50);i++){assert.ok(i<49,'The page is drawn');await page.waitForTimeout(200)}
+  assert.equal(await pages.first().evaluate(c=>getComputedStyle(c).direction),'ltr','Typed Arabic keeps its letters joined');
   await page.screenshot({path:artifacts+'/case-files-reading-only.png'});
   assert.equal(await docs.getByRole('button',{name:/^تنزيل/}).count(),0,'Nothing to save with');assert.equal(await docs.locator('iframe').count(),0,'Nor the browser\'s own viewer');assert.equal(await docs.getByRole('link',{name:'فتح في نافذة جديدة'}).count(),0);
   await saving(true);await docs.getByRole('button',{name:'إعادة البحث في مجلدات المكتب'}).click();await docs.locator('.share-folder-list li').nth(3).waitFor();await docs.getByRole('button',{name:'عرض حكم أول درجة TOOL-1.pdf'}).click();await frame.waitFor();}

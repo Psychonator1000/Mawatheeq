@@ -26,7 +26,8 @@ export default function PdfPages({src,title}:{src:string;title:string}){
      await job.promise}catch{/* scrolled past while drawing */}}},{root:box,rootMargin:'600px 0px'});
    const before=stop;stop=()=>{seen.disconnect();drawing.forEach(d=>d.cancel());before()};
    for(let n=1;n<=pdf.numPages;n++){const page=await pdf.getPage(n);if(!live)return;const v=page.getViewport({scale:1}),c=document.createElement('canvas');
-    c.dataset.page=String(n);c.style.aspectRatio=`${v.width} / ${v.height}`;c.width=c.height=0;c.setAttribute('role','img');c.setAttribute('aria-label',`${title}، صفحة ${n} من ${pdf.numPages}`);box.append(c);seen.observe(c);if(n===1)setState('ready')}
+    // Drawn left to right, as a PDF places its letters: under the page's own direction typed Arabic came out broken apart.
+    c.dir='ltr';c.dataset.page=String(n);c.style.aspectRatio=`${v.width} / ${v.height}`;c.width=c.height=0;c.setAttribute('role','img');c.setAttribute('aria-label',`${title}، صفحة ${n} من ${pdf.numPages}`);box.append(c);seen.observe(c);if(n===1)setState('ready')}
   })().catch(()=>{if(live)setState('failed')});
   return()=>{live=false;stop();box.replaceChildren()}},[src,title]);
  return <div className="pdf-pages" onContextMenu={e=>e.preventDefault()}>

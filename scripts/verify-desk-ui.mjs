@@ -58,6 +58,11 @@ try{
 
  // ── The table, its search, sections and filters ──
  assert.equal(await page.locator('.dk-table tbody tr').count(),20);await page.locator('.dk-lh header b',{hasText:'46'}).waitFor();await fits('The table');await shot('table');
+ // By code, up then down, and by the automatic number beside it; then the newest judgment first again.
+ {const first=page.locator('.dk-table tbody tr .dk-num button').first(),by=n=>page.locator('.dk-table th').getByRole('button',{name:n,exact:true});
+  await by('الكود').click();await first.getByText('D-1',{exact:true}).waitFor();assert.equal(await page.locator('.dk-table th[aria-sort=ascending]').count(),1);await shot('table-by-code');
+  await by('الكود').click();await first.getByText('D-9',{exact:true}).waitFor();assert.equal(await page.locator('.dk-table th[aria-sort=descending]').count(),1);
+  await by('الرقم الآلي').click();await first.getByText('D-1',{exact:true}).waitFor();await by('الحكم').click();await first.getByText('D-1',{exact:true}).waitFor();}
  const search=page.getByLabel('بحث في الأحكام');await search.fill('D-17');await page.locator('.dk-lh header b',{hasText:/^1$/}).waitFor();await row(17).waitFor();await search.press('Escape');await page.locator('.dk-lh header b',{hasText:'46'}).waitFor();
  await page.locator('.dk-lh').getByRole('button',{name:'تصفية',exact:true}).click();await page.locator('.dk-find .sheet').getByLabel('كل النتائج',{exact:true}).selectOption('لصالحنا');await page.keyboard.press('Escape');await page.locator('.dk-lh header b',{hasText:'15'}).waitFor();
  await page.locator('.dk-lh').getByRole('button',{name:'تصفية',exact:true}).click();await page.locator('.dk-find .sheet').getByRole('button',{name:'مسح الكل'}).click();await page.keyboard.press('Escape');await page.locator('.dk-lh header b',{hasText:'46'}).waitFor();
@@ -111,7 +116,9 @@ try{
  await page.locator('.nav-button',{hasText:'سجل الأحكام'}).first().click();await page.locator('.case-table tbody tr').first().waitFor();await look('الجديد');await page.locator('.dk-table tbody tr').first().waitFor();assert.equal(await page.locator('[data-sidebar=sidebar]').count(),0);
 
  // ── A phone: the bar at the foot, the list or the case ──
- await page.setViewportSize({width:390,height:844});await page.locator('.dk-list li').first().waitFor();await fits('The list on a phone');await shot('phone-list');await page.locator('.dk-list li').nth(1).locator('button').click();await heading('موكل تجريبي 2',pane);await fits('A case on a phone');await shot('phone-case');
+ await page.setViewportSize({width:390,height:844});await page.locator('.dk-list li').first().waitFor();await fits('The list on a phone');await shot('phone-list');
+ // No column heads on a phone: the order is chosen in «تصفية».
+ {const top=page.locator('.dk-list li .dk-when b').first(),order=page.getByLabel('ترتيب القضايا',{exact:true});await page.getByRole('button',{name:'تصفية',exact:true}).click();await order.selectOption('code:-1');await top.getByText('D-9',{exact:true}).waitFor();await shot('phone-order');await order.selectOption('date:-1');await top.getByText('D-1',{exact:true}).waitFor();await page.keyboard.press('Escape');await order.waitFor({state:'hidden'});}await page.locator('.dk-list li').nth(1).locator('button').click();await heading('موكل تجريبي 2',pane);await fits('A case on a phone');await shot('phone-case');
  assert.equal(await page.locator('.dk-list').isVisible(),false);await pane.getByRole('button',{name:'رجوع إلى القائمة'}).click();await page.locator('.dk-list li').first().waitFor();
  await page.locator('.dk-strip').getByRole('button',{name:'القائمة'}).click();await bar.getByRole('button',{name:'سجل الجلسات'}).click();await heading('سجل الجلسات');await page.setViewportSize({width:1440,height:900});
 
@@ -217,7 +224,9 @@ try{
  {const sec=bar.locator('.dk-sec',{hasText:'القضايا بدون عقود'}),fold=sec.locator('.dk-arr');await bar.hover();if(await fold.getAttribute('aria-expanded')==='false')await fold.click();await sec.getByRole('button',{name:'القضايا بدون عقود'}).click();await away();await heading('القضايا بدون عقود');await foot('The cases without contracts')}await shot('long-list');
  // ── In the windows too: whatever can be pressed or filled can be seen, on every tab, and a list opens under its box ──
  {await db.exec(`reset role;insert into mawatheeq_private.department_records(id,workspace,kind,payload,created_by,updated_by) select '11111111-1111-4111-8111-111111111111','collections','file',jsonb_build_object('company','شركة اختبار','defendant','خصم للتحصيل','amount','100','phone','99990000','fileStatus','تحصيل ودي','arrivalDate','2026-01-01','evidence','[]'::jsonb),id,id from mawatheeq_private.accounts where username='ui_owner';set role anon`);
-  const seen=async what=>assert.deepEqual(await over.evaluate(w=>[...w.querySelectorAll('button,a[href],input:not([type=hidden],[type=file]),select,textarea')].filter(e=>!e.closest('[hidden],[role=tabpanel][data-state=inactive],details:not([open])')&&!(e.checkVisibility()&&e.getBoundingClientRect().width>8)).map(e=>e.getAttribute('aria-label')||e.placeholder||e.textContent.trim())),[],what+': nothing out of sight');
+  // A window grows as it opens: its small buttons are measured once it has settled, and must be there within two seconds.
+  const unseen=()=>over.evaluate(w=>[...w.querySelectorAll('button,a[href],input:not([type=hidden],[type=file]),select,textarea')].filter(e=>!e.closest('[hidden],[role=tabpanel][data-state=inactive],details:not([open])')&&!(e.checkVisibility()&&e.getBoundingClientRect().width>8)).map(e=>e.getAttribute('aria-label')||e.placeholder||e.textContent.trim()));
+  const seen=async what=>{let left=await unseen();for(let i=0;i<20&&left.length;i++){await page.waitForTimeout(100);left=await unseen()}assert.deepEqual(left,[],what+': nothing out of sight')};
   const into=async ws=>{await page.getByRole('button',{name:/^حساب /}).click();await page.getByRole('button',{name:'تغيير مساحة العمل',exact:true}).click();await page.getByRole('button',{name:'فتح '+ws,exact:true}).click();await bar.waitFor();await away()};
   await into('التحصيل');await section('الملفات').click();await away();await page.locator('.row-open').filter({visible:true}).first().click();await over.waitFor();
   const tabs=over.getByRole('tab');for(let i=0;i<await tabs.count();i++){await tabs.nth(i).click();await page.waitForTimeout(250);await seen('A collection file, tab '+(i+1));if(await over.locator('.phone-row').count()){const w=(await over.locator('.phone-row input').last().boundingBox()).width;assert.ok(w>=80,'The number called can be read, '+w);await shot('work-statements')}}

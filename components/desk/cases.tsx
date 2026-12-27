@@ -14,6 +14,7 @@ import {PortalButton} from '../moj-portal';
 import CopyChip from '../copy-chip';
 import {Empty} from '../shared';
 import Pop from './pop';
+import {SelectList} from '../filter-select';
 import {usePhone} from '@/lib/use-look';
 
 export type Row={c:CaseRecord;line:CaseLine;when:string;outcome:string;status:string;dot?:ReactNode;hearing:string};
@@ -35,6 +36,7 @@ function Find({value,onChange,boxRef}:{value:string;onChange:(v:string)=>void;bo
 }
 const pageList=(at:number,n:number)=>{const s=new Set([1,n,at-1,at,at+1]);if(at<4)[2,3,4,5].forEach(x=>s.add(x));if(at>n-3)[n-1,n-2,n-3,n-4].forEach(x=>s.add(x));return [...s].filter(x=>x>=1&&x<=n).sort((a,b)=>a-b)};
 
+const ORDERS=[['date:-1','الأحدث حكماً'],['code:1','الكود: تصاعدي'],['code:-1','الكود: تنازلي'],['number:1','الرقم الآلي: تصاعدي'],['number:-1','الرقم الآلي: تنازلي']] as const;
 const number=(c:CaseRecord)=>caseCode(c)||c.autoNumber||'';
 
 /** The whole table. While a case is open it stays, out of sight and left alone, so that closing the case shows it at once
@@ -42,9 +44,11 @@ const number=(c:CaseRecord)=>caseCode(c)||c.autoNumber||'';
 const CaseTable=memo(function CaseTable(p:Pick<Props,'rows'|'exec'|'sort'|'picked'|'onSort'|'onPick'|'onOpen'>&{kept:boolean}){
  const rowOpen=(c:CaseRecord)=>(e:MouseEvent)=>{if((e.target as HTMLElement).closest('button,a,input,select,textarea,label'))return;if(window.getSelection()?.toString())return;p.onOpen(c,e)};
  const all=p.rows.length>0&&p.rows.every(r=>p.picked.has(r.c.id));
- const th=(label:string,key?:CaseSortKey)=>{if(!key)return <th>{label}</th>;const on=p.sort.key===key,Icon=p.sort.dir===1?ArrowUp:ArrowDown;
-  return <th aria-sort={on?(p.sort.dir===1?'ascending':'descending'):'none'}><button type="button" onClick={()=>p.onSort(on?{key,dir:p.sort.dir===1?-1:1}:{key,dir:key==='date'?-1:1})}>{label}{on&&<Icon aria-hidden size={13}/>}</button></th>};
- return p.rows.length?<table><thead><tr><th className="dk-pick"><input type="checkbox" aria-label="تحديد كل قضايا هذه الصفحة" checked={all} onChange={e=>p.onPick(p.rows.map(r=>r.c.id),e.target.checked)}/></th>{th('القضية','number')}{th('الموكل','client')}{th('المرحلة')}{th(p.exec?'موعد التنفيذ':'الحكم',p.exec?undefined:'date')}{th(p.exec?'وقت التنفيذ':'ميعاد الطعن','remaining')}{th('الحالة')}{th('المحامي','lawyer')}{th('باختصار')}</tr></thead>
+ // `second`: the cell's second line, sorted on its own.
+ const th=(label:string,key?:CaseSortKey,second?:[string,CaseSortKey])=>{if(!key)return <th>{label}</th>;const Icon=p.sort.dir===1?ArrowUp:ArrowDown;
+  const all=[[label,key] as [string,CaseSortKey],...(second?[second]:[])],on=all.some(([,k])=>k===p.sort.key);
+  return <th aria-sort={on?(p.sort.dir===1?'ascending':'descending'):'none'}>{all.map(([l,k])=>{const now=p.sort.key===k;return <button key={k} type="button" className={now?'on':''} onClick={()=>p.onSort(now?{key:k,dir:p.sort.dir===1?-1:1}:{key:k,dir:k==='date'?-1:1})}>{l}{now&&<Icon aria-hidden size={13}/>}</button>})}</th>};
+ return p.rows.length?<table><thead><tr><th className="dk-pick"><input type="checkbox" aria-label="تحديد كل قضايا هذه الصفحة" checked={all} onChange={e=>p.onPick(p.rows.map(r=>r.c.id),e.target.checked)}/></th>{th('الكود','code',['الرقم الآلي','number'])}{th('الموكل','client')}{th('المرحلة')}{th(p.exec?'موعد التنفيذ':'الحكم',p.exec?undefined:'date')}{th(p.exec?'وقت التنفيذ':'ميعاد الطعن','remaining')}{th('الحالة')}{th('المحامي','lawyer')}{th('باختصار')}</tr></thead>
     <tbody>{p.rows.map(({c,line,when,outcome,status,dot})=>{const two=code2Parts(c);return <tr key={c.id} className={p.picked.has(c.id)?'picked':''} onClick={rowOpen(c)}><td className="dk-pick"><input type="checkbox" aria-label={'تحديد القضية '+number(c)} checked={p.picked.has(c.id)} onChange={e=>p.onPick([c.id],e.target.checked)}/></td>
      <td className="dk-num"><button type="button" aria-label={'فتح القضية '+number(c)} onClick={e=>p.onOpen(c,e)}>{caseCode(c)||'بلا كود'}{two.num&&<span title="ترقيم 2"> · {two.letter}{two.num}</span>}</button><small>{c.autoNumber||'استكمال الرقم'}{c.autoNumber&&<span className="dk-tools"><PortalButton autoNumber={c.autoNumber}/><CopyChip label="الرقم الآلي" value={c.autoNumber} iconOnly/></span>}</small></td>
      <td className="dk-party"><b>{dot}{clientName(c)||'—'}{c.clientContactName&&<small> · {c.clientContactName}</small>}</b><small>ضد {c.opponent||'غير مسجل'}{c.role?' · '+c.role:''}</small></td>
@@ -66,7 +70,7 @@ function DeskCases(p:Props){
     {beside&&<button type="button" className="dk-ic" aria-label="عرض الجدول كاملاً" title="عرض الجدول كاملاً" onClick={p.onTable}><Table2 size={17}/></button>}
     {narrow&&<Pop className="dk-ic" label="الرولات والكشوف" button={<Printer size={17}/>}>{p.rolls.map(r=><button key={r.label} type="button" onClick={r.onClick}><r.icon size={16}/>{r.label}</button>)}{p.more&&<><hr/>{p.more}</>}</Pop>}
     {p.add&&<button type="button" className="dk-ic solid" aria-label={p.add.label} title={p.add.label} onClick={p.add.onClick}><Plus size={18}/></button>}</span></header>
-   <div className="dk-find"><Find value={p.search} onChange={p.onSearch} boxRef={p.searchRef}/><Pop stay className="dk-fi" label="تصفية" on={p.filtering} button={<ListFilter size={16}/>}>{p.filters}</Pop></div>
+   <div className="dk-find"><Find value={p.search} onChange={p.onSearch} boxRef={p.searchRef}/><Pop stay className="dk-fi" label="تصفية" on={p.filtering} button={<ListFilter size={16}/>}>{/* the list of two lines has no column heads to sort by */}{narrow&&<label className="field"><span>الترتيب</span><SelectList aria-label="ترتيب القضايا" value={p.sort.key+':'+p.sort.dir} onChange={e=>{const [key,dir]=e.target.value.split(':');p.onSort({key:key as CaseSortKey,dir:dir==='1'?1:-1})}}>{ORDERS.map(([v,l])=><option key={v} value={v}>{l}</option>)}{!ORDERS.some(([v])=>v===p.sort.key+':'+p.sort.dir)&&<option value={p.sort.key+':'+p.sort.dir}>حسب عمود الجدول</option>}</SelectList></label>}{p.filters}</Pop></div>
    <div className="dk-seg" role="group" aria-label="أقسام السجل">{p.segments.map(s=><button key={s.key} type="button" aria-pressed={s.on} onClick={s.onPick}>{s.label}{s.count!==undefined&&<span>{s.count.toLocaleString('en')}</span>}</button>)}</div></div>
   <div className="dk-tl">{!narrow&&<nav aria-label="الرولات والكشوف">{p.rolls.map(r=><button key={r.label} type="button" onClick={r.onClick}><r.icon size={15} aria-hidden/>{r.label}</button>)}{p.more&&<Pop className="dk-ic" label="استيراد وتصدير" button={<MoreHorizontal size={17}/>}>{p.more}</Pop>}</nav>}
    <div className="dk-counts">{p.counts.map(g=><span key={g.title} role="group" aria-label={g.title}><i>{g.title}</i>{g.items.map(x=><button key={x.label} type="button" className={x.late?'late':''} aria-pressed={x.on} disabled={!x.count&&!x.on} onClick={x.onPick}>{x.label} <b>{x.count.toLocaleString('en')}</b></button>)}</span>)}</div></div>

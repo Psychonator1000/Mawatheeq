@@ -67,6 +67,10 @@ try{
  const numbers=async()=>(await page.locator('tbody tr.case-row .number-link').allInnerTexts()).map(Number);
  await page.getByRole('button',{name:/^القضية/}).click();let ns=await numbers();assert.deepEqual(ns,[...ns].sort((a,b)=>a-b),'Ascending auto numbers');assert.equal(await page.locator('th[aria-sort=ascending]').count(),1);
  await page.getByRole('button',{name:/^القضية/}).click();ns=await numbers();assert.deepEqual(ns,[...ns].sort((a,b)=>b-a),'Descending auto numbers');
+ // The code under the number is sorted on its own, both ways.
+ {const codes=async()=>(await page.locator('tbody tr.case-row .case-id>small.mono:first-of-type').allInnerTexts()),by=page.getByRole('button',{name:/^الكود/});
+  await by.click();let ks=await codes();assert.ok(ks.length>4);assert.deepEqual(ks,[...ks].sort(),'Codes ascending');assert.equal(await page.locator('th[aria-sort=ascending]').count(),1);await page.screenshot({path:artifacts+'/case-list-by-code.png'});
+  await by.click();ks=await codes();assert.deepEqual(ks,[...ks].sort().reverse(),'Codes descending');assert.equal(await page.locator('th[aria-sort=descending]').count(),1);}
  await page.getByRole('button',{name:/^الحكم/}).click();
  // «رول الأحكام»: pick two cases, preview, group, print only those without the site address.
  const firstTwo=(await page.locator('tbody tr.case-row .number-link').allInnerTexts()).slice(0,2);
@@ -92,8 +96,8 @@ try{
  await sheet.getByLabel('الخصم',{exact:true}).fill('طرف جديد دون مرفق');await sheet.getByLabel('منطوق الحكم',{exact:true}).fill('إدخال يدوي تجريبي');
  await sheet.getByRole('button',{name:'حفظ التغييرات',exact:true}).click();await page.getByText('تم حفظ السجل وتحديث القوائم',{exact:true}).waitFor();
  await page.keyboard.press('Escape');await go('التحقق من القضايا');await page.getByLabel('البحث عن سجل للمراجعة',{exact:true}).fill('TEST-1');await page.getByRole('button',{name:'فتح التحقق',exact:true}).first().click();
- const verify=page.getByRole('dialog');await verify.getByLabel('قرار المراجعة',{exact:true}).selectOption('verified');await verify.getByLabel('مرجع المصدر الذي تمت مراجعته',{exact:true}).fill('السجل الرسمي التجريبي 1001');await verify.getByLabel('ملاحظات المطابقة أو سبب طلب المراجعة',{exact:true}).fill('تمت مطابقة الأطراف والنتيجة والتاريخ مع السجل التجريبي');
- await verify.getByRole('checkbox',{name:/راجعت المصدر المحدد/}).check();await verify.getByRole('button',{name:'حفظ الاعتماد',exact:true}).click();await page.getByText('حُفظ الاعتماد ومراجعه',{exact:true}).waitFor();
+ const verify=page.getByRole('dialog');await verify.getByLabel('قرار المراجعة',{exact:true}).selectOption('verified');assert.equal(await verify.getByLabel(/مصدر التحقق|مرجع المصدر/).count(),0,'No source is asked for');await page.screenshot({path:artifacts+'/case-verification.png'});await verify.getByLabel('ملاحظات المطابقة أو سبب طلب المراجعة',{exact:true}).fill('تمت مطابقة الأطراف والنتيجة والتاريخ مع السجل التجريبي');
+ await verify.getByRole('checkbox',{name:/راجعت المصدر وطابقت/}).check();await verify.getByRole('button',{name:'حفظ الاعتماد',exact:true}).click();await page.getByText('حُفظ الاعتماد ومراجعه',{exact:true}).waitFor();
  await verify.getByText('اعتمدت بالمراجعة',{exact:true}).waitFor();assert.equal(calls.filter(c=>c.action==='file_upload').length,0,'No PDF is required for case entry or review');
  await verify.getByRole('tab',{name:'بيانات القضية',exact:true}).click();await verify.getByLabel('ملاحظات',{exact:true}).fill('تعديل بعد الاعتماد');await verify.getByRole('button',{name:'حفظ التغييرات',exact:true}).click();await verify.getByRole('tab',{name:'التحقق والمصادر',exact:true}).click();await verify.getByText('تغيّر بعد الاعتماد',{exact:true}).waitFor();
  await verify.getByText('سجل التغييرات',{exact:true}).waitFor();await page.keyboard.press('Escape');
