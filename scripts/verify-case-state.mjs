@@ -9,6 +9,13 @@ import { caseState, DEFAULT_RULES } from '../lib/domain.ts';
 const db = new PGlite();
 await db.exec('create schema mawatheeq_private; create role anon; create role authenticated;');
 await db.exec(fs.readFileSync('supabase/migrations/20261119000000_case_state.sql', 'utf8'));
+await db.exec('create table public.mawatheeq_cases(id text, payload jsonb); create table mawatheeq_private.case_list(id text, state jsonb, state_day date, state_rules jsonb);');
+await db.exec(fs.readFileSync('supabase/migrations/20270302000000_old_appeal_note.sql', 'utf8'));
+// An old note about the first appeal says nothing about the appeal court's own judgment: its deadline shows.
+const old = { id: 'x', type: 'حكم استئناف', date: '2026-11-17', outcome: 'غير صالحنا', legacyNotes: 'تم الاستئناف من الخصم' };
+assert.equal(caseState(old, DEFAULT_RULES, '2026-12-27').appeal, 'تم');
+{ const s = caseState({ ...old, stages: [{ level: 'ابتدائي' }] }, DEFAULT_RULES, '2026-12-27'); assert.deepEqual([s.appeal, s.status, s.remaining, s.alert], ['غير مؤكد', 'بانتظار تأكيد الطعن', 20, 'ضمن المهلة']); }
+assert.equal(caseState({ ...old, stages: [{ level: 'ابتدائي' }], appealRecorded: 'تم الطعن' }, DEFAULT_RULES, '2026-12-27').appeal, 'تم', 'One recorded on the judgment itself still counts');
 
 let seed = 20261109;
 const rand = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;

@@ -46,7 +46,9 @@ function computeCaseState(c:CaseRecord,r:Rules,today:string){
  const type=c.type==='حكم ابتدائي'?'حكم أول درجة':c.type;
  const days=type==='حكم أول درجة'?r.first:type==='حكم استئناف'?r.appeal:type==='حكم تمييز'?0:type==='إشكال'?r.objection:null;
  const outcome=c.outcome?.startsWith('غير صالح')?'غير صالحنا':c.outcome?.startsWith('لصالحنا')?'لصالحنا':'غير محدد';
- const appeal=c.appealConfirmation||((c.appealRecorded||'').startsWith('تم')||c.legacyNotes?.includes('تم الاستئناف')||c.executionLegacy?.includes('يوجد استئناف')?'تم':c.appealRecorded==='لا يوجد'?'لا يوجد':'غير مؤكد');
+ // The old records' notes speak of the appeal against the first judgment: once the case has moved on, not of the new one's.
+ const moved=Array.isArray(c.stages)&&c.stages.length>0;
+ const appeal=c.appealConfirmation||((c.appealRecorded||'').startsWith('تم')||!moved&&(c.legacyNotes?.includes('تم الاستئناف')||c.executionLegacy?.includes('يوجد استئناف'))?'تم':c.appealRecorded==='لا يوجد'?'لا يوجد':'غير مؤكد');
  const criminal=['متهم','متهمه','جاني','جانيه'].includes(normalize(c.role))&&outcome==='غير صالحنا';
  const due=c.date&&days?addDays(c.date,days):'';
  const executionDue=c.date?addDays(c.date,r.execution):'';
@@ -54,7 +56,7 @@ function computeCaseState(c:CaseRecord,r:Rules,today:string){
  const eligible=!criminal&&outcome==='لصالحنا'&&appeal==='لا يوجد';
  const expired=due?today>due:days===0&&executionDue?today>executionDue:false;
  // Moved to a higher court and waiting for its judgment: the case is still in progress, not missing data.
- const awaiting=!c.date&&Array.isArray(c.stages)&&c.stages.length>0;
+ const awaiting=!c.date&&moved;
  const status=criminal?'جنح':awaiting?'متداول':c.executionNote==='غير متداول'||c.appealRecorded==='منتهي'?'منتهي':appeal==='تم'?'متداول':outcome==='لصالحنا'&&['تم عمل اجراءات التنفيذ','تم فتح ملف التنفيذ'].includes(c.executionNote)?'تنفيذ قائم':!c.date||days===null||outcome==='غير محدد'?'بيانات ناقصة':expired&&appeal==='لا يوجد'?outcome==='لصالحنا'?'جاهز للتنفيذ':c.noActionConfirmation==='نعم'?'منتهي':c.noActionConfirmation==='لا'?'متداول':'بانتظار تأكيد الإجراءات':appeal==='غير مؤكد'?'بانتظار تأكيد الطعن':'متداول';
  const alert=status==='منتهي'?'ملف منتهي':appeal==='تم'||awaiting?'تم اتخاذ الإجراء':days===0?'نهائي':remaining===null?'بيانات ناقصة':remaining<0?'انتهت المهلة':remaining<=r.warning?'خلال خمسة أيام':'ضمن المهلة';
  return {outcome,appeal,criminal,due,days,remaining,elapsed,executionDue,executionRemaining,eligible,status,alert,awaiting};
