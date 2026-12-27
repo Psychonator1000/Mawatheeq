@@ -191,6 +191,7 @@
 /* The case window's change log: the employee filter above it and the fields changed on each line. */
 .history-who{max-width:280px;margin:6px 0 10px}
 .history-fields{color:var(--muted-foreground);font-weight:400}
+.history-same{border-top:1px solid #e5dbcc;padding:14px 0;margin:0!important;font-size:13px;font-weight:500;line-height:1.9}
 /* «سجل النشاط»: who is in now, and lines that call for a look (failed sign-ins, files deleted, sign-ins from outside the offices). */
 .staff-activity .page-head .seg{align-self:center}
 .staff-activity .activity-tools>.activity-online{flex:1 1 260px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;align-self:center}

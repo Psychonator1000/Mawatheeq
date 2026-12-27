@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { reviewStatus, workBucket, changedFields, analysisValue, monthGrid, shiftMonth } from '../lib/office.ts';
+import { reviewStatus, workBucket, analysisValue, monthGrid, shiftMonth } from '../lib/office.ts';
+import { changeRows, fieldLabels } from '../lib/change-log.ts';
 import { partyMatches, caseFiltersHash, caseLinkFilters } from '../lib/case-browse.ts';
 
 const c={id:'fixture',revision:3,opponent:'أحمد علي',client:'شركة اختبار',clientEntityId:'entity',archived:false};
@@ -16,7 +17,20 @@ assert.equal(workBucket({dueDate:'2026-10-05',status:'open'},'2026-10-04'),'upco
 assert.equal(workBucket({dueDate:'2026-10-01',status:'done'},'2026-10-04'),'closed');
 assert.equal(workBucket({dueDate:'2026-10-01',status:'cancelled'},'2026-10-04'),'closed');
 assert.equal(workBucket({dueDate:'',status:'open'},'2026-10-04'),'undated');
-assert.deepEqual(changedFields({opponent:'old',revision:1},{opponent:'new',revision:2}),['opponent']);
+// The change log: only what changed, wherever it stands in the case.
+{const text=(b,a)=>changeRows(b,a).map(r=>[r.label,r.before,r.after]);
+ assert.deepEqual(text({opponent:'old',revision:1},{opponent:'new',revision:2}),[['الخصم','old','new']]);
+ const sitting={id:'p1',date:'2025-11-19',kind:'جلسة',decision:'للاطلاع',followup:'2025-12-24'},other={id:'p2',date:'2025-12-24',kind:'جلسة',decision:'للحكم'},stage={id:'s1',level:'ابتدائي',date:'2026-07-15',procedures:[sitting,other]};
+ assert.deepEqual(text({stages:[stage],absent:undefined},{stages:[{...stage,closedAt:null,closedBy:''}],absent:false,clientSector:'other'}),[],'Empty fields that stayed empty are not a change');
+ assert.deepEqual(text({stages:[stage]},{stages:[{...stage,procedures:[{...sitting,followup:'2025-12-31'},other]}]}),[['ابتدائي · جلسة 19/11/2025 · الموعد التالي','24/12/2025','31/12/2025']]);
+ assert.deepEqual(text({procedures:[sitting]},{procedures:[other,sitting]}),[['جلسة 24/12/2025 (إضافة)','—','التاريخ: 24/12/2025 · النوع: جلسة · القرار: للحكم']]);
+ assert.deepEqual(text({procedures:[sitting,other]},{procedures:[sitting]}).map(r=>r[0]),['جلسة 24/12/2025 (حذف)']);
+ assert.deepEqual(text({procedures:[sitting,other]},{procedures:[other,sitting]}),[['الإجراءات','—','تغيّر الترتيب']]);
+ assert.deepEqual(text({absent:true},{absent:false}),[['غيابي','نعم','لا']]);assert.deepEqual(text({absent:true},{}),[['غيابي','نعم','—']]);assert.equal(changeRows({fee:0},{fee:null}).length,1,'Zero is a value');
+ assert.deepEqual(text({clientEntityId:'a',clientEntityName:'سالم'},{clientEntityId:'b',clientEntityName:'منى'}),[['ملف الموكل','سالم','منى']]);
+ // Two items under one id are not guessed at: the list is shown whole.
+ assert.equal(changeRows({procedures:[sitting,sitting]},{procedures:[sitting,other]}).length,1);
+ for(const k of 'level,movedOn,closedAt,closedBy,appealedBy,note,text,decision,followup,nextTime,venue,recordedBy,code2,code2Letter,stage,stages,clientCivilId,opponentCivilId,contractNumber,contractDate,contractFee,otherAutoNumbers,importSources'.split(','))assert.ok(fieldLabels[k],'An Arabic name for '+k);}
 const entities=[{id:'entity',name:'شركة اختبار',aliases:['الاسم القديم'],contacts:[{name:'سالم مثال'}]}];
 assert.equal(partyMatches([c],entities,'').length,0);
 assert.equal(partyMatches([c],entities,'احمد علي')[0].matches[0].role,'خصم');

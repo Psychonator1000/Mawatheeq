@@ -78,10 +78,6 @@ export function monthGrid(month:string):string[] {
 export function shiftMonth(month:string,delta:number):string {
  const [y,m]=month.split('-').map(Number);return new Date(Date.UTC(y,m-1+delta,1)).toISOString().slice(0,7);
 }
-const ignoredFields=new Set(['revision','updatedAt','updated_at','clientEntityName','clientContactName','clientSector','clientNeedsReview']);
-export function changedFields(before:Record<string,unknown>|null,after:Record<string,unknown>) {
- return Array.from(new Set([...Object.keys(before||{}),...Object.keys(after)])).filter(key=>!ignoredFields.has(key)&&JSON.stringify(before?.[key])!==JSON.stringify(after[key]));
-}
 export const ANALYSIS_LABELS:Record<string,string>={type:'نوع الحكم',outcome:'نتيجة الحكم',status:'حالة الملف',appeal:'حالة الطعن المعتمدة',appealRecorded:'الطعن المسجل'};
 export function analysisValue(c:CaseRecord,state:ReturnType<typeof caseState>,field:string):string {
  if(field==='type')return c.type||'يحتاج مراجعة';
