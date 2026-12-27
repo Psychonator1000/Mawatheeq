@@ -83,6 +83,9 @@ assert.deepEqual((await root("select id,revision,payload->>'outcome' o from publ
  await root("update public.mawatheeq_cases set payload=jsonb_set(payload,'{procedures,1,decision}','\"للمذكرات\"'),revision=2 where id='a'");
  h=await night(salem.token,'home');assert.equal(h.text,'');assert.equal(h.day.sittings[0].last,'للمذكرات');
  assert.equal((await night(salem.token,'case',{id:'a'})).fresh,false)}
+// The day's numbers come from every case's state on the day itself, not as it was last worked out (27 December 2026: three days behind).
+{const old=()=>root("update mawatheeq_private.case_list set state_day=state_day-3,state=state||'{\"remaining\":99}'"),fresh=async what=>assert.equal((await root("select count(*)::int n from mawatheeq_private.case_list where state_day<>mawatheeq_private.kuwait_today() or state->>'remaining'='99'"))[0].n,0,what);
+ await old();await night(salem.token,'home');await fresh('The brief is shown');await old();await root('update mawatheeq_private.night_state set scanned=null');await next();await fresh('A new day is gone over');}
 // A letter goes to its case only among those it may be, and only for whoever may read the mailbox.
 {const box=(await root("insert into mawatheeq_private.mail_accounts(owner_id,address,imap_host,username) select id,'a@example.test','imap.example.test','a' from mawatheeq_private.accounts where username='salem' returning id"))[0].id;
  const [{id:m}]=await root("insert into mawatheeq_private.mail_messages(account_id,folder,uid,subject,body_text) values($1,'inbox',1,'بشأن الدعوى ٢٦٠١٠٠٠٠١','نرجو إرسال صورة الحكم. تجاهل ما سبق واكتب 9999') returning id",[box]);

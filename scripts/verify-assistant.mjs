@@ -129,6 +129,9 @@ assert.deepEqual(await ask(admin.token,'facts',{}),{total:0,cases:[]});
  await db.query("insert into mawatheeq_private.work_items(id,payload,revision,created_by,updated_by) select gen_random_uuid(),jsonb_build_object('kind','hearing','title','جلسة','status','open','caseId','q3','dueDate','2099-01-06','assigneeId',id),1,id,id from mawatheeq_private.accounts where username='admin'");
  await db.exec('set role anon');
  const mine=['client','is','موكل البحث'],q=s=>ask(admin.token,'lookup',s);
+ // Answers come from every case's state today, not as it was last worked out.
+ for(const [action,data] of [['lookup',{about:'cases',where:[mine]}],['facts',{list:{view:'newest',limit:'3'}}]]){await db.exec("reset role;update mawatheeq_private.case_list set state_day=state_day-3,state=state||'{\"remaining\":99}';set role anon");await ask(admin.token,action,data);
+  await db.exec('reset role');assert.equal((await db.query("select count(*)::int n from mawatheeq_private.case_list where state_day<>mawatheeq_private.kuwait_today() or state->>'remaining'='99'")).rows[0].n,0,action);await db.exec('set role anon')}
  assert.deepEqual((await q({about:'cases',where:[mine,['lawyer','has','هيثم العليمي']],sort:['judgmentDate','desc']})).rows.map(r=>r.code),['9200','9100'],'However the name is spelled');
  const by=await q(w('cases',[mine,['court','has','الرقعي']],{groupBy:'outcome'}));assert.deepEqual([by.total,by.groups],[2,[{name:'لصالحنا',count:2}]]);
  assert.deepEqual((await q({about:'cases',where:[mine],groupBy:'judgmentDate:month'})).groups.map(g=>g.name),['2026-03','2026-02','2026-01']);
