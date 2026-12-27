@@ -6,10 +6,13 @@ export type ReviewScope = 'judgment' | 'announcement';
 export type ReviewStatus = 'unreviewed' | 'verified' | 'outdated' | 'needs_review';
 export const REVIEW_LABELS: Record<ReviewStatus,string> = { unreviewed:'لم يُراجع', verified:'اعتمدت بالمراجعة', outdated:'تغيّر بعد الاعتماد', needs_review:'يحتاج مراجعة' };
 export const SCOPE_LABELS = { judgment:'بيانات الحكم', announcement:'إعلان التنفيذ' };
+/** Every review's name in a case's log. */
+export const REVIEW_NAMES: Record<Review['scope'],string> = { ...SCOPE_LABELS, file:'مراجعة الملف' };
 export const SOURCE_TYPES = {court_record:'سجل المحكمة / البوابة الرسمية',paper_original:'أصل ورقي تمت مراجعته',client_original:'مستند أصلي مقدم من الموكل'};
 export const EVIDENCE_KINDS = { judgment:'مستند الحكم', announcement:'مستند الإعلان', both:'الحكم والإعلان', other:'مستند آخر' };
 export type Evidence = { id:string; caseId:string; documentId:string; kind:keyof typeof EVIDENCE_KINDS; reference:string; pages:string; revision:number; filename:string; documentRevision:number; createdAt:string };
-export type Review = { id:number; caseId:string; scope:ReviewScope; decision:'verified'|'needs_review'; caseRevision:number; current:boolean; reviewer:string; createdAt:string; details:{notes:string;sourceType?:string;sourceReference?:string;noticeDate?:string;method?:string;recipient?:string;result?:string}; evidence:(Pick<Evidence,'id'|'documentId'|'filename'|'kind'|'reference'|'pages'> & {documentRevision:number;linkRevision:number})[] };
+/** «file»: the advisor's «مراجعة واعتماد» on the whole file; the other two are the office admins' approvals. */
+export type Review = { id:number; caseId:string; scope:ReviewScope|'file'; decision:'verified'|'needs_review'; caseRevision:number; current:boolean; reviewer:string; createdAt:string; details:{notes:string;sourceType?:string;sourceReference?:string;noticeDate?:string;method?:string;recipient?:string;result?:string;/** The admin who pressed it from inside the account. */switchedBy?:string}; evidence:(Pick<Evidence,'id'|'documentId'|'filename'|'kind'|'reference'|'pages'> & {documentRevision:number;linkRevision:number})[] };
 export type Change = {id:number;revision:number;before:Record<string,unknown>|null;after:Record<string,unknown>;actor:string|null;createdAt:string};
 export type CaseFile = {evidence:Evidence[];reviews:Review[];latestReviews:Review[];history:Change[]};
 export type Member = LocalUser & { enabled:boolean; permissions?:Permissions; displayName?:string };
@@ -51,6 +54,16 @@ export function reviewStatus(record:Pick<CaseRecord,'id'|'revision'>,reviews:Rev
  if(!latest)return 'unreviewed';
  if(latest.decision==='needs_review')return 'needs_review';
  return latest.current&&latest.caseRevision===record.revision?'verified':'outdated';
+}
+export type FileReviewState = 'none' | 'done' | 'changed';
+/** «مراجعة واعتماد» as it stands: none (or taken back), done, or done and then changed by someone else (the server says). */
+export const fileReviewState=(r:Review|undefined):FileReviewState=>!r||r.decision!=='verified'?'none':r.current?'done':'changed';
+export const FILE_REVIEW_LABELS:Record<FileReviewState,string>={none:'لم تُراجع',done:'تمت مراجعتها',changed:'تغيّرت بعد المراجعة'};
+/** The latest «مراجعة واعتماد» of each case. */
+export function fileReviews(reviews:Review[]) {
+ const m=new Map<string,Review>();
+ for(const r of reviews)if(r.scope==='file'&&(m.get(r.caseId)?.id||0)<r.id)m.set(r.caseId,r);
+ return m;
 }
 export function workBucket(item:Pick<WorkItem,'status'|'dueDate'>,today:string):keyof typeof WORK_BUCKETS {
  if(workClosed(item.status))return 'closed';

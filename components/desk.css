@@ -266,7 +266,10 @@
 .dk-btn{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 13px;border:1px solid var(--dk-line);border-radius:9px;background:none;color:var(--dk-ink);font-size:13.5px;font-weight:500;white-space:nowrap;cursor:pointer}
 .dk-btn:hover:not(:disabled){border-color:color-mix(in srgb,var(--brand) 50%,var(--dk-line));color:var(--brand)}
 .dk-btn.solid,.dk-btn.solid:hover:not(:disabled){background:var(--brand);border-color:var(--brand);color:var(--primary-foreground);font-weight:700}
-.dk-acts>.dk-btn{margin-inline-end:6px}
+.dk-acts>.dk-btn,.dk-acts>.file-review{margin-inline-end:6px}
+.dk-who h1 .file-mark svg{width:18px;height:18px}
+/* Beside the advisor's button «تسجيل جلسة» is its icon, so that the names keep their room. */
+.dk-acts>.file-review+.dk-btn{width:36px;padding:0;justify-content:center;font-size:0;gap:0;border-color:transparent;margin:0}
 .dk-tabs-frame{flex:1;min-height:0;display:flex;flex-direction:column;gap:0}
 .dk-tabs{flex:none;display:flex;gap:20px;padding:0 28px;border-bottom:1px solid var(--dk-line);position:relative;z-index:5}
 :root:root:root .dk-tablist{display:flex;gap:20px;width:auto;height:auto;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
@@ -277,6 +280,8 @@
 .dk-n{font-size:12px;font-weight:400;color:var(--dk-faint);font-variant-numeric:tabular-nums}
 .dk-mid{flex:1;min-height:0;display:flex}
 :root:root:root:root .dk-body.case-window{display:block;flex:1;min-width:0;width:auto;height:auto;max-width:none;position:relative;inset:auto;padding:20px 28px 26px;overflow:auto;scrollbar-width:thin;border:0;border-radius:0;background:none;box-shadow:none;transform:none;animation:none}
+/* With the details open the client has the whole line: its own buttons would reach over the next field's name. */
+:root:root:root:root .dk-mid:has(>.dk-info) .dk-body .parties-grid>.client-selector{grid-column:1/-1!important}
 .dk-info{flex:none;width:268px;overflow:auto;scrollbar-width:thin;padding:20px;border-inline-start:1px solid var(--dk-line);display:flex;flex-direction:column;gap:8px}
 .dk-info h3{font-size:15px;color:var(--brand)}
 .dk-info dl{margin:0;padding:0;display:block;background:none}
@@ -802,6 +807,12 @@
  .dk-steps,.dk-other{order:3;flex:1 0 100%;margin:0}
  .dk-acts>.dk-btn{width:42px;height:42px;padding:0;justify-content:center;font-size:0;gap:0;border:0;margin:0}
  .dk-acts>.dk-btn svg{width:19px;height:19px}
+ /* The advisor's button has a line of its own, under the steps. */
+ .dk-head:has(.file-review) .dk-acts{display:contents}
+ .dk-head:has(.file-review) .dk-acts>:not(.file-review){margin-inline:-4px}
+ .dk-acts>.file-review{order:4;flex:1 0 100%;margin:0}
+ .file-review>.dk-btn{width:100%;height:44px;justify-content:center}
+ .file-review>small{padding-top:3px}
  .dk-acts .dk-ic{width:38px;height:42px}
  .dk-tabs{gap:18px;padding:0 16px;overflow-x:auto;scrollbar-width:none}
  :root:root:root .dk-tablist{gap:18px}
@@ -862,6 +873,7 @@
  @container (max-width:880px){
   .dk-head{gap:12px;padding-inline:20px}
   .dk-steps{min-width:210px;flex-basis:300px}
+  .dk-head:has(.file-review) .dk-steps{min-width:190px;flex-basis:210px}
   .dk-acts>.dk-btn{width:36px;padding:0;justify-content:center;font-size:0;gap:0;border-color:transparent;margin:0}
   .dk-tabs{gap:13px;padding-inline:20px}
   :root:root:root .dk-tablist{gap:13px}

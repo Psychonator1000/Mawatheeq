@@ -246,6 +246,11 @@
 :root[data-theme=noir] .case-id small,:root[data-theme=noir] .case-when small{color:#bab3ae}
 :root[data-theme=noir] .case-lawyer{color:#cfc7c1}
 :root[data-theme=noir] .review-dot{border:1.5px solid #4a4239}
+:root[data-theme=noir] .file-mark{color:#b5cec2}
+:root[data-theme=noir] .file-mark.changed{color:#dac3a0}
+:root[data-theme=noir] .file-reviewed{color:#bbd5c9}
+:root[data-theme=noir] .file-reviewed.changed{color:#e2ccaa}
+:root[data-theme=noir] .file-review>small.changed{color:#e2ccaa}
 :root[data-theme=noir] .review-dot.verified{border-color:#aec5bc;background:#aec5bc}
 :root[data-theme=noir] .review-dot.needs_review,:root[data-theme=noir] .review-dot.outdated{border-color:#d1bb98;background:#705a33}
 :root[data-theme=noir] .level-tag{background:#282621;color:#d5c1b5}
@@ -1063,6 +1068,15 @@
 :root[data-mode=dark] .case-id small,:root[data-mode=dark] .case-when small{color:#c2b9b3}
 :root[data-mode=dark] .case-lawyer{color:#d5cbc5}
 :root[data-mode=dark] .review-dot{border:1.5px solid #54493e;background:transparent}
+:root[data-mode=dark] .file-mark{color:#b9d5c8}
+:root[data-mode=dark] .file-mark.changed{color:#e4caa1}
+:root[data-mode=dark] .file-reviewed{color:#bedbce}
+:root[data-mode=dark] .file-reviewed.changed{color:#ebd2ab}
+:root[data-mode=dark] .file-reviewed small{color:var(--muted-foreground)}
+:root[data-mode=dark] .file-review>small{color:var(--muted-foreground)}
+:root[data-mode=dark] .file-review>small.changed{color:#ebd2ab}
+:root[data-mode=dark] .file-reviewed button{color:var(--muted-foreground)}
+:root[data-mode=dark] .file-reviewed button:hover:not(:disabled){color:var(--brand);background:color-mix(in srgb,var(--brand) 8%,transparent)}
 :root[data-mode=dark] .review-dot.verified{border-color:#b3cdc2;background:#b3cdc2}
 :root[data-mode=dark] .review-dot.needs_review,:root[data-mode=dark] .review-dot.outdated{border-color:#dbc29a;background:#7b602f}
 :root[data-mode=dark] .level-tag{background:#28241f;color:#dcc6b8}

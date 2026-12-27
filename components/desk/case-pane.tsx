@@ -17,10 +17,10 @@ export type PaneTab=[id:string,label:string,icon:LucideIcon,count?:number];
 const FIRST=['case','sessions','files','execution','history','finance','papers','discussion','timeline'];
 const SHORT:Record<string,string>={case:'البيانات',history:'الأعمال الإدارية'};
 
-export default function CasePane({boxRef,line,title,opponent,steps,other,onStage,tabs,tab,setTab,children,notices,info,menu,lastly,dirty,fresh,busy,canEdit,onSession,onPrint,onSave,onUndo,onClose,nav,go}:{
+export default function CasePane({boxRef,line,title,opponent,steps,other,onStage,tabs,tab,setTab,children,notices,info,menu,lastly,dirty,fresh,busy,canEdit,mark,review,onSession,onPrint,onSave,onUndo,onClose,nav,go}:{
  boxRef:Ref<HTMLElement>;line:ReactNode;title:string;opponent:string;steps:Step[];/** Said instead of the steps for a judgment outside the three courts. */other:string;onStage:(s:CaseStage)=>void;
  tabs:PaneTab[];tab:string;setTab:(t:string)=>void;children:ReactNode;notices:ReactNode;info:ReactNode;menu:ReactNode;/** Archiving and deleting, last in the menu. */lastly:ReactNode;
- dirty:boolean;/** A case not saved yet. */fresh:boolean;busy:boolean;canEdit:boolean;onSession?:()=>void;onPrint:()=>void;onSave:()=>void;onUndo:()=>void;onClose:()=>void;
+ dirty:boolean;/** A case not saved yet. */fresh:boolean;busy:boolean;canEdit:boolean;/** The advisor's «مراجعة واعتماد»; for the others, its small mark beside the name. */review?:ReactNode;mark?:ReactNode;onSession?:()=>void;onPrint:()=>void;onSave:()=>void;onUndo:()=>void;onClose:()=>void;
  nav?:{index:number;total:number;prev?:unknown;next?:unknown};go:(dir:'prev'|'next')=>void}){
  const place=useDeskCase(),[host]=useState(()=>{const d=document.createElement('div');d.className='dk-host';return d});
  const slot=place.page||place.over,over=!place.page,[details,setDetails]=useState(false),body=useRef<HTMLDivElement>(null);
@@ -42,10 +42,10 @@ export default function CasePane({boxRef,line,title,opponent,steps,other,onStage
   <header className="dk-head">
    {!over&&<button type="button" className="dk-ic dk-back" aria-label="رجوع إلى القائمة" onClick={onClose}><ArrowRight size={19}/></button>}
    {(over||place.wide)&&<button type="button" className="dk-ic" aria-label={over?'رجوع':'إظهار القائمة'} title={over?'رجوع':'إظهار القائمة'} onClick={over?onClose:()=>setDeskCase({wide:false})}><ArrowRight size={17}/></button>}
-   <div className="dk-who"><small>{line}</small><h1>{title}</h1><p>ضد {opponent}</p></div>
+   <div className="dk-who"><small>{line}</small><h1>{mark}{title}</h1><p>ضد {opponent}</p></div>
    {other?<p className="dk-other">{other}</p>:<ol className="dk-steps" aria-label="تقدم القضية">{steps.map(s=>{const inner=<><i aria-hidden>{s.state==='done'&&<Check size={11}/>}</i><b>{s.label}</b><small>{s.state==='current'||s.state==='late'?s.note||s.value:s.value}</small></>,hint=[s.value,s.note].filter(Boolean).join(' · ');
     return <li key={s.label} className={s.state} title={hint}>{s.stage?<button type="button" aria-label={'فتح سجل '+s.label} onClick={()=>onStage(s.stage!)}>{inner}</button>:inner}</li>})}</ol>}
-   <span className="dk-acts">{onSession&&<button type="button" className="dk-btn" onClick={onSession}><Gavel size={16} aria-hidden/>تسجيل جلسة</button>}
+   <span className="dk-acts">{review}{onSession&&<button type="button" className="dk-btn" onClick={onSession}><Gavel size={16} aria-hidden/>تسجيل جلسة</button>}
     {over&&nav&&nav.total>1&&<span className="dk-step" role="group" aria-label="التنقل بين القضايا"><button type="button" className="dk-ic" disabled={!nav.prev} aria-label="السابقة" title="القضية السابقة (Alt →)" aria-keyshortcuts="Alt+ArrowRight" onClick={()=>go('prev')}><ChevronRight size={17}/></button><button type="button" className="dk-ic" disabled={!nav.next} aria-label="التالية" title="القضية التالية (Alt ←)" aria-keyshortcuts="Alt+ArrowLeft" onClick={()=>go('next')}><ChevronLeft size={17}/></button></span>}
     <button type="button" className="dk-ic dk-print" aria-label="طباعة الملف" title="طباعة الملف" onClick={onPrint}><Printer size={17}/></button>
     <button type="button" className={'dk-ic'+(details?' on':'')} aria-label="التفاصيل" title="التفاصيل" aria-pressed={details} onClick={()=>setDetails(d=>!d)}><PanelLeft size={17}/></button>

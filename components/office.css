@@ -331,6 +331,18 @@ label.chat-row{grid-template-columns:auto minmax(0,1fr)}.chat-row:hover,.chat-ro
 .case-table-rows td{padding-block:12px}
 .case-table-rows .party strong{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 .review-dot{width:9px;height:9px;flex-shrink:0;border-radius:50%;border:1.5px solid #c9b8a5;background:transparent;display:inline-block}
+.file-mark{display:inline-flex;vertical-align:-2px;margin-inline-end:5px;color:#3d7a5e}
+.file-mark.changed{color:#b0761b}
+/* «مراجعة واعتماد» once pressed: who and when, in the place of its button. */
+.file-reviewed{display:inline-flex;align-items:center;gap:7px;color:#2f6b4f;font-size:13px;font-weight:600;line-height:1.35;white-space:nowrap}
+.file-reviewed.changed{color:#95620f}
+.file-reviewed svg{flex:none}
+.file-reviewed small{display:block;font-size:11.5px;font-weight:400;color:var(--muted-foreground)}
+.file-review{display:inline-flex;flex-direction:column;align-items:center;gap:1px;flex:none}
+.file-review>small{font-size:11px;line-height:1.3;white-space:nowrap;color:var(--muted-foreground)}
+.file-review>small.changed{color:#95620f}
+.file-reviewed button{display:inline-grid;place-items:center;width:28px;height:28px;border:0;border-radius:7px;background:none;color:var(--muted-foreground);cursor:pointer}
+.file-reviewed button:hover:not(:disabled){color:var(--brand);background:color-mix(in srgb,var(--brand) 8%,transparent)}
 .review-dot.verified{border-color:#4f8a73;background:#4f8a73}
 .review-dot.needs_review,.review-dot.outdated{border-color:#c48a2c;background:#e7b45a}
 .level-tag{display:inline-block;margin-top:4px;padding:0 7px;border-radius:999px;font-size:11px;line-height:1.7;background:#efe3d3;color:#7a4b2e;font-weight:600}

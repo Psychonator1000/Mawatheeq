@@ -64,6 +64,24 @@ file=await request(owner.token,'case_file',{caseId:c.id});
 assert.equal(file.reviews.every(r=>!r.current),true,'changing case data invalidates approvals');
 assert.equal(file.history.length,2);assert.equal(file.history[0].actor,'editor');assert.equal(file.history[0].before.opponent,'Synthetic Opponent');
 await request(editor.token,'review',{caseId:c.id,caseRevision:c.revision,scope:'judgment',decision:'needs_review',notes:'Please resolve changed opponent'});
+// «مراجعة واعتماد»: the advisor's one click on the whole file; no other account's, and never an approval of the judgment's data.
+{const mark=(who,on=true,rev=c.revision)=>request(who.token,'review_file',{caseId:c.id,caseRevision:rev,on}),latest=async()=>(await request(owner.token,'reviews_page')).find(r=>r.scope==='file');
+ await assert.rejects(()=>mark(owner),/المستشار/);await assert.rejects(()=>mark(editor),/المستشار/);
+ const made=await request(owner.token,'create_member',{username:'advisor',password:'Temporary-password-123',permissions:{...context.permissions,accountKind:'counsel',sections:['cases','verification']}});
+ let advisor=await rpc('mawatheeq_local_login',['advisor','Temporary-password-123']);await local(advisor.token,'password',{currentPassword:'Temporary-password-123',newPassword:'Changed-password-123'});advisor=await rpc('mawatheeq_local_login',['advisor','Changed-password-123']);
+ await assert.rejects(()=>mark(advisor,false),/مراجعة باسمك/);await assert.rejects(()=>mark(advisor,true,c.revision-1),/تغيّرت/);await assert.rejects(()=>request(advisor.token,'review_file',{caseId:c.id,caseRevision:c.revision}),/غير صالح/);
+ const first=await mark(advisor);assert.deepEqual([first.scope,first.decision,first.current,first.reviewer,first.details.switchedBy],['file','verified',true,'advisor',undefined]);
+ assert.equal((await mark(advisor)).id,first.id,'Pressed twice, it is one review');
+ await assert.rejects(()=>request(advisor.token,'review',{...review,caseRevision:c.revision}),/مسؤول/,'The judgment is still approved by the office admins only');
+ // His own edit keeps it; anyone else's says the case changed after it.
+ c=await local(advisor.token,'save_case',{case:{...c,ruling:'Synthetic ruling, put right by the advisor'}});assert.equal((await latest()).current,true);
+ c=await local(editor.token,'save_case',{case:{...c,ruling:'Synthetic ruling, changed by another'}});assert.equal((await latest()).current,false);
+ const again=await mark(advisor);assert.ok(again.id>first.id&&again.current);
+ assert.equal((await mark(advisor,false)).decision,'needs_review');assert.equal((await latest()).decision,'needs_review','Taken back, with both lines kept');
+ // An admin switched into the account is named beside the mark.
+ const inside=await request(owner.token,'switch_user',{id:made.id});assert.equal((await mark(inside)).details.switchedBy,'owner');
+ const log=(await request(owner.token,'case_file',{caseId:c.id})).reviews.filter(r=>r.scope==='file');assert.equal(log.length,4);
+ await request(owner.token,'set_member_access',{id:made.id,revision:1,permissions:{...context.permissions,accountKind:'counsel',sections:['cases','verification'],canEdit:false}});await assert.rejects(()=>mark(advisor));}
 await assert.rejects(()=>request(editor.token,'create_member',{username:'newstaff',password:'Temporary-password-123'}),/مسؤول/);
 await assert.rejects(()=>request(owner.token,'create_member',{username:'newstaff',password:'short'}),/12/);
 const newMember=await request(owner.token,'create_member',{username:'newstaff',password:'Temporary-password-123',permissions:context.permissions});
