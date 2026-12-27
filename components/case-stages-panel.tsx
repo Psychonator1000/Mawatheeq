@@ -3,7 +3,7 @@ import {useEffect,useState} from 'react';
 import {COURTS} from '@/lib/choices';
 import {ArrowUpLeft,Lock,RotateCcw,Scale,Undo2} from 'lucide-react';
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from '@/components/ui/dialog';
-import {type CaseRecord,formatDate,todayISO} from '@/lib/domain';
+import {type CaseRecord,formatDate,loggedJudgment,todayISO} from '@/lib/domain';
 import {LEVEL_TITLE,currentLevel,nextLevel,stagesOf,canUndoMove,remandReason,remandReasonsFor,remandedFrom,REMAND_RULE,type MoveDetails,type RemandDetails} from '@/lib/case-stages';
 import {Field,DateField} from './shared';
 import {OfficeSelect} from './office-shared';
@@ -56,11 +56,12 @@ export function RemandDialog({c,busy,onClose,onRemand}:{c:CaseRecord;busy:boolea
 
 /** Every level the case has been through, newest first; closed levels are read-only records. */
 export function CaseStagesTab({c,focus,canEdit,canUndo,busy,onMove,onRemand,onUndo,onOpenCurrent}:{c:CaseRecord;focus?:string;canEdit:boolean;canUndo:boolean;busy:boolean;onMove:()=>void;onRemand?:()=>void;onUndo:()=>void;onOpenCurrent:()=>void}){
+ const logged=c.date?null:loggedJudgment(c);
  const stages=stagesOf(c),level=currentLevel(c),next=nextLevel(c),back=remandedFrom(c),canRemand=remandReasonsFor(c).length>0;
  useEffect(()=>{if(focus)document.getElementById('stage-'+focus)?.scrollIntoView({block:'start',behavior:'smooth'})},[focus]);
  return <div className="stage-list">
   <article className="stage-card current"><header><span className="stage-level"><Scale size={16}/> {LEVEL_TITLE[level]} <small>الدرجة الحالية</small></span>{c.caseNumber&&<b className="mono">{String(c.caseNumber)}</b>}</header>
-   <dl className="stage-facts"><div><dt>المحكمة</dt><dd>{String(c.court||'')||'—'}</dd></div><div><dt>تاريخ الحكم</dt><dd>{c.date?formatDate(c.date):'لم يصدر بعد'}</dd></div><div><dt>النتيجة</dt><dd>{c.outcome||'—'}</dd></div><div><dt>الإجراءات</dt><dd>{(c.procedures||[]).length}</dd></div></dl>
+   <dl className="stage-facts"><div><dt>المحكمة</dt><dd>{String(c.court||'')||'—'}</dd></div><div><dt>تاريخ الحكم</dt><dd>{c.date?formatDate(c.date):logged?formatDate(logged.date)+' (لم يُثبت)':'لم يصدر بعد'}</dd></div><div><dt>النتيجة</dt><dd>{c.outcome||'—'}</dd></div><div><dt>الإجراءات</dt><dd>{(c.procedures||[]).length}</dd></div></dl>
    <div className="actions"><button type="button" className="btn" onClick={onOpenCurrent}><ArrowUpLeft size={15}/> بيانات الحكم الحالي</button>{canEdit&&next&&<button type="button" className="btn primary" disabled={busy} onClick={onMove}>نقل إلى {LEVEL_TITLE[next]}</button>}{canEdit&&canRemand&&onRemand&&<button type="button" className="btn" disabled={busy} onClick={onRemand}><Undo2 size={15}/> إعادة إلى أول درجة</button>}</div>
    {back&&<p className="notice">أُعيدت القضية إلى أول درجة من {LEVEL_TITLE[back.level]}: {remandReason(back.remand)?.label}. {remandReason(back.remand)?.why}</p>}</article>
   {!stages.length&&<p className="muted">لم تنتقل القضية إلى درجة أعلى بعد. عند الطعن في الحكم، انقلها من هنا ليُحفظ ملف هذه الدرجة كاملاً.</p>}

@@ -224,7 +224,7 @@ export default function Workspace({access=sharedBackend?NO_ACCESS:FULL_ACCESS,ow
  const [filterSlot,setFilterSlot]=useState<HTMLSpanElement|null>(null);
  const [view,setView]=useState(NAV.find(n=>allowed(n.id))?.id||'overview'),[allRecords,setRecords]=useState<CaseRecord[]>([]),[rules,setRules]=useState<Rules>(DEFAULT_RULES),[draftRules,setDraftRules]=useState<Rules>(DEFAULT_RULES),[loading,setLoading]=useState(true),[error,setError]=useState(''),[filters,setFilters]=useState<CaseFilters>({...EMPTY_CASE_FILTERS}),[outcome,setOutcome]=useState(''),[type,setType]=useState(''),[lawyer,setLawyer]=useState(''),[page,setPage]=useState(1),[archive,setArchive]=useState(false),[reportDate,setReportDate]=useState(todayISO()),[deadlineFilter,setDeadlineFilter]=useState('overdue'),[busy,setBusy]=useState(false),[importRows,setImportRows]=useState<{rows:(CaseRecord&{_row?:number;_issues?:string[]})[];file:string}|null>(null);const fileRef=useRef<HTMLInputElement>(null),searchRef=useRef<HTMLInputElement>(null),clientListRef=useRef<HTMLElement>(null);
  // The new page's own picks from its head, on top of the filters: appeals ending soon, and cases with no fee contract.
- const [quick,setQuick]=useState<''|'week'|'month'|'soon'|'ended'|'noContract'>('');
+ const [quick,setQuick]=useState<''|'week'|'month'|'soon'|'ended'|'noContract'|'logged'>('');
  // «مراجعة المستشار»: the cases he marked «مراجعة واعتماد», those he has not, and those changed since.
  const [reviewed,setReviewed]=useState<''|FileReviewState>('');
  // «سجل النشاط»: each section opened.
@@ -308,7 +308,7 @@ export default function Workspace({access=sharedBackend?NO_ACCESS:FULL_ACCESS,ow
  const sorted=useMemo(()=>listSeen||view==='cases'||view==='deadlines'?listCases(records,rules,{view:view==='deadlines'?'deadlines':'cases',archive,filters,outcome,type,lawyer,deadlineFilter,reportDate,sort},todayISO(),dueWork,booked):[],[listSeen,records,rules,view,archive,filters,outcome,type,lawyer,deadlineFilter,reportDate,sort,dueWork,booked]);
  const marks=useMemo(()=>fileReviews(office?.reviews||[]),[office?.reviews]);
  const filtered=useMemo(()=>{const listed=view==='cases'&&reviewed?sorted.filter(c=>fileReviewState(marks.get(c.id))===reviewed):sorted;
-  if(!desk||view!=='cases'||!quick)return listed;if(quick==='noContract')return withoutContract(listed);
+  if(!desk||view!=='cases'||!quick)return listed;if(quick==='noContract')return withoutContract(listed);if(quick==='logged')return listed.filter(c=>computed.get(c.id)!.logged);
   return listed.filter(c=>{const s=computed.get(c.id)!,left=s.remaining;if(s.appeal==='تم'||s.days===0||left===null)return false;return quick==='ended'?left<0:quick==='week'?left>=0&&left<=7:quick==='month'?left>7&&left<=30:left>=0&&left<=30})},[desk,view,quick,sorted,computed,reviewed,marks]);
  // Next scheduled hearing per case, from open hearings dated today or later.
  const nextHearing=useMemo(()=>{const m=new Map<string,WorkItem>(),today=todayISO();for(const w of office?.work||[])if(w.kind==='hearing'&&w.status!=='done'&&w.status!=='cancelled'&&w.caseId&&w.dueDate>=today&&(!m.has(w.caseId)||w.dueDate<m.get(w.caseId)!.dueDate))m.set(w.caseId,w);return m},[office]);
@@ -418,7 +418,7 @@ export default function Workspace({access=sharedBackend?NO_ACCESS:FULL_ACCESS,ow
    counts={[{title:'القسم',items:([['','الكل',p.all],['execution','التنفيذ',p.execution.total],['insurance','التأمين',p.insurance.total],['telecom','الاتصالات',p.telecom.total]] as [CaseCategory|'',string,number][]).map(([k,label,count])=>({label,count,on:filters.category===k,onPick:()=>changeFilter('category',k)}))},
     ...(locked.result?[]:[{title:'النتيجة',items:[result('لصالحنا','لصالحنا'),result('غير صالحنا','ضدنا'),result('غير محدد','غير محدد')]}]),
     {title:'الجلسات',items:([['week','خلال أسبوع',p.sessions.week],['month','خلال شهر',p.sessions.week+p.sessions.month],['upcoming','كلها',p.sessions.week+p.sessions.month+p.sessions.later]] as const).map(([k,label,count])=>({label,count,on:filters.sessions===k,onPick:pick('sessions',k)}))},
-    {title:'الطعن',items:[time('week','خلال أسبوع',p.deadline.week,true),time('month','خلال شهر',p.deadline.month),time('ended','انتهت',p.deadline.ended)]},
+    {title:'الطعن',items:[time('week','خلال أسبوع',p.deadline.week,true),time('month','خلال شهر',p.deadline.month),time('ended','انتهت',p.deadline.ended),...(p.deadline.logged||quick==='logged'?[time('logged','حكم لم يُثبت',p.deadline.logged,true)]:[])]},
     ...(statuses.length&&!locked.fileStatus?[{title:'الحالة',items:statuses.map(([k,count])=>({label:k,count,on:filters.fileStatus===k,onPick:pick('fileStatus',k)}))}]:[])]}
    rolls={[{label:'رول الأحكام'+(picked.size?` (${picked.size})`:''),icon:Printer,onClick:()=>setRollOpen(true)},{label:'رول الجلسات',icon:ClipboardList,onClick:()=>setDeskDialog('roll')},{label:'رول الأعمال الإدارية',icon:ClipboardCheck,onClick:()=>setDeskDialog('adminWork')},{label:'الأحكام الصادرة',icon:Landmark,onClick:()=>setDeskDialog('judgments')},{label:'كشوف القضايا',icon:FileText,onClick:()=>setDeskDialog('statements')}]}
    more={moreActions} add={canAdd?{label:addLabel,onClick:addCase}:null}

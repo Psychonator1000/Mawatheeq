@@ -33,6 +33,9 @@ assert.equal(l.step, 3); assert.equal(l.edge, 'green'); assert.match(l.story, /�
 
 const cases = [mk({ id: 'a', type: 'حكم أول درجة', date: '2026-10-16', outcome: 'لصالحنا', clientEntityId: 'x' }), mk({ id: 'b', type: 'حكم استئناف', date: '2026-11-02', outcome: 'غير صالحنا', clientEntityId: 'x' }), mk({ id: 'c2', type: 'حكم تمييز', date: '2026-01-02', outcome: 'لصالحنا', insurance: true })];
 const p = casePulse(cases, DEFAULT_RULES, today);
+{ const c = { id: 'j', type: 'حكم أول درجة', date: '', outcome: 'غير محدد', procedures: [{ id: 'j1', kind: 'حكم / إجراء', date: '2026-11-01', text: 'حكم ابتدائي: رفض' }] }, day = '2026-11-28', s = caseState(c, DEFAULT_RULES, day), l = caseLine(c, s, DEFAULT_RULES, { today: day });
+  assert.deepEqual([l.meter.label, l.meter.tone, l.edge], ['باقي 3 أيام', 'red', 'red'], 'A judgment only in the log'); assert.match(l.story, /حكم 01\/11 لم يُثبت في القضية/); assert.match(l.meter.title, /لم يُثبت فيها/);
+  const n = casePulse([c], DEFAULT_RULES, day).deadline; assert.deepEqual([n.week, n.logged], [1, 1]); }
 assert.deepEqual(p.levels, [1, 1, 1]); assert.equal(p.outcome['لصالحنا'], 2); assert.equal(p.deadline.week, 1); assert.equal(p.insurance.total, 1);
 
 // What the tiles count (owner, 24 November 2026: «I couldn't know based on the number and I couldn't filter»): each

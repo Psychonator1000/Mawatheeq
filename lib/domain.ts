@@ -2,7 +2,8 @@
 export const ADMIN_STATUSES=['غير منجز','مؤجل','منجز'] as const;
 export type Procedure={id:string;date:string;text:string;lawyer?:string;source?:string;followup?:string;kind?:string;status?:string;
  /** Session records: where it was held, the court's decision, and the time of the next session (followup holds its date). */
- venue?:string;court?:string;decision?:string;nextTime?:string;recordedBy?:string;expert?:string;expertFloor?:string;expertOffice?:string;committee?:boolean;expert2?:string;expert3?:string};
+ venue?:string;court?:string;decision?:string;nextTime?:string;recordedBy?:string;expert?:string;expertFloor?:string;expertOffice?:string;committee?:boolean;expert2?:string;expert3?:string;
+ /** Came with the case from the degree it left (that stage's id), so moving back can return it. */ fromStage?:string};
 export type CaseRecord={id:string;code:string;autoNumber:string;client:string;clientGroup:string;opponent:string;role:string;type:string;ruling:string;outcome:string;appealRecorded:string;appealConfirmation:string;date:string;notes:string;executionNote:string;copyDate:string;notificationDate:string;announcementDate:string;originalDate:string;executionStage:string;executionLegacy:string;noActionConfirmation:string;caseNumber:string;court:string;subject:string;lawyer:string;source:string;review:string;legacyNotes:string;insurance:boolean;procedures:Procedure[];revision?:number;archived?:boolean;executionFile?:boolean;telecom?:boolean;lawyer2?:string;lawyerRole?:string;code2?:string;code2Letter?:string;clientEntityId?:string;clientContactId?:string;clientEntityName?:string;clientSector?:string;clientContactName?:string;casePerson?:string;casePersonRole?:string;executionOpenDate?:string;executionProcedureDate?:string;importReview?:string;[key:string]:unknown};
 export const EXECUTION_NOTES=['تم عمل اجراءات التنفيذ','لم يتم عمل اجراءات التنفيذ','غير متداول','تم فتح ملف التنفيذ','لم يتم فتح ملف التنفيذ','مراجعة المستشار'];
 export const TYPES=['حكم أول درجة','حكم استئناف','حكم تمييز','إشكال','يحتاج مراجعة'];
@@ -42,25 +43,72 @@ export function caseState(c:CaseRecord,r:Rules=DEFAULT_RULES,today=todayISO()){
  if(hit&&hit.r===r&&hit.today===today)return hit.value;
  const value=computeCaseState(c,r,today);stateCache.set(c,{r,today,value});return value;
 }
+/**
+ * A judgment that stands in the case's log and was never entered on the case itself (owner, 27 December 2026: «make sure
+ * the app never make the same mistake again»): 92 of them, brought in with the judgment rolls, had their appeal time
+ * running with nobody told. The newest one of the last months, unless the case already holds it: one logged within weeks
+ * of the case's own judgment, at the same degree, is that same judgment. The database's `logged_judgment` says the same.
+ */
+export type LoggedJudgment={date:string;type:string;text:string;id:string};
+export const LOGGED_DAYS=150,SAME_JUDGMENT_DAYS=45;
+const DEGREES=['حكم أول درجة','حكم استئناف','حكم تمييز'];
+const LOGGED_AS:[RegExp,string][]=[[/^[ \n]*حكم ابتدائ[يى]/,'حكم أول درجة'],[/^[ \n]*حكم استئناف/,'حكم استئناف'],[/^[ \n]*حكم تمييز/,'حكم تمييز'],[/^[ \n]*حكم معارض/,'إشكال']];
+const LOGGED_LABEL=/^[ \n]*(حكم (ابتدائ[يى]|استئناف|تمييز|معارضة|معارضه)[ \n]*:?[ \n]*)?/;
+/** Work done on a judgment (its copy, its execution form), which the judgment sheets list beside the judgments. */
+const JUDGMENT_ERRAND=/^(تصوير|استلام|سحب|استخراج)/;
+/** The degree a log line's judgment was given at («حكم استئناف: …»), empty for any other line. */
+export const judgmentTypeOf=(p:{kind?:string;decision?:string;text?:string})=>String(p.kind||'').startsWith('حكم')||p.decision==='صدور الحكم'?LOGGED_AS.find(([r])=>r.test(String(p.text||'')))?.[1]||'':'';
+const typeOf=(c:{type?:string})=>c.type==='حكم ابتدائي'?'حكم أول درجة':c.type||'';
+export function loggedJudgment(c:CaseRecord,today=todayISO()):LoggedJudgment|null{
+ const own=validDate(c.date)?c.date:'',mine=typeOf(c),since=addDays(today,-LOGGED_DAYS);let found:LoggedJudgment|null=null,rank=-1;
+ for(const p of Array.isArray(c.procedures)?c.procedures:[]){
+  const date=p?.date,label=String(p?.text||'');
+  if(!date||date<=own||date>today||date<since||!validDate(date)||!(String(p.kind||'').startsWith('حكم')||p.decision==='صدور الحكم'))continue;
+  const text=label.replace(LOGGED_LABEL,'').trim();if(JUDGMENT_ERRAND.test(text))continue;
+  const type=judgmentTypeOf(p)||mine,at=DEGREES.indexOf(type),had=DEGREES.indexOf(mine);
+  if(own&&(at>=0&&at<had||type===mine&&daysBetween(own,date)!<=SAME_JUDGMENT_DAYS))continue;
+  if(!found||date>found.date||date===found.date&&at>rank){found={date,type,text,id:p.id};rank=at}
+ }
+ return found;
+}
+/** «تم الاستئناف» speaks of the first judgment: on an appeal court's own judgment it says nothing about its appeal. */
+const FIRST_APPEAL=/است(ئن|نئ|ين|ن)اف/;
 function computeCaseState(c:CaseRecord,r:Rules,today:string){
- const type=c.type==='حكم ابتدائي'?'حكم أول درجة':c.type;
+ const own=validDate(c.date)?c.date:'',logged=loggedJudgment(c,today),date=logged?logged.date:c.date;
+ // What was marked before a newer judgment (appealed, finished) was said of the older one.
+ const stale=!!logged&&!!own;
+ const type=logged?logged.type:typeOf(c);
  const days=type==='حكم أول درجة'?r.first:type==='حكم استئناف'?r.appeal:type==='حكم تمييز'?0:type==='إشكال'?r.objection:null;
  const outcome=c.outcome?.startsWith('غير صالح')?'غير صالحنا':c.outcome?.startsWith('لصالحنا')?'لصالحنا':'غير محدد';
  // The old records' notes speak of the appeal against the first judgment: once the case has moved on, not of the new one's.
- const moved=Array.isArray(c.stages)&&c.stages.length>0;
- const appeal=c.appealConfirmation||((c.appealRecorded||'').startsWith('تم')||!moved&&(c.legacyNotes?.includes('تم الاستئناف')||c.executionLegacy?.includes('يوجد استئناف'))?'تم':c.appealRecorded==='لا يوجد'?'لا يوجد':'غير مؤكد');
+ const moved=Array.isArray(c.stages)&&c.stages.length>0,higher=type==='حكم استئناف'||type==='حكم تمييز',recorded=c.appealRecorded||'';
+ const appeal=stale?'غير مؤكد':c.appealConfirmation||(recorded.startsWith('تم')&&!(higher&&FIRST_APPEAL.test(recorded))||!moved&&!higher&&(c.legacyNotes?.includes('تم الاستئناف')||c.executionLegacy?.includes('يوجد استئناف'))?'تم':recorded==='لا يوجد'?'لا يوجد':'غير مؤكد');
  const criminal=['متهم','متهمه','جاني','جانيه'].includes(normalize(c.role))&&outcome==='غير صالحنا';
- const due=c.date&&days?addDays(c.date,days):'';
- const executionDue=c.date?addDays(c.date,r.execution):'';
- const remaining=daysBetween(today,due),elapsed=daysBetween(c.date,today),executionRemaining=daysBetween(today,executionDue);
+ const due=date&&days?addDays(date,days):'';
+ const executionDue=date?addDays(date,r.execution):'';
+ const remaining=daysBetween(today,due),elapsed=daysBetween(date,today),executionRemaining=daysBetween(today,executionDue);
  const eligible=!criminal&&outcome==='لصالحنا'&&appeal==='لا يوجد';
  const expired=due?today>due:days===0&&executionDue?today>executionDue:false;
  // Moved to a higher court and waiting for its judgment: the case is still in progress, not missing data.
- const awaiting=!c.date&&moved;
- const status=criminal?'جنح':awaiting?'متداول':c.executionNote==='غير متداول'||c.appealRecorded==='منتهي'?'منتهي':appeal==='تم'?'متداول':outcome==='لصالحنا'&&['تم عمل اجراءات التنفيذ','تم فتح ملف التنفيذ'].includes(c.executionNote)?'تنفيذ قائم':!c.date||days===null||outcome==='غير محدد'?'بيانات ناقصة':expired&&appeal==='لا يوجد'?outcome==='لصالحنا'?'جاهز للتنفيذ':c.noActionConfirmation==='نعم'?'منتهي':c.noActionConfirmation==='لا'?'متداول':'بانتظار تأكيد الإجراءات':appeal==='غير مؤكد'?'بانتظار تأكيد الطعن':'متداول';
+ const awaiting=!date&&moved;
+ const status=criminal?'جنح':awaiting?'متداول':!stale&&(c.executionNote==='غير متداول'||recorded==='منتهي')?'منتهي':appeal==='تم'?'متداول':outcome==='لصالحنا'&&['تم عمل اجراءات التنفيذ','تم فتح ملف التنفيذ'].includes(c.executionNote)?'تنفيذ قائم':logged||!c.date||days===null||outcome==='غير محدد'?'بيانات ناقصة':expired&&appeal==='لا يوجد'?outcome==='لصالحنا'?'جاهز للتنفيذ':c.noActionConfirmation==='نعم'?'منتهي':c.noActionConfirmation==='لا'?'متداول':'بانتظار تأكيد الإجراءات':appeal==='غير مؤكد'?'بانتظار تأكيد الطعن':'متداول';
  const alert=status==='منتهي'?'ملف منتهي':appeal==='تم'||awaiting?'تم اتخاذ الإجراء':days===0?'نهائي':remaining===null?'بيانات ناقصة':remaining<0?'انتهت المهلة':remaining<=r.warning?'خلال خمسة أيام':'ضمن المهلة';
- return {outcome,appeal,criminal,due,days,remaining,elapsed,executionDue,executionRemaining,eligible,status,alert,awaiting};
+ return {outcome,appeal,criminal,due,days,remaining,elapsed,executionDue,executionRemaining,eligible,status,alert,awaiting,logged:logged?.date||''};
 }
+/** The marks that belong to one judgment: whether it was appealed, and what was confirmed after it. */
+const JUDGMENT_MARKS=['appealRecorded','appealConfirmation','noActionConfirmation'] as const;
+/**
+ * `c` after its judgment's date or type was changed. A different judgment does not take the marks of the one before it
+ * (they would hide its deadline); putting the saved judgment back gives its marks back. Marks entered since are kept.
+ */
+const otherJudgment=(saved:CaseRecord,c:CaseRecord)=>validDate(saved.date)&&(typeOf(c)!==typeOf(saved)||validDate(c.date)&&Math.abs(daysBetween(saved.date,c.date)!)>SAME_JUDGMENT_DAYS);
+export function marksForJudgment(saved:CaseRecord,c:CaseRecord):CaseRecord{
+ const other=otherJudgment(saved,c),out={...c};
+ for(const k of JUDGMENT_MARKS)if(saved[k]){if(other&&out[k]===saved[k])out[k]='';else if(!other&&!out[k])out[k]=saved[k]}
+ return out;
+}
+/** Whether the marks of the saved judgment were set aside for a new one. */
+export const marksSetAside=(saved:CaseRecord,c:CaseRecord)=>otherJudgment(saved,c)&&JUDGMENT_MARKS.some(k=>saved[k]&&!c[k]);
 export function emptyCase():CaseRecord{return {id:crypto.randomUUID(),code:'',autoNumber:'',client:'',clientGroup:'',opponent:'',role:'',type:'حكم أول درجة',ruling:'',outcome:'غير محدد',appealRecorded:'',appealConfirmation:'',date:'',notes:'',executionNote:'',copyDate:'',notificationDate:'',announcementDate:'',originalDate:'',executionStage:'',executionLegacy:'',noActionConfirmation:'',caseNumber:'',court:'',subject:'',lawyer:'',source:'إدخال يدوي',review:'',legacyNotes:'',insurance:false,procedures:[]}}
 
 export type CaseCategory = '' | 'execution' | 'insurance' | 'telecom';

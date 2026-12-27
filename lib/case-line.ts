@@ -36,11 +36,12 @@ export function caseLine(c: CaseRecord, s: State, rules: Rules, { exec = false, 
   let meter: CaseLine['meter'];
   if (!exec && s.appeal === 'تم') meter = { pct: 100, tone: 'grey', label: 'طُعن فيه', title: 'سُجّل طعن على هذا الحكم' };
   else if (!exec && s.days === 0) meter = { pct: 100, tone: 'grey', label: 'نهائي', title: 'حكم نهائي لا يُطعن فيه' };
-  else if (!c.date) meter = { pct: 0, tone: 'grey', label: s.awaiting ? 'بانتظار الحكم' : 'بلا تاريخ حكم', title: s.awaiting ? 'انتقلت القضية لدرجة أعلى ولم يصدر حكمها بعد' : 'لا يُحسب الميعاد بلا تاريخ الحكم' };
+  else if (!c.date && !s.logged) meter = { pct: 0, tone: 'grey', label: s.awaiting ? 'بانتظار الحكم' : 'بلا تاريخ حكم', title: s.awaiting ? 'انتقلت القضية لدرجة أعلى ولم يصدر حكمها بعد' : 'لا يُحسب الميعاد بلا تاريخ الحكم' };
   else if (left === null || !window) meter = { pct: 0, tone: 'grey', label: '—', title: 'لا ميعاد لهذا النوع من الأحكام' };
   else if (left < 0) meter = { pct: 100, tone: 'grey', label: 'انتهى منذ ' + daysAr(-left, true), title: (exec ? 'موعد التنفيذ ' : 'ميعاد الطعن انتهى ') + formatDate(exec ? s.executionDue : s.due) };
   else if (left === 0) meter = { pct: 100, tone: 'red', label: 'ينتهي اليوم', title: (exec ? 'موعد التنفيذ' : 'آخر يوم للطعن') + ' اليوم' };
   else meter = { pct: (window - left) / window * 100, tone: left <= rules.warning ? 'red' : left <= 15 ? 'amber' : 'green', label: 'باقي ' + daysAr(left), title: (exec ? 'موعد التنفيذ ' : 'ينتهي ميعاد الطعن ') + formatDate(exec ? s.executionDue : s.due) };
+  if (!exec && s.logged) meter = { ...meter, title: `حكم ${formatDate(s.logged)} في سجل القضية ولم يُثبت فيها · ${meter.title}` };
   // The edge: red when its time is nearly up, amber when it waits on the office, green when it is in hand or done.
   const waits = ['بيانات ناقصة', 'بانتظار تأكيد الطعن', 'بانتظار تأكيد الإجراءات', 'جاهز للتنفيذ'].includes(s.status);
   const edge: Tone = meter.tone === 'red' ? 'red' : waits ? 'amber' : s.status === 'منتهي' ? 'grey' : 'green';
@@ -53,7 +54,7 @@ export function caseLine(c: CaseRecord, s: State, rules: Rules, { exec = false, 
     lastText ? `${short(String(last!.date), today)}: ${lastText}` : '',
     c.executionStage ? 'التنفيذ: ' + String(c.executionStage) : '',
     !lastText && announced ? 'أُعلن ' + short(announced, today) : '',
-    s.status === 'بيانات ناقصة' ? (!c.date ? 'ينقصه تاريخ الحكم' : s.outcome === 'غير محدد' ? 'ينقصه نتيجة الحكم' : 'ينقصه نوع الحكم') : '',
+    s.status === 'بيانات ناقصة' ? (s.logged ? `حكم ${short(s.logged, today)} لم يُثبت في القضية` : !c.date ? 'ينقصه تاريخ الحكم' : s.outcome === 'غير محدد' ? 'ينقصه نتيجة الحكم' : 'ينقصه نوع الحكم') : '',
   ].filter(Boolean);
   return { step, stepDone, meter, edge, story: parts.join(' · ') || (c.date ? `${c.type || 'حكم'} ${short(c.date, today)}` : 'لا إجراءات مسجلة بعد') };
 }
@@ -62,7 +63,7 @@ export function caseLine(c: CaseRecord, s: State, rules: Rules, { exec = false, 
 export function casePulse(records: CaseRecord[], rules: Rules, today = todayISO(), booked?: Map<string, string>) {
   const p = {
     all: records.length, levels: [0, 0, 0], outcome: { 'لصالحنا': 0, 'غير صالحنا': 0, 'غير محدد': 0 } as Record<string, number>,
-    deadline: { week: 0, month: 0, ended: 0, none: 0 }, execution: { total: 0, running: 0, ready: 0, missing: 0, other: 0 },
+    deadline: { week: 0, month: 0, ended: 0, none: 0, /** Their judgment stands only in the log. */ logged: 0 }, execution: { total: 0, running: 0, ready: 0, missing: 0, other: 0 },
     insurance: { total: 0, favour: 0, against: 0, open: 0, pending: 0, upcoming: 0 }, telecom: { total: 0, favour: 0, against: 0, open: 0, pending: 0, upcoming: 0 },
     // The next sessions (owner, 24 November 2026: «how many galasat are yet to come»), from today.
     sessions: { week: 0, month: 0, later: 0 },
@@ -73,6 +74,7 @@ export function casePulse(records: CaseRecord[], rules: Rules, today = todayISO(
     if (ahead && !c.archived) { if (next <= week) p.sessions.week++; else if (next <= month) p.sessions.month++; else p.sessions.later++; }
     p.levels[l === 'تمييز' ? 2 : l === 'استئناف' ? 1 : 0]++;
     p.outcome[s.outcome] = (p.outcome[s.outcome] || 0) + 1;
+    if (s.logged) p.deadline.logged++;
     const live = s.appeal !== 'تم' && s.days !== 0 && s.remaining !== null;
     if (live && s.remaining! >= 0 && s.remaining! <= 7) p.deadline.week++;
     else if (live && s.remaining! > 7 && s.remaining! <= 30) p.deadline.month++;

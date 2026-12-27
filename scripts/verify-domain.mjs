@@ -35,6 +35,14 @@ assert.equal(elapsedDaysLabel(null),'غير محدد');
  assert.equal(caseState(c,r,'2026-02-05').status,caseState({...c},r,'2026-02-05').status);
  assert.equal(canUndoMove(moved),true);const undone=undoLastMove(moved);assert.equal(undone.caseNumber,'2026/100');assert.equal(undone.date,'2026-01-01');assert.equal(stagesOf(undone).length,0);assert.equal(undone.procedures.length,1);
  assert.equal(canUndoMove({...moved,procedures:[{id:'p2',date:'2026-02-01',text:'جلسة'}]}),false,'No undo once the new level has work');
+ // A judgment of the next degree already in the log goes with the case to that degree, and comes back when the move is undone.
+ {const {enterLogged,loggedAbove}=await import('../lib/case-stages.ts'),{loggedJudgment}=await import('../lib/domain.ts'),J={id:'j',date:'2026-04-20',kind:'حكم / إجراء',text:'حكم استئناف: رفض وتأييد'},with_={...c,appealRecorded:'تم الاستئناف',procedures:[...c.procedures,J]};
+  const at='2026-05-01',log=loggedJudgment(with_,at);assert.deepEqual(log,{date:'2026-04-20',type:'حكم استئناف',text:'رفض وتأييد',id:'j'});assert.equal(loggedAbove(with_,log),true);
+  const up=moveToNextLevel(with_,{caseNumber:'',autoNumber:'',court:'',appealedBy:'الخصم',movedOn:'2026-04-25',note:''},'s9');assert.deepEqual([up.procedures.map(p=>p.id),stagesOf(up)[0].procedures.length],[['j'],c.procedures.length]);
+  assert.deepEqual([caseState(up,r,at).remaining,caseState(up,r,at).awaiting],[49,false],'Its deadline is still counted after the move');
+  assert.equal(canUndoMove(up),true);assert.deepEqual(undoLastMove(up).procedures,with_.procedures);assert.equal(loggedAbove(up,loggedJudgment(up,at)),false);
+  const set=enterLogged(up,up,loggedJudgment(up,at));assert.deepEqual([set.date,set.type,set.ruling,loggedJudgment(set,at)],['2026-04-20','حكم استئناف','رفض وتأييد',null]);
+  const over=enterLogged(with_,{...with_,ruling:'قديم',outcome:'لصالحنا'},{...log,text:'للحكم'});assert.deepEqual([over.ruling,over.outcome,over.appealRecorded],['','غير محدد',''],'A newer judgment takes nothing of the old one');}
  const third=moveToNextLevel({...moved,date:'2026-05-01',outcome:'لصالحنا'},{caseNumber:'2026/9 تمييز',autoNumber:'333',court:'التمييز',appealedBy:'نحن',movedOn:'2026-05-10',note:'طعن'},'s2');
  assert.equal(currentLevel(third),'تمييز');assert.equal(stagesOf(third).length,2);assert.throws(()=>moveToNextLevel(third,{caseNumber:'',autoNumber:'',court:'',appealedBy:'',movedOn:'',note:''}));
  // Sent back to first instance (إعادة إلى أول درجة): three reasons, each with its reasoning; cassation-only reason not offered on appeal.

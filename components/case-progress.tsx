@@ -1,5 +1,5 @@
 import {Check} from 'lucide-react';
-import {type CaseRecord,type Rules,caseState,formatDate,elapsedDaysLabel} from '@/lib/domain';
+import {type CaseRecord,type Rules,caseState,loggedJudgment,formatDate,elapsedDaysLabel} from '@/lib/domain';
 import {LEVELS,LEVEL_TYPE,LEVEL_LABEL,LEVEL_TITLE,currentLevel,remandedFrom,stagesOf,type CaseStage} from '@/lib/case-stages';
 import {Badge} from './shared';
 
@@ -11,10 +11,14 @@ export function progressOf(c:CaseRecord,rules:Rules,asOf:string){
  // Objections and records needing review sit outside the three levels until the case has been moved through them.
  const other=!c.stage&&!stages.length&&!LEVEL_TYPES.includes(c.type);
  const level=LEVELS.indexOf(currentLevel(c)),back=remandedFrom(c);
- const appealed=st.appeal==='تم',final=st.days===0&&!!c.date,late=!appealed&&!final&&st.remaining!==null&&st.remaining<0;
+ const appealed=st.appeal==='تم',final=st.days===0&&!!(c.date||st.logged),late=!appealed&&!final&&st.remaining!==null&&st.remaining<0;
  const deadline=st.awaiting?'بانتظار حكم هذه الدرجة':appealed?'تم الطعن':final?'حكم نهائي':st.remaining===null?'مهلة الطعن غير معروفة':st.remaining<0?'انتهت مهلة الطعن':`متبقٍ للطعن ${st.remaining} يوم`;
+ // A judgment that stands only in the log shows at its own degree, with its time.
+ const logged=loggedJudgment(c,asOf),at=logged?Math.max(level,LEVELS.findIndex(l=>LEVEL_TYPE[l]===logged.type)):-1;
  const steps:Step[]=LEVELS.map((l,i)=>{const done=[...stages].reverse().find(s=>s.level===l);
   return i<level?{label:LEVEL_LABEL[l],value:done?.date?formatDate(done.date)+(done.outcome&&done.outcome!=='غير محدد'?' · '+done.outcome:''):'صدر الحكم',note:done?.caseNumber||undefined,state:'done',stage:done}
+  :i===at?{label:LEVEL_LABEL[l],value:formatDate(logged!.date),note:deadline,state:late?'late':final?'done':'current'}
+  :i===level&&at>level?{label:LEVEL_LABEL[l],value:c.date?formatDate(c.date):'تاريخ الحكم غير مسجل',state:'done'}
   :i===level?{label:LEVEL_LABEL[l]+(back?' (مُعادة)':''),value:c.date?formatDate(c.date):st.awaiting?'بانتظار الحكم':'تاريخ الحكم غير مسجل',note:back&&!c.date?'أُعيدت من '+LEVEL_TITLE[back.level]:st.awaiting?undefined:deadline,state:late?'late':final?'done':'current'}
   :i===level+1&&appealed?{label:LEVEL_LABEL[l],value:'تم الطعن — انقل الملف',state:'next'}
   :{label:LEVEL_LABEL[l],value:'—',state:'todo'}});

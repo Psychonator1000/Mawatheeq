@@ -8,7 +8,7 @@ const daysUntil = (from: string, to: string) => Math.round((Date.UTC(+to.slice(0
 export type NoticeTone = 'danger' | 'warning' | 'info';
 export type Notice = { id: string; tone: NoticeTone; title: string; detail: string; view: string; caseId?: string; workId?: string; mentionId?: number };
 type MentionFeed = { items: { id: number; targetType: 'case' | 'work'; targetId: string; author: string; authorName?: string; body: string }[]; lastRead: number };
-type CaseState = Pick<ReturnType<typeof caseState>, 'alert' | 'remaining'>;
+type CaseState = Pick<ReturnType<typeof caseState>, 'alert' | 'remaining'> & { logged?: string };
 
 const caseLabel = (c: CaseRecord) => c.code || c.autoNumber || c.clientEntityName || c.client || 'قضية';
 const toneRank: Record<NoticeTone, number> = { danger: 0, warning: 1, info: 2 };
@@ -53,7 +53,7 @@ export function buildNotices({ cases, stateOf, work, userId, today, showDeadline
       const s = stateOf(c);
       if (s.alert === 'انتهت المهلة') expired++;
       else if (s.alert === 'خلال خمسة أيام' && s.remaining !== null)
-        notices.push({ id: 'deadline-' + c.id, tone: s.remaining <= 1 ? 'danger' : 'warning', view: 'deadlines', caseId: c.id, title: 'مهلة الطعن تقترب: ' + caseLabel(c), detail: s.remaining === 0 ? 'آخر يوم اليوم' : 'متبقي ' + s.remaining + ' يوم' });
+        notices.push({ id: 'deadline-' + c.id, tone: s.remaining <= 1 ? 'danger' : 'warning', view: 'deadlines', caseId: c.id, title: 'مهلة الطعن تقترب: ' + caseLabel(c), detail: (s.remaining === 0 ? 'آخر يوم اليوم' : 'متبقي ' + s.remaining + ' يوم') + (s.logged ? ' · حكم في السجل لم يُثبت في القضية' : '') });
       for (const p of c.procedures || [])
         if (p.followup === today) notices.push({ id: 'followup-' + c.id + '-' + p.id, tone: 'info', view: 'deadlines', caseId: c.id, title: 'متابعة اليوم: ' + caseLabel(c), detail: p.text || 'إجراء مسجل' });
     }

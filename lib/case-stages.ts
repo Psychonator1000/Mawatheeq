@@ -2,7 +2,7 @@
 // each level the case has left is kept in `stages` exactly as it stood when the case moved on, with its own
 // case number, court, judgment and procedures. The server stamps who closed it and when, and only the office
 // owner may correct or undo a closed level.
-import type { CaseRecord, Procedure } from './domain';
+import { judgmentTypeOf, marksForJudgment, validDate, type CaseRecord, type LoggedJudgment, type Procedure } from './domain.ts';
 
 export const LEVELS = ['ابتدائي', 'استئناف', 'تمييز'] as const;
 export type Level = typeof LEVELS[number];
@@ -49,17 +49,20 @@ export const awaitingJudgment = (c: CaseRecord) => stagesOf(c).length > 0 && !c.
 export function moveToNextLevel(c: CaseRecord, d: MoveDetails, id = crypto.randomUUID()): CaseRecord {
   const level = currentLevel(c), next = nextLevel(c);
   if (!next) throw new Error('القضية في التمييز، وهي آخر درجة.');
+  // A judgment of the next degree already in the log (the rolls bring it before the case is moved) goes with that degree,
+  // so its deadline is not closed away with this one.
+  const ahead = (c.procedures || []).filter(p => judgmentTypeOf(p) === LEVEL_TYPE[next] && p.date > s(c.date));
   const closed: CaseStage = {
     id, level, caseNumber: s(c.caseNumber), autoNumber: s(c.autoNumber), court: s(c.court), lawyer: s(c.lawyer), role: s(c.role),
     type: s(c.type), date: s(c.date), outcome: s(c.outcome), ruling: s(c.ruling),
     appealRecorded: s(c.appealRecorded), appealConfirmation: s(c.appealConfirmation), absent: s(c.absent),
     copyDate: s(c.copyDate), notificationDate: s(c.notificationDate), announcementDate: s(c.announcementDate), originalDate: s(c.originalDate),
-    procedures: [...(c.procedures || [])], appealedBy: d.appealedBy, movedOn: d.movedOn, note: d.note.trim(),
+    procedures: (c.procedures || []).filter(p => !ahead.includes(p)), appealedBy: d.appealedBy, movedOn: d.movedOn, note: d.note.trim(),
   };
   return {
     ...c, stages: [...stagesOf(c), closed], stage: next, type: LEVEL_TYPE[next],
     caseNumber: d.caseNumber.trim(), autoNumber: d.autoNumber.trim(), court: d.court.trim(),
-    date: '', outcome: 'غير محدد', ruling: '', procedures: [],
+    date: '', outcome: 'غير محدد', ruling: '', procedures: ahead.map(p => ({ ...p, fromStage: id })),
     appealRecorded: '', appealConfirmation: '', noActionConfirmation: '', absent: '',
     copyDate: '', notificationDate: '', announcementDate: '', originalDate: '',
   };
@@ -113,7 +116,10 @@ export function remandedFrom(c: CaseRecord): CaseStage | undefined {
 }
 
 /** Owner only: reopen the last closed level, while the new level has no judgment or procedures yet. */
-export function canUndoMove(c: CaseRecord) { return stagesOf(c).length > 0 && !c.date && !(c.procedures || []).length && !s(c.ruling); }
+export function canUndoMove(c: CaseRecord) {
+  const last = stagesOf(c).at(-1);
+  return !!last && !c.date && (c.procedures || []).every(p => p.fromStage === last.id) && !s(c.ruling);
+}
 export function undoLastMove(c: CaseRecord): CaseRecord {
   const stages = stagesOf(c), last = stages[stages.length - 1];
   if (!last || !canUndoMove(c)) throw new Error('لا يمكن التراجع بعد تسجيل حكم أو إجراءات في الدرجة الجديدة.');
@@ -122,9 +128,21 @@ export function undoLastMove(c: CaseRecord): CaseRecord {
     lawyer: last.lawyer || c.lawyer, role: last.role || c.role, date: last.date, outcome: last.outcome, ruling: last.ruling,
     appealRecorded: last.appealRecorded, appealConfirmation: last.appealConfirmation, absent: last.absent,
     copyDate: last.copyDate, notificationDate: last.notificationDate, announcementDate: last.announcementDate, originalDate: last.originalDate,
-    procedures: last.procedures,
+    procedures: [...last.procedures, ...(c.procedures || []).map(p => { const back = { ...p }; delete back.fromStage; return back; })],
   };
 }
+
+/**
+ * The judgment in the log entered on the case, for whoever opened it to check and save: its date, degree and words. A
+ * judgment newer than the case's own takes nothing of the old one: not its result, not its appeal marks.
+ */
+export function enterLogged(saved: CaseRecord, c: CaseRecord, j: LoggedJudgment): CaseRecord {
+  const newer = validDate(c.date), level = LEVELS.find(l => LEVEL_TYPE[l] === j.type), words = /^للحكم$/.test(j.text) ? '' : j.text;
+  return marksForJudgment(saved, { ...c, date: j.date, type: j.type || c.type, ...(c.stage && level ? { stage: level } : {}),
+    ruling: newer ? words : s(c.ruling) || words, ...(newer ? { outcome: 'غير محدد' } : {}) });
+}
+/** Its degree is above the one the case is at: the case is moved there first. */
+export const loggedAbove = (c: CaseRecord, j: LoggedJudgment) => LEVELS.findIndex(l => LEVEL_TYPE[l] === j.type) > LEVELS.indexOf(currentLevel(c));
 
 /** Every case number the case has carried, for search and the pinned summary. */
 export const allCaseNumbers = (c: CaseRecord) => [...stagesOf(c).map(x => x.caseNumber), s(c.caseNumber)].filter(Boolean);
