@@ -91,6 +91,12 @@
  & .case-table .mono{font-family:inherit;font-variant-numeric:tabular-nums}
  & .case-table .party strong{font-size:14px;font-weight:500;color:var(--dk-ink)}
  & .case-table .party small{font-size:13px;color:var(--dk-soft)}
+ /* Beside the code on the second line, as in the cases table, never over the number (owner, 28 December 2026). */
+ & table.case-table td.case-id{white-space:nowrap}
+ & table.case-table td.case-id .number-link{display:block}
+ & table.case-table td.case-id small{display:inline-block;margin:0 0 0 6px;vertical-align:middle}
+ & table.case-table td.case-id .portal-pair.portal-pair{position:static;transform:none;margin:0;gap:0;vertical-align:middle}
+ & table.case-table .portal-pair :is(.portal-btn,.copy-chip.icon-only){width:22px;min-width:22px;height:20px;min-height:0;margin:0}
  & .case-table .portal-pair{opacity:0;transition:opacity .15s}
  & .case-table :is(tr:hover,tr:focus-within) .portal-pair{opacity:1}
  @media(hover:none){& .case-table .portal-pair{opacity:1}}
@@ -241,6 +247,16 @@
  & .sum-mode :is(button.on,button.active,button[aria-pressed=true],button[aria-selected=true]){background:var(--dk-tint);color:var(--brand);font-weight:700}
  & .sum-print{margin-inline-start:auto}
  & .sum-extras,& .sum-legend{margin:0;padding:2px var(--pad) 6px;border:0;background:none;font-size:13px;color:var(--dk-soft)}
+ /* «ملخص الموكلين»: each person's clients, or all of them, in a white card like every list; a heading stands over its numbers. */
+ & .client-summary>article.sum-group{flex:none;margin:4px var(--pad) 14px;padding:14px var(--pad) 6px;border:1px solid var(--dk-line);border-radius:12px;background:var(--dk-page);box-shadow:none;gap:12px}
+ & .sum-kpis{gap:4px 26px}
+ & .sum-kpis div{display:flex;flex-direction:row-reverse;align-items:baseline;gap:6px;min-width:0;padding:0;border-radius:0;background:none}
+ & .sum-kpis dt{font-size:13px;color:var(--dk-soft)}
+ & .sum-kpis dd{font-size:16px;color:var(--dk-ink)}
+ & .sum-bar{height:18px;border-radius:6px}
+ & .client-summary .sum-table-wrap{margin:0;overflow:auto hidden;scrollbar-width:thin}
+ & table.sum-table thead th:not(.name){text-align:center}
+ & table.sum-table thead th .dot{margin:0 auto 3px}
 
  /* ── The reports ── */
  & .desk-scroll{flex:1 1 0;min-height:0;overflow:auto;scrollbar-width:thin;margin:0;padding:4px var(--pad) 24px;border-top:1px solid var(--dk-line)}
@@ -454,7 +470,6 @@
   & .page-head{flex-flow:row wrap;justify-content:flex-start;align-items:center}
   & .page-head>div:has(>h1){flex:1 1 100%;padding:0}
   & .work-desk-grid.solo>.work-desk-aside{display:none}
-  & :is(.story-row:is(.e-red,.e-amber),tr:is(.edge-red,.edge-amber)>td:first-child)::before{inset-inline-start:4px}
   & .page-head .subtitle{font-size:13px}
   /* the office's day: two by two, then the lists one under the other */
   & .overview-desk .ov-head{display:block}
@@ -783,7 +798,7 @@
   /* the numbers in one row that slides sideways */
   & :is(.sum-boxes:has(>.sum-group):not(:has(>.pulse-tile)),.dk-counts){flex-wrap:nowrap;overflow:auto hidden;scrollbar-width:none;padding-top:16px}
   & .sum-boxes>.pulse-tile{flex:1 1 100%}
-  & :is(.sum-group,.dk-counts>span){flex:1 0 auto;min-width:122px}
+  & :is(div.sum-group,.dk-counts>span){flex:1 0 auto;min-width:122px}
   & .sum-group-items{flex:1;flex-wrap:nowrap}
   & :is(.sum-chip,.dk-counts button){min-width:58px;min-height:42px}
  }

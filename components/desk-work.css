@@ -18,7 +18,7 @@
  */
 :is(.dk-work,.dk-cases,#dk){
  & :is(.sum-boxes,.dk-counts){display:flex;flex-wrap:wrap;align-items:stretch;gap:13px 9px;margin:0;padding:11px var(--pad) 10px;border:0;border-radius:0;background:none;box-shadow:none}
- & :is(.sum-group,.dk-counts>span){position:relative;display:flex;flex:1 1 auto;gap:3px;min-width:0;max-width:100%;margin:0;padding:9px 6px 6px;border:1px solid color-mix(in srgb,var(--border) 92%,var(--brand));border-radius:11px;background:var(--dk-page);box-shadow:none}
+ & :is(div.sum-group,.dk-counts>span){position:relative;display:flex;flex:1 1 auto;gap:3px;min-width:0;max-width:100%;margin:0;padding:9px 6px 6px;border:1px solid color-mix(in srgb,var(--border) 92%,var(--brand));border-radius:11px;background:var(--dk-page);box-shadow:none}
  & :is(.sum-group-title,.dk-counts>span>i){position:absolute;top:-11px;inset-inline-start:13px;z-index:1;display:block;width:auto;margin:0;padding:0 6px;font-size:12px;line-height:19px;font-weight:700;font-style:normal;white-space:nowrap;color:var(--brand);background:linear-gradient(transparent 50%,var(--dk-page) 50%);transform:none}
  & .sum-group-title svg{display:none}
  & .sum-group-items{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:3px;padding:0;margin:0}
@@ -136,6 +136,8 @@
  & .office-table tbody tr:hover>td{background:color-mix(in srgb,var(--dk-tint) 50%,var(--dk-page))}
  & .office-table tbody tr.picked>td{background:var(--dk-tint)}
  & .office-table .pick-col{width:52px;padding-inline:var(--pad) 0}
+ /* A box alone in its cell stands in the middle of the line. */
+ & table :is(td,th)>input[type=checkbox]:only-child{display:block;margin:0}
  & .story-list{gap:0 18px;margin:0;padding:0;border:0;background:none;box-shadow:none;list-style:none}
  & .story-list>li{margin:0;padding:0;border:0;background:none}
  & .story-list>li.story-head{position:sticky;top:0;z-index:3;min-height:36px;align-items:center;padding:0 var(--pad);border:0;background:var(--dk-page);box-shadow:inset 0 1px 0 var(--dk-line),inset 0 -1px 0 var(--dk-line);font-size:12.5px;font-weight:500;color:var(--dk-soft)}
@@ -144,8 +146,9 @@
  & .story-row small{font-size:12.5px;color:var(--dk-soft)}
  & .story-row:has(.row-open){cursor:pointer}
  & .story-row:hover{background:color-mix(in srgb,var(--dk-tint) 50%,var(--dk-page));transform:none;box-shadow:none}
- /* What wants someone's eye: a dot at the line's edge, and nothing on the lines that are fine. */
- & .story-row:is(.e-red,.e-amber)::before,& tr:is(.edge-red,.edge-amber)>td:first-child::before{content:'';position:absolute;inset-inline-start:12px;top:calc(50% - 3px);width:6px;height:6px;border-radius:50%;background:#c8923a}
+ /* What wants someone's eye: a dot at the line's edge, and nothing on the lines that are fine. It stands in the middle of
+    the space before the line's first word or box, touching neither (owner, 28 December 2026: «dots are glued»). */
+ & .story-row:is(.e-red,.e-amber)::before,& tr:is(.edge-red,.edge-amber)>td:first-child::before{content:'';position:absolute;inset-inline-start:calc((var(--pad) - 6px)/2);top:calc(50% - 3px);width:6px;height:6px;border-radius:50%;background:#c8923a}
  & .story-row.e-red::before,& tr.edge-red>td:first-child::before{background:var(--dk-late)}
  & tr:is(.edge-red,.edge-amber,.edge-green,.edge-grey)>td:first-child{position:relative;border-inline-start:0;box-shadow:none}
  & .due-phone{margin-inline-start:12px;color:var(--dk-ink);font-variant-numeric:tabular-nums;user-select:all}
@@ -207,7 +210,8 @@
  & .empty-state p{margin:0;font-size:13.5px}
 
  & .zero.sum-chip:not([aria-pressed=true]){display:none}
- & .sum-group:not(.days,:has(.sum-chip:not(.zero))){display:none}
+ /* only the boxes over a list: a person's or the office's table in «ملخص الموكلين» is a .sum-group too, and never hides */
+ & div.sum-group:not(.days,:has(.sum-chip:not(.zero))){display:none}
  & :is(.work-desk-head,.panel-head,.department-toolbar,.panel) h2>svg{display:none}
  & :is(.panel>.subtitle,.panel>p.subtitle){margin:0;padding:0 var(--pad) 10px;font-size:13px;line-height:1.7;color:var(--dk-soft);max-width:none}
  & .table-wrap{margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;overflow:visible}
@@ -266,7 +270,7 @@
  /* ── «الأرشيف»: the scanning box in one place on every page, the page's own buttons across from it ── */
  & .archive-scan,& .work-desk-head .archive-scan.head-scan{flex:0 1 330px;display:flex;align-items:center;gap:8px;height:36px;margin:0;margin-inline-start:22px;padding:0 13px;padding-inline-end:4px;border:0;border-radius:9px;background:var(--dk-tint);color:var(--dk-soft)}
  & .archive-scan:focus-within{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--brand) 45%,transparent)}
- & .archive-scan>svg{flex:none;width:17px;height:17px;color:var(--dk-soft)}
+ & .archive-scan>svg{flex:none;margin:0;width:17px;height:17px;color:var(--dk-soft)}
  & .archive-scan .field{flex:1;min-width:0;margin:0;padding:0;background:none;height:34px;box-shadow:none}
  & .archive-scan .field>span:not(.sr-only){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
  & .archive-scan .field input{width:100%;height:34px;min-height:0;padding:0;border:0;outline:0;background:none;box-shadow:none;font-size:14px;text-align:right;color:var(--dk-ink)}
@@ -442,7 +446,7 @@
  & .books-echo.books-echo.books-echo.books-echo.books-echo.books-echo{display:none}
  & :is(.books,.books>.panel,.payroll-panel)>.field.field{flex:none;align-self:flex-start;width:min(420px,100%);margin-block:2px 10px}
  & .payroll-panel>.field.field{width:min(420px,calc(100% - 56px));margin-inline:var(--pad)}
- & .books-main .story-row:is(.e-red,.e-amber)::before,& .books-main tr:is(.edge-red,.edge-amber)>td:first-child::before{inset-inline-start:2px}
+ & .books-main .story-row:is(.e-red,.e-amber)::before,& .books-main tr:is(.edge-red,.edge-amber)>td:first-child::before{inset-inline-start:4px}
  & .books-journal .btn.primary:not(:disabled){border-color:color-mix(in srgb,var(--brand) 30%,var(--dk-line));background:none;color:var(--brand);font-weight:500}
  & .books-report-actions{margin:0 0 8px}
  & .books-main .office-table :is(th,td):first-child,& .books-main :is(.story-row,.story-list>li.story-head){padding-inline:14px}

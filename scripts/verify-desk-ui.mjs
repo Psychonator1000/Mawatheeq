@@ -166,6 +166,16 @@ try{
  assert.equal(await page.locator('.dk-list').isVisible(),false);await pane.getByRole('button',{name:'رجوع إلى القائمة'}).click();await page.locator('.dk-list li').first().waitFor();
  await page.locator('.dk-strip').getByRole('button',{name:'القائمة'}).click();await bar.getByRole('button',{name:'سجل الجلسات'}).click();await heading('سجل الجلسات');await page.setViewportSize({width:1440,height:900});
 
+ // ── The register's icons stand beside the code, never over the number; a dot touches nothing ──
+ {await page.locator('td.case-id .portal-pair').first().waitFor({state:'attached'});
+  assert.deepEqual(await page.evaluate(()=>{const over=[];for(const c of document.querySelectorAll('td.case-id')){const pair=c.querySelector('.portal-pair')?.getBoundingClientRect();if(!pair||!pair.width)continue;for(const t of c.querySelectorAll('.number-link,small')){const b=t.getBoundingClientRect();if(Math.min(b.right,pair.right)-Math.max(b.left,pair.left)>1&&Math.min(b.bottom,pair.bottom)-Math.max(b.top,pair.top)>1)over.push(t.textContent)}}return over}),[],'The icons of a line cover its number');}
+
+ // ── «ملخص الموكلين» shows its clients (its tables were hidden with the empty count boxes until 28 December 2026) ──
+ {await section('التقارير').click();await heading('ملخص الموكلين');const sum=page.locator('.client-summary');await sum.getByRole('button',{name:'كل الموكلين'}).click();
+  const lines=sum.locator('article.sum-group tbody tr');await lines.first().waitFor();assert.ok(await lines.count()>5,'The clients summary lists its clients');await sum.locator('article h3',{hasText:'كل الموكلين'}).waitFor();await fits('The clients summary');await shot('client-summary');
+  const mid=await sum.locator('table.sum-table').evaluate(t=>{const c=e=>{const r=e.getBoundingClientRect();return r.x+r.width/2},h=[...t.querySelectorAll('thead th.sub,thead th.total')],d=[...t.querySelectorAll('tbody tr:first-child td.num')];return h.length&&d.length?Math.abs(c(t.querySelector('thead th.total'))-c(t.querySelector('tbody td.total'))):0});assert.ok(mid<2,'A heading stands over its numbers');
+  await section('الجلسات').click();await heading('سجل الجلسات');}
+
  // ── «الملفات» in the same shape ──
  await page.evaluate(async src=>{const make=eval(src),root=await navigator.storage.getDirectory();for await(const [n] of root.entries())await root.removeEntry(n,{recursive:true});const roots=await make();
   const put=async(dir,name)=>{const w=await (await dir.getFileHandle(name,{create:true})).createWritable();await w.write(new Blob(['%PDF-1.4 '+name],{type:'application/pdf'}));await w.close()};
