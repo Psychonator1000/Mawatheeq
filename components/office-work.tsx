@@ -5,10 +5,11 @@ import {toast} from 'sonner';
 import {ArrowUpLeft,CalendarClock,CheckCheck,CircleSlash,Printer} from 'lucide-react';
 import {DayBars,PulseStrip,PulseTile} from './pulse';
 import {workLine,workPulse} from '@/lib/work-line';
-import {hearingRollHtml,printHtml} from '@/lib/print';
-import {lastSitting,requiredAction} from '@/lib/case-desk';
+import {printHtml} from '@/lib/print';
+import {hearingRollHtml,sessionRow,type SessionRow} from '@/lib/sessions-roll';
+import {seatOf} from '@/lib/court-place';
+import {hearingVenue,requiredAction,sittingBefore} from '@/lib/case-desk';
 import {addDays,type CaseRecord,caseCode} from '@/lib/domain';
-import {currentLevel,levelLabel} from '@/lib/case-stages';
 import RecordWindow,{useListNav,type WindowNav,type Enter} from './record-window';
 import {Field,DateField,Empty} from './shared';
 import PageNavigation from './page-navigation';
@@ -48,8 +49,12 @@ export default function OfficeWork({canModerate=false,items,context,records,onCh
  const size=compact?50:20,pages=Math.max(1,Math.ceil(filtered.length/size)),current=Math.min(page,pages);
  // The day's hearings roll for the lawyers attending court: all hearings that day, grouped by court, with a blank column for the decision.
  function printRoll(rollDate:string){const caseOf=(id:string)=>caseMap.get(id) as (CaseSummary&Partial<CaseRecord>)|undefined;
-  const rows=items.filter(w=>w.kind==='hearing'&&w.dueDate===rollDate&&w.status!=='cancelled').map(w=>{const c=caseOf(w.caseId);return {time:w.dueTime,title:w.title,location:w.location,caseRef:c?caseCode(c)||c.autoNumber||'':'',parties:c?`${clientName(c)} ضد ${c.opponent||'—'}`:w.title,client:c?clientName(c):w.title,opponent:c?.opponent||'',autoNumber:c?.autoNumber||'',required:c&&Array.isArray((c as Partial<CaseRecord>).procedures)?requiredAction(lastSitting(c as CaseRecord)):'',caseNumber:String(c?.caseNumber||''),level:c?levelLabel(currentLevel(c as CaseRecord)):'',assignee:context.members.find(m=>m.id===w.assigneeId)?.displayName||memberName(context.members.find(m=>m.id===w.assigneeId))||'',notes:w.notes}});
-  if(!printHtml(hearingRollHtml(rollDate,rows,formatDate(todayISO()),memberName(context.members.find(m=>m.id===context.user.id))||context.user.username)))toast.error('تعذر فتح الطباعة.')}
+  const rows=items.filter(w=>w.kind==='hearing'&&w.dueDate===rollDate&&w.status!=='cancelled').map((w):SessionRow=>{
+   const c=caseOf(w.caseId),m=context.members.find(m=>m.id===w.assigneeId),staff=m?.displayName||memberName(m)||'',venue=hearingVenue(w);
+   if(!c)return {code:'',client:w.title,opponent:'',seat:seatOf(w.location),required:w.title,notes:w.notes,time:w.dueTime,staff};
+   const whole=Array.isArray(c.procedures),last=whole?sittingBefore(c as CaseRecord,rollDate):undefined;
+   return {...sessionRow({c:c as CaseRecord,court:'',venue,location:w.location,last,time:w.dueTime,required:whole?requiredAction(last):w.title,staff}),notes:[whole&&w.title,w.notes].filter(Boolean).join(' · ')}});
+  if(!printHtml(hearingRollHtml(rollDate,rows,formatDate(todayISO()))))toast.error('تعذر فتح الطباعة.')}
  const add=(type:WorkItem['kind'],dueDate=today)=>setEditing({id:crypto.randomUUID(),revision:0,caseId:'',title:'',kind:type,dueDate,dueTime:'',assigneeId:context.user.id,priority:'normal',status:'open',location:'',notes:'',completionNote:'',remindDays:1,checklist:[]});
  const roll=<div className="roll-print"><DateField label="يوم رول الجلسات" value={rollDate} onChange={setRollDate}/><button type="button" className="btn" disabled={!rollDate} onClick={()=>printRoll(rollDate)}><Printer size={16}/> طباعة رول الجلسات ({items.filter(w=>w.kind==='hearing'&&w.dueDate===rollDate&&w.status!=='cancelled').length})</button></div>;
  const toggle=<div className="layout-toggle" role="group" aria-label="طريقة العرض"><button className={'btn '+(layout==='list'?'primary':'')} aria-pressed={layout==='list'} onClick={()=>setLayout('list')}>قائمة</button><button className={'btn '+(layout==='calendar'?'primary':'')} aria-pressed={layout==='calendar'} onClick={()=>setLayout('calendar')}>تقويم شهري</button></div>;

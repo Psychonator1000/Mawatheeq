@@ -74,6 +74,11 @@ try{
  const windows=[['rolls',()=>page.getByRole('button',{name:'رول الأحكام',exact:true}).click()],['statements',()=>page.getByRole('button',{name:'كشوف القضايا',exact:true}).click()],['handover',()=>quiet.locator('button[title*="تسليم العمل"],button[aria-label*="تسليم العمل"]').first().click()],['requests',()=>quiet.locator('button[title*="الطلبات"],button[aria-label*="الطلبات"]').first().click()]];
  for(const [name,open] of windows){await open();await over.waitFor();assert.equal(await over.evaluate(e=>e.classList.contains('dk-win')),true,'«'+name+'» opens in the dress of the page');await page.waitForTimeout(250);const b=await over.boundingBox();assert.ok(b.x>=0&&b.y>=0&&b.x+b.width<=1440&&b.y+b.height<=900,name+' lies within the screen '+JSON.stringify(b));await shot('window-'+name);await shut()}
 
+ // The sessions roll: a line for each sitting unless the longer shape is asked for, and what is shown is what prints (owner, 28 December 2026: «by default, make it compact»).
+ {await page.getByRole('button',{name:'رول الجلسات',exact:true}).click();const roll=page.frameLocator('.roll-preview');await roll.locator('.cr tbody tr').first().waitFor();const heads=await roll.locator('.cr thead th').allInnerTexts();assert.ok(heads.indexOf('الدور')>0&&heads.indexOf('المكتب')===heads.indexOf('الدور')+1&&!heads.includes('الغرفة'),heads.join(' | '));
+  await roll.locator('.cr tbody tr',{hasText:'موكل تجريبي 1'}).getByText('المحكمة الكلية').waitFor();await page.waitForTimeout(300);await shot('roll-short');
+  await over.getByRole('button',{name:/^طباعة الرول/}).waitFor();await over.getByLabel('شكل الرول',{exact:true}).selectOption('full');await roll.locator('.rc').first().waitFor();const facts=await roll.locator('.rc').first().locator('dt').allInnerTexts();assert.equal(new Set(facts).size,facts.length,'Each detail once: '+facts.join(' | '));assert.ok(facts.includes('المكتب')&&!facts.includes('الغرفة'));await shut()}
+
  // ── A case beside the list: the head of the page and of the case stay put whatever tab is shown ──
  const head=await box(page.locator('.dk-lh h1'));await row(1).click();await pane.waitFor();await heading('موكل تجريبي 1',pane);assert.deepEqual(await box(page.locator('.dk-lh h1')),head,'The page keeps its head where it was');
  const frame=async()=>[await box(pane.locator('h1')),await box(pane.locator('.dk-tabs')),await box(page.locator('.dk-list'))],first=await frame();
@@ -104,7 +109,7 @@ try{
  await page.evaluate(()=>{location.hash='verification'});await heading('التحقق من القضايا');await page.getByRole('button',{name:'فتح التحقق'}).first().click();await page.locator('.dk-over .dk-pane').waitFor();await shot('over-another-page');await pane.getByRole('button',{name:'رجوع',exact:true}).click();await heading('التحقق من القضايا');
 
  // The mail is a page of its own over the whole window, the bar included.
- await section('البريد').click();const mail=page.getByRole('region',{name:'صفحة البريد'});await mail.waitFor();await page.waitForTimeout(450);assert.equal(await page.evaluate(()=>!!document.elementFromPoint(innerWidth-20,300)?.closest('.mailroom')),true,'The bar does not lie over the mail');await shot('mail');await mail.getByRole('button',{name:'إغلاق البريد',exact:true}).click();await mail.waitFor({state:'detached'});
+ assert.equal(await section('البريد').count(),0,'The mail is with the icons at the top, not on the bar');await quiet.getByRole('button',{name:/^البريد/}).click();const mail=page.getByRole('region',{name:'صفحة البريد'});await mail.waitFor();await page.waitForTimeout(450);assert.equal(await page.evaluate(()=>!!document.elementFromPoint(innerWidth-20,300)?.closest('.mailroom')),true,'The bar does not lie over the mail');await shot('mail');await mail.getByRole('button',{name:'إغلاق البريد',exact:true}).click();await mail.waitFor({state:'detached'});
  // ── No theme animations here, neither shown nor offered (owner, 28 December 2026: «since the new design doesn't benifit from theme animations, remove them from the options and rendering») ──
  {const seen=()=>page.evaluate(()=>{const d=document.documentElement.dataset;return [d.backdrop,d.pattern,d.follower,d.cursor,d.motion==='full',document.querySelectorAll('.motion-layer,canvas').length]});assert.deepEqual(await seen(),['none','none','off','system',false,0]);
   await page.getByRole('button',{name:/^حساب /}).click();await page.getByRole('button',{name:'المظهر',exact:true}).click();await over.waitFor();assert.deepEqual(await over.locator('legend').allInnerTexts(),['شكل البرنامج','لون الواجهة','فاتح أو داكن','نوع الخط','حجم الخط','كثافة العرض']);await shot('look-options');await shut();
@@ -189,11 +194,11 @@ try{
   const title=page.locator('.dk-work :is(h1,h2)').filter({visible:true}).first();
   // The icons stand in the same place, in the same order, in every workspace, and nothing of the page lies under them
   // (owner, 28 December 2026: «make sure all workspaces have the same icon placements we just adjusted»).
-  const five=['المساعد','تحضير الملفات','تسليم العمل','الطلبات','المحادثات'];let spots='';
+  const five=['البريد','المساعد','تحضير الملفات','تسليم العمل','الطلبات','المحادثات'];let spots='';
   const placed=async name=>{const r=await quiet.evaluate(t=>{const a=t.getBoundingClientRect(),shown=[...t.querySelectorAll('button')].filter(b=>b.checkVisibility()),hit=[];
     for(const e of document.querySelectorAll('.dk-page *')){if(!e.checkVisibility()||!e.matches('button,input,select,h1,h2,p,.field'))continue;const g=document.createRange();g.selectNodeContents(e);const b=(e.matches('h1,h2,p')?g:e).getBoundingClientRect();if(b.width&&b.right>a.left&&b.left<a.right&&b.bottom>a.top&&b.top<a.bottom)hit.push(e.tagName+' '+(e.textContent||'').trim().slice(0,30))}
-    return {top:Math.round(a.top),left:Math.round(a.left),names:shown.slice(-5).map(b=>b.getAttribute('aria-label')||b.title||''),x:shown.slice(-5).map(b=>Math.round(b.getBoundingClientRect().x)),hit}});
-   assert.deepEqual(r.hit,[],name+': nothing lies under the icons');assert.equal(r.names.length,5);r.names.forEach((n,i)=>assert.ok(n.includes(five[i]),name+': «'+five[i]+'» in its place, not «'+n+'»'));
+    return {top:Math.round(a.top),left:Math.round(a.left),names:shown.slice(-6).map(b=>b.getAttribute('aria-label')||b.title||''),x:shown.slice(-6).map(b=>Math.round(b.getBoundingClientRect().x)),hit}});
+   assert.deepEqual(r.hit,[],name+': nothing lies under the icons');assert.equal(r.names.length,6);r.names.forEach((n,i)=>assert.ok(n.includes(five[i]),name+': «'+five[i]+'» in its place, not «'+n+'»'));
    const now=JSON.stringify([r.top,r.left,r.x]);spots||=now;assert.equal(now,spots,name+' has the icons where the others have them')};
   await placed('اختيار مساحة العمل');await shot('chooser');for(const ws of ['القضايا','الملفات']){await page.getByRole('button',{name:'فتح '+ws,exact:true}).click();await bar.locator('.dk-secs .dk-go').first().waitFor();await away();await page.waitForTimeout(500);await placed(ws);await chooser()}
   for(const ws of names){await page.getByRole('button',{name:'فتح '+ws,exact:true}).click();await bar.locator('.dk-secs .dk-go').first().waitFor();await away();

@@ -32,6 +32,8 @@ const byDate = (a: Procedure, b: Procedure) => (a.date || '').localeCompare(b.da
 export function lastSitting(c: CaseRecord): Procedure | undefined {
   return (c.procedures || []).filter(setsNext).sort(byDate).at(-1);
 }
+/** What was held before a day: the sitting of that day itself, once posted, is not its own previous one. */
+export const sittingBefore = (c: CaseRecord, date: string) => (c.procedures || []).filter(p => setsNext(p) && (p.date || '') < date).sort(byDate).at(-1);
 /** The date the case is next expected in court: what the latest sitting adjourned it to. */
 export const nextSitting = (c: CaseRecord) => { const p = lastSitting(c); return valid(p?.followup) ? p!.followup! : ''; };
 
@@ -103,12 +105,14 @@ export function requiredAction(p?: Procedure) {
 }
 /** Whether a sitting is for pronouncing judgment (its roll line is then for the judgment's words). */
 export const forJudgment = (required: string) => required.startsWith('حضور النطق');
+// The old register wrote «الخبراء» for the experts' office: one place under one name, or the experts' roll misses it.
+const venueName = (p?: Procedure) => p?.kind === 'جلسة خبراء' || /خبراء/.test(String(p?.venue || '')) ? EXPERTS : String(p?.venue || 'المحكمة');
 /** Sittings from `from` to `to` (inclusive), by date then court: the sessions roll and its follow-up. */
 export function sittingsBetween(records: CaseRecord[], from: string, to: string): Sitting[] {
   return records.filter(live).flatMap(c => {
     const last = lastSitting(c), date = nextSitting(c);
     if (!date || date < from || date > to) return [];
-    return [{ c, date, time: String(last?.nextTime || ''), court: String(last?.court || c.court || ''), venue: String(last?.venue || 'المحكمة'), last, required: requiredAction(last) }];
+    return [{ c, date, time: String(last?.nextTime || ''), court: String(last?.court || c.court || ''), venue: venueName(last), last, required: requiredAction(last) }];
   }).sort((a, b) => a.date.localeCompare(b.date) || a.court.localeCompare(b.court) || a.time.localeCompare(b.time));
 }
 
@@ -138,7 +142,7 @@ const purposeOf = (notes = '') => /الغرض:\s*([^·]+)/.exec(notes)?.[1].trim
  * The hearings roll: each case's next sitting from its session log, and the hearings in the office calendar that the log
  * does not have (those brought in from the court's roll), each with its calendar place when there is one.
  */
-export function rollSittings(records: CaseRecord[], work: CalendarHearing[], from: string, to: string): (Sitting & { place?: ReturnType<typeof placeParts> })[] {
+export function rollSittings(records: CaseRecord[], work: CalendarHearing[], from: string, to: string): (Sitting & { place?: ReturnType<typeof placeParts>; location?: string })[] {
   const own = sittingsBetween(records, from, to), byId = new Map(records.map(c => [c.id, c]));
   const booked = work.filter(w => w.kind === 'hearing' && w.status !== 'cancelled' && w.dueDate >= from && w.dueDate <= to && byId.has(w.caseId));
   // A case can sit before the court and before an expert on the same day: each is its own sitting.
@@ -146,11 +150,11 @@ export function rollSittings(records: CaseRecord[], work: CalendarHearing[], fro
   const at = new Map(booked.map(w => [key(w.caseId, w.dueDate, hearingVenue(w)), w]));
   const seen = new Set(own.map(s => key(s.c.id, s.date, s.venue)));
   const extra = booked.filter(w => !seen.has(key(w.caseId, w.dueDate, hearingVenue(w))) && live(byId.get(w.caseId)!)).map(w => {
-    const c = byId.get(w.caseId)!, last = lastSitting(c), place = placeParts(w.location), venue = hearingVenue(w);
+    const c = byId.get(w.caseId)!, last = sittingBefore(c, w.dueDate), place = placeParts(w.location), venue = hearingVenue(w);
     seen.add(key(w.caseId, w.dueDate, venue));
-    return { c, date: w.dueDate, time: w.dueTime || '', court: venue === EXPERTS ? w.location.replace(/^إدارة الخبراء\s*·\s*/, '') : [place.kind, place.number].filter(Boolean).join(' / ') || String(last?.court || c.court || ''), venue, last, required: purposeOf(w.notes) || requiredAction(last), place: venue === EXPERTS ? undefined : place };
+    return { c, date: w.dueDate, time: w.dueTime || '', court: venue === EXPERTS ? w.location.replace(/^إدارة الخبراء\s*·\s*/, '') : [place.kind, place.number].filter(Boolean).join(' / ') || String(last?.court || c.court || ''), venue, last, required: purposeOf(w.notes) || requiredAction(last), place: venue === EXPERTS ? undefined : place, location: w.location };
   });
-  return [...own.map(s => { const w = at.get(key(s.c.id, s.date, s.venue)); return w?.location && hearingVenue(w) !== EXPERTS ? { ...s, place: placeParts(w.location) } : s; }), ...extra]
+  return [...own.map(s => { const w = at.get(key(s.c.id, s.date, s.venue)); return !w?.location ? s : hearingVenue(w) !== EXPERTS ? { ...s, place: placeParts(w.location), location: w.location } : { ...s, location: w.location }; }), ...extra]
     .sort((a, b) => a.date.localeCompare(b.date) || a.court.localeCompare(b.court) || a.time.localeCompare(b.time));
 }
 
@@ -193,7 +197,7 @@ export const DESK_PAGES:[DeskPage,string,string][]=[
  ['posting','ترحيل الجلسات','سجّل قرار كل جلسة وموعد الجلسة التالية.'],
  ['postingErrors','أخطاء الترحيل','جلسات لم تُرحَّل، أو رُحّلت بموعد ناقص أو غير صحيح.'],
  ['look','يستحق نظرة','أحكام لا توافق نتيجتها المسجلة، وتواريخ تبدو غير صحيحة.'],
- ['roll','سجل الجلسات','جلسات الفترة مرتبة بالتاريخ والمحكمة، جاهزة للطباعة.'],
+ ['roll','سجل الجلسات','جلسات الفترة مرتبة بالتاريخ، ثم المحكمة والدور والمكتب، جاهزة للطباعة.'],
  ['followup','متابعة الجلسات','الجلسات القادمة وما طلبته المحكمة، والمكلف بحضورها.'],
  ['statements','كشوف القضايا','كشف قضايا موكل أو محامٍ أو محكمة، للطباعة أو الإرسال.'],
  ['summary','ملخص الموكلين','قضايا كل موكل حسب حالة الملف ودرجة التقاضي، مجمعة تحت الأشخاص المرتبطين بأكثر من ملف.'],

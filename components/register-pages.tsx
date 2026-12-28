@@ -9,6 +9,8 @@ import { isSession } from '@/lib/sessions';
 import { EXPERTS, rollSittings, shiftDays } from '@/lib/case-desk';
 import { attendsCourt, type Member, type WorkItem } from '@/lib/office';
 import { judgmentRollHtml, printHtml } from '@/lib/print';
+import { sessionRow, sessionsRollHtml, sittingSeat } from '@/lib/sessions-roll';
+import { bySeat } from '@/lib/court-place';
 import { matchesCivilId, normalizeSearch } from '@/lib/case-browse';
 import { clampPage } from '@/lib/pagination';
 import { Choice, Empty, api } from './shared';
@@ -89,7 +91,7 @@ export function SittingsRegister(p: Props) {
   const all = useMemo(() => rollSittings(p.records, p.work, today, '9999-12-31').map(s => {
     const w = p.work.find(x => x.caseId === s.c.id && x.kind === 'hearing' && x.dueDate === s.date && x.status !== 'cancelled');
     const m = w?.assigneeId ? p.members.find(x => x.id === w.assigneeId) : undefined;
-    const place = s.place ? [s.place.courthouse, s.place.floor && 'الدور ' + s.place.floor, s.place.room && 'غرفة ' + s.place.room].filter(Boolean).join(' · ') : '';
+    const place = s.place ? [s.place.courthouse, s.place.floor && 'الدور ' + s.place.floor, s.place.room && 'مكتب ' + s.place.room].filter(Boolean).join(' · ') : '';
     return { ...s, id: s.c.id + '|' + s.date + '|' + s.venue, staff: attendsCourt(m) ? m!.displayName || m!.username : '', place, lastText: s.last ? String(s.last.decision || s.last.text || '') : '' };
   }), [p.records, p.work, p.members, today]);
   const [search, setSearch] = useState(''), [court, setCourt] = useState(''), [lawyer, setLawyer] = useState(''), [need, setNeed] = useState('');
@@ -111,9 +113,13 @@ export function SittingsRegister(p: Props) {
   const needs = [...new Map(base.map(s => [s.required, 0])).keys()].filter(Boolean);
   const topNeeds = needs.map(n => [n, base.filter(s => s.required === n).length] as const).sort((a, b) => b[1] - a[1]).slice(0, 4);
   const toggle = (now: string, set: (v: string) => void, v: string) => () => { set(now === v ? '' : v); t.setPage(1); };
-  const headers = ['التاريخ', 'القضية', 'الأطراف', 'المحكمة / الدائرة', 'الجلسة السابقة', 'المطلوب للجلسة', 'المحامي', 'الحضور'];
-  const line = (s: typeof rows[number]) => [formatDate(s.date) + (s.time ? ' ' + s.time : ''), ref(s.c), `${clientName(s.c) || '—'} ضد ${s.c.opponent || '—'}`, [s.court, s.place].filter(Boolean).join(' · '), s.lastText, s.required, String(s.c.lawyer || ''), s.staff];
-  const printPicked = () => p.canExport && printTable('رول الجلسات', `${t.picked.size} جلسة محددة`, headers, sorted.filter(s => t.picked.has(s.id)).map(line), p.printedBy, [10, 9, 18, 15, 14, 14, 10, 10]);
+  // The ticked sittings print as the roll does: each day a table, by court, floor and office.
+  const printPicked = () => {
+    if (!p.canExport) return;
+    const list = sorted.filter(s => t.picked.has(s.id)).map(s => ({ s, seat: sittingSeat(s) })).sort((a, b) => a.s.date.localeCompare(b.s.date) || bySeat(a.seat, b.seat));
+    const days = [...new Set(list.map(x => x.s.date))];
+    if (!printHtml(sessionsRollHtml('رول الجلسات', 'جلسات محددة', days.map(d => [formatDate(d), list.filter(x => x.s.date === d).map(x => sessionRow(x.s))]), formatDate(today)))) toast.error('اسمح بالنوافذ المنبثقة للطباعة.');
+  };
   const allPicked = shown.length > 0 && shown.every(s => t.picked.has(s.id));
   return <>
     <Strip label="ملخص الجلسات" groups={[

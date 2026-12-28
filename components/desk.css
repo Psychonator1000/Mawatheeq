@@ -77,8 +77,6 @@
 .dk-low>.dk-sec{width:248px}
 /* The bell and the other quiet icons: one small box at the top left of every page, in every workspace. */
 .dk-quiet .chat-slot{display:contents}
-/* «البريد» has its own place on the bar: only the notices of new mail are wanted here. */
-.dk-quiet .dk-mail{display:none}
 .dk-top{position:absolute;left:18px;top:14px;z-index:45;display:flex;gap:1px;padding:2px;border-radius:11px;background:var(--dk-page);box-shadow:0 0 0 1px var(--dk-ring)}
 .dk-top:empty{display:none}
 /* the same box in the same place where a workspace is chosen, the account beside it */
@@ -790,8 +788,8 @@
  .dk-bar .dk-subs button{height:42px;font-size:15px}
  .dk-bar.menu .dk-low{width:100%}
  .dk-bar.menu .dk-low>.dk-sec{width:100%}
- .dk-bar.menu .dk-quiet{grid-template-columns:repeat(auto-fill,48px);justify-content:start;padding:8px 14px;gap:4px}
- :root:root:root:root .dk-quiet .icon-btn{width:48px;height:44px}
+ .dk-bar.menu .dk-quiet{display:grid;width:100%;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));padding:8px 14px;gap:0}
+ :root:root:root:root .dk-quiet .icon-btn{width:44px;height:44px}
  .dk-bar.menu .dk-me{display:flex;align-items:center;gap:12px;padding:8px 26px}
  .dk-booting>.dk-bar{height:62px;background:var(--dk-bar)}
  .dk-bar .dk-strip{display:flex;height:62px;padding:5px 6px;background:var(--dk-bar)}

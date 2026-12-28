@@ -5,6 +5,7 @@ import { arCompare, caseCode, caseState, enNumericCompare, inCaseCategory, type 
 import { normalizeSearch } from './case-browse.ts';
 import { clientName } from './clients.ts';
 import { currentLevel, LEVEL_TITLE } from './case-stages.ts';
+import { bySeat, type Seat } from './court-place.ts';
 
 export type RollField = 'client' | 'opponent' | 'lawyer' | 'court' | 'role' | 'code' | 'autoNumber' | 'caseNumber' | 'level' | 'status' | 'staff' | 'decision' | 'kind' | 'progress' | 'category';
 export const ROLL_FIELDS: [RollField, string][] = [['client', 'الموكل'], ['opponent', 'الخصم'], ['lawyer', 'المستشار'], ['court', 'المحكمة'], ['role', 'صفة الموكل'],
@@ -21,7 +22,7 @@ export type RollRule = { id: string; field: RollField; mode: RollMode; values: s
  * One row of a roll: the case, the court of the sitting, and for the sessions roll the sitting's date, the last
  * procedure posted and the staff member assigned to attend.
  */
-export type RollItem = { c: CaseRecord; court?: string; date?: string; last?: { date?: unknown; decision?: unknown; kind?: unknown }; staff?: string; today?: string };
+export type RollItem = { c: CaseRecord; court?: string; date?: string; last?: { date?: unknown; decision?: unknown; kind?: unknown }; staff?: string; today?: string; seat?: Seat };
 const CATEGORY_NAMES: [string, string][] = [['insurance', 'تأمين'], ['telecom', 'اتصالات'], ['execution', 'تنفيذ']];
 
 export function rollValue(item: RollItem, field: RollField): string {
@@ -95,10 +96,12 @@ export function passesRollRules(item: RollItem, rules: RollRule[]): boolean {
 }
 
 /** How the roll orders its sittings within each day. */
-export type RollSort = 'date' | 'court' | 'client' | 'code' | 'lawyer' | 'autoNumber';
-export const ROLL_SORTS: [RollSort, string][] = [['date', 'الموعد والمحكمة'], ['court', 'المحكمة'], ['client', 'الموكل'], ['code', 'الكود'], ['lawyer', 'المستشار'], ['autoNumber', 'الرقم الآلي']];
+export type RollSort = 'place' | 'date' | 'court' | 'client' | 'code' | 'lawyer' | 'autoNumber';
+export const ROLL_SORTS: [RollSort, string][] = [['place', 'المحكمة والدور والمكتب'], ['date', 'الموعد والدائرة'], ['court', 'المحكمة'], ['client', 'الموكل'], ['code', 'الكود'], ['lawyer', 'المستشار'], ['autoNumber', 'الرقم الآلي']];
 export function sortRoll<T extends RollItem>(items: T[], by: RollSort): T[] {
   if (by === 'date') return items;
+  // The way the courts are walked (owner, 28 December 2026: «ascension by courts then floors, then room»).
+  if (by === 'place') return items.map((it, i) => ({ it, i })).sort((a, b) => (a.it.seat && b.it.seat ? bySeat(a.it.seat, b.it.seat) : 0) || a.i - b.i).map(x => x.it);
   const field: RollField = by === 'court' ? 'court' : by === 'client' ? 'client' : by === 'code' ? 'code' : by === 'lawyer' ? 'lawyer' : 'autoNumber';
   const cmp = NUMBER_FIELDS.includes(field) ? enNumericCompare : arCompare;
   // Stable: sittings with the same value keep their order by time and court.

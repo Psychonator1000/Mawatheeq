@@ -4,13 +4,13 @@ import {toast} from 'sonner';
 import {heldWords,type HeldSitting} from '@/lib/report-waiting';
 import {firstPapers} from '@/lib/first-papers';
 import {type CaseRecord,type Procedure,type Rules,ADMIN_STATUSES,DEFAULT_RULES,emptyCase,formatDate,todayISO,daysBetween,caseCode,caseState} from '@/lib/domain';
-import {splitCircuit} from '@/lib/circuits';
 import {currentLevel,LEVEL_TITLE} from '@/lib/case-stages';
 const ClientSummary=lazy(()=>import('./client-summary'));
 import {type ClientEntity,clientName,enrichCase} from '@/lib/clients';
 import {DECISIONS,EXPERT_DECISIONS,isSession,sessionProcedure,type Venue} from '@/lib/sessions';
 import {type DeskPage,CONSULTATION_STATUSES,CONSULTATION_TYPES,POSTING_ERRORS,dueForPosting,forJudgment,judgmentsBetween,lastSitting,nextSitting,postingErrors,renewalDeadline,shiftDays,sittingsBetween,rollSittings,placeParts,venueMatches,EXPERTS,type SittingVenue,stayOf,withoutContract,workflowOf,type ConsultationStatus} from '@/lib/case-desk';
 import {ROLL_BLANK,judgmentRollHtml,printHtml,rollCardsHtml} from '@/lib/print';
+import {sessionRow,sessionsRollHtml,sittingSeat,type SessionRow} from '@/lib/sessions-roll';
 import {Field,DateField,Empty,api,Choice} from './shared';
 import {OfficeSelect} from './office-shared';
 import {EditorDialog} from './departments/shared';
@@ -163,8 +163,8 @@ function useRollRules(items:RollItem[]){
 // court, case status, assigned staff, last procedure and its type and date, completion state, category and order.
 const ROLL_PICKS:RollField[]=['client','code','court','status','staff','decision','kind','progress','category'];
 function useRollFields(items:RollItem[]){
- const [open,setOpen]=useState(false),[picked,setPicked]=useState<Partial<Record<RollField,string>>>({}),[procFrom,setProcFrom]=useState(''),[procTo,setProcTo]=useState(''),[sort,setSort]=useState<RollSort>('date'),[title,setTitle]=useState('');
- const set=Object.values(picked).filter(Boolean).length+(procFrom||procTo?1:0)+(sort!=='date'?1:0)+(title.trim()?1:0);
+ const [open,setOpen]=useState(false),[picked,setPicked]=useState<Partial<Record<RollField,string>>>({}),[procFrom,setProcFrom]=useState(''),[procTo,setProcTo]=useState(''),[sort,setSort]=useState<RollSort>('place'),[title,setTitle]=useState('');
+ const set=Object.values(picked).filter(Boolean).length+(procFrom||procTo?1:0)+(sort!=='place'?1:0)+(title.trim()?1:0);
  const label=(f:RollField)=>ROLL_FIELDS.find(x=>x[0]===f)?.[1]||f;
  const match=(i:RollItem)=>ROLL_PICKS.every(f=>!picked[f]||normalizeSearch(rollValue(i,f).trim())===normalizeSearch(picked[f]!))
   &&(!procFrom&&!procTo||(()=>{const d=String(i.last?.date||'').slice(0,10);return !!d&&(!procFrom||d>=procFrom)&&(!procTo||d<=procTo)})());
@@ -174,52 +174,45 @@ function useRollFields(items:RollItem[]){
   {ROLL_PICKS.map(f=><label key={f} className="field"><span>{label(f)}</span><SelectList aria-label={label(f)} value={picked[f]||''} onChange={e=>setPicked(v=>({...v,[f]:e.target.value}))}><option value="">الكل</option>{rollOptions(items,f).map(v=><option key={v} value={v}>{v}</option>)}</SelectList></label>)}
   <DateField label="تاريخ الإجراء (من)" value={procFrom} onChange={setProcFrom}/><DateField label="تاريخ الإجراء (إلى)" value={procTo} onChange={setProcTo}/>
   <label className="field"><span>ترتيب القضايا في الرول</span><SelectList aria-label="ترتيب القضايا في الرول" value={sort} onChange={e=>setSort(e.target.value as RollSort)}>{ROLL_SORTS.map(([v,l])=><option key={v} value={v}>{l}</option>)}</SelectList></label>
-  {set>0&&<button type="button" className="text-link roll-fields-clear" onClick={()=>{setPicked({});setProcFrom('');setProcTo('');setSort('date');setTitle('')}}>مسح الحقول</button>}
+  {set>0&&<button type="button" className="text-link roll-fields-clear" onClick={()=>{setPicked({});setProcFrom('');setProcTo('');setSort('place');setTitle('')}}>مسح الحقول</button>}
  </div>;
  return {button,panel,match,sort,title:title.trim()};
 }
-/** The facts printed for one sitting on the sessions roll, laid out like the office's long-standing roll. */
-// The case's kind: the court's own (from its roll) when kept, else read from the circuit, abbreviations spelled out
-// (owner: the roll printed «ت» for «ت م جزئي»).
-const KIND_WORDS:[RegExp,string][]=[[/^(ت|تجاري|تجارى)(\s|$)/,'تجاري'],[/^(م|مدني|مدنى)(\s|$)/,'مدني'],[/^(ع|عمالي|عمالى)(\s|$)/,'عمالي'],[/^(اداري|إداري)/,'إداري'],[/^(احوال|أحوال|اسره|أسرة)/,'أحوال شخصية'],[/^(ج|جزائي|جنائي|جنح)/,'جزائي'],[/^(مستعجل)/,'مستعجل']];
-function caseTypeOf(c:CaseRecord,kind:string){const own=String(c.caseType||'').trim();if(own)return own;const k=kind.trim();return KIND_WORDS.find(([re])=>re.test(k))?.[1]||k.split(' ')[0]||'—'}
-function rollFacts(r:{c:CaseRecord;date:string;time:string;court:string;venue:string;last?:{date?:unknown;decision?:unknown};required:string;staff?:string;place?:ReturnType<typeof placeParts>}):[string,string,string?][]{
- const c=r.c,sameAsCase=!r.court||r.court===c.court,own=splitCircuit(sameAsCase?'':r.court),pl=r.place;
- // The circuit, its number, the room and the floor: the case's own when kept, else the hearing's place on the court's
- // roll (owner, 18 November 2026: «ذكر رقم الدور والقاعة الدائرة»).
- const circuit={kind:own.kind||pl?.kind||'',number:own.number||pl?.number||'',room:own.room||pl?.room||'',floor:own.floor||pl?.floor||''};
- const courthouse=String(c.court||pl?.courthouse||'')+(r.venue&&r.venue!=='المحكمة'?' · '+r.venue:'');
- // An expert sitting: the experts' office, the expert and the hall, as the court's roll gives them.
- const where:[string,string][]=r.venue===EXPERTS?[['الجلسة','أمام الخبير'],['الخبير والقاعة',r.court||'—'],['المحكمة',String(c.court||'—')]]
-  :[['المحكمة',courthouse||'—'],['الدائرة',circuit.kind||(sameAsCase?'':r.court)||'—'],['رقم الدائرة',circuit.number||'—'],['الغرفة',circuit.room||'—'],['الدور',circuit.floor||'—']];
+/** The facts printed for one sitting on the detailed sessions roll, laid out like the office's long-standing roll. */
+function rollFacts(r:SessionRow,date:string):[string,string,string?][]{
+ // The circuit, its number, the office and the floor (owner, 18 November 2026: «ذكر رقم الدور والقاعة الدائرة»). An expert
+ // sitting: the experts' office, the expert and where, and the court it came from.
+ const s=r.seat,where:[string,string][]=s.experts?[['الجلسة','أمام الخبير'],['إدارة الخبراء',s.courthouse],['الخبير',s.kind||'—'],['المحكمة',r.courtNote||'—']]
+  :[['المحكمة',[s.courthouse,r.courtNote].filter(Boolean).join(' · ')||'—'],['الدائرة',s.kind||'—'],['رقم الدائرة',s.number||'—']];
+ const [level,kind]=(r.level||'').split(' · ');
  return [
-  ...where,['رقم الدائرة',circuit.number||'—'],['الغرفة',circuit.room||'—'],['الدور',circuit.floor||'—'],
-  ['درجة القضية',LEVEL_TITLE[currentLevel(c)]],['الرقم الآلي',String(c.autoNumber||'')],['رقم القضية',String(c.caseNumber||'')],
-  ['نوع القضية',caseTypeOf(c,circuit.kind)],['حالة القضية',caseState(c).status],['الموضوع',String(c.subject||'—')],
-  ['الجلسة السابقة',r.last?.date?formatDate(String(r.last.date)):'—',String(r.last?.decision||'')],['تاريخ الجلسة',formatDate(r.date),r.time||''],['الجلسة القادمة',ROLL_BLANK],
+  ...where,['الدور',s.floor||'—'],['المكتب',s.office||'—'],
+  ['درجة القضية',level||'—'],['الرقم الآلي',r.autoNumber||''],['رقم القضية',r.caseNumber||''],
+  ['نوع القضية',kind||'—'],['حالة القضية',r.status||'—'],['الموضوع',r.subject||'—'],
+  ['الجلسة السابقة',r.previous||'—',r.previousDecision],['تاريخ الجلسة',formatDate(date),r.time||''],['الجلسة القادمة',ROLL_BLANK],
   ['المطلوب',r.required],...(r.staff?[['المكلف بالحضور',r.staff] as [string,string]]:[]),
  ];
 }
 function Roll(p:Props){
  const [from,setFrom]=useState(todayISO()),[to,setTo]=useState(shiftDays(todayISO(),6)),law=useLawyerFilter(p.records);
- const [only,setOnly]=useState<SittingVenue>('');
+ const [only,setOnly]=useState<SittingVenue>(''),[full,setFull]=useState(false);
  // Who attends each sitting, from the hearing assigned in «المهام والجلسات».
  const staffOf=(c:CaseRecord,date:string)=>{const w=p.work.find(x=>x.caseId===c.id&&x.kind==='hearing'&&x.dueDate===date&&x.status!=='cancelled'),m=w?.assigneeId?p.members.find(x=>x.id===w.assigneeId):undefined;return attendsCourt(m)?m!.displayName||m!.username:''};
  const today=todayISO();
- const inRange=rollSittings(p.records,p.work,from,to||from).filter(s=>law.match(s.c)&&venueMatches(s.venue,only)).map(s=>({...s,staff:staffOf(s.c,s.date),today}));
+ const inRange=rollSittings(p.records,p.work,from,to||from).filter(s=>law.match(s.c)&&venueMatches(s.venue,only)).map(s=>({...s,staff:staffOf(s.c,s.date),today,seat:sittingSeat(s)}));
  const fields=useRollFields(inRange),adv=useRollRules(inRange);
  const rows=sortRoll(inRange.filter(r=>fields.match(r)&&adv.match(r)),fields.sort);
  const days=[...new Set(rows.map(r=>r.date))].sort();
- // Laid out like «رول الأحكام»: what is previewed is what prints, each sitting a band with every value under its name.
- const html=rollCardsHtml(fields.title||(only==='experts'?'رول جلسات الخبراء':only==='court'?'رول جلسات المحكمة':'رول الجلسات'),`من ${formatDate(from)} إلى ${formatDate(to||from)}`,days.map(d=>[formatDate(d),rows.filter(r=>r.date===d).map(r=>({code:ref(r.c),client:clientName(r.c)||'—',role:String(r.c.role||''),opponent:r.c.opponent||'—',lawyer:String(r.c.lawyer||''),
-  // Every detail the office's printed roll has always carried: the courthouse, the circuit and its number, hall and
-  // floor, the case's level, kind and status, its subject, and the previous sitting with the decision taken there.
-  facts:rollFacts(r) as [string,string,string?][],
+ const title=fields.title||(only==='experts'?'رول جلسات الخبراء':only==='court'?'رول جلسات المحكمة':'رول الجلسات'),scope=`من ${formatDate(from)} إلى ${formatDate(to||from)}`;
+ const ofDay=(d:string)=>rows.filter(r=>r.date===d).map(sessionRow);
+ // Compact unless asked otherwise (owner, 28 December 2026: «by default, make it compact»); what is previewed is what prints.
+ const html=!full?sessionsRollHtml(title,scope,days.map(d=>[formatDate(d),ofDay(d)]),formatDate(todayISO()))
+  :rollCardsHtml(title,scope,days.map(d=>[formatDate(d),ofDay(d).map(r=>({code:r.code,client:r.client||'—',role:r.role,opponent:r.opponent||'—',lawyer:r.lawyer,facts:rollFacts(r,d),
   // A line to write on that fits the sitting: the judgment's words at a judgment sitting, the decision otherwise
   // (owner: «it should be already clear what to do»).
-  writeIn:forJudgment(r.required)?['منطوق الحكم']:['قرار الجلسة']}))]),formatDate(todayISO()),p.printedBy,true,'جلسة');
+  writeIn:r.judgment?['منطوق الحكم']:['قرار الجلسة']}))]),formatDate(todayISO()),p.printedBy,true,'جلسة');
  return <Panel title="سجل الجلسات" note="الجلسات القادمة حسب آخر ترحيل لكل قضية، مجمعة باليوم.">
-  <div className="roll-top desk-roll-top"><div className="desk-toolbar"><DateField label="تاريخ الجلسة (من)" value={from} onChange={setFrom}/><DateField label="تاريخ الجلسة (إلى)" value={to} onChange={setTo}/>{law.select}<label className="field"><span>نوع الجلسات</span><SelectList aria-label="نوع الجلسات" value={only} onChange={e=>setOnly(e.target.value as SittingVenue)}><option value="">جلسات المحكمة والخبراء</option><option value="court">جلسات المحكمة فقط</option><option value="experts">جلسات الخبراء فقط</option></SelectList></label>{fields.button}{adv.button}</div>
+  <div className="roll-top desk-roll-top"><div className="desk-toolbar"><DateField label="تاريخ الجلسة (من)" value={from} onChange={setFrom}/><DateField label="تاريخ الجلسة (إلى)" value={to} onChange={setTo}/>{law.select}<label className="field"><span>نوع الجلسات</span><SelectList aria-label="نوع الجلسات" value={only} onChange={e=>setOnly(e.target.value as SittingVenue)}><option value="">جلسات المحكمة والخبراء</option><option value="court">جلسات المحكمة فقط</option><option value="experts">جلسات الخبراء فقط</option></SelectList></label><label className="field"><span>شكل الرول</span><SelectList aria-label="شكل الرول" value={full?'full':''} onChange={e=>setFull(e.target.value==='full')}><option value="">مختصر: سطر لكل جلسة</option><option value="full">مفصّل: بطاقة لكل جلسة</option></SelectList></label>{fields.button}{adv.button}</div>
    <div className="roll-count" role="status"><b>{rows.length}</b><span>جلسة ستُطبع</span></div></div>
   {fields.panel}{adv.panel}
   {!rows.length?<Empty title="لا جلسات في هذه الفترة"/>:<iframe className="roll-preview" title="معاينة رول الجلسات" sandbox="" srcDoc={html}/>}

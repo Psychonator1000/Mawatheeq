@@ -44,16 +44,29 @@ ${footer(printedAt, printedBy)}`);
 // `printedBy` stays in the callers' signatures but is not shown.
 const footer = (printedAt: string, _printedBy?: string) => `<footer><span>طُبع من نظام مواثيق في ${escape(printedAt)}</span><span>ملف داخلي سري</span></footer>`;
 /** The office's printed page (logo bar, watermark, no browser header or footer) and its footer, for other printouts. */
-export const printPage = (title: string, body: string, landscape = false) => page(title, body, landscape);
+export const printPage = (title: string, body: string, landscape = false, head = '') => page(title, body, landscape, head);
 export const printFooter = (printedAt: string) => footer(printedAt);
 /** The office logo (the same vector mark as in the app), with «و» in the logo's maroon. */
 const SEAL = `<div class="seal" aria-hidden="true">${brandMarkSvg('#8a2d2a')}</div>`;
+/** The mark as a picture: a drawing inside a table's head prints on the first page only, a picture on each. */
+const SEAL_IMAGE = () => `<img class="seal" alt="" src="data:image/svg+xml,${encodeURIComponent(brandMarkSvg('#8a2d2a').replace(/currentColor/g, '#1d1714').replace(/<svg(?![^>]*xmlns)/, '<svg xmlns="http://www.w3.org/2000/svg"'))}">`;
+/**
+ * A roll's head, small, on every page of it (owner, 28 December 2026: «every page must have head»): the office's name, what
+ * the roll is, its days and how many are on it.
+ */
+export const rollHead = (title: string, scope: string) => `<style>
+.print-frame.headed>thead td{height:auto;padding:7mm 0 5px;text-align:right}.print-frame.headed>tfoot td{height:7mm}
+.rh{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:5px;border-bottom:2px solid #6e1f33;box-shadow:0 2px 0 #fff,0 3px 0 #c9a24a;margin-bottom:3px}
+.rh .seal{width:23px;height:40px;object-fit:contain}.rh .brand-id{gap:9px}.rh .brand-name strong{font-size:12px;line-height:1.35}.rh .brand-name small{font-size:7px}
+.rh h1{font-size:15px;line-height:1.35;text-align:left}.rh p{margin:0;font-size:10.5px;color:#76645a;text-align:left}
+@media screen{.print-frame.headed>thead{display:table-header-group}.print-frame.headed>thead td{padding-top:0}}
+</style><div class="rh"><div class="brand-id">${SEAL_IMAGE()}<div class="brand-name"><strong>مواثيق للاستشارات القانونية وأعمال المحاماة</strong><small>MAWATHEEQ · LEGAL CONSULTANTS &amp; LAW FIRM</small></div></div><div><h1>${escape(title)}</h1><p>${escape(scope)}</p></div></div>`;
 /**
  * Printed pages have no browser margin, so the browser cannot add its own header and footer (page address, title, date).
  * The page spacing comes instead from a frame table whose empty head and foot rows repeat on every printed page. The
  * frame's single row must be allowed to break across pages, or the browser moves it to page 2 and leaves page 1 blank.
  */
-function page(title: string, body: string, landscape = false) {
+function page(title: string, body: string, landscape = false, head = '') {
   return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${escape(title)}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@700&family=Cinzel:wght@600&family=Cormorant+Garamond:wght@600;700&family=Noto+Kufi+Arabic:wght@600;700&family=Noto+Sans+Arabic:wght@400;600;700&display=swap"><style>
 @page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:0}
@@ -79,8 +92,8 @@ th{background:#f6efe5;width:28%;font-weight:600;color:#4a3a30}.list th{width:aut
 .total td,.total th{font-weight:700;background:#f3e9dc}.signatures{display:flex;justify-content:space-between;gap:24px;margin-top:48px}.signatures div{flex:1;border-top:1px solid #8a7a70;padding-top:6px;text-align:center;color:#6b5a50}
 .void{color:#a32e38;font-weight:700;border:2px solid #a32e38;padding:6px 10px;display:inline-block;margin-top:8px}
 footer{margin-top:18px;padding-top:8px;border-top:1px solid #e3d8ca;display:flex;justify-content:space-between;gap:12px;color:#8a7a70;font-size:10px}
-</style></head><body><div class="watermark" aria-hidden="true">مواثيق</div><table class="print-frame"><thead><tr><td></td></tr></thead><tfoot><tr><td></td></tr></tfoot><tbody><tr><td>
-<div class="brand"><div class="brand-id">${SEAL}<div class="brand-name"><strong>مواثيق للاستشارات القانونية وأعمال المحاماة</strong><small>MAWATHEEQ · LEGAL CONSULTANTS &amp; LAW FIRM</small></div></div><div class="brand-meta">${escape(title)}<br>للاستخدام الداخلي</div></div>
+</style></head><body><div class="watermark" aria-hidden="true">مواثيق</div><table class="print-frame${head ? ' headed' : ''}"><thead><tr><td>${head}</td></tr></thead><tfoot><tr><td></td></tr></tfoot><tbody><tr><td>
+${head ? '' : `<div class="brand"><div class="brand-id">${SEAL}<div class="brand-name"><strong>مواثيق للاستشارات القانونية وأعمال المحاماة</strong><small>MAWATHEEQ · LEGAL CONSULTANTS &amp; LAW FIRM</small></div></div><div class="brand-meta">${escape(title)}<br>للاستخدام الداخلي</div></div>`}
 ${body}</td></tr></tbody></table></body></html>`;
 }
 
@@ -173,8 +186,6 @@ export function printHtml(html: string): boolean {
   return true;
 }
 
-export type RollRow = { time: string; title: string; location: string; caseRef: string; parties: string; caseNumber: string; level: string; assignee: string; notes: string; client?: string; opponent?: string; autoNumber?: string; required?: string };
-/** The day's hearings roll (رول الجلسات), grouped by court or expert office, in time order. */
 /** One case on a roll, as a band: who's who in a headline, every number under its name, the office code large. */
 /** A fact left blank on purpose, printed as a line to write on (e.g. the next session, decided at this one). */
 export const ROLL_BLANK = '\u2002';
@@ -191,7 +202,6 @@ const ROLL_CARD_STYLE = `<style>
 .rc-facts dd small{display:block;font-weight:400;color:#6b5a50;font-size:8.5px}
 .rc-code{display:grid;align-content:center;justify-items:center;border-inline-start:1px solid #e6ddd2;padding-inline-start:6px;line-height:1.2}.rc-code{min-width:52px}.rc-code b{font-size:16px;letter-spacing:.3px;white-space:nowrap}
 .rc-write{display:grid;grid-template-columns:auto 1fr auto 1fr;align-items:end;gap:2px 8px;font-size:9.5px}.rc-write span{border-bottom:1px dotted #b9ab9f;min-height:13px}
-.rc-legend{font-size:9.5px;color:#6b5a50;margin:0 0 4px}
 </style>`;
 function rollCard(n: number, c: RollCard): string {
   // Every label shows, empty or not, so the bands line up and each number keeps its name.
@@ -200,22 +210,12 @@ function rollCard(n: number, c: RollCard): string {
     + `${facts ? `<dl class="rc-facts">${facts}</dl>` : ''}${c.writeIn?.length ? `<div class="rc-write">${c.writeIn.map(w => `<small>${escape(w)}</small><span></span>`).join('')}</div>` : ''}</div>`
     + `<div class="rc-code"><small>الكود</small><b>${escape(caseCode(c) || '—')}</b></div></article>`;
 }
-/** A roll of case bands, grouped; used by «رول الأحكام» (cards layout) and the daily hearings roll. */
+/** A roll of case bands, grouped; used by «رول الأحكام» (cards layout), the client's roll and the detailed sessions roll. */
 export function rollCardsHtml(title: string, scope: string, groups: [string, RollCard[]][], printedAt: string, printedBy: string, landscape = true, unit = 'قضية'): string {
   const total = groups.reduce((n, [, l]) => n + l.length, 0);
   let index = 0;
   const body = groups.map(([label, list]) => `${label ? `<h2>${escape(label)} (${list.length})</h2>` : ''}${list.map(c => rollCard(++index, c)).join('')}`).join('');
-  return page(title, `${ROLL_CARD_STYLE}<header><h1>${escape(title)}</h1><p>${escape(scope)} · ${total} ${unit}</p></header><p class="rc-legend">م: التسلسل · الكود: كود المكتب للقضية · الرقم الآلي: رقم القضية في نظام المحاكم</p>${body || '<p>لا توجد سجلات.</p>'}${footer(printedAt, printedBy)}`, landscape);
-}
-
-export function hearingRollHtml(date: string, rows: RollRow[], printedAt: string, printedBy: string): string {
-  const groups = new Map<string, RollRow[]>();
-  for (const r of [...rows].sort((a, b) => (a.location + a.time).localeCompare(b.location + b.time))) groups.set(r.location || 'المكان غير محدد', [...(groups.get(r.location || 'المكان غير محدد') || []), r]);
-  const cards: [string, RollCard[]][] = [...groups].map(([place, list]) => [place, list.map(r => {
-    const [client, opponent] = r.client !== undefined ? [r.client, r.opponent || ''] : [r.parties.split(' ضد ')[0] || r.parties, r.parties.split(' ضد ')[1] || ''];
-    return { code: r.caseRef, client, opponent, lawyer: r.assignee, facts: [['وقت الجلسة', r.time || '—'], ['الرقم الآلي', r.autoNumber || ''], ['رقم القضية', r.caseNumber, r.level], ['الجلسة', r.title], ...(r.required ? [['المطلوب', r.required] as [string, string]] : []), ['القرار السابق / ملاحظات', r.notes]], writeIn: r.required?.startsWith('حضور النطق') ? ['منطوق الحكم'] : ['قرار الجلسة', 'الجلسة القادمة'] };
-  })]);
-  return rollCardsHtml('رول الجلسات ' + dmy(date), dmy(date), cards, printedAt, printedBy, false, 'جلسة');
+  return page(title, `${ROLL_CARD_STYLE}${body || '<p>لا توجد سجلات.</p>'}${footer(printedAt, printedBy)}`, landscape, rollHead(title, [scope, `${total} ${unit}`].filter(Boolean).join(' · ')));
 }
 
 /**
