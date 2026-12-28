@@ -102,6 +102,39 @@ try{
  await pane.locator('.dk-acts').getByRole('button',{name:'المزيد',exact:true}).click();await pane.getByRole('button',{name:'توسيع القضية'}).click();await page.locator('.dk-cases.wide').waitFor();await pane.getByRole('button',{name:'إظهار القائمة'}).click();
  await page.keyboard.press('Escape');await pane.waitFor({state:'detached'});await page.locator('.dk-table').waitFor();
  await page.getByRole('button',{name:'إضافة قضية',exact:true}).click();await heading('قضية جديدة',pane);await pane.getByRole('button',{name:'حفظ القضية'}).waitFor();await shot('new-case');await page.keyboard.press('Escape');await pane.waitFor({state:'detached'});
+
+ // ── One page turns into the next, and Back goes back inside the app (owner, 28 December 2026: «make a seamless transition
+ // from this to this», «the entire app should be this way», «going back from this page should take me to that page») ──
+ {const p=await context.newPage();p.setDefaultTimeout(15000);p.on('pageerror',e=>errors.push('moving: '+e.message));
+  // This browser has no graphics card, where the pages change at once: the movement is asked for by name.
+  await p.addInitScript(()=>{window.__mawatheeqGlide=true;window.__moves=0;const start=document.startViewTransition.bind(document);document.startViewTransition=f=>{window.__moves++;return start(f)}});
+  const of=p.locator('.dk-pane'),table=p.locator('.dk-table:not(.kept)'),at=(name,scope=p)=>scope.getByRole('heading',{level:1,name,exact:true}).waitFor(),line=n=>p.locator('.dk-list li').nth(n).locator('button'),to=name=>p.locator('.dk-secs .dk-go',{hasText:name}).click();
+  const rest=async what=>{await p.waitForFunction(()=>!document.querySelector('[style*=view-transition]'));assert.equal(await p.evaluate(()=>document.getAnimations().some(a=>a.effect?.pseudoElement?.startsWith('::view-transition'))),false,what+': nothing goes on moving')};
+  const moves=async(what,run)=>{const was=await p.evaluate(()=>window.__moves);await run();assert.equal(await p.evaluate(()=>window.__moves),was+1,what+' is one movement');await rest(what)};
+  await p.goto('http://127.0.0.1:4175/Mawatheeq/');await p.getByRole('button',{name:'فتح القضايا',exact:true}).click();await to('القضايا');await table.locator('tbody tr').nth(2).waitFor();await rest('The table');
+  await moves('Opening a case',async()=>{await table.locator('tbody tr').nth(2).locator('td').nth(5).click();await at('موكل تجريبي 3',of)});
+  await moves('Back',async()=>{await p.goBack();await of.waitFor({state:'detached'});await table.waitFor()});assert.equal(await table.locator('tbody tr').count(),20,'Back from a case is the whole table');
+  await p.goForward();await at('موكل تجريبي 3',of);await line(4).click();await at('موكل تجريبي 5',of);await rest('Another case');await p.goBack();await of.waitFor({state:'detached'});await table.waitFor();await rest('One step back, however many cases were looked at');
+  // Closed by its own key: the step is taken back, so the next Back is the page before the cases.
+  await table.locator('tbody tr').nth(0).locator('td').nth(5).click();await at('موكل تجريبي 1',of);await p.keyboard.press('Escape');await of.waitFor({state:'detached'});await p.waitForFunction(()=>!history.state.at.case);
+  // Another page while a case is open; Back is the case again, then the table.
+  await line(2).or(table.locator('tbody tr').nth(2).locator('td').nth(5)).filter({visible:true}).click();await at('موكل تجريبي 3',of);await to('الموكلون');await at('الموكلون');await rest('Another page');
+  await p.goBack();await at('موكل تجريبي 3',of);await rest('The case again');
+  // Unsaved edits are asked about first, and the case stays open until answered.
+  const n=of.getByLabel('رقم القضية / السنة',{exact:true}),was=await n.inputValue(),sure=p.getByRole('alertdialog');await n.fill('77/2026');await p.goBack();await sure.getByRole('button',{name:'متابعة التعديل'}).click();await sure.waitFor({state:'detached'});assert.equal(await n.inputValue(),'77/2026');
+  await p.goBack();await sure.getByRole('button',{name:'إغلاق دون حفظ'}).click();await of.waitFor({state:'detached'});await table.waitFor();assert.notEqual(was,'77/2026');await rest('Closed without saving');
+  // A press while the page still moves is not lost.
+  await table.locator('tbody tr').nth(1).locator('td').nth(5).click();await at('موكل تجريبي 2',of);await rest('Open');const spot=await line(6).boundingBox(),tab=await of.getByRole('tab',{name:/^الجلسات/}).boundingBox();
+  await p.mouse.click(spot.x+40,spot.y+15);await at('موكل تجريبي 7',of);await p.mouse.click(tab.x+tab.width/2,tab.y+tab.height/2);await p.waitForFunction(()=>[...document.querySelectorAll('.dk-pane [role=tab][aria-selected=true]')].some(e=>e.textContent.startsWith('الجلسات')));
+  // From a workspace, Back is choosing one.
+  await p.goBack();await of.waitFor({state:'detached'});for(let i=0;i<4&&!await p.locator('.dk-choose').count();i++){await p.goBack();await p.waitForTimeout(500)}await p.locator('.dk-choose').waitFor();
+  await p.getByRole('button',{name:'فتح المحاسبة',exact:true}).click();const secs=p.locator('.dk-secs .dk-go');await secs.nth(1).waitFor();await p.waitForTimeout(800);const here=()=>p.evaluate(()=>history.state.at.page),first=await here();
+  for(const i of [2,3]){const was=await here();await secs.nth(i).click();await p.waitForFunction(w=>history.state.at.page!==w,was)}
+  await p.goBack();await p.waitForTimeout(500);await p.goBack();await p.waitForFunction(f=>history.state.at.page===f,first);await secs.nth(2).click();await p.waitForFunction(f=>history.state.at.page!==f,first);const left=await here();
+  // Choosing another workspace, then Back: the page it was left on. After a reload what the app remembers opens, not an old entry.
+  await p.locator('.dk-bar button').first().click();await p.locator('.dk-choose').waitFor();await p.goBack();await p.waitForFunction(l=>history.state.at.space==='accounting'&&history.state.at.page===l,left);
+  await p.evaluate(()=>{sessionStorage.removeItem('mawatheeq.workspace.v1');localStorage.removeItem('mawatheeq.books-page.v1')});await p.reload();await p.locator('.dk-choose').waitFor();await p.waitForFunction(()=>history.state.at.space==='choose');await p.close();
+  await page.bringToFront();}
  // Deleting asks in words that can be read, before and after the box is ticked.
  await row(1).click();await heading('موكل تجريبي 1',pane);await pane.locator('.dk-acts').getByRole('button',{name:'المزيد',exact:true}).click();await pane.getByRole('button',{name:/حذف القضية/}).click();await over.waitFor();
  {const seen=()=>over.locator('.danger-solid').first().evaluate(b=>{const c=getComputedStyle(b);return c.color!==c.backgroundColor&&c.backgroundColor!=='rgba(0, 0, 0, 0)'});assert.equal(await seen(),true,'The delete button is read while it waits');await shot('window-delete');}await shut();await page.keyboard.press('Escape');await pane.waitFor({state:'detached'});
@@ -163,7 +196,8 @@ try{
   await far.locator('.dk-secs .dk-go',{hasText:'ملفات القضايا'}).click();await far.getByRole('button',{name:'مجلد D-1',exact:true}).click();await far.getByRole('list',{name:'ملفات D-1'}).getByRole('button',{name:/^صحيفة الدعوى D-1/}).click();await far.locator('iframe.file-preview').waitFor();
   await far.locator('button.dk-reach').click();await far.getByRole('link',{name:'تنزيل برنامج الملفات'}).waitFor();await far.screenshot({path:artifacts+'/files-elsewhere.png'});await far.close();}
  await page.getByRole('button',{name:'إيقاف الوصول'}).click();await page.getByText('أُوقف الوصول من الفروع.').first().waitFor();
- // From a case's papers to the case itself.
+ // Back from an open folder is the list of folders; then from a case's papers to the case itself.
+ await section('ملفات القضايا').click();await away();await page.getByRole('button',{name:'مجلد D-1',exact:true}).click();await page.getByRole('list',{name:'ملفات D-1'}).waitFor();await page.goBack();await page.getByRole('group',{name:'ملخص ملفات القضايا'}).waitFor();
  await section('ملفات القضايا').click();await away();await page.getByRole('button',{name:'مجلد D-1',exact:true}).click();await page.getByRole('button',{name:'فتح القضية',exact:true}).click();await heading('موكل تجريبي 1',pane);
 
  // ── A case's papers in windows of their own over it (owner, 26 December 2026: «did you handle the popup window for files the same? remember that we need all features») ──

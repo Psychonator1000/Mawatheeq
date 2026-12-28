@@ -1,3 +1,4 @@
+import {glide} from '@/lib/glide';
 import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
 import {useKeptState} from '@/lib/kept-state';
 import {Plus,Printer,Paperclip,Download,Trash2,Send,CheckCircle2,Clock3,RotateCcw,FileText} from 'lucide-react';
@@ -209,7 +210,7 @@ export function Contracts({data,setup,cases,reload}:Ctx){
  const pages=Math.max(1,Math.ceil(list.length/PER_PAGE)),current=Math.min(page,pages),n=(k:PartyKind)=>data.contracts.filter(c=>c.partyKind===k).length;
  const stats=(c:Contract)=>{const ins=data.instalments.filter(i=>i.contractId===c.id);return {paid:ins.reduce((s,i)=>s+settled(i),0),late:ins.filter(i=>i.status!=='paid'&&i.dueDate<today).length,count:ins.length}};
  return <>
-  <div className="fin-bar"><div className="department-tabs view-switch" role="group" aria-label="نوع الطرف">{(['company','individual'] as const).map(k=><button key={k} type="button" className={tab===k?'active':''} aria-pressed={tab===k} onClick={()=>{setTab(k);setPage(1)}}>{k==='company'?'عقود الشركات':'عقود الأفراد'} <small>({n(k)})</small></button>)}</div>
+  <div className="fin-bar"><div className="department-tabs view-switch" role="group" aria-label="نوع الطرف">{(['company','individual'] as const).map(k=><button key={k} type="button" className={tab===k?'active':''} aria-pressed={tab===k} onClick={()=>glide(()=>{setTab(k);setPage(1)})}>{k==='company'?'عقود الشركات':'عقود الأفراد'} <small>({n(k)})</small></button>)}</div>
    {data.canEdit&&<div className="actions"><button className="btn primary" onClick={()=>openItem(blankContract('income',tab,workDate(today)))}><Plus size={15}/> عقد موكل</button><button className="btn" onClick={()=>openItem(blankContract('expense',tab,workDate(today)))}><Plus size={15}/> التزام على المكتب</button></div>}</div>
   <ContractFilters data={data} f={{...f,kind:''}} set={v=>{setF(v);setPage(1)}} statuses={Object.entries(CONTRACT_STATES)}/>
   <div className="department-filters"><OfficeSelect label="الربط بقضية" value={caseLink} onChange={v=>{setCaseLink(v);setPage(1)}} empty="الكل" options={[['yes','مرتبط بقضية'],['no','غير مرتبط (مثل إقرار دين)']]}/></div>

@@ -23,5 +23,5 @@ type Open = { leave: (label: string, run: () => void) => void; tab: (tab: string
 let open: Open | null = null;
 export const holdDeskCase = (o: Open) => { open = o; return () => { if (open === o) open = null; }; };
 /** Leaves the open case for something else; runs at once when none is open or nothing in it is unsaved. */
-export const leaveDeskCase = (run: () => void) => { if (open) open.leave('المتابعة دون حفظ', run); else run(); };
+export const leaveDeskCase = (run: () => void, label = 'المتابعة دون حفظ') => { if (open) open.leave(label, run); else run(); };
 export const showDeskTab = (tab: string) => open?.tab(tab);

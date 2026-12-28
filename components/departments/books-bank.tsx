@@ -1,3 +1,4 @@
+import {glide} from '@/lib/glide';
 import {useEffect,useState} from 'react';
 import {Plus,Upload,Trash2,Check,Unlink,ArrowRightLeft,Landmark,Banknote,FileSpreadsheet,Printer} from 'lucide-react';
 import {toast} from 'sonner';
@@ -39,7 +40,7 @@ export default function BankCash({setup,onOpen,onChanged,version,tab:tabProp}:{s
     {(b?.toReconcile||0)>0&&<span className="tag amber">{b.toReconcile} حركة للمطابقة</span>}{(b?.chequesHeld||0)>0&&<span className="tag">{b.chequesHeld} شيك قيد التحصيل</span>}
    </button>})}</div>
   {!tabProp&&<div className="department-tabs view-switch" role="group" aria-label="البنك والنقد">{([['statements','كشوف الحساب'],['reconcile','المطابقة'],['cheques','الشيكات'],['transfer','التحويل بين الحسابات'],['batches','الدفعات المجمعة']] as const).map(([k,l])=>
-   <button key={k} className={'btn '+(tab===k?'primary':'')} aria-pressed={tab===k} onClick={()=>setTab(k)}>{l}</button>)}</div>}
+   <button key={k} className={'btn '+(tab===k?'primary':'')} aria-pressed={tab===k} onClick={()=>glide(()=>setTab(k))}>{l}</button>)}</div>}
   {journal&&tab==='statements'&&<Statements key={journal} setup={setup} journalId={journal} onOpen={onOpen} onChanged={onChanged} version={version}/>}
   {journal&&tab==='reconcile'&&<ReconcileAll key={journal} setup={setup} journalId={journal} onChanged={onChanged} version={version}/>}
   {tab==='cheques'&&<Cheques setup={setup} onOpen={onOpen} onChanged={onChanged} version={version}/>}
@@ -118,7 +119,7 @@ function StatementView({setup,initial,onClose,onEdit,onOpen,onChanged,onDeleted}
     <td dir="ltr" className={'ledger-value '+(l.amount.startsWith('-')?'books-out':'books-in')}>{amount(l.amount)}</td>
     <td>{l.reconciled?<><button type="button" className="link mono" onClick={()=>l.moveId&&onOpen(l.moveId)}>{l.moveName||'مطابقة'}</button>{setup.canEdit&&<button type="button" className="btn icon" aria-label={'فك مطابقة '+l.label} title="فك المطابقة" disabled={busy}
      onClick={()=>{setBusy(true);booksRequest<Statement>('unreconcile_line',{lineId:l.id}).then(done,fail).finally(()=>setBusy(false))}}><Unlink size={14}/></button>}</>
-     :setup.canEdit?<button className={'btn '+(active===l.id?'primary':'')} onClick={()=>setActive(l.id)}>مطابقة</button>:<span className="tag amber">غير مطابقة</span>}</td></tr>)}</tbody></table></div>
+     :setup.canEdit?<button className={'btn '+(active===l.id?'primary':'')} onClick={()=>glide(()=>setActive(l.id))}>مطابقة</button>:<span className="tag amber">غير مطابقة</span>}</td></tr>)}</tbody></table></div>
   {setup.canEdit&&active&&s.lines.find(l=>l.id===active&&!l.reconciled)&&<LineMatcher key={active} setup={setup} line={s.lines.find(l=>l.id===active)!} onDone={done}/>}
   <div className="actions">{setup.canEdit&&<button className="btn" onClick={onEdit}>تعديل الكشف</button>}
    {setup.canEdit&&!s.lines.some(l=>l.reconciled)&&<button className="btn danger" disabled={busy} onClick={()=>{if(confirm('حذف هذا الكشف؟')){setBusy(true);booksRequest('delete_statement',{id:s.id}).then(onDeleted,fail).finally(()=>setBusy(false))}}}><Trash2 size={15}/> حذف الكشف</button>}
@@ -138,7 +139,7 @@ function LineMatcher({setup,line,onDone}:{setup:BankSetup;line:Statement['lines'
  function go(){setBusy(true);booksRequest<Statement>('reconcile_line',{lineId:line.id,mode,itemLineIds:picked,paymentId:payment,accountId:account,label,writeoffAccountId:rest>0?writeoff:'',writeoffLabel:label}).then(r=>{toast.success('طوبقت الحركة');onDone(r)},fail).finally(()=>setBusy(false))}
  return <section className="books-reverse panel"><h3>مطابقة: {line.label||line.ref} · <span dir="ltr">{amount(line.amount)}</span></h3>
   <div className="department-tabs" role="group" aria-label="طريقة المطابقة">{([['items',line.amount.startsWith('-')?'فواتير موردين مفتوحة':'فواتير موكلين مفتوحة'],['payment','دفعة مسجلة'],['account','حساب مباشر']] as const).map(([k,l])=>
-   <button key={k} type="button" className={'btn '+(mode===k?'primary':'')} aria-pressed={mode===k} onClick={()=>setMode(k)}>{l}</button>)}</div>
+   <button key={k} type="button" className={'btn '+(mode===k?'primary':'')} aria-pressed={mode===k} onClick={()=>glide(()=>setMode(k))}>{l}</button>)}</div>
   {!sug&&<p role="status">جارٍ البحث عن المطابقات…</p>}
   {sug&&mode==='items'&&(sug.items.length?<><ul className="books-suggest">{sug.items.map(x=><li key={x.lineId}><label className="check"><input type="checkbox" checked={picked.includes(x.lineId)} onChange={e=>setPicked(p=>e.target.checked?[...p,x.lineId]:p.filter(y=>y!==x.lineId))}/>
     <b className="mono">{x.name}</b> · {x.partner} · {formatDate(x.dueDate||x.date)}{x.ref&&` · ${x.ref}`} · <b dir="ltr">{amount(x.residual)}</b></label></li>)}</ul>

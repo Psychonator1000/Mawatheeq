@@ -1,3 +1,4 @@
+import {glide} from '@/lib/glide';
 import {useState} from 'react';
 import {ChevronRight,ChevronLeft,Clock3,Plus,Printer} from 'lucide-react';
 import type {CaseSummary} from '@/lib/departments';
@@ -17,10 +18,10 @@ export default function Secretary(props:{items:WorkItem[];context:OfficeContext;
  return <OfficeWork {...props} compact aside={(open,add,roll)=><section className="panel sec-agenda" aria-label="أجندة اليوم">
   <div className="sec-agenda-head"><div><h2>{day===todayISO()?'أجندة اليوم':'أجندة '+dayName(day)}</h2><small>{dayName(day)} {formatDate(day)} · {agenda.length} موعد</small></div>
    {props.context.permissions.canEdit&&<button className="icon-btn" aria-label={'إضافة مهمة في '+formatDate(day)} title="إضافة مهمة في هذا اليوم" onClick={()=>add('task',day)}><Plus size={18}/></button>}</div>
-  <div className="sec-day-nav"><button className="icon-btn" aria-label="اليوم السابق" onClick={()=>setDay(d=>addDays(d,-1))}><ChevronRight size={18}/></button>
+  <div className="sec-day-nav"><button className="icon-btn" aria-label="اليوم السابق" onClick={()=>glide(()=>setDay(d=>addDays(d,-1)))}><ChevronRight size={18}/></button>
    <DateField label="يوم الأجندة" value={day} onChange={v=>setDay(v||todayISO())}/>
-   <button className="icon-btn" aria-label="اليوم التالي" onClick={()=>setDay(d=>addDays(d,1))}><ChevronLeft size={18}/></button>
-   {day!==todayISO()&&<button className="btn sec-today" onClick={()=>setDay(todayISO())}>اليوم</button>}</div>
+   <button className="icon-btn" aria-label="اليوم التالي" onClick={()=>glide(()=>setDay(d=>addDays(d,1)))}><ChevronLeft size={18}/></button>
+   {day!==todayISO()&&<button className="btn sec-today" onClick={()=>glide(()=>setDay(todayISO()))}>اليوم</button>}</div>
   <div className="sec-agenda-list">{agenda.length?agenda.map(w=><button key={w.id} className={'agenda-item '+(w.status==='done'?'done':'')} onClick={()=>open(w)}>
    <span className="agenda-time"><Clock3 size={14}/>{w.dueTime||'دون وقت'}</span>
    <span className="agenda-body"><b>{w.title}</b><small>{w.kind==='hearing'?'جلسة':'مهمة'} · {who(w.assigneeId)}{w.location?' · '+w.location:''}</small></span>

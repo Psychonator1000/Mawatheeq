@@ -1,11 +1,11 @@
 import {Suspense,lazy,useContext,useEffect,useState} from 'react';
 import {EMPTY_WORKSPACE_EVENT,OPEN_EVENT,OPEN_WORKSPACE_EVENT,pendingOpen} from '@/lib/open-record';
-import {flushSync} from 'react-dom';
 import AccountMenu,{AccountContext} from './account-menu';
 import MailBell from './mail/mail-bell';
 import {Toaster} from './ui/sonner';
 import {AssistantSlot,ChatSlot,PaperSlot,PrepSlot,TicketSlot} from './chat-slot';
-import {withViewTransition} from '@/lib/appearance';
+import {glide} from '@/lib/glide';
+import {useBack} from '@/lib/back';
 import {type Permissions} from '@/lib/permissions';
 import {workspaceStorageKey} from '@/lib/departments';
 import {useLook} from '@/lib/use-look';
@@ -30,7 +30,7 @@ export default function WorkspaceHub({access,owner}:{access:Permissions;owner:bo
  const [selected,setSelected]=useState<HubId|null>(()=>{const saved=sessionStorage.getItem(workspaceStorageKey) as HubId;return allowed.includes(saved)?saved:only});
  // The workspace just left is the one open on the chooser.
  const [last,setLast]=useState<HubId|null>(null);
- function choose(id:HubId|null){withViewTransition(()=>flushSync(()=>{setSelected(id);if(id)setLast(id)}));if(id)sessionStorage.setItem(workspaceStorageKey,id);else sessionStorage.removeItem(workspaceStorageKey);}
+ function choose(id:HubId|null){glide(()=>{setSelected(id);if(id)setLast(id)});if(id)sessionStorage.setItem(workspaceStorageKey,id);else sessionStorage.removeItem(workspaceStorageKey);}
  // A record opened from chat or elsewhere is shown in the case workspace.
  useEffect(()=>{const on=()=>{if(pendingOpen()&&allowed.includes('legal')&&selected!=='legal')choose('legal')};addEventListener(OPEN_EVENT,on);return()=>removeEventListener(OPEN_EVENT,on)});
  // A page's own button to another workspace («فريق المكتب» from an empty team list, for example).
@@ -41,6 +41,8 @@ export default function WorkspaceHub({access,owner}:{access:Permissions;owner:bo
   addEventListener(EMPTY_WORKSPACE_EVENT,on);return()=>removeEventListener(EMPTY_WORKSPACE_EVENT,on)});
  const account=useContext(AccountContext),desk=useLook()==='desk';
  const current=selected&&allowed.includes(selected)?selected:only;
+ // Back from a workspace is choosing one again.
+ useBack('space',current||'choose',v=>choose(v==='choose'?null:v as HubId));
  if(current)return <AccountContext.Provider value={account&&{...account,onSwitchWorkspace:only?undefined:()=>choose(null)}}><Suspense fallback={desk?<DeskBoot label="جارٍ تحميل مساحة العمل…"/>:<p className="page-loading" role="status">جارٍ تحميل مساحة العمل…</p>}>{current==='legal'?<Workspace access={access} owner={owner}/>:current==='team'?<TeamWorkspace access={access} owner={owner}/>:<DepartmentWorkspace key={current} workspace={current} access={access}/>}</Suspense></AccountContext.Provider>;
  return <DeskDress.Provider value={desk}><main className={'workspace-chooser'+(desk?' dk-choose':'')} dir="rtl"><header className="chooser-bar"><BrandLogo/><div><h1>اختر مساحة عملك</h1><p>كل فريق يعمل بأدواته، وجميع السجلات مترابطة.</p></div><div className="chooser-account">{desk?<><AccountMenu/><div className="dk-top dk-quiet"><MailBell/><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/></div></>:<><MailBell/><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/><AccountMenu/></>}</div></header>
  {allowed.length?<WorkspacePillars ids={allowed} last={last} onChoose={choose}/>:<section className="panel"><h2>لم تُحدد مساحة عمل لحسابك بعد</h2><p>اطلب من مسؤول المكتب تحديد المساحات والقضايا المسموحة لك.</p></section>}

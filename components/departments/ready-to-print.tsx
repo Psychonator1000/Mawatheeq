@@ -5,6 +5,7 @@
 // The tab carries how many wait, a notice tells when new ones arrive, and printing one marks it printed.
 // Grouped by kind of paper, with what was printed in the last 30 days and when (owner, 10 December 2026: «make the
 // ready for printing sectioned to each type. also make it show what type of file printed and when»).
+import {glide} from '@/lib/glide';
 import {lazy,Suspense,useCallback,useEffect,useRef,useState} from 'react';
 import {Eye,LoaderCircle,Printer,Search} from 'lucide-react';
 import {toast} from 'sonner';
@@ -70,7 +71,7 @@ export default function ReadyToPrint({ready,printed,refresh}:{ready:Paper[]|null
  const paperName=(p:Paper)=><><b>{KIND_LABEL[p.kind]}</b>{p.title&&p.kind!=='note'?<small> · {p.title}</small>:null}</>;
  return <section className="panel ready-print"><div className="department-toolbar"><h2><Printer size={20}/> جاهزة للطباعة{ready?.length?` (${ready.length})`:''}</h2>
   <div className="seg" role="tablist" aria-label="عرض الأوراق">{([['ready','بانتظار الطباعة'+(ready?.length?` (${ready.length})`:'')],['printed','ما طُبع'+(printed.length?` (${printed.length})`:'')]] as const).map(([k,l])=>
-   <button key={k} type="button" role="tab" aria-selected={tab===k} className={'seg-opt'+(tab===k?' on show':'')} onClick={()=>setTab(k)}>{l}</button>)}</div></div>
+   <button key={k} type="button" role="tab" aria-selected={tab===k} className={'seg-opt'+(tab===k?' on show':'')} onClick={()=>glide(()=>setTab(k))}>{l}</button>)}</div></div>
   {tab==='ready'?<>
   <p className="subtitle">أوراق «تحضير الملفات» التي وصلت إليك، اختر نوعها من الأزرار: النوتة حين يرسلها كاتبها، وبقية الأوراق بعد اعتمادها ومراجعتها. اطبع الورقة فتُسجل طباعتها وتنتقل إلى «ما طُبع».</p>
   {ready===null?<p role="status">جارٍ التحميل…</p>:!ready.length?<p className="day-empty">لا أوراق جاهزة للطباعة الآن.</p>:

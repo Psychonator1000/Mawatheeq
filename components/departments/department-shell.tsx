@@ -24,6 +24,8 @@ const ReadyToPrint=lazy(()=>import('./ready-to-print'));
 import {useReadyPapers} from './ready-to-print';
 import BrandLogo from '../brand-logo';
 import DeskBar from '../desk/bar';
+import {glide} from '@/lib/glide';
+import {useBack} from '@/lib/back';
 import {barOf,DeskFrame,openRow,type DeskPages} from '../desk/frame';
 import TopbarClock from '../topbar-clock';
 import {useLook} from '@/lib/use-look';
@@ -62,7 +64,7 @@ export default function DepartmentWorkspace({workspace,access}:{workspace:Depart
  const {ready,printed,refresh:refreshReady}=useReadyPapers(workspace==='secretary'),waiting=ready?.length||0;
  const look=useLook(),desk=look==='desk',[filesTab,setFilesTab]=useKeptState<FilesTab>('files-tab','inbox'),[remoteFiles,setRemoteFiles]=useState(false);
  const [pages,setPages]=useState<DeskPages|null>(null);
- const summary=selected&&<EditorDialog title="ملخص القضية" description="بيانات تعريف القضية المرتبطة بهذا العمل." busy={false} onClose={()=>setSelected(null)}><dl className="summary-grid"><dt>الكود</dt><dd>{selected.code||'—'}</dd><dt>الرقم الآلي</dt><dd>{selected.autoNumber||'—'}</dd><dt>الموكل</dt><dd>{clientName(selected)}</dd><dt>الخصم</dt><dd>{selected.opponent}</dd><dt>الحالة</dt><dd>{selected.archived?'مؤرشفة':'نشطة'}</dd></dl><button className="btn" onClick={()=>setSelected(null)}>إغلاق</button></EditorDialog>;
+ const summary=selected&&<EditorDialog title="ملخص القضية" description="بيانات تعريف القضية المرتبطة بهذا العمل." busy={false} onClose={()=>setSelected(null)}><dl className="summary-grid"><dt>الكود</dt><dd>{selected.code||'—'}</dd><dt>الرقم الآلي</dt><dd>{selected.autoNumber||'—'}</dd><dt>الموكل</dt><dd>{clientName(selected)}</dd><dt>الخصم</dt><dd>{selected.opponent}</dd><dt>الحالة</dt><dd>{selected.archived?'مؤرشفة':'نشطة'}</dd></dl><button className="btn" onClick={()=>glide(()=>setSelected(null))}>إغلاق</button></EditorDialog>;
  const rooms=<>
  {workspace==='secretary'&&context&&!print&&<Secretary items={work} context={context} records={cases} onChanged={refresh} onOpenCase={setSelected}/>}
  {workspace==='secretary'&&print&&<ReadyToPrint ready={ready} printed={printed} refresh={refreshReady}/>}
@@ -75,6 +77,7 @@ export default function DepartmentWorkspace({workspace,access}:{workspace:Depart
  // The look of the cases page: the workspace's pages on the red bar, the page itself white and as wide as the screen.
  const own:DeskPages|null=workspace==='files'?{here:filesTab,go:id=>setFilesTab(id as FilesTab),hide:remoteFiles?['setup']:[]}
   :workspace==='secretary'?{here:print?'print':'desk',go:id=>setPrint(id==='print'),counts:{print:{n:waiting,alert:true}}}:pages;
+ useBack('page',desk?own?.here||null:null,id=>glide(()=>own?.go(id)));
  if(desk){const files=workspace==='files',state=(l:boolean,e:string)=>l&&!e?<DeskWaiting label="جارٍ تحميل السجلات…"/>:files?<section className="dk-cases dk-plain"><div className="dk-body case-window"><StatusMessage loading={l} error={e}/></div></section>:<div className="dk-wait"><StatusMessage loading={l} error={e}/></div>;
   return <DeskDress.Provider value><DeskFrame.Provider value={setPages}><div className="dk" dir="rtl">
    <DeskBar label={'أقسام '+meta.name} here={own?.here||''} go={id=>own?.go(id)} sections={barOf(workspace,own)} account={<><AccountMenu/><TopbarClock short/></>} bell={<MailBell/>} tools={<><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/></>}/>

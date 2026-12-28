@@ -1,3 +1,4 @@
+import {glide} from '@/lib/glide';
 import {useState} from 'react';
 import {useKeptState} from '@/lib/kept-state';
 import {Plus,Printer,Ruler} from 'lucide-react';
@@ -39,7 +40,7 @@ export function Cheques({data,setup,reload,paidNumbers}:{data:FinanceData;setup:
  const layoutOf=(b:string)=>data.layouts.find(l=>l.bank===b);
  const setStatus=async(c:Cheque,status:Cheque['status'])=>{try{await financeRequest('cheque_status',{id:c.id,status});toast.success(CHEQUE_STATES[status]);reload()}catch(e){toast.error((e as Error).message)}};
  return <>
-  <div className="fin-bar"><div className="department-tabs view-switch" role="group" aria-label="الشيكات">{([['cheques','الشيكات الصادرة'],['books','دفاتر الشيكات'],['layouts','قوالب الطباعة لكل بنك']] as const).map(([k,l])=><button key={k} type="button" className={tab===k?'active':''} aria-pressed={tab===k} onClick={()=>setTab(k)}>{l}</button>)}</div>
+  <div className="fin-bar"><div className="department-tabs view-switch" role="group" aria-label="الشيكات">{([['cheques','الشيكات الصادرة'],['books','دفاتر الشيكات'],['layouts','قوالب الطباعة لكل بنك']] as const).map(([k,l])=><button key={k} type="button" className={tab===k?'active':''} aria-pressed={tab===k} onClick={()=>glide(()=>setTab(k))}>{l}</button>)}</div>
    {data.canEdit&&<div className="actions">{tab==='cheques'&&<button className="btn primary" onClick={()=>setWrite({bookId:data.chequeBooks.find(b=>b.active)?.id||'',day:workDate(today),payee:'',amount:'',memo:''})}><Plus size={15}/> شيك جديد</button>}
     {tab==='books'&&<button className="btn primary" onClick={()=>setBook({id:'',bank:banks[0]||'بنك الكويت الوطني',journalId:'',firstNo:0,lastNo:0,active:true,note:'',revision:0})}><Plus size={15}/> دفتر شيكات</button>}
     {tab==='layouts'&&<button className="btn" onClick={()=>setLayout({id:'',bank:'',widthMm:180,heightMm:85,fontPt:11,fields:data.layouts[0]?.fields||{},revision:0})}><Plus size={15}/> قالب بنك آخر</button>}</div>}</div>

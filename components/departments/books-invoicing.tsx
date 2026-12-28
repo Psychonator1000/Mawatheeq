@@ -1,3 +1,4 @@
+import {glide} from '@/lib/glide';
 import {useEffect,useMemo,useState} from 'react';
 import {Plus,Printer,Download,RotateCcw,Ban,Trash2,Check,HandCoins,FileMinus2,Link2,Unlink,ArrowRightLeft,UserPlus,Copy} from 'lucide-react';
 import {toast} from 'sonner';
@@ -255,7 +256,7 @@ export function PartnerSide({setup,cases,side,onOpen,onNew,onChanged,version,can
  return <>
   <div className="department-metrics books-metrics"><div><span>مسودات</span><b>{s?.draft??0}</b></div><div><span>{side==='customer'?'بانتظار التحصيل':'بانتظار الدفع'}</span><b dir="ltr">{amount(s?.openAmount||'0')}</b></div><div><span>متأخرة ({s?.late??0})</span><b dir="ltr">{amount(s?.lateAmount||'0')}</b></div></div>
   {!tabProp&&<div className="department-tabs view-switch" role="group" aria-label={side==='customer'?'الموكلون':'الموردون'}>{[...kinds.map(k=>[k,DOC_KINDS[k].label] as const),['partners',side==='customer'?'أرصدة الموكلين':'أرصدة الموردين'] as const].map(([k,l])=>
-   <button key={k} className={'btn '+(tab===k?'primary':'')} aria-pressed={tab===k} onClick={()=>setTab(k)}>{l}</button>)}</div>}
+   <button key={k} className={'btn '+(tab===k?'primary':'')} aria-pressed={tab===k} onClick={()=>glide(()=>setTab(k))}>{l}</button>)}</div>}
   {tab!=='partners'?<Documents setup={setup} cases={cases} kind={tab} partner={partner} onPartner={setPartner} onOpen={onOpen} onNew={()=>onNew(tab,partner)} onChanged={onChanged} version={version} canExport={canExport}/>
    :<section className="panel"><div className="table-wrap"><table className="office-table books-table"><thead><tr><th>{side==='customer'?'الموكل':'المورد'}</th><th>الهاتف</th><th>{side==='customer'?'مستحق لنا':'مستحق علينا'}</th><th></th></tr></thead>
     <tbody>{partners.map(p=>{const b=toFils(setup.partnerBalances[p.id]?.[key]||'0');return <tr key={p.id}><td>{p.name}</td><td dir="ltr">{p.phone||'—'}</td><td className="ledger-value" dir="ltr">{money(b)}</td>

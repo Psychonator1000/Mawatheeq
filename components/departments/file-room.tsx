@@ -1,4 +1,5 @@
 'use client';
+import {glide} from '@/lib/glide';
 import {useCallback,useEffect,useId,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {useKeptState} from '@/lib/kept-state';
 import {ChevronDown,Download,FolderInput,FolderOpen,FolderPlus,FolderTree,Inbox,CalendarDays,Scale,Building2,LoaderCircle,RefreshCw,ExternalLink,ShieldCheck,FileText,ArrowLeftRight,MonitorCog,Save,Globe,PencilLine,Wand2,Check,X,FolderDown,Printer,FolderSearch,ChevronLeft,ArrowDownWideNarrow,ArrowUp,MoreHorizontal} from 'lucide-react';
@@ -119,7 +120,7 @@ export default function FileRoom({cases,access,desk}:{cases:CaseSummary[];access
  // A case's own page opens from its files for whoever reads the cases.
  const openable=canReadCases(access)&&access.sections.includes('cases');
  const allow=blocked.length>0&&<div className="notice file-room-allow" role="status"><ShieldCheck size={16}/><span>يحتاج المتصفح إذنك لفتح مجلدات الشبكة في هذه الجلسة.</span><button type="button" className="btn primary" onClick={()=>void allowAll()}>السماح بالوصول</button></div>;
- const lacks=missing.length>0&&!blocked.length&&tab!=='setup'&&!remote&&<div className="notice" role="status"><FolderPlus size={16}/><span>لم يُحدد بعد: {missing.map(k=>ROOTS[k].label).join('، ')}.</span><button type="button" className="btn" onClick={()=>setTab('setup')}>تحديد المجلدات</button></div>;
+ const lacks=missing.length>0&&!blocked.length&&tab!=='setup'&&!remote&&<div className="notice" role="status"><FolderPlus size={16}/><span>لم يُحدد بعد: {missing.map(k=>ROOTS[k].label).join('، ')}.</span><button type="button" className="btn" onClick={()=>glide(()=>setTab('setup'))}>تحديد المجلدات</button></div>;
  const shared=ready('orders')&&access.canEdit&&canOpen(access,'collections')&&!(remote&&way.offline)&&<SharedReadingNotice store={store}/>;
  const shown=<>
    {tab==='setup'&&(way.kind==='helper'?<HelperSetup status={way.status} onSaved={status=>setWay({kind:'helper',status})}/>:way.kind==='browser'?<BrowserSetup roots={way.roots} ok={way.ok} onSaved={reload}/>:null)}
@@ -139,7 +140,7 @@ export default function FileRoom({cases,access,desk}:{cases:CaseSummary[];access
   return <FilesDesk.Provider value={{state,notes}}>{tab==='setup'&&!remote?plain('المجلدات',<>{reads}{allow}{shown}</>):shown}<FileViewer/></FilesDesk.Provider>}
  return <section className="panel work-desk file-room">
   <div className="work-desk-head"><h2>الملفات</h2>
-   <div className="work-chips" role="group" aria-label="أقسام الملفات">{tabs.map(([id,l,Icon])=><button key={id} type="button" className={'work-chip'+(tab===id?' on':'')} aria-pressed={tab===id} onClick={()=>setTab(id)}><Icon size={14}/> {l}</button>)}</div>
+   <div className="work-chips" role="group" aria-label="أقسام الملفات">{tabs.map(([id,l,Icon])=><button key={id} type="button" className={'work-chip'+(tab===id?' on':'')} aria-pressed={tab===id} onClick={()=>glide(()=>setTab(id))}><Icon size={14}/> {l}</button>)}</div>
    <div className="actions">{way.kind==='remote'&&<a className="btn" href={assetUrl('/'+HELPER_SETUP)} download="Mawatheeq-Files-Setup.cmd" title={helperAdvice(way.bridge)} onClick={()=>toast('نُزّل برنامج الملفات',{description:helperAdvice(way.bridge),duration:12000})}><Download size={14} aria-hidden/> تنزيل برنامج الملفات</a>}{way.kind==='remote'?<span className="tag blue" title="ملفات جهاز المكتب عبر الخادم"><Globe size={13} aria-hidden/> {way.offline?'غير متصل':'عن بُعد'}: {way.bridge.name}</span>:<span className="tag" title={way.kind==='helper'?'يعمل في أي متصفح عبر برنامج الملفات على هذا الجهاز':'عبر وصول المتصفح إلى المجلدات (Chrome أو Edge)'}>{way.kind==='helper'?'عبر برنامج الملفات':'عبر المتصفح'}</span>}</div></div>
   {allow}
   {remote&&(way.offline?<div className="notice soft" role="status"><Globe size={16} aria-hidden/><span>«{way.bridge.name}» غير متصل الآن{way.bridge.lastSeen?` (آخر اتصال ${when(Date.parse(way.bridge.lastSeen))})`:''}. تُعرض قوائم مجلداته كما رآها هذا الجهاز آخر مرة؛ فتح الملفات وتنزيلها يعودان حين يتصل. اضغط «تحديث» بعد تشغيله.</span></div>

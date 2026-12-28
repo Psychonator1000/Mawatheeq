@@ -9,6 +9,7 @@ import {useContext,useEffect,useRef,useState,type ElementType,type ReactNode} fr
 import {ChevronDown,Menu,X} from 'lucide-react';
 import {brandMarkSvg} from '@/lib/brand-mark';
 import {usePhone} from '@/lib/use-look';
+import {glide} from '@/lib/glide';
 import {AccountContext} from '../account-menu';
 
 export type BarItem={id:string;label:string;icon:ElementType;count?:number;alert?:boolean};
@@ -31,7 +32,7 @@ export default function DeskBar({label,sections,foot,here,go,bell,tools,account}
  // With as many sections as the books have, unfolding one folds the others, so all of them stay in sight.
  const alone=sections.length>8;
  const fold=(key:string,shut:boolean)=>setOpen(o=>{const next=[...o.filter(k=>k!==key&&(shut||!alone||!sections.some(s=>s.key===k))),...(shut?[]:[key])];try{localStorage.setItem(OPEN,JSON.stringify(next))}catch{/* this visit only */}return next});
- const visit=(id:string)=>{setMenu(false);go(id)};
+ const visit=(id:string)=>glide(()=>{setMenu(false);go(id)});
  const main=(s:BarSection)=>{const at=s.items.some(i=>i.id===here),many=s.items.length>1,un=many&&(menu||open.includes(s.key)),alerts=s.items.reduce((n,i)=>n+(i.alert&&i.count||0),0);
   // The icon opens the section's page and unfolds it; pressed again on that page, it folds.
   const press=()=>{if(many&&!menu){if(!un)fold(s.key,false);else if(here===s.home){fold(s.key,true);return}}visit(s.home)};

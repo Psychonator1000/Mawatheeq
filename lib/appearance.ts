@@ -237,12 +237,19 @@ export function liteReason(): string {
 export const liteMode = (a: Pick<Appearance, 'performance'>) => a.performance === 'lite' || (a.performance === 'auto' && (weakDevice() || markedSlow()));
 /** Pointer-driven effects run only with full motion and no reduced-motion preference. */
 export const pointerEffectsOn = () => document.documentElement.dataset.motion === 'full' && motionAllowed();
-/** Run a state change inside a view transition when the browser supports it and motion is allowed. */
-export function withViewTransition(update: () => void) {
-  // Page snapshots (the View Transitions API) made the whole screen flash blank on weak graphics cards, so the change
-  // is applied directly; pages animate their own content in instead.
-  update();
-}
+const GLIDE_KEY = 'mawatheeq.glide-slow';
+/** Remembered when the movement between pages was drawn in jerks here (lib/glide.ts). */
+export const markGlideSlow = () => { try { localStorage.setItem(GLIDE_KEY, String(Date.now())); } catch { /* Measured again next visit. */ } };
+const glideSlow = () => { try { return Date.now() - Number(localStorage.getItem(GLIDE_KEY) || 0) < SLOW_DAYS * 864e5; } catch { return false; } };
+/**
+ * Whether pages move into one another. Page pictures (the View Transitions API) made the whole screen flash blank on weak
+ * graphics cards, so an old card, none, light mode chosen by hand, and a computer measured slow change pages at once; few
+ * cores alone do not stop it. The browser checks say it themselves, their browser having no graphics card.
+ */
+export const glideAllowed = () => {
+  const said = (window as unknown as { __mawatheeqGlide?: boolean }).__mawatheeqGlide; if (said !== undefined) return said;
+  return document.documentElement.dataset.motion !== 'off' && !matchMedia('(prefers-reduced-motion: reduce)').matches && loadAppearance().performance !== 'lite' && !noGraphicsCard() && !graphicsCard().old && !markedSlow() && !glideSlow();
+};
 /**
  * Secret words toggle their theme: the first time switches to it, typing it again returns to the theme
  * used before. Hidden themes show in the theme list only while they are active.

@@ -1,4 +1,5 @@
 'use client';
+import {glide} from '@/lib/glide';
 import {useMemo,useState} from 'react';
 import {Printer,Search,Users,Building2} from 'lucide-react';
 import {toast} from 'sonner';
@@ -101,7 +102,7 @@ export default function ClientSummary({records,clients,rules,printedBy,canExport
   {total&&<tr className="sum-total"><td className="pick"/><th className="name" scope="row">الإجمالي</th>{cells(total,ids,totalName||'الإجمالي')}</tr>}</tbody></table></div>};
  return <section className="panel desk-panel client-summary">
   <div className="sum-toolbar">
-   <div className="sum-mode" role="group" aria-label="طريقة العرض"><button type="button" aria-pressed={mode==='people'} onClick={()=>setMode('people')}><Users size={15}/> حسب الأشخاص</button><button type="button" aria-pressed={mode==='all'} onClick={()=>setMode('all')}><Building2 size={15}/> كل الموكلين</button></div>
+   <div className="sum-mode" role="group" aria-label="طريقة العرض"><button type="button" aria-pressed={mode==='people'} onClick={()=>glide(()=>setMode('people'))}><Users size={15}/> حسب الأشخاص</button><button type="button" aria-pressed={mode==='all'} onClick={()=>glide(()=>setMode('all'))}><Building2 size={15}/> كل الموكلين</button></div>
    <label className="searchbox sum-search"><Search size={16}/><input aria-label="بحث في الملخص" placeholder="ابحث باسم شخص أو موكل…" value={q} onChange={e=>{setQ(e.target.value);setShown(PAGE)}}/></label>
    {canExport&&<div className="sum-print">{picked.size>0&&<button type="button" className="btn" onClick={()=>setPicked(new Set())}>إلغاء التحديد</button>}
     <button type="button" className={'btn'+(picked.size?' primary':'')} onClick={print}><Printer size={15}/> {picked.size?`طباعة المحدد (${picked.size})`:'طباعة الملخص'}</button></div>}

@@ -1,3 +1,4 @@
+import {glide} from '@/lib/glide';
 import {useEffect,useState} from 'react';
 import {Plus,Check,Trash2,Printer,Play,Lock,Send,Percent,Coins,Layers} from 'lucide-react';
 import {toast} from 'sonner';
@@ -31,7 +32,7 @@ export default function Advanced({setup,cases,onOpen,onChanged,version,tab:tabPr
  return <>
   {(due.schedules>0||due.recurring>0||due.followups>0)&&<div className="books-due">{due.schedules>0&&<span className="tag amber">{due.schedules} قسط إهلاك أو تأجيل مستحق الترحيل</span>}{due.recurring>0&&<span className="tag amber">{due.recurring} قيد متكرر حان موعده</span>}{due.followups>0&&<span className="tag amber">{due.followups} موكل متأخر للمتابعة</span>}</div>}
   {!tabProp&&<div className="department-tabs view-switch" role="group" aria-label="المحاسبة المتقدمة">{([['asset','الأصول الثابتة'],['deferred_revenue','الإيرادات المؤجلة'],['deferred_expense','المصروفات المؤجلة'],['recurring','القيود المتكررة'],['budgets','الموازنات'],['followups','متابعة التحصيل'],['yearend','إقفال السنة']] as const).map(([k,l])=>
-   <button key={k} className={'btn '+(tab===k?'primary':'')} aria-pressed={tab===k} onClick={()=>setTab(k)}>{l}</button>)}</div>}
+   <button key={k} className={'btn '+(tab===k?'primary':'')} aria-pressed={tab===k} onClick={()=>glide(()=>setTab(k))}>{l}</button>)}</div>}
   {(tab==='asset'||tab==='deferred_revenue'||tab==='deferred_expense')&&<Schedules key={tab} setup={setup} cases={cases} kind={tab} onOpen={onOpen} onChanged={onChanged} version={version}/>}
   {tab==='recurring'&&<RecurringPanel setup={setup} onOpen={onOpen} onChanged={onChanged} version={version}/>}
   {tab==='budgets'&&<Budgets setup={setup} version={version}/>}
@@ -52,7 +53,7 @@ function Schedules({setup,cases,kind,onOpen,onChanged,version}:{setup:AdvSetup;c
   <p className="muted">{desc}</p>
   {rows&&<div className="table-wrap"><table className="office-table books-table"><thead><tr><th>الاسم</th><th>القيمة</th><th>المرحّل</th><th>الباقي</th><th>الأشهر</th><th>يبدأ</th><th>الحالة</th><th></th></tr></thead>
    <tbody>{rows.map(s=><tr key={s.id} className={s.state==='closed'?'ledger-void':''}><td>{s.name}</td><td dir="ltr">{amount(s.value)}</td><td dir="ltr">{amount(s.posted)}</td><td dir="ltr">{money(toFils(s.value)-toFils(s.salvage)-toFils(s.posted))}</td><td>{s.months}</td><td>{formatDate(s.firstDate)}</td>
-    <td><span className={'tag '+(s.state==='running'?'green':s.state==='draft'?'amber':'')}>{s.state==='draft'?'مسودة':s.state==='running'?'جارٍ':'مغلق'}</span></td><td><button className="btn row-open" onClick={()=>setOpen(s)}>فتح</button></td></tr>)}</tbody></table>
+    <td><span className={'tag '+(s.state==='running'?'green':s.state==='draft'?'amber':'')}>{s.state==='draft'?'مسودة':s.state==='running'?'جارٍ':'مغلق'}</span></td><td><button className="btn row-open" onClick={()=>glide(()=>setOpen(s))}>فتح</button></td></tr>)}</tbody></table>
    {!rows.length&&<Empty title={'لا يوجد '+k.one} text={desc}/>}</div>}
   {editing&&<ScheduleEditor setup={setup} cases={cases} initial={editing} onClose={()=>setEditing(null)} onSaved={s=>{setEditing(null);refresh();setOpen(s)}}/>}
   {open&&<ScheduleView setup={setup} initial={open} onClose={()=>setOpen(null)} onEdit={s=>{setOpen(null);setEditing(s)}} onOpen={onOpen} onChanged={s=>{refresh();setOpen(s)}}/>}

@@ -1,4 +1,5 @@
 'use client';
+import {glide} from '@/lib/glide';
 import {useMemo,useState} from 'react';
 import {toast} from 'sonner';
 import {Plus,Printer,Pencil,Trash2,Ban,Phone,MessageCircle,AlertTriangle} from 'lucide-react';
@@ -117,7 +118,7 @@ export function FilePosition({file,rows,editable,canPrint,onChanged}:{file:Colle
  return <div className="file-position">
   <div className="position-grid">{tile('إجمالي قيمة المطالبة',pos.total)}{tile('قيمة رسم أمر الأداء',pos.fee)}{tile('إجمالي المسدد',pos.paid,'green')}{tile('منه سداد خارجي',pos.external)}{tile('إجمالي المصروفات',pos.expenses)}{tile('الباقي',pos.remaining,pos.remaining>0?'amber':'green')}{tile('صافي المحصل',pos.net)}</div>
   <p className="subtitle">الإجمالي = قيمة المطالبة + رسم أمر الأداء. الباقي = الإجمالي − المسدد (يشمل السداد الخارجي). صافي المحصل = المسدد − المصروفات. الحركات الملغاة لا تُحسب.</p>
-  <div className="segmented" role="tablist" aria-label="حركات الملف">{PAYMENT_TYPES.map(([id,l])=><button type="button" role="tab" aria-selected={tab===id} key={id} className={tab===id?'on':''} onClick={()=>{setTab(id);setDraft(blankPayment(id));setError('')}}>{l}<span className="tab-count">{rows.filter(r=>r.payload.type===id&&r.payload.status!=='void').length}</span></button>)}</div>
+  <div className="segmented" role="tablist" aria-label="حركات الملف">{PAYMENT_TYPES.map(([id,l])=><button type="button" role="tab" aria-selected={tab===id} key={id} className={tab===id?'on':''} onClick={()=>glide(()=>{setTab(id);setDraft(blankPayment(id));setError('')})}>{l}<span className="tab-count">{rows.filter(r=>r.payload.type===id&&r.payload.status!=='void').length}</span></button>)}</div>
   {editable&&<form className="statement-form" onSubmit={e=>{e.preventDefault();void add()}}><fieldset disabled={busy}><div className="form-grid">
    <DateField label="التاريخ" value={draft.date} onChange={v=>set('date',v)}/><Field label="المبلغ (د.ك)" value={draft.amount} onChange={v=>set('amount',v.replace(/[^0-9.]/g,''))} placeholder="0.000"/>
    {tab!=='expense'?<PickOrType key={tab} label="طريقة السداد" value={draft.method} onChange={v=>set('method',v)} options={PAYMENT_METHODS}/>:<Field label="بند المصروف" value={draft.method} onChange={v=>set('method',v)} suggestions={['رسوم أمر أداء','رسوم دعوى','رسوم إعلان','رسوم تنفيذ','مواصلات','أخرى']}/>}

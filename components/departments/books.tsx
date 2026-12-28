@@ -1,3 +1,4 @@
+import {glide} from '@/lib/glide';
 import {useCallback,useEffect,useMemo,useState,type ReactNode} from 'react';
 import {Plus,Printer,Download,FileSpreadsheet,Scale,RotateCcw,Undo2,Ban,Trash2,Check,History,Landmark,Banknote,Receipt,ShoppingCart,NotebookPen,Lock,LayoutDashboard,BarChart3,ShieldCheck,Settings,Copy,CalendarClock,Users,PieChart} from 'lucide-react';
 import {toast} from 'sonner';
@@ -62,9 +63,11 @@ export default function Books({cases,access,views,onPlace}:{cases:CaseSummary[];
  useEffect(()=>{let live=true;booksRequest<BooksSetup>('setup').then(s=>{if(live){setSetup(s);setError('')}}).catch(e=>{if(live)setError((e as Error).message)});return()=>{live=false}},[version]);
  const reload=()=>setVersion(v=>v+1);
  // Each page is a step in the browser's history, so «back» returns to the previous page; the last one is remembered.
- const go=useCallback((p:string)=>{setPage(p);try{localStorage.setItem(PAGE_KEY,p);if(history.state?.booksPage!==p)history.pushState({...(history.state||{}),booksPage:p},'')}catch{/* this visit only */}},[]);
- useEffect(()=>{try{history.replaceState({...(history.state||{}),booksPage:initialPage()},'')}catch{/* no history */}
-  const pop=(e:PopStateEvent)=>{const p=e.state?.booksPage;if(typeof p==='string')setPage(p)};addEventListener('popstate',pop);return()=>removeEventListener('popstate',pop)},[]);
+ // In the look of the cases page the workspace's own frame keeps the steps back (lib/back.ts).
+ const framed=!!onPlace;
+ const go=useCallback((p:string)=>{setPage(p);try{localStorage.setItem(PAGE_KEY,p);if(!framed&&history.state?.booksPage!==p)history.pushState({...(history.state||{}),booksPage:p},'')}catch{/* this visit only */}},[framed]);
+ useEffect(()=>{if(framed)return;try{history.replaceState({...(history.state||{}),booksPage:initialPage()},'')}catch{/* no history */}
+  const pop=(e:PopStateEvent)=>{const p=e.state?.booksPage;if(typeof p==='string')setPage(p)};addEventListener('popstate',pop);return()=>removeEventListener('popstate',pop)},[framed]);
  // Sent for approval instead of posted, or a client over their credit limit: said once, wherever it happened.
  useEffect(()=>{const on=(e:Event)=>{const n=(e as CustomEvent<BooksNotice>).detail;
    if(n.kind==='pending'){toast.message('أُرسل للاعتماد',{description:n.message,action:{label:'طلبات الاعتماد',onClick:()=>go('close:approvals')}});setVersion(v=>v+1)}else toast.warning(n.message)};
@@ -133,7 +136,7 @@ export default function Books({cases,access,views,onPlace}:{cases:CaseSummary[];
 
 const PAGE_KEY='mawatheeq.books-page.v1';
 /** The page the books open on, chosen on the red bar while another part of the accounting is shown. */
-export const openBooksAt=(p:string)=>{try{localStorage.setItem(PAGE_KEY,p);history.replaceState({...(history.state||{}),booksPage:p},'')}catch{/* this visit only */}};
+export const openBooksAt=(p:string)=>{try{localStorage.setItem(PAGE_KEY,p);if(history.state?.booksPage)history.replaceState({...history.state,booksPage:p},'')}catch{/* this visit only */}};
 // The accountant's first page is the year's contracts and payments (owner, 1 December 2026).
 function initialPage(){try{return (history.state?.booksPage as string)||localStorage.getItem(PAGE_KEY)||'year:overview'}catch{return 'year:overview'}}
 const REPORT_HINTS:Record<string,string>={trial:'أرصدة كل الحسابات في فترة، مدين ودائن، مع الرصيد الافتتاحي.',ledger:'حركات حساب واحد أو كل الحسابات قيداً قيداً.',pl:'الإيرادات ناقص المصروفات في فترة، مع مقارنة.',
@@ -420,7 +423,7 @@ function Config({setup,full,adv,onChanged,tab:tabProp}:{setup:BooksSetup;full:Fu
  const why=setup.canConfigure?undefined:'يحتاج تعديل دليل الحسابات والدفاتر والإقفال صلاحية الإعدادات';
  const groups=(Object.keys(GROUP_LABELS) as (keyof typeof GROUP_LABELS)[]);
  const shown=setup.accounts.filter(a=>!q||(a.code+' '+a.name).includes(q));
- return <section className="panel"><div className="department-toolbar">{!tabProp&&<div className="department-tabs" role="group" aria-label="إعدادات الدفاتر">{([['accounts','دليل الحسابات'],['journals','الدفاتر'],['partners','الشركاء'],...(full?[['products','الخدمات'],['terms','شروط الدفع'],['invoicing','الفوترة ونقل الدفتر القديم']] as const:[]),...(adv?[['taxes','الضرائب'],['currencies','العملات'],['analytic','مراكز التكلفة']] as const:[]),['locks','الإقفال والسنة المالية']] as const).map(([k,l])=><button key={k} className={'btn '+(tab===k?'primary':'')} aria-pressed={tab===k} onClick={()=>setTab(k)}>{l}</button>)}</div>}
+ return <section className="panel"><div className="department-toolbar">{!tabProp&&<div className="department-tabs" role="group" aria-label="إعدادات الدفاتر">{([['accounts','دليل الحسابات'],['journals','الدفاتر'],['partners','الشركاء'],...(full?[['products','الخدمات'],['terms','شروط الدفع'],['invoicing','الفوترة ونقل الدفتر القديم']] as const:[]),...(adv?[['taxes','الضرائب'],['currencies','العملات'],['analytic','مراكز التكلفة']] as const:[]),['locks','الإقفال والسنة المالية']] as const).map(([k,l])=><button key={k} className={'btn '+(tab===k?'primary':'')} aria-pressed={tab===k} onClick={()=>glide(()=>setTab(k))}>{l}</button>)}</div>}
    <div className="actions">{tab==='accounts'&&<button className="btn primary" disabled={!setup.canConfigure} title={why} onClick={()=>setAccount({id:'',code:nextAccountCode(setup.accounts,'expense'),name:'',type:'expense',reconcile:false,deprecated:false,note:'',revision:0})}><Plus size={15}/> حساب جديد</button>}
     {tab==='journals'&&<button className="btn primary" disabled={!setup.canConfigure} title={why} onClick={()=>setJournal({id:'',code:'',name:'',type:'general',defaultAccount:'',active:true,revision:0})}><Plus size={15}/> دفتر جديد</button>}
     {tab==='partners'&&<button className="btn primary" disabled={!setup.canEdit} title={setup.canEdit?undefined:'صلاحيتك للقراءة فقط'} onClick={()=>setPartner({id:'',name:'',kind:'customer',clientEntityId:'',phone:'',email:'',reference:'',note:'',active:true,revision:0})}><Plus size={15}/> شريك جديد</button>}</div></div>

@@ -186,7 +186,8 @@
 .dk-tools svg{width:13px;height:13px}
 .dk-party b{font-weight:500}
 .dk-party b>small{display:inline}
-.dk-party>:is(b,small){display:block;max-width:300px;overflow:hidden;text-overflow:ellipsis}
+.dk-party>span{display:block;width:max-content;max-width:300px}
+.dk-party>span>:is(b,small){display:block;overflow:hidden;text-overflow:ellipsis}
 .dk-table td.late,.dk-pane .late,.dk-list .late{color:var(--dk-late)!important}
 .dk-table small.good{color:var(--dk-ok)}
 .dk-law{max-width:150px;overflow:hidden;text-overflow:ellipsis}
@@ -901,3 +902,36 @@
   :root:root:root .dk-tab{font-size:13px}
  }
 }
+
+/* ── One page turns into the next (lib/glide.ts names the parts, only while it lasts) ──
+   What stands on both sides moves, what left fades out first, what is new comes in from the left, where the case opens.
+   Only the named parts are drawn over the page: the rest of the screen is never made a picture of. */
+:root{view-transition-name:none}
+::view-transition{pointer-events:none}
+::view-transition-group(*){animation-duration:.32s;animation-timing-function:cubic-bezier(.3,.7,.1,1)}
+::view-transition-old(*),::view-transition-new(*){animation-duration:.2s;animation-timing-function:ease;left:auto;right:0;width:auto;height:auto;max-width:none}
+/* a part that is only on one side: out quickly, in a little after */
+::view-transition-old(*):only-child{animation:dk-gone .12s ease both}
+::view-transition-new(*):only-child{animation:dk-new .22s ease .08s both}
+::view-transition-old(dk-page),::view-transition-old(dk-card){animation-duration:.13s}
+/* the case lies under the list, which grows over it again when it closes */
+::view-transition-group(dk-card),::view-transition-group(dk-foot){z-index:1}
+::view-transition-group(*.same){z-index:2}
+::view-transition-group(dk-card),::view-transition-group(dk-find){overflow:clip;overflow-clip-margin:2px}
+::view-transition-old(dk-hi),::view-transition-new(dk-hi){left:0;right:auto}
+::view-transition-new(dk-pane):only-child,::view-transition-new(dk-over):only-child{animation:dk-come .32s cubic-bezier(.3,.7,.1,1) both}
+::view-transition-old(dk-pane):only-child,::view-transition-old(dk-over):only-child{animation:dk-leave .3s cubic-bezier(.4,0,.8,1) both}
+/* the same thing on both sides: drawn once, it only moves */
+::view-transition-old(*.same){display:none}
+::view-transition-old(*.same):only-child{display:block}
+::view-transition-new(*.same){animation:none}
+::view-transition-new(*.same):only-child{animation:dk-new .22s ease .08s both}
+/* the frame, as it is, and what lies over the page: over everything that moves */
+::view-transition-group(*.still),::view-transition-group(*.float){z-index:9}
+::view-transition-group(*.still){animation:none}
+::view-transition-old(*.still){display:none}
+::view-transition-new(*.still){animation:none}
+@keyframes dk-gone{to{opacity:0}}
+@keyframes dk-new{from{opacity:0}}
+@keyframes dk-come{from{opacity:0;transform:translateX(-56px)}}
+@keyframes dk-leave{to{opacity:0;transform:translateX(-24px)}}

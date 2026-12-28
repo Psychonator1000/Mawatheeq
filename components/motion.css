@@ -157,19 +157,13 @@ input[type=checkbox]:checked,input[type=radio]:checked{animation:check-pop .3s c
 .notice-count{animation:pop-in .4s cubic-bezier(.2,.9,.3,1.5) both}
 .notice-count.urgent::after{content:'';position:absolute;inset:-3px;border-radius:inherit;border:2px solid #a32e38;animation:pulse-ring 1.8s ease-out 3 both}
 @keyframes pulse-ring{from{opacity:.7;scale:.8}to{opacity:0;scale:1.6}}
-/* Workspace changes zoom softly between screens (supporting browsers). */
-::view-transition-old(root){animation:vt-out .28s cubic-bezier(.4,0,1,1) both}
-::view-transition-new(root){animation:vt-in .45s cubic-bezier(.2,.7,.2,1) both}
-@keyframes vt-out{to{opacity:0;scale:.985;filter:blur(4px)}}
-@keyframes vt-in{from{opacity:0;scale:1.015;filter:blur(4px)}}
 /* Dialogs and the case file open with depth. */
 [data-slot=dialog-overlay],[data-slot=sheet-overlay],[data-slot=alert-dialog-overlay]{backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
 .detail-sheet[data-state=open]{animation:sheet-in .5s cubic-bezier(.16,1,.3,1) both}
 @keyframes sheet-in{from{translate:-40px 0;opacity:0}}
 /* Never animate under "off" or a reduced-motion preference (the rules above respect the global off switch). */
-@media (prefers-reduced-motion:reduce){::view-transition-old(root),::view-transition-new(root){animation:none!important}.ripple-host{display:none}:is(.btn.primary,.icon-btn,.back-to-top,.quick-search-trigger){translate:none!important}}
+@media (prefers-reduced-motion:reduce){.ripple-host{display:none}:is(.btn.primary,.icon-btn,.back-to-top,.quick-search-trigger){translate:none!important}}
 :root[data-motion=off] .ripple-host{display:none}
-:root[data-motion=off] ::view-transition-old(root),:root[data-motion=off] ::view-transition-new(root){animation:none!important}
 
 
 /* ── Living layer: canvases, cursor halo, section rail and scroll-reactive content ── */

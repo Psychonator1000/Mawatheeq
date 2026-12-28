@@ -1,3 +1,4 @@
+import {glide} from '@/lib/glide';
 import {useState} from 'react';
 import {Plus,Printer,RefreshCw,Trash2} from 'lucide-react';
 import {toast} from 'sonner';
@@ -156,7 +157,7 @@ export function StaffLeave({data,reload}:{data:FinanceData;reload:()=>void}){
    <label className="check"><input type="checkbox" checked={showArchived} onChange={e=>setShowArchived(e.target.checked)}/> الموظفون السابقون</label></div>
   <section className="panel fin-block">{rows.length?<ul className="story-list fin-lines" style={{['--cols' as string]:'[n] minmax(140px,1.3fr) [y] minmax(100px,max-content) [s] max-content [l] minmax(130px,max-content) [a] max-content [i] max-content'}}>
    <li className="story-head" aria-hidden><span>الموظف</span><span>مدة الخدمة</span><span>الراتب</span><span>رصيد الإجازات</span><span>بدل الرصيد</span><span>مكافأة نهاية الخدمة</span></li>
-   {rows.slice((current-1)*PER_PAGE,current*PER_PAGE).map(r=><li key={r.s.id}><button type="button" className={'story-row '+(!r.salary||!r.s.startDate?'e-amber':'')} onClick={()=>setOpen(r.s)}><span><b>{r.s.name}</b><small className="muted"> · {r.s.department||r.s.title||r.s.number}</small></span>
+   {rows.slice((current-1)*PER_PAGE,current*PER_PAGE).map(r=><li key={r.s.id}><button type="button" className={'story-row '+(!r.salary||!r.s.startDate?'e-amber':'')} onClick={()=>glide(()=>setOpen(r.s))}><span><b>{r.s.name}</b><small className="muted"> · {r.s.department||r.s.title||r.s.number}</small></span>
     <span>{r.s.startDate?yearsText(r.years):<small className="office-alert">بلا تاريخ تعيين</small>}</span><span>{r.salary?<Money f={Math.round(r.salary*1000)}/>:<small className="office-alert">بلا راتب</small>}</span>
     <span>{r.lb.balance} يوم <small className="muted">({r.lb.used} مستهلك من {Math.round((r.lb.accrued+r.lb.opening)*10)/10})</small></span><span><Money f={Math.round(r.allowance*1000)}/></span><span><Money f={Math.round(r.ind.due*1000)} strong/></span></button></li>)}</ul>
    :<Empty title="لا موظفين" text="ملفات الموظفين تأتي من الموارد البشرية."/>}<PageNavigation page={current} pages={pages} total={rows.length} onChange={setPage}/></section>

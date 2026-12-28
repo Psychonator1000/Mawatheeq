@@ -1,3 +1,4 @@
+import {glide} from '@/lib/glide';
 import {useState,type ReactNode,useMemo} from 'react';
 import {useKeptState} from '@/lib/kept-state';
 import {suggestions} from '@/lib/choices';
@@ -33,7 +34,7 @@ export default function Accounting({cases,access}:{cases:CaseSummary[];access:Pe
  const [place,setPlace]=useState<BooksPlace|null>(null),has=(k:string)=>tabs.some(t=>t[0]===k),own=DESK_PAGES.accounting;
  const desk=useDeskPages({here:view==='books'?place?.here||'books':view,go:id=>{if(id==='ledger'||id==='payroll'||id==='pay'||id==='settings'||id==='books')setView(id);else if(view==='books')place?.go(id);else{openBooksAt(id);setView('books')}},
   sections:[...(has('books')?place?.sections||own.slice(0,1):[]),own[1],...(has('payroll')?[{...own[2],items:[{id:'payroll',label:'الرواتب والحضور',icon:Banknote},{id:'pay',label:'رواتب الموظفين',icon:CalendarCheck2},{id:'settings',label:'إعدادات الدوام',icon:SlidersHorizontal}]}]:[])]});
- const views=desk?null:<><h2>المحاسبة</h2>{tabs.length>1&&<div className="work-chips" role="group" aria-label="أقسام المحاسبة">{tabs.map(([k,label])=><button key={k} className={'work-chip'+(view===k?' on':'')} aria-pressed={view===k} onClick={()=>setView(k)}>{label}</button>)}</div>}</>;
+ const views=desk?null:<><h2>المحاسبة</h2>{tabs.length>1&&<div className="work-chips" role="group" aria-label="أقسام المحاسبة">{tabs.map(([k,label])=><button key={k} className={'work-chip'+(view===k?' on':'')} aria-pressed={view===k} onClick={()=>glide(()=>setView(k))}>{label}</button>)}</div>}</>;
  if(view==='books')return <Books cases={cases} access={access} views={views} onPlace={desk?setPlace:undefined}/>;
  // One screen: the section's header and its content scrolling inside one panel.
  if(view!=='ledger')return <section className="panel work-desk desk-full">{!desk&&<div className="work-desk-head">{views}</div>}<div className="work-desk-body"><div className="att-section">{attendance===false?<AttendanceUnavailable/>:view==='payroll'?<PayrollPanel canExport={access.canExport}/>:view==='pay'?<ProfilesPanel/>:<AttendanceSettingsPanel/>}</div></div></section>;
