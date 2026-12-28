@@ -5,6 +5,7 @@ import { AlertDialog as AlertDialogPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
 import { useDress } from "@/components/desk/dress"
+import { growFrom } from "@/lib/grow"
 import { Button } from "@/components/ui/button"
 
 function AlertDialog({
@@ -59,6 +60,7 @@ function AlertDialogContent({
     <AlertDialogPortal>
       <AlertDialogOverlay />
       <AlertDialogPrimitive.Content
+        ref={growFrom}
         data-slot="alert-dialog-content"
         data-size={size}
         className={cn(

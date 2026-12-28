@@ -4,7 +4,7 @@
 // environment»). The workspace's own pages stand on the red bar, so a page draws no tabs of its own: it tells the bar
 // where it is, how many wait on each page, and how to go. In the look before, nothing holds the bar and the page keeps
 // its tabs.
-import {createContext,useContext,useEffect,useRef,type ElementType,type MouseEvent,type ReactNode} from 'react';
+import {createContext,useContext,useLayoutEffect,useRef,type ElementType,type MouseEvent,type ReactNode} from 'react';
 import {ArrowLeftRight,BadgeDollarSign,Banknote,BarChart3,BookCopy,Building2,CalendarCheck2,CalendarClock,CalendarOff,ClipboardList,DoorOpen,Fingerprint,FolderSearch,FolderTree,HandCoins,History,Inbox,
  CalendarDays,ListChecks,MapPin,MessagesSquare,NotebookText,PhoneCall,Printer,Scale,SlidersHorizontal,Users,Wallet} from 'lucide-react';
 import type {Department} from '@/lib/departments';
@@ -32,8 +32,9 @@ export const DeskFrame=createContext<((p:DeskPages)=>void)|null>(null);
 export function useDeskPages(p:DeskPages):boolean{
  const set=useContext(DeskFrame),last=useRef(p);
  const key=JSON.stringify([p.here,p.counts,p.hide,p.sections?.map(s=>[s.key,s.label,s.home,s.items.map(i=>[i.id,i.label,i.count,i.alert])])]);
- useEffect(()=>{last.current=p});
- useEffect(()=>{set?.({...last.current,go:id=>last.current.go(id)})},[set,key]);
+ // Told before the page is drawn: the bar and the page change in one movement, and it knows which way (lib/glide.ts).
+ useLayoutEffect(()=>{last.current=p});
+ useLayoutEffect(()=>{set?.({...last.current,go:id=>last.current.go(id)})},[set,key]);
  return !!set;
 }
 /** The sections as the bar draws them: this workspace's, less what is hidden, with their counts. */

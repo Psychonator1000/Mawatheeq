@@ -9,3 +9,9 @@ export const takeCaseOrigin = () => {
   origin = null; pointer = null;
   return o ? { x: o.x, y: o.y } : null;
 };
+/** The last press alone, if it was just now: a window opened from a case's button must not grow out of the line the case itself was opened from. */
+export const takePress = () => {
+  const o = pointer && Date.now() - pointer.t < 1500 ? { x: pointer.x, y: pointer.y } : null;
+  origin = null; pointer = null;
+  return o;
+};

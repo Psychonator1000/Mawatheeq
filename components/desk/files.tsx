@@ -7,7 +7,7 @@ import {ArrowRight,ChartColumn,Download,ExternalLink,FileText,FolderOpen,LoaderC
 import {toast} from 'sonner';
 import {canDownload,openFile,readFile,saveFile,type FileItem,type Store} from '@/lib/file-room';
 import {usePhone} from '@/lib/use-look';
-import {glide,gliding} from '@/lib/glide';
+import {glide,gliding,opening} from '@/lib/glide';
 import {useBack} from '@/lib/back';
 import PdfFrame from '../departments/pdf-frame';
 
@@ -26,13 +26,13 @@ export function FilesFrame({title,count,acts,find,segments,note,list,foot,open,o
  /** What is being read now, over the list. */note?:ReactNode;list:ReactNode;/** The list's own button, under it. */foot?:ReactNode;
  open:boolean;onRest:()=>void;rest:ReactNode;/** Said over the numbers while nothing is open. */hint:string;children?:ReactNode}){
  const desk=useFilesDesk(),phone=usePhone(),box=useRef<HTMLDivElement>(null);
- useBack('file',open?'1':'',v=>{if(!v)glide(onRest)},true);
+ useBack('file',open?'1':'',v=>{if(!v)glide(onRest,phone?'record':'inside',{whole:true,way:'prev'})},true);
  useEffect(()=>{box.current?.querySelector('li.on')?.scrollIntoView({block:'nearest'})},[open]);
  return <section className={'dk-cases dk-files'+(phone&&!open?'':' beside')} aria-label={title}>
   <div className="dk-lh"><header><h1>{title}</h1>{count!==undefined&&<b aria-live="polite">{n0(count)}</b>}<span className="dk-hi">
-    {open&&<button type="button" className="dk-ic" aria-label="الملخص" title="الملخص" onClick={gliding(onRest)}><ChartColumn size={17}/></button>}{acts}</span></header>
+    {open&&<button type="button" className="dk-ic" aria-label="الملخص" title="الملخص" onClick={gliding(onRest,phone?'record':'inside',{whole:true,way:'prev'})}><ChartColumn size={17}/></button>}{acts}</span></header>
    {find&&<div className="dk-find"><Search size={16} aria-hidden/><input value={find.value} onChange={e=>find.set(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'&&find.value){e.stopPropagation();find.set('')}}} placeholder={find.placeholder} aria-label={find.label} autoComplete="off"/></div>}
-   {segments&&<div className="dk-seg" role="group" aria-label={'تصفية '+title}>{segments.map(s=><button key={s.key} type="button" aria-pressed={s.on} onClick={gliding(s.onPick)}>{s.label}{s.count!==undefined&&<span>{n0(s.count)}</span>}</button>)}</div>}</div>
+   {segments&&<div className="dk-seg" role="group" aria-label={'تصفية '+title}>{segments.map(s=><button key={s.key} type="button" aria-pressed={s.on} onClick={s.onPick}>{s.label}{s.count!==undefined&&<span>{n0(s.count)}</span>}</button>)}</div>}</div>
   {phone&&!open&&<div className="dk-tl dk-sums">{rest}</div>}
   <div className="dk-chips">{phone&&!open&&desk?.notes}{note}</div>
   <div className="dk-list" ref={box}>{list}{foot}{desk?.state}</div>
@@ -43,9 +43,9 @@ export function FilesFrame({title,count,acts,find,segments,note,list,foot,open,o
 /** What is opened from the list: its name and buttons over its files, the file looked at on the left. */
 export function FolderPane({onBack,line,title,sub,acts,tabs,note,children,view}:{onBack:()=>void;line?:ReactNode;title:ReactNode;sub?:ReactNode;acts?:ReactNode;tabs?:FileSegment[];note?:ReactNode;children?:ReactNode;view?:ReactNode}){
  return <article className="dk-pane dk-folder">
-  <header className="dk-head"><button type="button" className="dk-ic dk-back" aria-label="رجوع إلى القائمة" onClick={gliding(onBack)}><ArrowRight size={19}/></button>
+  <header className="dk-head"><button type="button" className="dk-ic dk-back" aria-label="رجوع إلى القائمة" onClick={gliding(onBack,'record')}><ArrowRight size={19}/></button>
    <div className="dk-who"><small>{line}</small><h1>{title}</h1>{sub&&<p>{sub}</p>}</div><span className="dk-acts">{acts}</span></header>
-  <div className={'dk-tabs dk-file-tabs'+(note?' noted':'')}>{tabs?.map(t=><button key={t.key} type="button" className={'dk-tab'+(t.on?' cur':'')} aria-pressed={t.on} onClick={gliding(t.onPick)}>{t.label}{t.count!==undefined&&<span className="dk-n">{n0(t.count)}</span>}</button>)}{note&&<span className="dk-file-note">{note}</span>}</div>
+  <div className={'dk-tabs dk-file-tabs'+(note?' noted':'')}>{tabs?.map(t=><button key={t.key} type="button" className={'dk-tab'+(t.on?' cur':'')} aria-pressed={t.on} onClick={gliding(t.onPick,'inside')}>{t.label}{t.count!==undefined&&<span className="dk-n">{n0(t.count)}</span>}</button>)}{note&&<span className="dk-file-note">{note}</span>}</div>
   <div className={'dk-mid'+(view?' viewing':'')+(children?'':' alone')}>{children&&<div className="dk-body dk-file-body case-window">{children}</div>}{view}</div>
  </article>;
 }
@@ -55,7 +55,7 @@ export type FileRow={key:string;name:string;sub?:ReactNode;warn?:boolean;when?:s
 export function FileRows({label,rows,empty='لا ملفات هنا.'}:{label:string;rows:FileRow[];empty?:string}){
  if(!rows.length)return <p className="dk-none">{empty}</p>;
  return <ul className="dk-rows" aria-label={label}>{rows.map(r=>{const Icon=r.folder?FolderOpen:FileText;return <li key={r.key} className={r.on?'on':''}>{r.edit?<div className="dk-row-edit">{r.edit}</div>:<>
-  <button type="button" aria-current={r.on||undefined} onClick={gliding(r.onOpen)}><Icon size={18} strokeWidth={1.6} aria-hidden/><span><b><bdi>{r.name}</bdi></b>{r.sub&&<small className={r.warn?'late':''}>{r.sub}</small>}</span>{r.when&&<time>{r.when}</time>}</button>
+  <button type="button" aria-current={r.on||undefined} onClick={gliding(r.onOpen,'inside',{way:r.folder?'next':undefined})}><Icon size={18} strokeWidth={1.6} aria-hidden/><span><b><bdi>{r.name}</bdi></b>{r.sub&&<small className={r.warn?'late':''}>{r.sub}</small>}</span>{r.when&&<time>{r.when}</time>}</button>
   {r.tools&&<span className="dk-row-tools">{r.tools}</span>}</>}</li>})}</ul>;
 }
 
@@ -84,5 +84,5 @@ export function FileView({store,file,onClose,tools,children}:{store:Store;file:F
 }
 /** A row of the list on the right, as the cases' own rows. */
 export function ListRow({on,label,title,sub,side,small,late=false,onOpen,expanded}:{on:boolean;label?:string;title:ReactNode;sub?:ReactNode;side?:ReactNode;small?:ReactNode;late?:boolean;onOpen:()=>void;expanded?:boolean}){
- return <li className={on?'on':''}><button type="button" aria-label={label} aria-current={on||undefined} aria-expanded={expanded} onClick={gliding(onOpen)}><span><b>{title}</b>{sub&&<small>{sub}</small>}</span>{(side||small)&&<span className="dk-when"><b>{side}</b>{small&&<small className={late?'late':''}>{small}</small>}</span>}</button></li>;
+ return <li className={on?'on':''}><button type="button" aria-label={label} aria-current={on||undefined} aria-expanded={expanded} onClick={expanded===undefined?()=>opening(onOpen):onOpen}><span><b>{title}</b>{sub&&<small>{sub}</small>}</span>{(side||small)&&<span className="dk-when"><b>{side}</b>{small&&<small className={late?'late':''}>{small}</small>}</span>}</button></li>;
 }

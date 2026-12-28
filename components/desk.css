@@ -23,7 +23,7 @@
 
 /* ── The red bar: 84px of icons that never move; pointing at it only adds room beside them for the names ── */
 .dk-bar{position:relative;z-index:44;flex:none;width:84px;font-size:12px;color:var(--dk-bar-ink)}
-.dk-in{position:absolute;inset:0 0 0 auto;width:84px;display:flex;flex-direction:column;overflow:hidden;padding:12px 0 7px;background:var(--dk-bar);transition:width var(--dk-ease)}
+.dk-in{isolation:isolate;position:absolute;inset:0 0 0 auto;width:84px;display:flex;flex-direction:column;overflow:hidden;padding:12px 0 7px;background:var(--dk-bar);transition:width var(--dk-ease)}
 .dk-bar:hover .dk-in,.dk-bar.wide .dk-in{width:248px}
 .dk-logo{flex:none;width:84px;height:44px;margin-bottom:5px;display:grid;place-items:center;color:var(--dk-on);--logo-accent:color-mix(in oklab,var(--dk-on) 62%,#d58f55)}
 .dk-logo svg{height:44px;width:auto;display:block}
@@ -38,7 +38,7 @@
 .dk-main{position:relative;height:var(--h);display:flex;align-items:center}
 /* Twelve sections (the books) fit one screen: their rows give way before any of them scrolls out. */
 @media(min-width:901px){.dk-bar.many{--h:clamp(43px,calc((100dvh - 296px)/13),55px)}}
-.dk-main::before{content:'';position:absolute;inset:0 5px;border-radius:11px;transition:background-color .15s}
+.dk-main::before{content:'';position:absolute;z-index:-1;inset:0 5px;border-radius:11px;transition:background-color .15s}
 .dk-main:hover::before{background:color-mix(in srgb,currentColor 9%,transparent)}
 .dk-sec.at>.dk-main::before{background:var(--dk-on)}
 .dk-sec.at>.dk-main{color:var(--dk-on-ink);font-weight:700}
@@ -63,7 +63,7 @@
 .dk-sec.open .dk-subs>div{visibility:visible}
 .dk-subs>div::after{content:'';display:block;height:5px}
 .dk-bar .dk-subs button{position:relative;width:100%;height:27px;display:flex;align-items:center;font-size:13.5px;color:color-mix(in srgb,var(--dk-bar-ink) 86%,var(--dk-bar))}
-.dk-subs button::before{content:'';position:absolute;inset:1px 14px;border-radius:7px}
+.dk-subs button::before{content:'';position:absolute;z-index:-1;inset:1px 14px;border-radius:7px}
 .dk-subs button:hover::before{background:color-mix(in srgb,currentColor 11%,transparent)}
 .dk-subs button>*{position:relative}
 .dk-subs svg{margin-inline-start:34px;flex:none}
@@ -213,7 +213,7 @@
 .dk-cases.wide>:not(.dk-slot),.dk-cases.wide .dk-list{visibility:hidden;overflow:hidden}
 .wide .dk-slot{border:0}
 .dk-list{grid-area:list;min-height:0;display:flex;flex-direction:column}
-.dk-list ul{--dk-tint:var(--dk-tint0);flex:0 1 auto;min-height:0;margin:0 12px;overflow:auto;scrollbar-width:thin;border-radius:12px;background:var(--dk-page);box-shadow:0 0 0 1px var(--dk-ring)}
+.dk-list ul{--dk-tint:var(--dk-tint0);flex:0 1 auto;min-height:0;margin:0 12px;overflow:auto;scrollbar-width:thin;isolation:isolate;border-radius:12px;background:var(--dk-page);box-shadow:0 0 0 1px var(--dk-ring)}
 .dk-list li:last-child{border:0}
 .dk-list li{border-bottom:1px solid var(--dk-line)}
 .dk-list li>button{width:100%;min-height:60px;display:flex;align-items:center;gap:12px;padding:8px 18px;border:0;background:none;color:inherit;text-align:right;font-size:14px;cursor:pointer}
@@ -224,8 +224,8 @@
 .dk-list .dk-when{flex:none;text-align:left;font-variant-numeric:tabular-nums}
 .dk-list .dk-when b{font-size:13px;font-weight:400;color:var(--dk-soft)}
 .dk-list li:not(.on)>button:hover{background:color-mix(in srgb,var(--dk-tint) 50%,var(--dk-page))}
-.dk-list li.on>button{background:var(--dk-tint);box-shadow:inset 3px 0 0 var(--brand)}
-:root[dir] .dk-list li.on>button,.dk-list li.on>button{box-shadow:inset -3px 0 0 var(--brand)}
+.dk-list li.on{position:relative}
+.dk-list li.on::before{content:'';position:absolute;z-index:-1;inset:0;background:var(--dk-tint);box-shadow:inset -3px 0 0 var(--brand)}
 .dk-list .on b{font-weight:700}
 .dk-list>.dk-pages{justify-content:center;gap:14px;height:42px;margin-top:auto}
 .dk :is(.dk-list li>button,.dk-table button,.dk-ic,.dk-tl button,.dk-seg button,.dk-tab,.dk-btn,.dk-fi):focus-visible{outline:2px solid var(--brand);outline-offset:-2px;border-radius:7px}
@@ -291,8 +291,10 @@
 :root:root:root .dk-tablist{display:flex;gap:20px;width:auto;height:auto;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
 :root:root:root .dk-tab{flex:none;height:auto;min-height:0;display:flex;align-items:center;gap:4px;margin:0 0 -1px;padding:8px 0 10px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none!important;box-shadow:none;color:var(--dk-soft);font-size:14px;font-weight:400;line-height:1.5;white-space:nowrap;cursor:pointer}
 :root:root:root .dk-tab::after{display:none}
+:root:root:root .dk-tab{position:relative}
+:root:root:root .dk-tab:is([data-state=active],.cur)::before{content:'';position:absolute;inset:auto 0 -2px;height:2px;background:var(--brand);transform-origin:right center}
 :root:root:root .dk-tab:hover{color:var(--dk-ink)}
-:root:root:root .dk-tab:is([data-state=active],.cur){color:var(--brand);font-weight:700;border-bottom-color:var(--brand)}
+:root:root:root .dk-tab:is([data-state=active],.cur){color:var(--brand);font-weight:700}
 .dk-n{font-size:12px;font-weight:400;color:var(--dk-faint);font-variant-numeric:tabular-nums}
 .dk-mid{flex:1;min-height:0;display:flex}
 :root:root:root:root .dk-body.case-window{display:block;flex:1;min-width:0;width:auto;height:auto;max-width:none;position:relative;inset:auto;padding:20px 28px 26px;overflow:auto;scrollbar-width:thin;border:0;border-radius:0;background:none;box-shadow:none;transform:none;animation:none}
@@ -793,9 +795,10 @@
  :root:root:root:root .dk-quiet .icon-btn{width:44px;height:44px}
  .dk-bar.menu .dk-me{display:flex;align-items:center;gap:12px;padding:8px 26px}
  .dk-booting>.dk-bar{height:62px;background:var(--dk-bar)}
- .dk-bar .dk-strip{display:flex;height:62px;padding:5px 6px;background:var(--dk-bar)}
+ .dk-bar .dk-strip{display:flex;isolation:isolate;height:62px;padding:5px 6px;background:var(--dk-bar)}
  .dk-bar .dk-strip>button{flex:1;min-width:0;white-space:nowrap;letter-spacing:-.2px;position:relative;display:grid;justify-items:center;align-content:center;gap:2px;border-radius:11px;font-size:12px}
- .dk-bar .dk-strip>.on{background:var(--dk-on);color:var(--dk-on-ink);font-weight:700}
+ .dk-bar .dk-strip>.on{color:var(--dk-on-ink);font-weight:700}
+ .dk-bar .dk-strip>.on::before{content:'';position:absolute;z-index:-1;inset:0;border-radius:11px;background:var(--dk-on)}
  .dk-strip em{position:absolute;top:2px;right:calc(50% + 5px);background:#b23a45;color:#fff;font-size:10.5px;line-height:15px;padding:0 5px;border-radius:8px}
  :root:root:root:root .dk .dk-page{flex:1 1 0;min-height:0;height:auto;width:100%}
  .dk-cases,.dk-cases.beside,.dk-cases.wide{grid-template:'head' auto 'side' auto 'chips' auto 'list' minmax(0,1fr)/minmax(0,1fr)}
@@ -904,11 +907,11 @@
 }
 
 /* ── One page turns into the next (lib/glide.ts names the parts, only while it lasts) ──
-   What stands on both sides moves, what left fades out first, what is new comes in from the left, where the case opens.
-   Only the named parts are drawn over the page: the rest of the screen is never made a picture of. */
+   What stands on both sides moves; what is new comes from the side that was pressed and what it replaces leaves the other
+   way (`turn`, with the side in --x and --y). Only the named parts are drawn over the page: the rest is never made a picture of. */
 :root{view-transition-name:none}
 ::view-transition{pointer-events:none}
-::view-transition-group(*){animation-duration:.32s;animation-timing-function:cubic-bezier(.3,.7,.1,1)}
+::view-transition-group(*){animation-duration:.4s;animation-timing-function:cubic-bezier(.3,.7,.1,1)}
 ::view-transition-old(*),::view-transition-new(*){animation-duration:.2s;animation-timing-function:ease;left:auto;right:0;width:auto;height:auto;max-width:none}
 /* a part that is only on one side: out quickly, in a little after */
 ::view-transition-old(*):only-child{animation:dk-gone .12s ease both}
@@ -917,10 +920,33 @@
 /* the case lies under the list, which grows over it again when it closes */
 ::view-transition-group(dk-card),::view-transition-group(dk-foot){z-index:1}
 ::view-transition-group(*.same){z-index:2}
-::view-transition-group(dk-card),::view-transition-group(dk-find){overflow:clip;overflow-clip-margin:2px}
+::view-transition-group(dk-card),::view-transition-group(dk-find),::view-transition-group(dk-inside),::view-transition-group(dk-record),::view-transition-group(*.grow){overflow:clip}
+::view-transition-group(dk-card),::view-transition-group(dk-find){overflow-clip-margin:2px}
 ::view-transition-old(dk-hi),::view-transition-new(dk-hi){left:0;right:auto}
-::view-transition-new(dk-pane):only-child,::view-transition-new(dk-over):only-child{animation:dk-come .32s cubic-bezier(.3,.7,.1,1) both}
-::view-transition-old(dk-pane):only-child,::view-transition-old(dk-over):only-child{animation:dk-leave .3s cubic-bezier(.4,0,.8,1) both}
+::view-transition-new(dk-pane):only-child,::view-transition-new(dk-over):only-child,::view-transition-new(dk-info):only-child{animation:dk-come .34s cubic-bezier(.3,.7,.1,1) both}
+::view-transition-old(dk-pane):only-child,::view-transition-old(dk-over):only-child,::view-transition-old(dk-info):only-child{animation:dk-leave .3s cubic-bezier(.4,0,.8,1) both}
+/* a phone: the record slides over the list and back, and the list a little way with it */
+@media(max-width:900px){
+ ::view-transition-group(dk-pane),::view-transition-group(dk-over){z-index:5}
+ ::view-transition-group(dk-away){z-index:12}
+ ::view-transition-old(dk-away):only-child{animation:dk-push .26s cubic-bezier(.3,0,.8,.3) reverse both}
+ ::view-transition-new(dk-pane):only-child,::view-transition-new(dk-over):only-child{animation:dk-push .36s cubic-bezier(.3,.7,.1,1) both}
+ ::view-transition-old(dk-pane):only-child,::view-transition-old(dk-over):only-child{animation:dk-push .3s cubic-bezier(.4,0,.7,.4) reverse both}
+ :root:active-view-transition-type(next){&::view-transition-old(dk-page){animation:dk-under .36s cubic-bezier(.3,.7,.1,1) both}&::view-transition-new(dk-page){display:none}}
+ :root:active-view-transition-type(prev){&::view-transition-new(dk-page){animation:dk-under .3s cubic-bezier(.4,0,.7,.4) reverse both}&::view-transition-old(dk-page){display:none}}
+}
+/* another page, tab or record: the old out one way, the new in from the other */
+:root:active-view-transition-type(down){&::view-transition-old(*.turn){--y:-30px}&::view-transition-new(*.turn){--y:90px}}
+:root:active-view-transition-type(up){&::view-transition-old(*.turn){--y:30px}&::view-transition-new(*.turn){--y:-90px}}
+:root:active-view-transition-type(next){&::view-transition-old(*.turn){--x:36px}&::view-transition-new(*.turn){--x:-120px}}
+:root:active-view-transition-type(prev){&::view-transition-old(*.turn){--x:-36px}&::view-transition-new(*.turn){--x:120px}}
+::view-transition-old(*.turn),::view-transition-old(*.turn):only-child{animation:dk-out .1s linear both}
+::view-transition-new(*.turn),::view-transition-new(*.turn):only-child{animation:dk-in .46s cubic-bezier(.22,.72,.2,1) both,dk-new .18s ease-out both;animation-delay:.02s}
+::view-transition-new(*.s1),::view-transition-new(*.s1):only-child{animation-delay:.04s}
+::view-transition-new(*.s2),::view-transition-new(*.s2):only-child{animation-delay:.06s}
+::view-transition-new(*.s3),::view-transition-new(*.s3):only-child{animation-delay:.08s}
+/* parts of the card that keeps its tabs: each inside its own room */
+::view-transition-group(*.near){overflow:clip;overflow-clip-margin:11px}
 /* the same thing on both sides: drawn once, it only moves */
 ::view-transition-old(*.same){display:none}
 ::view-transition-old(*.same):only-child{display:block}
@@ -931,7 +957,22 @@
 ::view-transition-group(*.still){animation:none}
 ::view-transition-old(*.still){display:none}
 ::view-transition-new(*.still){animation:none}
+/* the ground of what is chosen slides over from what was, under the names; the chosen workspace becomes the bar */
+.dk-sliding{isolation:isolate}
+.dk-ground{position:absolute;z-index:-1;margin:0!important;padding:0!important;transform-origin:0 0;pointer-events:none}
+::view-transition-group(*.grow){z-index:8;animation-duration:.42s}
+::view-transition-old(*.grow){animation-duration:.14s}
+::view-transition-new(*.grow){animation:dk-new .24s ease .14s both}
+/* a window grows out of what opened it and goes back into it (lib/grow.ts) */
+:root:root:root:root .dk-win[data-grow]{animation:dk-grow .3s cubic-bezier(.2,.8,.2,1) both!important}
+:root:root:root:root .dk-win[data-grow][data-state=closed]{animation:dk-shrink .2s cubic-bezier(.4,0,.9,.6) both!important}
+@keyframes dk-grow{0%{opacity:0;transform:translate(var(--dx,0px),var(--dy,24px)) scale(.3)}45%{opacity:1}100%{opacity:1;transform:none}}
+@keyframes dk-shrink{60%{opacity:.9}100%{opacity:0;transform:translate(var(--dx,0px),var(--dy,24px)) scale(.3)}}
 @keyframes dk-gone{to{opacity:0}}
 @keyframes dk-new{from{opacity:0}}
-@keyframes dk-come{from{opacity:0;transform:translateX(-56px)}}
-@keyframes dk-leave{to{opacity:0;transform:translateX(-24px)}}
+@keyframes dk-out{to{opacity:0;transform:translate(var(--x,0),var(--y,0))}}
+@keyframes dk-in{from{transform:translate(var(--x,0),var(--y,0))}}
+@keyframes dk-push{from{transform:translateX(-100%)}}
+@keyframes dk-under{to{transform:translateX(26%)}}
+@keyframes dk-come{from{opacity:0;transform:translateX(-72px)}}
+@keyframes dk-leave{to{opacity:0;transform:translateX(-36px)}}

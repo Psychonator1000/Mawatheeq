@@ -1,5 +1,5 @@
 import {glide} from '@/lib/glide';
-import {useCallback,useEffect,useMemo,useState,type ReactNode} from 'react';
+import {useCallback,useEffect,useLayoutEffect,useMemo,useState,type ReactNode} from 'react';
 import {Plus,Printer,Download,FileSpreadsheet,Scale,RotateCcw,Undo2,Ban,Trash2,Check,History,Landmark,Banknote,Receipt,ShoppingCart,NotebookPen,Lock,LayoutDashboard,BarChart3,ShieldCheck,Settings,Copy,CalendarClock,Users,PieChart} from 'lucide-react';
 import {toast} from 'sonner';
 import {BOOKS_NOTICE,booksRequest,type BooksNotice} from '@/lib/local-auth';
@@ -99,7 +99,7 @@ export default function Books({cases,access,views,onPlace}:{cases:CaseSummary[];
  const all=groups.flatMap(g=>g.items.map(i=>({g,i}))),here=all.find(x=>x.i.id===page)||all[0],current=here?.i.id||'dashboard';
  const onHit=useCallback((h:SearchHit)=>{if(h.kind==='move')void open(h.id);else if(h.kind==='partner')go('sales:partners');else if(h.kind==='cheque')go('bank:chequebooks');else setFocus(h)},[open,go]);
  const barKey=JSON.stringify(groups.map(g=>[g.id,g.items.map(i=>[i.id,i.badge,i.alert])]));
- useEffect(()=>{if(groups.length)onPlace?.({here:current,go,sections:groups.map(g=>({key:'books-'+g.id,label:g.short||g.title,icon:g.icon,home:g.items[0].id,items:g.items.map((i,at)=>({id:i.id,label:i.label,icon:bookIcon(i.id,at),count:i.badge,alert:i.alert}))}))})},[barKey,current,go,onPlace]);// eslint-disable-line react-hooks/exhaustive-deps
+ useLayoutEffect(()=>{if(groups.length)onPlace?.({here:current,go,sections:groups.map(g=>({key:'books-'+g.id,label:g.short||g.title,icon:g.icon,home:g.items[0].id,items:g.items.map((i,at)=>({id:i.id,label:i.label,icon:bookIcon(i.id,at),count:i.badge,alert:i.alert}))}))})},[barKey,current,go,onPlace]);// eslint-disable-line react-hooks/exhaustive-deps
  const attention=setup?[...financeAttention(fin.data),...attentionItems(setup,full,bank,adv,ctl,links)]:[];
  const [section,tab]=current.split(':');
  const openId=(id:string)=>void open(id);

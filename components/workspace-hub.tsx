@@ -30,7 +30,7 @@ export default function WorkspaceHub({access,owner}:{access:Permissions;owner:bo
  const [selected,setSelected]=useState<HubId|null>(()=>{const saved=sessionStorage.getItem(workspaceStorageKey) as HubId;return allowed.includes(saved)?saved:only});
  // The workspace just left is the one open on the chooser.
  const [last,setLast]=useState<HubId|null>(null);
- function choose(id:HubId|null){glide(()=>{setSelected(id);if(id)setLast(id)});if(id)sessionStorage.setItem(workspaceStorageKey,id);else sessionStorage.removeItem(workspaceStorageKey);}
+ function choose(id:HubId|null){glide(()=>{setSelected(id);if(id)setLast(id)},'space',{way:id?'next':'prev'});if(id)sessionStorage.setItem(workspaceStorageKey,id);else sessionStorage.removeItem(workspaceStorageKey);}
  // A record opened from chat or elsewhere is shown in the case workspace.
  useEffect(()=>{const on=()=>{if(pendingOpen()&&allowed.includes('legal')&&selected!=='legal')choose('legal')};addEventListener(OPEN_EVENT,on);return()=>removeEventListener(OPEN_EVENT,on)});
  // A page's own button to another workspace («فريق المكتب» from an empty team list, for example).

@@ -29,7 +29,7 @@ import CaseDetail from './case-detail';
 import {openRow} from './desk/frame';
 import DeskBar,{type BarSection} from './desk/bar';
 import DeskCases,{type Row as DeskRow} from './desk/cases';
-import {glide} from '@/lib/glide';
+import {glide,opening} from '@/lib/glide';
 import {useBack} from '@/lib/back';
 import {deskCase,leaveDeskCase,setDeskCase,showDeskTab,useDeskCase} from '@/lib/desk-case';
 import {useLook} from '@/lib/use-look';
@@ -209,7 +209,7 @@ export default function Workspace({access=sharedBackend?NO_ACCESS:FULL_ACCESS,ow
  const setBrowseIds=(ids:string[])=>{pendingBrowse.current=ids};
  const setSelected=(c:CaseRecord|null)=>{const o={tab:pendingTab.current||'case',enter:pendingEnter.current,browse:pendingBrowse.current};pendingTab.current='';pendingEnter.current='origin';pendingBrowse.current=null;
   // In the new look a case is part of the page: another one takes its place, after asking when edits are unsaved.
-  const show=()=>glide(()=>caseHost.current?.open(c,o));
+  const open=()=>caseHost.current?.open(c,o),show=()=>c?opening(open,o.enter==='origin'?undefined:o.enter):glide(open,'record');
   if(!desk||!c||!deskCase().id){show();return}
   if(deskCase().id===c.id){if(o.tab!=='case')showDeskTab(o.tab);return}
   leaveDeskCase(show)};
@@ -289,10 +289,10 @@ export default function Workspace({access=sharedBackend?NO_ACCESS:FULL_ACCESS,ow
  // account uses, rather than showing «هذا القسم غير متاح لحسابك» with an empty list (owner, 18 November 2026).
  const nothingHere=!loading&&!error&&!firstPage&&!allowed(view);
  useEffect(()=>{if(nothingHere)emptyWorkspace('legal')},[nothingHere]);
- const closeCase=()=>glide(()=>caseHost.current?.open(null,{tab:'case',enter:'origin',browse:null}));
+ const closeCase=()=>glide(()=>caseHost.current?.open(null,{tab:'case',enter:'origin',browse:null}),'record');
  // Back from an open case is the whole list as it was left (owner, 28 December 2026); unsaved edits are asked about first.
  const backTo=(id:string)=>{if(id){const c=allRecords.find(r=>r.id===id);if(c)setSelected(c);return}let left=false;leaveDeskCase(()=>{left=true;closeCase()},'إغلاق دون حفظ');return left?undefined:false as const};
- const go=(v:string,initialFilters:Partial<CaseFilters>={})=>{if(v==='mail'){openMail();return}if(desk&&deskCase().id){leaveDeskCase(()=>{closeCase();turnTo(v,initialFilters)});return}turnTo(v,initialFilters)};
+ const go=(v:string,initialFilters:Partial<CaseFilters>={})=>{if(v==='mail'){openMail();return}if(desk&&deskCase().id){leaveDeskCase(()=>glide(()=>{closeCase();turnTo(v,initialFilters)}));return}turnTo(v,initialFilters)};
  const turnTo=(v:string,initialFilters:Partial<CaseFilters>)=>{if(['execution','insurance','telecom'].includes(v)){initialFilters={...initialFilters,category:v};v='cases'}if(!allowed(v)){toast.error('لا تملك صلاحية هذا القسم.');return}scrollMemory.current[view]=scrollY;glide(()=>{setView(v);location.hash=v==='cases'?caseFiltersHash(initialFilters):v;turned.current=location.hash;setFilters({...EMPTY_CASE_FILTERS,...initialFilters});setOutcome('');setType('');setLawyer('');setQuick('');setReviewed('');setPage(1);setArchive(false)})};
  const active=useMemo(()=>records.filter(c=>!c.archived),[records]),computed=useMemo(()=>new Map(records.map(c=>[c.id,caseState(c,rules)])),[records,rules]);const state=(c:CaseRecord)=>computed.get(c.id)!;
  // Counts over every open case, worked out once per change of the cases or rules, not on every redraw.

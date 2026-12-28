@@ -107,7 +107,7 @@ try{
  // from this to this», «the entire app should be this way», «going back from this page should take me to that page») ──
  {const p=await context.newPage();p.setDefaultTimeout(15000);p.on('pageerror',e=>errors.push('moving: '+e.message));
   // This browser has no graphics card, where the pages change at once: the movement is asked for by name.
-  await p.addInitScript(()=>{window.__mawatheeqGlide=true;window.__moves=0;const start=document.startViewTransition.bind(document);document.startViewTransition=f=>{window.__moves++;return start(f)}});
+  await p.addInitScript(()=>{window.__mawatheeqGlide=true;window.__moves=0;const start=document.startViewTransition.bind(document);document.startViewTransition=f=>{window.__moves++;const t=start(()=>{f();window.__last={way:[...t.types].join(),parts:[...document.querySelectorAll('[style*=view-transition-name]')].map(e=>e.style.viewTransitionName)}});return t}});
   const of=p.locator('.dk-pane'),table=p.locator('.dk-table:not(.kept)'),at=(name,scope=p)=>scope.getByRole('heading',{level:1,name,exact:true}).waitFor(),line=n=>p.locator('.dk-list li').nth(n).locator('button'),to=name=>p.locator('.dk-secs .dk-go',{hasText:name}).click();
   const rest=async what=>{await p.waitForFunction(()=>!document.querySelector('[style*=view-transition]'));assert.equal(await p.evaluate(()=>document.getAnimations().some(a=>a.effect?.pseudoElement?.startsWith('::view-transition'))),false,what+': nothing goes on moving')};
   const moves=async(what,run)=>{const was=await p.evaluate(()=>window.__moves);await run();assert.equal(await p.evaluate(()=>window.__moves),was+1,what+' is one movement');await rest(what)};
@@ -115,6 +115,20 @@ try{
   await moves('Opening a case',async()=>{await table.locator('tbody tr').nth(2).locator('td').nth(5).click();await at('موكل تجريبي 3',of)});
   await moves('Back',async()=>{await p.goBack();await of.waitFor({state:'detached'});await table.waitFor()});assert.equal(await table.locator('tbody tr').count(),20,'Back from a case is the whole table');
   await p.goForward();await at('موكل تجريبي 3',of);await line(4).click();await at('موكل تجريبي 5',of);await rest('Another case');await p.goBack();await of.waitFor({state:'detached'});await table.waitFor();await rest('One step back, however many cases were looked at');
+  // What is new comes from the side that was pressed (owner: «I expected more» of pages that only faded): lower on the bar from below, higher from above; and the bar stays wide under the mouse meanwhile.
+  const last=()=>p.evaluate(()=>window.__last),lines=()=>p.evaluate(()=>document.getAnimations().filter(a=>!a.effect?.pseudoElement&&a.effect?.target?.matches?.('tbody tr')).length);
+  await moves('A page lower on the bar',()=>to('الموكلون'));assert.equal((await last()).way,'down');
+  await p.evaluate(()=>{window.__wide=[];const start=performance.now(),look=()=>{window.__wide.push(document.querySelector('.dk-in').offsetWidth);if(performance.now()-start<600)requestAnimationFrame(look)};look()});
+  await moves('A page higher on the bar',()=>to('القضايا'));assert.equal((await last()).way,'up');await table.locator('tbody tr').nth(2).waitFor();await p.waitForTimeout(650);assert.ok(Math.min(...await p.evaluate(()=>window.__wide))>=240,'The bar does not close under the mouse while the page moves');
+  // Sorted, every line goes to its new place.
+  await p.mouse.move(600,500);await p.waitForTimeout(300);await table.locator('th').getByRole('button',{name:/^الكود/}).click();await p.waitForFunction(()=>document.querySelectorAll('.dk-table:not(.kept) tbody tr')[1]?.textContent.includes('D-10'));assert.ok(await lines()>3,'The lines move when the list is sorted');
+  const second=()=>table.locator('tbody tr').nth(1).innerText();for(let i=0;i<3&&!(await second()).includes('260000002');i++){await table.locator('th').getByRole('button',{name:/^الحكم/}).click();await p.waitForTimeout(500)}
+  await moves('Opening a case again',async()=>{await table.locator('tbody tr').nth(2).locator('td').nth(5).click();await at('موكل تجريبي 3',of)});
+  // Another tab: only what is under the tabs moves. A window grows out of what was pressed.
+  await moves('Another tab',()=>of.getByRole('tab',{name:/^الجلسات/}).click());assert.deepEqual([(await last()).way,(await last()).parts.sort().join()],['next','dk-bar,dk-inside,dk-top']);
+  await moves('The first tab',()=>of.getByRole('tab').first().click());assert.equal((await last()).way,'prev');
+  await of.locator('.dk-acts').getByRole('button',{name:'المزيد',exact:true}).click();const del=of.getByRole('button',{name:/حذف القضية/}),b=await del.boundingBox();await del.click();await p.locator('.dk-win[data-grow=press]').waitFor();{const off=await p.locator('.dk-win').evaluate(e=>[innerWidth/2+parseFloat(e.style.getPropertyValue('--dx')),innerHeight/2+parseFloat(e.style.getPropertyValue('--dy'))]);assert.ok(Math.abs(off[0]-b.x-b.width/2)<60&&Math.abs(off[1]-b.y-b.height/2)<60,'The window grows out of the button pressed, not the line the case was opened from '+JSON.stringify([off,b]))}await p.keyboard.press('Escape');await p.locator('.dk-win').waitFor({state:'detached'});
+  await p.keyboard.press('Escape');await of.waitFor({state:'detached'});await table.waitFor();await rest('Closed by its key');
   // Closed by its own key: the step is taken back, so the next Back is the page before the cases.
   await table.locator('tbody tr').nth(0).locator('td').nth(5).click();await at('موكل تجريبي 1',of);await p.keyboard.press('Escape');await of.waitFor({state:'detached'});await p.waitForFunction(()=>!history.state.at.case);
   // Another page while a case is open; Back is the case again, then the table.
@@ -127,10 +141,13 @@ try{
   await table.locator('tbody tr').nth(1).locator('td').nth(5).click();await at('موكل تجريبي 2',of);await rest('Open');const spot=await line(6).boundingBox(),tab=await of.getByRole('tab',{name:/^الجلسات/}).boundingBox();
   await p.mouse.click(spot.x+40,spot.y+15);await at('موكل تجريبي 7',of);await p.mouse.click(tab.x+tab.width/2,tab.y+tab.height/2);await p.waitForFunction(()=>[...document.querySelectorAll('.dk-pane [role=tab][aria-selected=true]')].some(e=>e.textContent.startsWith('الجلسات')));
   // From a workspace, Back is choosing one.
-  await p.goBack();await of.waitFor({state:'detached'});for(let i=0;i<4&&!await p.locator('.dk-choose').count();i++){await p.goBack();await p.waitForTimeout(500)}await p.locator('.dk-choose').waitFor();
+  await p.goBack();await of.waitFor({state:'detached'});for(let i=0;i<8&&!await p.locator('.dk-choose').count();i++){await p.goBack();await p.waitForTimeout(500)}await p.locator('.dk-choose').waitFor();
   await p.getByRole('button',{name:'فتح المحاسبة',exact:true}).click();const secs=p.locator('.dk-secs .dk-go');await secs.nth(1).waitFor();await p.waitForTimeout(800);const here=()=>p.evaluate(()=>history.state.at.page),first=await here();
   for(const i of [2,3]){const was=await here();await secs.nth(i).click();await p.waitForFunction(w=>history.state.at.page!==w,was)}
-  await p.goBack();await p.waitForTimeout(500);await p.goBack();await p.waitForFunction(f=>history.state.at.page===f,first);await secs.nth(2).click();await p.waitForFunction(f=>history.state.at.page!==f,first);const left=await here();
+  // The pages of a department say which way too, and the tabs and dates of any page move with nothing written for them on that page.
+  await p.goBack();await p.waitForTimeout(500);await p.goBack();await p.waitForFunction(f=>history.state.at.page===f,first);await secs.nth(2).click();await p.waitForFunction(f=>history.state.at.page!==f,first);await rest('A page of the books');await moves('Higher in the books',()=>secs.nth(1).click());assert.equal((await last()).way,'up');
+  await p.mouse.move(600,600);const period=p.locator('.dk-page .department-tabs button').filter({visible:true});await moves('Another period',()=>period.last().click());assert.equal((await last()).way,'next');assert.equal(await period.last().getAttribute('aria-pressed'),'true');
+  await moves('The period before',()=>p.locator('.dk-page').getByRole('button',{name:'الفترة السابقة'}).filter({visible:true}).click());assert.equal((await last()).way,'prev');assert.equal(await p.locator('.dk-ground,.dk-sliding').count(),0,'Nothing of the movement stays on the page');const left=await here();
   // Choosing another workspace, then Back: the page it was left on. After a reload what the app remembers opens, not an old entry.
   await p.locator('.dk-bar button').first().click();await p.locator('.dk-choose').waitFor();await p.goBack();await p.waitForFunction(l=>history.state.at.space==='accounting'&&history.state.at.page===l,left);
   await p.evaluate(()=>{sessionStorage.removeItem('mawatheeq.workspace.v1');localStorage.removeItem('mawatheeq.books-page.v1')});await p.reload();await p.locator('.dk-choose').waitFor();await p.waitForFunction(()=>history.state.at.space==='choose');await p.close();
