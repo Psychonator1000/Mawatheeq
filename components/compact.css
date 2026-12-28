@@ -1578,9 +1578,11 @@ body.instant-on #root{visibility:hidden}
 .org-box.drop-before::after{right:-7px}.org-box.drop-after::after{left:-7px}
 .org-drop-label{position:absolute;inset-inline:0;bottom:-11px;margin:auto;width:max-content;padding:1px 10px;border-radius:999px;background:var(--brand);color:var(--brand-foreground,#fff);font-size:11px;font-weight:600;z-index:3}
 /* The board: a dotted grid every 20px; boxes are placed on it; the lines run behind them. */
-.org-tree .org-canvas{position:relative;min-width:0;background-image:radial-gradient(circle,color-mix(in srgb,var(--brand) 22%,transparent) 1px,transparent 1.3px);background-size:20px 20px;background-position:-10px -10px}
-.org-canvas>.org-box{position:absolute;width:176px;height:92px;margin:0;align-content:start}
-.org-canvas>.org-box.org-area{height:70px}
+.org-tree .org-canvas{position:relative;min-width:100%;min-height:100%;background-image:radial-gradient(circle,color-mix(in srgb,var(--brand) 22%,transparent) 1px,transparent 1.3px);background-size:20px 20px;background-position:-10px -10px}
+.org-canvas>.org-box{position:absolute;width:176px;height:auto;min-height:92px;margin:0;align-content:start}
+.org-canvas>.org-box.org-area{height:70px;min-height:0}
+/* A person's work is never cut: beside the device he is on, it takes a second line. */
+.org-box>.org-meta:has(.org-where){white-space:normal;overflow:visible}.org-where+.org-work{display:inline-block;max-width:100%}
 .org-canvas>.org-box.dragging{opacity:.9;z-index:20;box-shadow:0 16px 30px -12px rgb(40 20 15/.4);transition:none}
 .org-group{position:absolute;border:1px dashed var(--org-line);border-radius:14px;background:color-mix(in srgb,var(--brand) 3%,transparent);z-index:0}
 .org-tree.moving{cursor:grabbing}.org-tree.moving .org-box:not(.dragging){transition:transform .12s}

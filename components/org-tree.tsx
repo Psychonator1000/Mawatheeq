@@ -136,7 +136,7 @@ export default function OrgTree({members,chart,search,selected,onPick,onPickArea
    {team>0&&<UsersRound size={14} aria-hidden className="org-icon"/>}
    {isOnline(chart,m.id)&&(isAway(chart,m.id)?<span className="org-online away" title="البرنامج مفتوح لديه، لكنه بعيد عنه الآن" aria-label="متصل، بعيد"/>:<span className="org-online" title="يعمل على البرنامج الآن" aria-label="متصل الآن"/>)}
    <b>{name(m)}</b><small dir="ltr">{m.username}</small>
-   <span className="org-meta">{where?.[m.id]&&<PresenceChip p={where[m.id]}/>}{roles.length?rolesLabel(roles):'بلا دور'}{!m.enabled&&' · موقوف'}</span>
+   <span className="org-meta">{where?.[m.id]&&<PresenceChip p={where[m.id]}/>}<span className="org-work">{roles.length?rolesLabel(roles):'بلا دور'}{!m.enabled&&' · موقوف'}</span></span>
    {team>0&&<span className="org-team">مسؤول عن {peopleCount(team)}</span>}{also.length>0&&<span className="org-also">أيضاً في: {also.join('، ')}</span>}
    {target&&<span className="org-drop-label">{drag!.key.startsWith('a:')?'تحته':'يتبعه'}</span>}</button>};
  const areaBox=(a:TeamArea)=>{const key='a:'+a.id,count=peopleBelow(parent,key).size,Icon=a.role==='branch'?Building2:a.role&&(ROLE_ICONS[a.role as JobRole]||AREA_ICONS[a.role])||FolderTree,p=board.at.get(key),target=drag?.target===key;

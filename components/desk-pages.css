@@ -333,21 +333,24 @@
  & .org-tray>b .tag{padding:0;border:0;background:none;color:var(--dk-soft);font-weight:400}
  & .org-tray .org-leaves{display:grid;gap:0;max-width:none}
  & .org-tray .org-box{width:100%;min-height:52px;padding:7px 2px;padding-inline-start:18px;border:0;border-top:1px solid var(--dk-line);border-radius:0;background:none;box-shadow:none}
- & .org-tray .org-box>*{text-align:right;justify-self:start}
+ & .org-tray .org-box>*{text-align:right;justify-self:start;min-width:0;max-width:100%}
+ & .org-tray .org-box>b{white-space:normal;overflow-wrap:anywhere}
  & .org-tray .org-box:hover{background:color-mix(in srgb,var(--dk-tint) 60%,var(--dk-page));box-shadow:none}
  & .org-board{position:relative;min-width:0;min-height:0}
  & .org-tree{height:100%;border:0;border-radius:0;background:none}
- & .org-canvas{background-image:none}
  & .org-canvas>.org-box{border:1px solid var(--dk-line);border-radius:10px;background:var(--dk-page);box-shadow:none}
- & .org-canvas>.org-box.lead{border-color:color-mix(in srgb,var(--brand) 32%,var(--dk-line))}
+ & .org-canvas>.org-box.lead{border-color:color-mix(in srgb,var(--brand) 40%,var(--dk-line));background:color-mix(in srgb,var(--brand) 6%,var(--dk-page))}
  & .org-canvas>.org-box.owner{border-color:var(--brand);background:var(--brand)}
- & .org-canvas>.org-box.org-area{border:1px solid transparent;background:var(--dk-tint)}
+ /* The board's dots and the sections' own colours, as they always were (owner, 28 December 2026: «bring back the dots here and notice how the sections are no longer colored like before»). */
+ & .org-canvas>.org-box.org-area{border:2px solid color-mix(in srgb,var(--brand) 55%,var(--dk-line));border-radius:14px;background:color-mix(in srgb,var(--brand) 11%,var(--dk-page))}
+ & .org-canvas>.org-box.org-area.org-holder{border-radius:999px;background:var(--dk-page)}
+ & .org-canvas>.org-box.org-area.org-branch{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 20%,var(--dk-page))}
+ & .org-canvas>.org-box.org-area.org-holder.org-branch{background:color-mix(in srgb,var(--brand) 12%,var(--dk-page))}
  & .org-canvas>.org-box:hover{border-color:color-mix(in srgb,var(--brand) 50%,var(--dk-line));box-shadow:none}
  & .org-canvas>.org-box.on{outline:0;border-color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand)}
  & .org-box .org-team{padding:0;background:none;font-weight:500}
  & .org-box.owner .org-team{color:inherit}
  & .org-zoom{top:14px;left:20px;border:0;border-radius:9px;background:var(--dk-tint);box-shadow:none}
- & .org-group{border-color:var(--dk-line);background:none}
  & .org-panel{position:static;max-height:none;min-height:0;overflow:auto;scrollbar-width:thin;padding:18px 24px 24px;gap:16px;border:0;border-inline-start:1px solid var(--dk-line);border-radius:0;background:none;box-shadow:none}
  & .org-panel-head b{font-size:18px;font-weight:700;color:var(--dk-ink)}
  & .org-panel .person-access{padding:12px 0;border:0;border-block:1px solid var(--dk-line);border-radius:0;background:none;font-size:13.5px;line-height:1.7}
