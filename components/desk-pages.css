@@ -12,7 +12,7 @@
  & .main .access-scope,& .access-scope{height:auto;margin:12px var(--pad) 0;padding:0;border:0;background:none;box-shadow:none;font-size:13px;color:var(--dk-soft)}
 
  /* ── A page's name, a line about it, and what is done there ── */
- & .page-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;min-height:0;margin:0;padding:16px var(--pad) 10px;border:0;background:none;animation:none}
+ & .page-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;min-height:0;margin:0;padding:14px var(--pad) 10px;padding-inline-end:var(--top-room);border:0;background:none;animation:none}
  & .page-head>div:first-child{min-width:0}
  & .page-head .eyebrow{display:none}
  & .page-head h1{margin:0;font-size:24px;line-height:1.3;font-weight:700;letter-spacing:0;color:var(--dk-ink)}
@@ -168,7 +168,7 @@
  & .legend-row:hover{background:var(--dk-tint)}
 
  /* ── The day: its pages beside its name, whose day and which day across from them ── */
- & .day-desk>.page-head.day-head{display:flex;flex-wrap:wrap;gap:8px 14px;padding:16px var(--pad) 8px}
+ & .day-desk>.page-head.day-head{display:flex;flex-wrap:wrap;gap:8px 14px;padding:14px var(--pad) 8px;padding-inline-end:var(--top-room)}
  & .day-head>h1{overflow:visible}
  & .day-head>.subtitle{order:5;flex-basis:100%;margin-top:-6px;align-self:auto}
  & .day-head.slim{justify-content:flex-start;padding-block:16px 13px}& .day-name{font-size:13.5px;color:var(--dk-soft)}
@@ -194,7 +194,7 @@
  & .day-path.team-day .day-path-body{grid-template-columns:minmax(0,1.5fr) minmax(430px,1fr);padding:0}
  & .day-path.team-day .day-sec{padding:0 var(--pad) 16px}
  & .day-path .day-sec+.day-sec{border-color:var(--dk-line);border-style:solid}
- & :is(.day-sec-head,.day-col-head){margin:0;padding:12px 0 8px;border:0;background:var(--dk-page)}
+ & :is(.day-sec-head,.day-col-head){margin:0;padding:12px 0 8px;border:0;background:var(--dk-here)}
  & .day-col-head{padding-inline:var(--pad)}
  & :is(.day-sec-head,.day-col-head) h2{margin-inline-end:14px;font-size:16px;line-height:1.5;font-weight:700;color:var(--brand)}
  & .day-sec-n{display:none}
@@ -220,7 +220,7 @@
  & .mission .btn.primary,& .mission .btn.primary:hover:not(:disabled){border-color:color-mix(in srgb,var(--brand) 30%,var(--dk-line));background:none;color:var(--brand);font-weight:500}
  & .mission .btn.primary:hover:not(:disabled){border-color:var(--brand)}
  & .day-summary{border-radius:9px;background:var(--dk-tint)}
- & .day-bar{padding:8px var(--pad);border-top:1px solid var(--dk-line);background:var(--dk-page)}
+ & .day-bar{padding:8px var(--pad);border-top:1px solid var(--dk-line);background:var(--dk-here)}
  & .reports-waiting{border:0;border-block:1px solid var(--dk-line);border-radius:0;background:none}
  & .reports-waiting-head{padding:10px 0;font-size:14.5px}& .reports-waiting-head small{color:var(--dk-soft)}
  & .reports-waiting li{border-color:var(--dk-line)}
@@ -267,7 +267,7 @@
  & .help-block p{margin:2px 0 10px;font-size:13.5px;line-height:1.7;color:var(--dk-soft)}
 
  /* ── The paper files ── */
- & .paper-page-head{padding:16px var(--pad) 6px}
+ & .paper-page-head{padding:14px var(--pad) 6px;padding-inline-end:var(--top-room)}
  & .paper-page-head h2{margin:0;font-size:24px;line-height:1.3;font-weight:700;color:var(--dk-ink)}
  & .paper-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0;padding:2px var(--pad) 10px}
  & .paper-toolbar .status-chips{padding:0;margin-inline-start:-11px}
@@ -288,7 +288,7 @@
 @media(min-width:1000px){
  :is(.dk-work,#dk):is(.w-cases,.w-team){
   /* the one thing a page adds stands beside its name */
-  & .list-desk:not(:has(>.page-head>.actions>*))>.desk-panel>.panel-head>.actions{position:absolute;top:16px;inset-inline-end:var(--pad);z-index:2}
+  & .list-desk:not(:has(>.page-head>.actions>*))>.desk-panel>.panel-head>.actions{position:absolute;top:14px;inset-inline-end:var(--top-room);z-index:2}
   & .list-desk{position:relative}
   & .page-head:not(.day-head,:has(>.actions>.btn:nth-child(4))){flex-wrap:nowrap}
   & .page-head:not(.day-head) :is(h1,.subtitle){overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -385,7 +385,7 @@
 }
 
 /* ── Signing in: the office's mark on the red bar, grown to its full width, and the form on the white beside it ── */
-.dk-auth.auth-page.auth-page{position:relative;display:block;min-height:100dvh;height:auto;padding:0;overflow:auto;background:var(--dk-page)}
+.dk-auth.auth-page.auth-page{position:relative;display:block;min-height:100dvh;height:auto;padding:0;overflow:auto;background:var(--dk-ground)}
 .dk-auth .auth-card.auth-card{box-sizing:border-box;width:auto;max-width:none;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;margin:0;padding:32px var(--pad);padding-inline-start:calc(38% + var(--pad));border:0;border-radius:0;background:none;box-shadow:none}
 .dk-auth .auth-card>*{width:100%;max-width:360px}
 .dk-auth .auth-brand.auth-brand{position:absolute;inset-block:0;inset-inline-start:0;box-sizing:border-box;width:38%;max-width:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;padding:40px var(--pad);background:var(--dk-bar);color:var(--dk-bar-ink)}
@@ -444,10 +444,7 @@
   & .icon-btn{min-width:40px;min-height:40px}
   & :is(input:not([type=checkbox],[type=radio]),select,textarea){font-size:16px}
   /* the numbers, a line for each group */
-  & .sum-boxes{flex-direction:column;align-items:stretch;gap:0}
-  & :is(.sum-group,.ledger-pulse){flex:none;width:100%;max-width:100%}
-  & .sum-group+.sum-group::before{display:none}
-  & .sum-group-items{flex:1 1 0;min-width:0}
+  & .ledger-pulse{flex:none;width:100%;max-width:100%}
   & :is(.form-grid,.att-settings .form-grid){grid-template-columns:repeat(2,minmax(0,1fr))}
   & :is(.info-grid,.settings-grid){grid-template-columns:minmax(0,1fr)}
   & .info-grid>.panel+.panel{border-inline:0;border-top:1px solid var(--dk-line)}
@@ -766,3 +763,38 @@
   & .one-facts>div{grid-template-columns:96px minmax(0,1fr)}
   & .one-foot{position:sticky;bottom:0;padding:10px 16px}& .one-going{order:-1;flex:1 1 100%}& .one-foot small{display:none}& .one-foot .btn{flex:1}
  }}
+
+/*
+ * What is read lies on the beige as a white card, its own fields beige again. On a page whose title is above the list the
+ * whole list is the card; where the title is inside it (staff, books, printing), the table or the form is.
+ */
+:is(.dk-work,#dk){
+ & :is(.work-desk-head~.work-desk-body,.list-desk-panel>:is(.table-wrap,.story-list),.list-desk>.desk-panel>.panel-body,.desk-scroll,.staff-list>.table-wrap,.staff-activity>.panel:not(.activity-tools),.ov-col,.att-section.books,.team-rows,.work-desk-body:first-child :is(.table-wrap,.story-list,.att-settings>form)){--dk-tint:var(--dk-tint0);--dk-fr:0 0 #0000;--dk-here:var(--dk-page);--top-room:var(--pad);width:auto;margin-inline:var(--pad)!important;border:0;border-radius:12px 12px 0 0;background:var(--dk-page);box-shadow:0 0 0 1px var(--dk-ring)}
+ & .books :is(.table-wrap,.story-list){margin-inline:0!important;border-radius:0;box-shadow:none}
+ & .staff-activity>.panel:not(.activity-tools){border-radius:12px;margin-bottom:12px}
+ & .work-desk-body:first-child .panel>:is(.table-wrap,.story-list){border-radius:12px}
+ & .att-section.books{padding-top:14px}
+}
+@media(max-width:900px){
+ :is(.dk-work,.dk-cases,#dk):is(.dk-work,.dk-cases,#dk){
+  /* the numbers in one row that slides sideways */
+  & :is(.sum-boxes:has(>.sum-group):not(:has(>.pulse-tile)),.dk-counts){flex-wrap:nowrap;overflow:auto hidden;scrollbar-width:none;padding-top:16px}
+  & .sum-boxes>.pulse-tile{flex:1 1 100%}
+  & :is(.sum-group,.dk-counts>span){flex:1 0 auto;min-width:122px}
+  & .sum-group-items{flex:1;flex-wrap:nowrap}
+  & :is(.sum-chip,.dk-counts button){min-width:58px;min-height:42px}
+ }
+ :is(.dk-work,#dk):is(.workspace,#dk) :is(.work-desk-head~.work-desk-body,.list-desk-panel>:is(.table-wrap,.story-list),.list-desk>.desk-panel>.panel-body,.desk-scroll,.staff-list>.table-wrap,.staff-activity>.panel:not(.activity-tools),.ov-col,.att-section.books,.team-rows,.work-desk-body:first-child :is(.table-wrap,.story-list,.att-settings>form)){width:calc(100% - 2*var(--pad));border-radius:12px;margin-bottom:12px}
+ :is(.dk-work,#dk):is(.workspace,#dk) .ov-col+.ov-col{border-top:0} :is(.dk-work,#dk):is(.workspace,#dk):is(.workspace,#dk){
+  /* only the title's own line leaves the bell its room; the buttons under it have the whole width */
+  & :is(.work-desk-head,.page-head,.day-desk>.page-head.day-head,.paper-page-head,.books-head-row,.panel-head:has(>:first-child .dk-wt),.panel-head:has(>.dk-wt),.department-toolbar:has(>h2)){padding-inline-end:var(--pad)}
+  & :is(.work-desk-head,.page-head,.day-desk>.page-head.day-head,.paper-page-head,.books-head-row,.panel-head:has(>:first-child .dk-wt),.panel-head:has(>.dk-wt),.department-toolbar:has(>h2))>:first-child{flex:1 1 100%;min-width:0;min-height:38px;padding-inline-end:calc(var(--top-w,0px) + 6px)}
+  & .att-settings>.subtitle,& .sec-agenda>:first-child{padding-inline-end:var(--top-room)}
+  & .work-desk-head>:is(.actions,.archive-scan){flex:1 1 100%;width:auto;margin-inline:0}
+  & .work-desk-body:has(>table){overflow:auto hidden}
+  & .staff-search.searchbox{width:calc(100% - 2*var(--pad));max-width:none;margin-inline:var(--pad)}
+  & .fin-share{display:block;flex:1 1 100%}& .fin-share .pulse-head{width:auto}
+ }
+}
+/* a narrow page: the title is read whole, and the buttons beside it take a second line */
+@media(min-width:901px){:is(.dk-work,#dk):is(.workspace,#dk){& .page-head>:first-child:not(.actions){flex:1 0 auto;width:min-content;min-width:fit-content;max-width:100%}& .page-head>:first-child>:is(h1,.eyebrow){white-space:nowrap}& .page-head>:first-child>.subtitle{width:0;min-width:100%}& .page-head>.actions{flex:0 1 auto;min-width:0;max-width:100%;flex-wrap:wrap}}}

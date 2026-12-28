@@ -5,7 +5,8 @@ import { Fingerprint, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import WorkspaceHub from '@/components/workspace-hub';
 import { AccountContext } from '@/components/account-menu';
-// The moving background and pointer effects load after the first screen; their stylesheet stays in its place.
+// The moving background and pointer effects belong to the look before (owner, 28 December 2026); they load after the
+// first screen, and their stylesheet stays in its place.
 import '@/components/motion.css';
 import { lazy, Suspense } from 'react';
 // Chat loads after sign-in, not with the login page.
@@ -20,12 +21,13 @@ import DeviceBanner from '@/components/device-banner';
 import AnnouncementStrip from '@/components/announcement-strip';
 import {workspaceStorageKey} from '@/lib/departments';
 import { signInWithPasskey, addPasskey, passkeyReady, passkeyUsedHere } from '@/lib/passkeys';
-import { restoreSession, signIn, signOut, changePassword, localRequest, dailyRequest, sessionEvent, isSwitchedSession, returnToOwner, type LocalUser } from '@/lib/local-auth';
+import { hasSession, restoreSession, signIn, signOut, changePassword, localRequest, dailyRequest, sessionEvent, isSwitchedSession, returnToOwner, type LocalUser } from '@/lib/local-auth';
 import type { Permissions } from '@/lib/permissions';
 import { cachedUser, cachedAccess, rememberUser, rememberAccess } from '@/lib/boot-cache';
 import { canSee, effectiveView, toolOff } from '@/lib/view-map';
 import BrandLogo from '@/components/brand-logo';
 import { DeskDress } from '@/components/desk/dress';
+import { DeskBoot } from '@/components/desk/waiting';
 import { useLook } from '@/lib/use-look';
 import { userIdle } from '@/lib/live';
 import { noteErrors } from '@/lib/tickets';
@@ -40,8 +42,9 @@ export default function SharedApp() {
   const look = useLook();
   const [user, setUser] = useState<LocalUser | null>(cachedUser);
   const [known, setKnown] = useState<{ id: string; access: Permissions } | null>(null);
-  // The rights as they arrive; the same as those kept from the last visit, nothing is drawn again.
-  const learn = useCallback((id: string, value: Permissions) => { const kept = JSON.stringify(cachedAccess()), now = JSON.stringify(value);
+  const drawn = useRef('null');
+  // The rights as they arrive; the same as those drawn from what was kept from the last visit, nothing is drawn again.
+  const learn = useCallback((id: string, value: Permissions) => { const kept = drawn.current, now = JSON.stringify(value);
     setKnown(old => (old?.id === id ? JSON.stringify(old.access) : kept) === now ? old : { id, access: value }); }, []);
   const [ready, setReady] = useState(() => !!user);
   const [username, setUsername] = useState('');
@@ -172,8 +175,9 @@ export default function SharedApp() {
   // The buttons at the foot of the bar follow the account's own rights: from its last visit at once, and on a first
   // sign-in only once they have come, so an account never sees for a moment what it may not open.
   const rights = user ? known?.id === user.id ? known.access : cachedAccess() : null, staff = !!rights && rights.accountKind !== 'client';
+  useEffect(() => { drawn.current = JSON.stringify(rights); });
   if (ready && user && !passwordForm) return <AccountContext.Provider value={{ username: user.username, busy, onChangePassword: () => { setChangingPassword(true); setMessage(''); setError(''); }, onLogout: () => void logout() }}>
-    <Suspense fallback={null}><MotionLayer /></Suspense>
+    {look==='classic'&&<Suspense fallback={null}><MotionLayer /></Suspense>}
     <DeskDress.Provider value={look==='desk'}><Suspense fallback={null}>{staff&&!toolOff(rights,'chat')&&<Chat userId={user.id} />}{rights&&canSee(effectiveView(rights),'page:paper')&&<PaperFiles userId={user.id} />}{staff&&<PapersInbox userId={user.id} />}<Tickets userId={user.id} />{staff&&<Assistant />}</Suspense></DeskDress.Provider>
     <ConnectionStatus />
     <DeviceBanner />
@@ -183,7 +187,9 @@ export default function SharedApp() {
     {error && <div className="auth-message error" role="alert">{error}</div>}
   </AccountContext.Provider>;
 
-  return <><Suspense fallback={null}><MotionLayer /></Suspense><ConnectionStatus /><main className={'auth-page'+(look==='desk'?' dk dk-auth':'')} dir={look==='desk'?'rtl':undefined}><section className="auth-card">
+  // Signed in, the session being confirmed: the app's own frame, not the sign-in page.
+  if (!ready && !error && look==='desk' && hasSession()) return <><ConnectionStatus /><DeskBoot label="جارٍ فتح مساحة العمل…"/></>;
+  return <>{look==='classic'&&<Suspense fallback={null}><MotionLayer /></Suspense>}<ConnectionStatus /><main className={'auth-page'+(look==='desk'?' dk dk-auth':'')} dir={look==='desk'?'rtl':undefined}><section className="auth-card">
     <div className="auth-brand"><BrandLogo full/><h1 className="sr-only">مواثيق</h1><p>مساحة المكتب المشتركة للأحكام والتنفيذ والمستندات.</p></div>
     {!ready ? <p role="status">جارٍ فتح مساحة العمل…</p> : passwordForm ? <>
       <h2>تغيير كلمة المرور</h2><p>{passwordRequired ? 'عيّن كلمة مرور خاصة بك لفتح مساحة المكتب.' : 'تُسجّل الجلسات الأخرى خروجها عند تغيير كلمة المرور.'}</p>
@@ -227,8 +233,9 @@ function offerPasskey() {
 }
 
 function AuthorizedWorkspace({id,owner,onAccess}:{id:string;owner:boolean;onAccess:(id:string,value:Permissions)=>void}) {
-  const [access,setAccess]=useState<Permissions|null>(cachedAccess),[error,setError]=useState('');
+  const [access,setAccess]=useState<Permissions|null>(cachedAccess),[error,setError]=useState(''),desk=useLook()==='desk';
   useEffect(()=>{let active=true;localRequest<Permissions>('access').then(value=>{if(active){onAccess(id,value);rememberAccess(value);setAccess(old=>old&&JSON.stringify(old)===JSON.stringify(value)?old:value)}}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[id,onAccess]);
-  if(!access)return <main className="auth-page"><section className="auth-card"><h1>مواثيق</h1>{error?<><p role="alert">{error}</p><button className="btn" onClick={()=>location.reload()}>إعادة المحاولة</button></>:<p role="status">جارٍ تحميل صلاحياتك…</p>}</section></main>;
+  if(!access&&desk&&!error)return <DeskBoot label="جارٍ تحميل صلاحياتك…"/>;
+  if(!access)return <main className={'auth-page'+(desk?' dk dk-auth':'')} dir={desk?'rtl':undefined}><section className="auth-card"><h1>مواثيق</h1>{error?<><p role="alert">{error}</p><button className="btn" onClick={()=>location.reload()}>إعادة المحاولة</button></>:<p role="status">جارٍ تحميل صلاحياتك…</p>}</section></main>;
   return <WorkspaceHub access={access} owner={owner}/>;
 }

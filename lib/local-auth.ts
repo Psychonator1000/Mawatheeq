@@ -11,6 +11,8 @@ const ownerPlaceKey = 'mawatheeq.owner-place.v1', workspaceKey = 'mawatheeq.work
 export const sessionEvent = 'mawatheeq-session-changed';
 let token = '';
 
+/** A session is kept on this browser (it may still have ended on the server). */
+export const hasSession = () => { try { return !!(token || localStorage.getItem(storageKey)); } catch { return !!token; } };
 function announce() { window.dispatchEvent(new Event(sessionEvent)); }
 function saveToken(value: string) {
   token = value;

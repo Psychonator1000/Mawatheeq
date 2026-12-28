@@ -43,7 +43,7 @@ const page=await context.newPage();await page.addInitScript(`(${makeRoots})()`);
 const shot=n=>page.screenshot({path:artifacts+'/'+n+'.png'}),pane=page.locator('.dk-pane'),row=n=>page.getByRole('button',{name:'فتح القضية D-'+n,exact:true}),box=async l=>{const b=await l.boundingBox();return b&&[b.x,b.y,b.width].map(Math.round)};
 const heading=async(name,scope=page)=>scope.getByRole('heading',{level:1,name,exact:true}).waitFor();
 const fits=async what=>assert.deepEqual(await page.evaluate(()=>[document.documentElement.scrollWidth>innerWidth,document.documentElement.scrollHeight>innerHeight+1]),[false,false],what+' fits the window');
-const bar=page.locator('.dk-bar'),section=name=>bar.locator('.dk-secs .dk-go',{hasText:name}),away=()=>page.mouse.move(420,880);
+const bar=page.locator('.dk-bar'),quiet=page.locator('.dk-top'),section=name=>bar.locator('.dk-secs .dk-go',{hasText:name}),away=()=>page.mouse.move(420,880);
 try{
  await page.goto('http://127.0.0.1:4175/Mawatheeq/');await page.getByLabel('اسم المستخدم',{exact:true}).fill('ui_owner');await page.getByLabel('كلمة المرور',{exact:true}).fill('Synthetic-password-123');await page.getByRole('button',{name:'فتح مساحة العمل',exact:true}).click();
  await page.getByRole('button',{name:'فتح القضايا',exact:true}).click();await section('القضايا').click();await away();await heading('القضايا');await page.locator('.dk-table tbody tr').first().waitFor();
@@ -71,7 +71,7 @@ try{
 
  // ── What these pages open over themselves wears the same dress, and the shade behind it (owner, 26 December 2026: «make sure to redesign all these to follow our new design») ──
  const over=page.locator('[data-slot=dialog-content],[data-slot=sheet-content],[data-slot=alert-dialog-content],[data-slot=popover-content]').last(),shut=async()=>{await page.keyboard.press('Escape');await over.waitFor({state:'detached'});await away()};
- const windows=[['rolls',()=>page.getByRole('button',{name:'رول الأحكام',exact:true}).click()],['statements',()=>page.getByRole('button',{name:'كشوف القضايا',exact:true}).click()],['handover',()=>bar.locator('button[title*="تسليم العمل"],button[aria-label*="تسليم العمل"]').first().click()],['requests',()=>bar.locator('button[title*="الطلبات"],button[aria-label*="الطلبات"]').first().click()]];
+ const windows=[['rolls',()=>page.getByRole('button',{name:'رول الأحكام',exact:true}).click()],['statements',()=>page.getByRole('button',{name:'كشوف القضايا',exact:true}).click()],['handover',()=>quiet.locator('button[title*="تسليم العمل"],button[aria-label*="تسليم العمل"]').first().click()],['requests',()=>quiet.locator('button[title*="الطلبات"],button[aria-label*="الطلبات"]').first().click()]];
  for(const [name,open] of windows){await open();await over.waitFor();assert.equal(await over.evaluate(e=>e.classList.contains('dk-win')),true,'«'+name+'» opens in the dress of the page');await page.waitForTimeout(250);const b=await over.boundingBox();assert.ok(b.x>=0&&b.y>=0&&b.x+b.width<=1440&&b.y+b.height<=900,name+' lies within the screen '+JSON.stringify(b));await shot('window-'+name);await shut()}
 
  // ── A case beside the list: the head of the page and of the case stay put whatever tab is shown ──
@@ -105,8 +105,14 @@ try{
 
  // The mail is a page of its own over the whole window, the bar included.
  await section('البريد').click();const mail=page.getByRole('region',{name:'صفحة البريد'});await mail.waitFor();await page.waitForTimeout(450);assert.equal(await page.evaluate(()=>!!document.elementFromPoint(innerWidth-20,300)?.closest('.mailroom')),true,'The bar does not lie over the mail');await shot('mail');await mail.getByRole('button',{name:'إغلاق البريد',exact:true}).click();await mail.waitFor({state:'detached'});
+ // ── No theme animations here, neither shown nor offered (owner, 28 December 2026: «since the new design doesn't benifit from theme animations, remove them from the options and rendering») ──
+ {const seen=()=>page.evaluate(()=>{const d=document.documentElement.dataset;return [d.backdrop,d.pattern,d.follower,d.cursor,d.motion==='full',document.querySelectorAll('.motion-layer,canvas').length]});assert.deepEqual(await seen(),['none','none','off','system',false,0]);
+  await page.getByRole('button',{name:/^حساب /}).click();await page.getByRole('button',{name:'المظهر',exact:true}).click();await over.waitFor();assert.deepEqual(await over.locator('legend').allInnerTexts(),['شكل البرنامج','لون الواجهة','فاتح أو داكن','نوع الخط','حجم الخط','كثافة العرض']);await shot('look-options');await shut();
+  // With the largest text a menu still opens at its button, inside the screen.
+  await page.evaluate(()=>{document.documentElement.dataset.text='xlarge'});await page.getByRole('button',{name:/^حساب /}).click();await over.waitFor();await page.waitForTimeout(300);const b=await over.boundingBox();assert.ok(b.x>=0&&b.y>=0&&b.x+b.width<=1440&&b.y+b.height<=900,'The account menu in the largest text '+JSON.stringify(b));await shot('menu-largest-text');await shut();await page.evaluate(()=>{delete document.documentElement.dataset.text});}
+
  // ── The look before it is whole, one choice away ──
- const look=async name=>{await page.getByRole('button',{name:/^حساب /}).click();await page.getByRole('button',{name:'المظهر والحركة',exact:true}).click();await page.getByRole('radio',{name:new RegExp('^'+name)}).first().click({force:true});await page.getByRole('radio',{name:new RegExp('^'+name),checked:true}).first().waitFor();await shot('look-choice');await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'detached'})};
+ const look=async name=>{await page.getByRole('button',{name:/^حساب /}).click();await page.getByRole('button',{name:/^المظهر/}).click();await page.getByRole('radio',{name:new RegExp('^'+name)}).first().click({force:true});await page.getByRole('radio',{name:new RegExp('^'+name),checked:true}).first().waitFor();await shot('look-choice');await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'detached'})};
  await page.evaluate(()=>{location.hash='cases'});await heading('القضايا');await look('السابق');await page.locator('[data-sidebar=sidebar] .nav-button').first().waitFor();assert.equal(await page.locator('.dk').count(),0);await shot('look-before');
  await page.locator('button[title*="تسليم العمل"]:visible,button[aria-label*="تسليم العمل"]:visible').first().click();await over.waitFor();await page.waitForTimeout(250);assert.equal(await page.locator('.dk-win,.dk-shade,.dk-body').count(),0,'The look before keeps its own windows');await shot('look-before-window');await shut();
  // The largest text on an ordinary screen: the case's sections in one row over their page, nothing off the edge.
@@ -177,13 +183,23 @@ try{
   await page.setViewportSize({width:390,height:844});await pane.getByRole('tab',{name:/^المستندات/}).click();await float(A).click();await a.waitFor();await page.waitForTimeout(200);const small=await at(a),strip=await at(page.locator('.dk-strip'));assert.ok(small.x>=0&&small.x+small.width<=390&&small.y+small.height<=strip.y+1,'Within a phone, above its bar '+JSON.stringify([small,strip]));await shot('phone-paper');
   await page.setViewportSize({width:1440,height:900});await pane.getByRole('button',{name:'رجوع',exact:true}).click();await pane.waitFor({state:'detached'});assert.equal(await floats.count(),0,'They go with the case');}
  // ── Every other workspace in the same shape (owner, 26 December 2026: «continue the overhaul throughout the entire app») ──
- {const chooser=async()=>{await page.getByRole('button',{name:/^حساب /}).click();await page.getByRole('button',{name:'تغيير مساحة العمل',exact:true}).click();await page.getByRole('heading',{name:'اختر مساحة عملك'}).waitFor()};
+ // The logo at the top of the bar goes back to choosing a workspace (owner, 28 December 2026: «this should take me back to choosing workspace»).
+ {const chooser=async()=>{await bar.getByRole('button',{name:'اختيار مساحة العمل',exact:true}).click();await page.getByRole('heading',{name:'اختر مساحة عملك'}).waitFor()};
   await chooser();const names=(await page.locator('.workspace-option h2').allInnerTexts()).map(x=>x.trim()).filter(x=>!['القضايا','الملفات'].includes(x));assert.ok(names.length>=7,'Every workspace is offered: '+names.join('، '));
   const title=page.locator('.dk-work :is(h1,h2)').filter({visible:true}).first();
-  for(const ws of names){await page.getByRole('button',{name:'فتح '+ws,exact:true}).click();await bar.waitFor();await away();
+  // The icons stand in the same place, in the same order, in every workspace, and nothing of the page lies under them
+  // (owner, 28 December 2026: «make sure all workspaces have the same icon placements we just adjusted»).
+  const five=['المساعد','تحضير الملفات','تسليم العمل','الطلبات','المحادثات'];let spots='';
+  const placed=async name=>{const r=await quiet.evaluate(t=>{const a=t.getBoundingClientRect(),shown=[...t.querySelectorAll('button')].filter(b=>b.checkVisibility()),hit=[];
+    for(const e of document.querySelectorAll('.dk-page *')){if(!e.checkVisibility()||!e.matches('button,input,select,h1,h2,p,.field'))continue;const g=document.createRange();g.selectNodeContents(e);const b=(e.matches('h1,h2,p')?g:e).getBoundingClientRect();if(b.width&&b.right>a.left&&b.left<a.right&&b.bottom>a.top&&b.top<a.bottom)hit.push(e.tagName+' '+(e.textContent||'').trim().slice(0,30))}
+    return {top:Math.round(a.top),left:Math.round(a.left),names:shown.slice(-5).map(b=>b.getAttribute('aria-label')||b.title||''),x:shown.slice(-5).map(b=>Math.round(b.getBoundingClientRect().x)),hit}});
+   assert.deepEqual(r.hit,[],name+': nothing lies under the icons');assert.equal(r.names.length,5);r.names.forEach((n,i)=>assert.ok(n.includes(five[i]),name+': «'+five[i]+'» in its place, not «'+n+'»'));
+   const now=JSON.stringify([r.top,r.left,r.x]);spots||=now;assert.equal(now,spots,name+' has the icons where the others have them')};
+  await placed('اختيار مساحة العمل');await shot('chooser');for(const ws of ['القضايا','الملفات']){await page.getByRole('button',{name:'فتح '+ws,exact:true}).click();await bar.locator('.dk-secs .dk-go').first().waitFor();await away();await page.waitForTimeout(500);await placed(ws);await chooser()}
+  for(const ws of names){await page.getByRole('button',{name:'فتح '+ws,exact:true}).click();await bar.locator('.dk-secs .dk-go').first().waitFor();await away();
    const edge=await box(bar),n=await page.locator('.dk-secs .dk-sec').count();assert.ok(n>=2,ws+' has its pages in the bar');
    for(let i=0;i<n;i++){const go=page.locator('.dk-secs .dk-sec').nth(i).locator('.dk-main .dk-go'),name=ws+' › '+(await go.innerText()).trim();await go.click();await away();await title.waitFor();
-    assert.equal(await go.getAttribute('aria-current'),'page',name+' is marked in the bar');assert.deepEqual(await box(bar),edge,name+' leaves the bar where it was');await fits(name)}
+    assert.equal(await go.getAttribute('aria-current'),'page',name+' is marked in the bar');assert.deepEqual(await box(bar),edge,name+' leaves the bar where it was');await fits(name);await placed(name)}
    await shot('work-'+names.indexOf(ws));
    await page.setViewportSize({width:390,height:844});await page.locator('.dk-strip').waitFor();await page.waitForTimeout(250);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,ws+' fits a phone');
    assert.equal(await page.locator('.dk-strip .on').count(),1,ws+': one button is lit at the foot of a phone');await page.setViewportSize({width:1440,height:900});await bar.waitFor();await chooser()}
@@ -245,7 +261,7 @@ try{
  // ── A judgment that stands only in the log: its deadline is counted and said, and one press enters it (owner, 27 December 2026: «make sure the app never make the same mistake again») ──
  {const J=(id,at,text)=>({id,kind:'حكم / إجراء',date:day(at),text,source:'رول الأحكام'}),note=pane.locator('.logged-judgment'),find=async n=>{await page.getByLabel('بحث في الأحكام').fill('D-'+n);await row(n).waitFor()},picker=name=>pane.locator('label.field').filter({hasText:new RegExp('^'+name)}).getByRole('combobox');
   await save({...await caseOf('d-5'),date:'',procedures:[J('j-5',-27,'حكم ابتدائي: رفض الدعوى')]});await save({...await caseOf('d-7'),date:day(-200),appealRecorded:'تم الاستئناف',procedures:[J('j-7',-40,'حكم استئناف: رفض وتأييد')]});await save({...await caseOf('d-9'),appealRecorded:'تم الطعن'});
-  await page.reload();const only=page.locator('.dk-counts').getByRole('button',{name:/حكم لم يُثبت/});await only.click();await page.locator('.dk-lh header b',{hasText:/^2$/}).waitFor();
+  await page.reload();const only=page.locator('.dk-counts').getByRole('button',{name:/لم يُثبت/});await only.click();await page.locator('.dk-lh header b',{hasText:/^2$/}).waitFor();
   const line=page.locator('.dk-table tbody tr',{has:row(5)});await line.getByText('باقي 3 أيام').waitFor();await line.getByText(/لم يُثبت في القضية/).waitFor();await page.locator('.dk-table tbody tr',{has:row(7)}).getByText('باقي 20 يوماً').waitFor();await shot('logged-list');
   await row(5).click();await pane.waitFor();await note.getByText('باقي 3 أيام',{exact:false}).waitFor();await shot('logged-case');await note.getByRole('button',{name:'إثبات الحكم'}).click();await note.waitFor({state:'detached'});
   assert.equal(await pane.getByLabel('منطوق الحكم').inputValue(),'رفض الدعوى');await picker('نتيجة الحكم').selectOption('غير صالحنا');await shot('logged-entered');await pane.getByRole('button',{name:'حفظ التغييرات'}).click();await page.getByText('تم حفظ السجل').waitFor();
@@ -268,7 +284,7 @@ try{
   // A window grows as it opens: its small buttons are measured once it has settled, and must be there within two seconds.
   const unseen=()=>over.evaluate(w=>[...w.querySelectorAll('button,a[href],input:not([type=hidden],[type=file]),select,textarea')].filter(e=>!e.closest('[hidden],[role=tabpanel][data-state=inactive],details:not([open])')&&!(e.checkVisibility()&&e.getBoundingClientRect().width>8)).map(e=>e.getAttribute('aria-label')||e.placeholder||e.textContent.trim()));
   const seen=async what=>{let left=await unseen();for(let i=0;i<20&&left.length;i++){await page.waitForTimeout(100);left=await unseen()}assert.deepEqual(left,[],what+': nothing out of sight')};
-  const into=async ws=>{await page.getByRole('button',{name:/^حساب /}).click();await page.getByRole('button',{name:'تغيير مساحة العمل',exact:true}).click();await page.getByRole('button',{name:'فتح '+ws,exact:true}).click();await bar.waitFor();await away()};
+  const into=async ws=>{await page.getByRole('button',{name:/^حساب /}).click();await page.getByRole('button',{name:'تغيير مساحة العمل',exact:true}).click();await page.getByRole('button',{name:'فتح '+ws,exact:true}).click();await bar.locator('.dk-secs .dk-go').first().waitFor();await away()};
   await into('التحصيل');await section('الملفات').click();await away();await page.locator('.row-open').filter({visible:true}).first().click();await over.waitFor();
   const tabs=over.getByRole('tab');for(let i=0;i<await tabs.count();i++){await tabs.nth(i).click();await page.waitForTimeout(250);await seen('A collection file, tab '+(i+1));if(await over.locator('.phone-row').count()){const w=(await over.locator('.phone-row input').last().boundingBox()).width;assert.ok(w>=80,'The number called can be read, '+w);await shot('work-statements')}}
   await shut();await over.waitFor({state:'detached'});

@@ -14,6 +14,7 @@ import {requestOpen} from '@/lib/open-record';
 import {connectionRequest} from '@/lib/local-auth';
 import {useKeptState} from '@/lib/kept-state';
 import {useLook} from '@/lib/use-look';
+import {DeskWaiting} from './desk/waiting';
 import DeskBar,{type BarSection} from './desk/bar';
 import {DeskDress} from './desk/dress';
 import {openRow} from './desk/frame';
@@ -53,11 +54,11 @@ export default function TeamWorkspace({access,owner}:{access:Permissions;owner:b
  // The tasks, for the team's performance, once the activity tab is first opened.
  const activity=desk?page==='team':tab==='activity';
  useEffect(()=>{if(activity&&!work)officePages<WorkItem>('work_page').then(setWork,()=>setWork([]))},[activity,work]);
- const notes=<>{loading&&<p role="status">جارٍ تحميل فريق المكتب…</p>}{error&&<p className="notice" role="alert">{error}</p>}
+ const notes=<>{loading&&(desk?<DeskWaiting label="جارٍ تحميل فريق المكتب…"/>:<p role="status">جارٍ تحميل فريق المكتب…</p>)}{error&&<p className="notice" role="alert">{error}</p>}
    {context&&!context.canManage&&<p className="notice" role="status">{context.switchedBy?'أنت داخل هذا الحساب بالتبديل، وصلاحيات الإدارة لا تعمل في جلسات التبديل حمايةً للحسابات. لإدارة الفريق بصلاحيات هذا الحساب، عد إلى حسابك ثم سجّل الدخول باسم هذا الحساب وكلمة مروره.':'لا يملك هذا الحساب صلاحية إدارة الفريق. يمنحها مسؤول المكتب من «فريق المكتب».'}</p>}</>;
  if(desk){const here:Page=(page==='keys'&&!keysOk)||(page==='log'&&!owner)?'tree':page;
   return <DeskDress.Provider value><div className="dk" dir="rtl">
-   <DeskBar label="أقسام فريق المكتب" here={here} go={id=>setPage(id as Page)} sections={PAGES.filter(s=>(s.key!=='keys'||keysOk)&&(s.key!=='log'||owner))} account={<><AccountMenu/><TopbarClock short/></>} tools={<><MailBell/><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/></>}/>
+   <DeskBar label="أقسام فريق المكتب" here={here} go={id=>setPage(id as Page)} sections={PAGES.filter(s=>(s.key!=='keys'||keysOk)&&(s.key!=='log'||owner))} account={<><AccountMenu/><TopbarClock short/></>} bell={<MailBell/>} tools={<><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/></>}/>
    <main className="main dk-page on-desk full"><div className="workspace dk-work dk-body w-team" onClick={openRow}><div className="fade-in">{notes}
     {context&&(here==='tree'||here==='list')&&<OfficeStaff context={context} records={records} powers={owner?ALL_POWERS:powersOf(access)} onChanged={refresh} page={here}/>}
     {here==='keys'&&<Suspense fallback={<p role="status">جارٍ التحميل…</p>}><ConnectionKeys/></Suspense>}

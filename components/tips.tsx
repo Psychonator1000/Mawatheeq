@@ -1,4 +1,5 @@
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from './ui/dialog';
+import {useLook} from '@/lib/use-look';
 
 export {TIPS_VERSION,tipsUnseen,markTipsSeen} from '@/lib/tips-seen';
 
@@ -34,11 +35,17 @@ const TIPS:[string,string,string][]=[
  ['🎨','سمات مخفية','بعض السمات لا تظهر في القائمة. اكتب كلمتها السرية في أي مكان خارج خانات الكتابة، واكتبها مرة أخرى للعودة.'],
  ['🌸','ساكورا','سمة أزهار الكرز: بتلات تتساقط مع الريح وتتطاير عند الضغط. جرّب كتابة «sakura».'],
 ];
+// What only the look before has: its side menu, moving background and pointer (the new one is still: owner, 28 December 2026).
+const BEFORE=new Set(['Ctrl + B','Shift + T','شريط الأقسام الجانبي','جهاز بطيء؟','سمات مخفية','ساكورا']);
+const PLAIN:Record<string,string>={'فاتح أو داكن':'بدّل بين الوضع الفاتح والداكن لأي سمة من قائمة حسابك بنقرة واحدة، ومن «المظهر» اختر لون الواجهة.','حجم الخط والكثافة':'من «المظهر»: كبّر الخط أو اعرض صفوفاً أكثر.'};
+/** The shortcuts that work in the look in use. */
+export const useShortcuts=()=>{const classic=useLook()==='classic';return classic?SHORTCUTS:SHORTCUTS.filter(([keys])=>!BEFORE.has(keys))};
 export default function TipsDialog({onClose}:{onClose:()=>void}){
+ const classic=useLook()==='classic',shortcuts=useShortcuts(),tips=classic?TIPS:TIPS.filter(([,title])=>!BEFORE.has(title)).map(([icon,title,text])=>[icon,title,PLAIN[title]||text] as const);
  return <Dialog open onOpenChange={open=>!open&&onClose()}><DialogContent dir="rtl" className="office-dialog tips-dialog"><DialogHeader><DialogTitle>نصائح مواثيق</DialogTitle><DialogDescription>كل اختصارات لوحة المفاتيح، وطرق أسرع لإنجاز العمل.</DialogDescription></DialogHeader>
   <h3 className="tips-heading">اختصارات لوحة المفاتيح</h3>
-  <table className="office-table shortcuts-table"><tbody>{SHORTCUTS.map(([keys,label])=><tr key={keys}><td><kbd dir="ltr">{keys}</kbd></td><td>{label}</td></tr>)}</tbody></table>
+  <table className="office-table shortcuts-table"><tbody>{shortcuts.map(([keys,label])=><tr key={keys}><td><kbd dir="ltr">{keys}</kbd></td><td>{label}</td></tr>)}</tbody></table>
   <h3 className="tips-heading">نصائح</h3>
-  <ul className="tips-list">{TIPS.map(([icon,title,text])=><li key={title}><span aria-hidden>{icon}</span><div><b>{title}</b>{text}</div></li>)}</ul>
+  <ul className="tips-list">{tips.map(([icon,title,text])=><li key={title}><span aria-hidden>{icon}</span><div><b>{title}</b>{text}</div></li>)}</ul>
   <button className="btn primary" onClick={onClose}>فهمت</button></DialogContent></Dialog>;
 }

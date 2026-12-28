@@ -11,8 +11,9 @@ export default function FloatingFiles({caseId,desk=false}:{caseId:string;/** In 
  const files=useFloating().filter(f=>f.caseId===caseId),[moving,setMoving]=useState(false),any=files.length>0;
  useEffect(()=>()=>floating.leave(caseId),[caseId]);
  useEffect(()=>{if(!any)return;
-  // A click inside a PDF goes to the browser's own viewer: the page only learns of it by losing the focus to it.
-  const blur=()=>setTimeout(()=>{const id=document.activeElement?.closest<HTMLElement>('.float-file')?.dataset.file;if(id)floating.raise(id)});
+  // A click inside a PDF goes to the browser's own viewer: the page only learns of it by losing the focus to it. A viewer also takes the
+  // focus by itself when its file finishes loading, so only the window under the pointer comes forward.
+  const blur=()=>setTimeout(()=>{const w=document.activeElement?.closest<HTMLElement>('.float-file');if(w?.dataset.file&&(w.matches(':hover')||matchMedia('(hover:none)').matches))floating.raise(w.dataset.file)});
   const fit=()=>{const {z,vw,vh}=screenInPage();document.querySelectorAll<HTMLElement>('.float-file').forEach(el=>{const r=el.getBoundingClientRect(),p=placed({x:r.left/z,y:r.top/z,w:r.width/z,h:Number(el.dataset.h)},vw,vh);floating.change(el.dataset.file!,p)})};
   addEventListener('blur',blur);addEventListener('resize',fit);return()=>{removeEventListener('blur',blur);removeEventListener('resize',fit)}},[any]);
  if(!any)return null;

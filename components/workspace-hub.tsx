@@ -8,6 +8,9 @@ import {AssistantSlot,ChatSlot,PaperSlot,PrepSlot,TicketSlot} from './chat-slot'
 import {withViewTransition} from '@/lib/appearance';
 import {type Permissions} from '@/lib/permissions';
 import {workspaceStorageKey} from '@/lib/departments';
+import {useLook} from '@/lib/use-look';
+import {DeskDress} from './desk/dress';
+import {DeskBoot} from './desk/waiting';
 // Each workspace is downloaded when it is opened, so a person only loads the parts they use.
 const Workspace=lazy(()=>import('./workspace'));
 const DepartmentWorkspace=lazy(()=>import('./departments/department-shell'));
@@ -36,10 +39,10 @@ export default function WorkspaceHub({access,owner}:{access:Permissions;owner:bo
  useEffect(()=>{const on=(e:Event)=>{const w=(e as CustomEvent<{workspace:HubId}>).detail?.workspace;if(!w||empty.includes(w))return;
   const rest=allowed.filter(x=>x!==w);setEmpty(x=>[...x,w]);if(selected===w||!selected)choose(rest[0]||null)};
   addEventListener(EMPTY_WORKSPACE_EVENT,on);return()=>removeEventListener(EMPTY_WORKSPACE_EVENT,on)});
- const account=useContext(AccountContext);
+ const account=useContext(AccountContext),desk=useLook()==='desk';
  const current=selected&&allowed.includes(selected)?selected:only;
- if(current)return <AccountContext.Provider value={account&&{...account,onSwitchWorkspace:only?undefined:()=>choose(null)}}><Suspense fallback={<p className="page-loading" role="status">جارٍ تحميل مساحة العمل…</p>}>{current==='legal'?<Workspace access={access} owner={owner}/>:current==='team'?<TeamWorkspace access={access} owner={owner}/>:<DepartmentWorkspace key={current} workspace={current} access={access}/>}</Suspense></AccountContext.Provider>;
- return <main className="workspace-chooser" dir="rtl"><header className="chooser-bar"><BrandLogo/><div><h1>اختر مساحة عملك</h1><p>كل فريق يعمل بأدواته، وجميع السجلات مترابطة.</p></div><div className="chooser-account"><MailBell/><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/><AccountMenu/></div></header>
+ if(current)return <AccountContext.Provider value={account&&{...account,onSwitchWorkspace:only?undefined:()=>choose(null)}}><Suspense fallback={desk?<DeskBoot label="جارٍ تحميل مساحة العمل…"/>:<p className="page-loading" role="status">جارٍ تحميل مساحة العمل…</p>}>{current==='legal'?<Workspace access={access} owner={owner}/>:current==='team'?<TeamWorkspace access={access} owner={owner}/>:<DepartmentWorkspace key={current} workspace={current} access={access}/>}</Suspense></AccountContext.Provider>;
+ return <DeskDress.Provider value={desk}><main className={'workspace-chooser'+(desk?' dk-choose':'')} dir="rtl"><header className="chooser-bar"><BrandLogo/><div><h1>اختر مساحة عملك</h1><p>كل فريق يعمل بأدواته، وجميع السجلات مترابطة.</p></div><div className="chooser-account">{desk?<><AccountMenu/><div className="dk-top dk-quiet"><MailBell/><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/></div></>:<><MailBell/><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/><AccountMenu/></>}</div></header>
  {allowed.length?<WorkspacePillars ids={allowed} last={last} onChoose={choose}/>:<section className="panel"><h2>لم تُحدد مساحة عمل لحسابك بعد</h2><p>اطلب من مسؤول المكتب تحديد المساحات والقضايا المسموحة لك.</p></section>}
- <p className="workspace-footnote">تظهر المساحات التي أتاحها مسؤول المكتب لحسابك. صلاحيات القضايا والتعديل والتصدير محفوظة في كل مساحة.</p><Toaster position="bottom-left" dir="rtl" theme="light"/></main>;
+ <p className="workspace-footnote">تظهر المساحات التي أتاحها مسؤول المكتب لحسابك. صلاحيات القضايا والتعديل والتصدير محفوظة في كل مساحة.</p><Toaster position="bottom-left" dir="rtl" theme="light"/></main></DeskDress.Provider>;
 }

@@ -27,6 +27,7 @@ import DeskBar from '../desk/bar';
 import {barOf,DeskFrame,openRow,type DeskPages} from '../desk/frame';
 import TopbarClock from '../topbar-clock';
 import {useLook} from '@/lib/use-look';
+import {DeskWaiting} from '../desk/waiting';
 import {DeskDress} from '../desk/dress';
 import {useKeptState} from '@/lib/kept-state';
 import type {Tab as FilesTab} from './file-room';
@@ -74,9 +75,9 @@ export default function DepartmentWorkspace({workspace,access}:{workspace:Depart
  // The look of the cases page: the workspace's pages on the red bar, the page itself white and as wide as the screen.
  const own:DeskPages|null=workspace==='files'?{here:filesTab,go:id=>setFilesTab(id as FilesTab),hide:remoteFiles?['setup']:[]}
   :workspace==='secretary'?{here:print?'print':'desk',go:id=>setPrint(id==='print'),counts:{print:{n:waiting,alert:true}}}:pages;
- if(desk){const files=workspace==='files',state=(l:boolean,e:string)=>files?<section className="dk-cases dk-plain"><div className="dk-body case-window"><StatusMessage loading={l} error={e}/></div></section>:<div className="dk-wait"><StatusMessage loading={l} error={e}/></div>;
+ if(desk){const files=workspace==='files',state=(l:boolean,e:string)=>l&&!e?<DeskWaiting label="جارٍ تحميل السجلات…"/>:files?<section className="dk-cases dk-plain"><div className="dk-body case-window"><StatusMessage loading={l} error={e}/></div></section>:<div className="dk-wait"><StatusMessage loading={l} error={e}/></div>;
   return <DeskDress.Provider value><DeskFrame.Provider value={setPages}><div className="dk" dir="rtl">
-   <DeskBar label={'أقسام '+meta.name} here={own?.here||''} go={id=>own?.go(id)} sections={barOf(workspace,own)} account={<><AccountMenu/><TopbarClock short/></>} tools={<><MailBell/><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/></>}/>
+   <DeskBar label={'أقسام '+meta.name} here={own?.here||''} go={id=>own?.go(id)} sections={barOf(workspace,own)} account={<><AccountMenu/><TopbarClock short/></>} bell={<MailBell/>} tools={<><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/></>}/>
    <main className="main dk-page on-desk full"><div className={'workspace'+(files?'':' dk-work dk-body w-'+workspace)} onClick={files?undefined:openRow}><div className="fade-in">
     {!files&&!access.canEdit&&!loading&&!error&&<p className="notice dk-only">حسابك للقراءة فقط في هذه المساحة.</p>}
     {!files&&!loading&&!error&&workspace!=='hr'&&workspace!=='reception'&&access.caseScope!=='all'&&<p className="notice dk-only">تظهر هنا القضايا المحددة لحسابك فقط.</p>}

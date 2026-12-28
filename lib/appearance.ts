@@ -132,14 +132,17 @@ export function onThemeChange(hook: () => void) { themeStylesHook = hook; }
 export function applyAppearance(a: Appearance) {
   const root = document.documentElement;
   const view = resolveTheme(a);
-  root.dataset.theme = view.theme; root.dataset.backdrop = a.backdrop; root.dataset.motion = a.motion; root.dataset.text = a.text; root.dataset.font = a.font; root.dataset.density = a.density;
-  root.dataset.follower = a.follower; root.dataset.cursor = a.cursor; root.dataset.pattern = a.pattern;
+  // The new look has no moving background, patterns, pointer effects or drawn pointer; what was chosen for the look before
+  // is kept, and comes back with it (owner, 28 December 2026). The browser checks of the look before give theirs.
+  const plain = ((window as unknown as { __mawatheeqLook?: string }).__mawatheeqLook || a.look) === 'desk', cursor = plain ? 'system' : a.cursor;
+  root.dataset.theme = view.theme; root.dataset.backdrop = plain ? 'none' : a.backdrop; root.dataset.motion = plain && a.motion === 'full' ? 'calm' : a.motion; root.dataset.text = a.text; root.dataset.font = a.font; root.dataset.density = a.density;
+  root.dataset.follower = plain ? 'off' : a.follower; root.dataset.cursor = cursor; root.dataset.pattern = plain ? 'none' : a.pattern;
   if (liteMode(a)) root.dataset.perf = 'lite'; else delete root.dataset.perf;
   if (view.mode) root.dataset.mode = view.mode; else delete root.dataset.mode;
   themeStylesHook?.();
   // The themed pointer reads the theme's colours from the page, which makes the browser work out every style: done
   // once the page is idle, so it never holds up the first screen.
-  if (a.cursor === 'themed') { const draw = () => applyThemedCursor(view.theme, view.dark); if (typeof requestIdleCallback === 'function') requestIdleCallback(draw, { timeout: 1500 }); else setTimeout(draw, 300); }
+  if (cursor === 'themed') { const draw = () => applyThemedCursor(view.theme, view.dark); if (typeof requestIdleCallback === 'function') requestIdleCallback(draw, { timeout: 1500 }); else setTimeout(draw, 300); }
   else { root.style.removeProperty('--cursor-arrow'); root.style.removeProperty('--cursor-hand'); }
 }
 const svgUrl = (svg: string, x: number, y: number, fallback: string) => `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${x} ${y}, ${fallback}`;

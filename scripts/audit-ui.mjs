@@ -59,10 +59,12 @@ async function audit(name){
    // decorative layer kept off to the side (the primary buttons' shine, waiting for the pointer) does not count.
    const contentWidth=e=>{const r=document.createRange();r.selectNodeContents(e);return r.getBoundingClientRect().width};
    const cut=all.filter(e=>e.matches('button,.btn,.tag,th')&&e.scrollWidth>e.clientWidth+2&&getComputedStyle(e).overflow!=='visible'&&contentWidth(e)>e.clientWidth+2).slice(0,6).map(e=>path(e)+' «'+e.innerText.slice(0,30)+'»');
+   // What lies under the box of icons at the top (the new look).
+   const box=document.querySelector('.dk-top')?.getBoundingClientRect(),under=!box||document.querySelector('[role=dialog]')?[]:all.filter(e=>e.closest('.dk-page')&&e.matches('button,input,select,h1,h2,p,.field')).filter(e=>{const g=document.createRange();g.selectNodeContents(e);const b=(e.matches('h1,h2,p')?g:e).getBoundingClientRect();return b.width&&b.right>box.left&&b.left<box.right&&b.bottom>box.top&&b.top<box.bottom}).slice(0,4).map(path);
    const ids={};for(const e of document.querySelectorAll('[id]'))ids[e.id]=(ids[e.id]||0)+1;
    const dup=Object.entries(ids).filter(([,n])=>n>1).map(([k])=>k).slice(0,5);
    const imgs=[...document.querySelectorAll('img')].filter(i=>vis(i)&&!i.hasAttribute('alt')).length;
-   return {overflowX:document.documentElement.scrollWidth-innerWidth,sticking,unnamed,unlabeled,cut,dup,imgs,height:document.documentElement.scrollHeight,inner:[...document.querySelectorAll('.workspace,.department-content')].reduce((n,e)=>Math.max(n,e.scrollHeight-e.clientHeight),0),
+   return {overflowX:document.documentElement.scrollWidth-innerWidth,sticking,unnamed,unlabeled,cut,under,dup,imgs,height:document.documentElement.scrollHeight,inner:[...document.querySelectorAll('.workspace,.department-content')].reduce((n,e)=>Math.max(n,e.scrollHeight-e.clientHeight),0),
     // A desk page must still fit when a notice appears above its list (a scope note, a read-only notice).
     pushed:(()=>{const host=document.querySelector('.desk-page')||(document.querySelector('.workspace .list-desk,.workspace .overview-desk,.workspace .work-desk-grid')&&document.querySelector('.workspace>.fade-in'));
      if(!host||innerWidth<1001)return 0;const n=document.createElement('p');n.className='notice';n.style.cssText='height:60px;margin:0';host.prepend(n);
