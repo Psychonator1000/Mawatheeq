@@ -12,6 +12,8 @@ import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { createFilesServer, CHUNK, VERSION } from '../public/helper/mawatheeq-files.mjs';
 import { WAFI_DIR, remoteStore, filesIn, folderSummaries, dailyCounts, autoDaily, dayParts, findOrderPdfs, endsWithCode, keptCopy, keepsFromAfar, batchesFromAfar, runBatch, helperAdvice, HELPER_VERSION } from '../lib/file-room.ts';
 import { casePart, casePapers, shareNames } from '../lib/case-folders.ts';
+import { officeNews, officeSince } from '../lib/office-watch.ts';
+import { buildNotices } from '../lib/notifications.ts';
 
 // The download offered from another branch names the program's own version, and says which computer it is for.
 assert.equal(HELPER_VERSION, VERSION);
@@ -28,6 +30,18 @@ assert.match(helperAdvice({ name: 'جهاز المكتب', version: 'browser' })
  assert.equal(keptCopy(scan('d.pdf', 30, 0), kept, day), undefined);
  assert.deepEqual(['1.4.1', '1.5.0', '2.0.0', 'browser', null, ''].map(keepsFromAfar), [false, true, true, true, false, false]);
  assert.deepEqual(['1.6.4', '1.7.0', '2.0.0', 'browser', 'browser-2', null].map(batchesFromAfar), [false, true, true, false, true, false], 'Lists at once from 1.7, and from an office browser that knows them');}
+
+// The office computer going quiet: said in the office's own time, once for each absence, and its end once.
+{const at = Date.parse('2026-12-29T14:03:00Z'), h = 3600000;
+ assert.equal(officeSince('2026-12-29T13:16:06Z', at), '4:16 م'); assert.equal(officeSince('2026-12-28T13:16:06Z', at), 'أمس 4:16 م'); assert.equal(officeSince('2026-12-27T21:05:00Z', at), 'أمس 12:05 ص', 'Past midnight in Kuwait is the next day there');
+ assert.equal(officeSince('2026-12-20T06:00:00Z', at), '20/12/2026 9:00 ص'); assert.equal(officeSince('2026-12-29T09:00:00Z', at - h), '12:00 م');
+ const w = { mine: true, name: 'جهاز المكتب', seen: 'a', away: true };
+ assert.deepEqual(officeNews(null, w), { say: 'away', told: 'a' }); assert.deepEqual(officeNews('a', w), { say: null, told: 'a' }); assert.deepEqual(officeNews('a', { ...w, seen: 'b' }), { say: 'away', told: 'b' });
+ assert.deepEqual(officeNews('a', { ...w, seen: 'c', away: false }), { say: 'back', told: null }); assert.deepEqual(officeNews(null, { ...w, away: false }), { say: null, told: null });
+ assert.deepEqual(officeNews('a', { mine: false }), { say: null, told: 'a' }); assert.deepEqual(officeNews(null, { mine: true }), { say: null, told: null }, 'No office computer yet: nothing to say');
+ const feed = office => buildNotices({ cases: [], stateOf: () => ({ alert: '', remaining: null }), work: [], userId: 'u', today: '2026-12-29', showDeadlines: true, showWork: true, reports: { waiting: 0, returned: ['2026-12-28'] }, office });
+ const [first, second] = feed({ ...w, seen: '2026-12-20T06:00:00Z' }); assert.equal(first.id, 'office-away'); assert.equal(first.tone, 'danger'); assert.match(first.title, /^«جهاز المكتب» غير متصل منذ 20\/12\/2026 9:00 ص$/); assert.equal(second.id, 'report-back-2026-12-28', 'It stands before everything else');
+ assert.deepEqual(feed(null).map(n => n.id), ['report-back-2026-12-28']); assert.equal(feed({ ...w, away: false }).length, 1);}
 
 const db = new PGlite({ extensions: { pgcrypto } });
 await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
@@ -100,6 +114,18 @@ try {
   assert.equal(st.status, 200); assert.equal(st.data.bridge.on, true); assert.equal(st.data.bridge.id, made.id);
   assert.equal(JSON.parse(fs.readFileSync(path.join(tmp, 'mawatheeq-files.json'), 'utf8')).bridge.key, made.key, 'Kept for the next start');
 
+  // Told of an absence: the one account named in the settings, and nobody else, another owner or the staff of «الملفات» included.
+  const quiet = async gap => { await db.exec(`reset role; update mawatheeq_private.file_bridges set last_seen=now()-interval '${gap}' where revoked_at is null; set role anon`); };
+  const watchOf = who => files(who.token, 'office_watch');
+  assert.deepEqual(await watchOf(owner), { mine: false }, 'Nobody is named yet');
+  await db.exec("reset role; insert into public.mawatheeq_settings(key,value) select 'connection_keys_owner',to_jsonb(id::text) from mawatheeq_private.accounts where username='owner' on conflict(key) do update set value=excluded.value; set role anon");
+  assert.deepEqual(await watchOf(owner), { mine: true }, 'Linked but never heard from: no absence');
+  await quiet('4 minutes'); assert.equal((await watchOf(owner)).away, false, 'A short break is no absence');
+  await quiet('6 minutes'); {const w = await watchOf(owner); assert.equal(w.away, true); assert.equal(w.name, 'جهاز مكتب الكويت'); assert.ok(Math.abs(Date.now() - Date.parse(w.seen) - 360000) < 60000);}
+  for (const who of [egypt, viewer, other]) assert.deepEqual(await watchOf(who), { mine: false });
+  await assert.rejects(files('0'.repeat(64), 'office_watch')); await assert.rejects(rpc('office_watch', [owner.token]));
+  await db.exec("reset role; update mawatheeq_private.file_bridges set last_seen=null; set role anon");
+
   // Not yet heard from: not online. One round of the program: online, with its folders' names (not their full paths).
   assert.equal((await files(egypt.token, 'bridges')).bridges[0].online, false);
   assert.equal(await helper.tick(), 4000, 'Nothing asked: it looks again in a few seconds');
@@ -146,6 +172,14 @@ try {
    assert.deepEqual(await read(lawyer, 'mine'), ['حكم كود 4027.pdf', 'م قرار كود 1015.pdf'], 'Its folders by its two codes, before any names are known');
    await shareNames(store, by(egypt));
    assert.deepEqual(await read(lawyer, 'mine'), ['حكم كود 4027.pdf', 'قديم.pdf', 'م قرار كود 1015.pdf', 'م نوتة كود 1015.pdf'], 'And the folders and loose papers carrying them');
+   // Away, a case's papers say since when, to staff with «الملفات» too; there but without that folder, it says so.
+   const cairo = await member('files_and_cases', { sections: ['cases', 'files'], caseScope: 'all', caseIds: [], canEdit: true, canExport: true });
+   {const c = await casePapers(by(lawyer), 'mine', spin); assert.equal(c.on, true); assert.ok(c.store);
+    await quiet('2 hours'); for (const who of [lawyer, cairo]) { const c = await casePapers(by(who), 'mine', spin); assert.equal(c.store, null); assert.equal(c.on, false); assert.ok(Math.abs(Date.now() - Date.parse(c.seen) - 7200000) < 60000); }
+    await refused(files(egypt.token, 'case_folder', { caseId: 'mine' }));
+    await db.exec("reset role; update mawatheeq_private.file_bridges set last_seen=now(),roots=jsonb_set(roots,'{cases,ok}','false') where revoked_at is null; set role anon");
+    const d = await casePapers(by(lawyer), 'mine', spin); assert.equal(d.store, null); assert.equal(d.on, true);
+    await db.exec("reset role; update mawatheeq_private.file_bridges set roots=jsonb_set(roots,'{cases,ok}','true') where revoked_at is null; set role anon");}
    assert.deepEqual(await read(lawyer, 'insured'), ['تأمين.pdf'], 'An insurance number is not the ordinary case of that number');
    assert.deepEqual(await read(lawyer, 'bare'), []);
    assert.deepEqual(await read(lawyer, 'copied'), [], 'Another case\'s number typed on one of their own opens nothing');

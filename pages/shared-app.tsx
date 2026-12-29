@@ -19,6 +19,7 @@ const MotionLayer = lazy(() => import('@/components/motion-layer'));
 import ConnectionStatus from '@/components/connection-status';
 import DeviceBanner from '@/components/device-banner';
 import AnnouncementStrip from '@/components/announcement-strip';
+import OfficeWatch from '@/components/office-watch';
 import {workspaceStorageKey} from '@/lib/departments';
 import { signInWithPasskey, addPasskey, passkeyReady, passkeyUsedHere } from '@/lib/passkeys';
 import { hasSession, restoreSession, signIn, signOut, changePassword, localRequest, dailyRequest, sessionEvent, isSwitchedSession, returnToOwner, type LocalUser } from '@/lib/local-auth';
@@ -178,7 +179,7 @@ export default function SharedApp() {
   useEffect(() => { drawn.current = JSON.stringify(rights); });
   if (ready && user && !passwordForm) return <AccountContext.Provider value={{ username: user.username, busy, onChangePassword: () => { setChangingPassword(true); setMessage(''); setError(''); }, onLogout: () => void logout() }}>
     {look==='classic'&&<Suspense fallback={null}><MotionLayer /></Suspense>}
-    <DeskDress.Provider value={look==='desk'}><Suspense fallback={null}>{staff&&!toolOff(rights,'chat')&&<Chat userId={user.id} />}{rights&&canSee(effectiveView(rights),'page:paper')&&<PaperFiles userId={user.id} />}{staff&&<PapersInbox userId={user.id} />}<Tickets userId={user.id} />{staff&&<Assistant />}</Suspense></DeskDress.Provider>
+    <DeskDress.Provider value={look==='desk'}><Suspense fallback={null}>{staff&&!toolOff(rights,'chat')&&<Chat userId={user.id} />}{rights&&canSee(effectiveView(rights),'page:paper')&&<PaperFiles userId={user.id} />}{staff&&<PapersInbox userId={user.id} />}<Tickets userId={user.id} />{staff&&<Assistant />}</Suspense>{user.role==='owner'&&<OfficeWatch key={'office-'+user.id} />}</DeskDress.Provider>
     <ConnectionStatus />
     <DeviceBanner />
     {user.role !== 'owner' && isSwitchedSession() && <div className="switch-banner" role="status"><span>أنت الآن داخل حساب <b dir="ltr">{user.username}</b> بصلاحياته فقط.</span><button className="btn" disabled={busy} onClick={() => { setBusy(true); backToStaffList(); void returnToOwner().finally(() => setBusy(false)); }}>العودة إلى حسابي</button></div>}

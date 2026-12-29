@@ -147,11 +147,11 @@ export async function shareNames(store: Store, call: FilesCall) {
  * A case's papers for someone who may open the case but has not «الملفات»: the server names the case's own folders and loose
  * papers, and lets nothing else be asked for. To read only. A null store: no office computer answers now.
  */
-export async function casePapers(call: FilesCall, caseId: string, wait?: (ms: number) => Promise<void>): Promise<{ store: Store | null; part: (home: Home) => Promise<CasePart> }> {
-  const c = await call<{ bridge: Bridge | null; folders: { place: Home; name: string; sure: boolean }[]; loose: { name: string; size: number; modified: number }[] }>('case_folder', { caseId });
+export async function casePapers(call: FilesCall, caseId: string, wait?: (ms: number) => Promise<void>): Promise<{ store: Store | null; seen: string | null; on: boolean; part: (home: Home) => Promise<CasePart> }> {
+  const c = await call<{ bridge: Bridge | null; seen?: string | null; on?: boolean; folders: { place: Home; name: string; sure: boolean }[]; loose: { name: string; size: number; modified: number }[] }>('case_folder', { caseId });
   const whole = c.bridge && remoteStore(c.bridge, (action, data) => call(action, { ...data, caseId }), wait);
   const store: Store | null = whole ? { ...whole, keeps: false, writes: false, moves: false, write: undefined, rename: undefined, move: undefined, batch: undefined } : null;
-  return { store, part: async home => {
+  return { store, seen: c.seen || null, on: !!c.on, part: async home => {
     if (!store?.now) throw new Error('away');
     const root = home === 'jasim' ? 'cases' as const : 'inbox' as const, base = home === 'jasim' ? [] : WAFI_DIR, folders: string[] = [], files: FileItem[] = [];
     if (home === 'wafi') files.push(...papersOf(c.loose.map(f => ({ ...f, kind: 'file' as const })), root, base));

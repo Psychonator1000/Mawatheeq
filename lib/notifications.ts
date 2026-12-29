@@ -1,6 +1,7 @@
 import type { CaseRecord, caseState } from './domain';
 import type { WorkItem } from './office';
 import { reportsWaiting, type HeldSitting } from './report-waiting.ts';
+import { officeSince, type OfficeWatch } from './office-watch.ts';
 // Over: done, not done or cancelled (as «workClosed» in office.ts; kept here so this file loads on its own in tests).
 const workClosed = (status: string) => status === 'done' || status === 'not_done' || status === 'cancelled';
 const daysUntil = (from: string, to: string) => Math.round((Date.UTC(+to.slice(0, 4), +to.slice(5, 7) - 1, +to.slice(8, 10)) - Date.UTC(+from.slice(0, 4), +from.slice(5, 7) - 1, +from.slice(8, 10))) / 86400000);
@@ -14,9 +15,10 @@ const caseLabel = (c: CaseRecord) => c.code || c.autoNumber || c.clientEntityNam
 const toneRank: Record<NoticeTone, number> = { danger: 0, warning: 1, info: 2 };
 
 /** In-app alerts built from records the signed-in user can already see. */
-export function buildNotices({ cases, stateOf, work, userId, today, showDeadlines, showWork, mentions, reports }: {
+export function buildNotices({ cases, stateOf, work, userId, today, showDeadlines, showWork, mentions, reports, office }: {
   cases: CaseRecord[]; stateOf: (c: CaseRecord) => CaseState; work: WorkItem[]; userId: string; today: string; showDeadlines: boolean; showWork: boolean; mentions?: MentionFeed | null;
   /** The daily reports waiting for this person to confirm, and his own that came back to be changed. */ reports?: { waiting: number; returned: string[]; sittings?: number; held?: HeldSitting[] };
+  /** The office computer behind the files while it is away (told to one account alone). */ office?: OfficeWatch | null;
 }): Notice[] {
   const notices: Notice[] = [];
   for (const day of reports?.returned || []) notices.push({ id: 'report-back-' + day, tone: 'danger', view: 'daily', title: 'أُعيد إليك تقرير ' + day.split('-').reverse().join('/') + ' للتعديل', detail: 'عدّله ثم أرسله من جديد' });
@@ -59,7 +61,9 @@ export function buildNotices({ cases, stateOf, work, userId, today, showDeadline
     }
     if (expired) notices.push({ id: 'deadline-expired', tone: 'info', view: 'deadlines', title: expired + ' قضية انتهت مهلة الطعن فيها', detail: 'راجعها في المواعيد والمتابعة' });
   }
-  return notices.sort((a, b) => toneRank[a.tone] - toneRank[b.tone] || a.id.localeCompare(b.id));
+  notices.sort((a, b) => toneRank[a.tone] - toneRank[b.tone] || a.id.localeCompare(b.id));
+  if (office?.away && office.seen) notices.unshift({ id: 'office-away', tone: 'danger', view: 'files', title: '«' + office.name + '» غير متصل منذ ' + officeSince(office.seen), detail: 'لا تفتح المستندات من خارج المكتب حتى يعود. تأكد أنه يعمل، وافتح «مواثيق - الملفات» من سطح مكتبه' });
+  return notices;
 }
 
 /** The signed-in user's open work, grouped for the overview. */

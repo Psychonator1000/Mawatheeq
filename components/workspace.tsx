@@ -72,7 +72,8 @@ import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from '.
 import {setCaseOrigin} from '@/lib/case-origin';
 import {readSnapshot,writeSnapshot} from '@/lib/boot-cache';
 import {MorningCard} from './night';
-import {OPEN_EVENT,emptyWorkspace,paperFocus,pendingOpen,requestOpen,takeOpen} from '@/lib/open-record';
+import {OPEN_EVENT,emptyWorkspace,openWorkspace,paperFocus,pendingOpen,requestOpen,takeOpen} from '@/lib/open-record';
+import {useOfficeAway} from '@/lib/office-watch';
 import {lawyerLabels,lawyerKey} from '@/lib/lawyer-match';
 import {recentCaseIds,rememberCase} from '@/lib/recent';
 import QuickSearch from './quick-search';
@@ -326,10 +327,10 @@ export default function Workspace({access=sharedBackend?NO_ACCESS:FULL_ACCESS,ow
  useEffect(()=>setPage(current=>clampPage(current,pageCount)),[pageCount]);
  const [searchOpen,setSearchOpen]=useState(false),[workFocus,setWorkFocus]=useState<{id:string;at:number}|null>(null);
  const showDeadlines=allowed('deadlines'),showWork=!!office&&allowed('work');
- const reportDesk=useReportDesk();
- const notices=useMemo(()=>buildNotices({cases:records,stateOf:c=>computed.get(c.id)!,work:office?.work||[],userId:office?.context.user.id||'',today:todayISO(),showDeadlines,showWork,mentions,reports:reportDesk}),[records,computed,office,showDeadlines,showWork,mentions,reportDesk]);
+ const reportDesk=useReportDesk(),officeAway=useOfficeAway();
+ const notices=useMemo(()=>buildNotices({cases:records,stateOf:c=>computed.get(c.id)!,work:office?.work||[],userId:office?.context.user.id||'',today:todayISO(),showDeadlines,showWork,mentions,reports:reportDesk,office:officeAway}),[records,computed,office,showDeadlines,showWork,mentions,reportDesk,officeAway]);
  const openWork=(id:string)=>{setWorkFocus({id,at:Date.now()});go('work')};
- const openNotice=(n:Notice)=>{const record=n.caseId?records.find(r=>r.id===n.caseId):undefined;
+ const openNotice=(n:Notice)=>{if(n.view==='files'){openWorkspace('files');return}const record=n.caseId?records.find(r=>r.id===n.caseId):undefined;
   if(n.mentionId){void commentRequest<{lastRead:number}>('mark_mentions_read',{lastId:n.mentionId}).then(r=>setMentions(m=>m&&{...m,lastRead:r.lastRead})).catch(()=>undefined);if(record)setSelectedTab('discussion')}
   if(n.workId&&allowed('work'))openWork(n.workId);else if(record)setSelected(record);else go(n.view)};
  const quickSections=[...NAV,...DESK_PAGES.map(([id,label])=>({id,label,icon:DESK_ICONS[id]})),{id:'settings',label:'الإعدادات والبيانات',icon:Settings}].filter(n=>allowed(n.id));

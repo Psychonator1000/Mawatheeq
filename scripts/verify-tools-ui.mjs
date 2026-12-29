@@ -733,6 +733,8 @@ await lively.close();
    assert.equal(await docs.locator('.share-folder-list li').count(),2,'The case\'s two papers and no other');
    assert.equal(await docs.getByLabel('اختيار ملفات للقضية').count(),0,'Nothing is added from here');
    await docs.getByText('حكم كود 9100.pdf').click();await docs.locator('iframe').first().waitFor({timeout:30000});await cp.screenshot({path:artifacts+'/case-papers-by-case.png'});
+   // Gone quiet later: the case says since when (owner, 29 December 2026).
+   on=false;await loop;await inDb("update mawatheeq_private.file_bridges set last_seen=now()-interval '3 days' where revoked_at is null");docs=await openCase();await docs.getByText(/^جهاز المكتب غير متصل منذ \d+\/\d+\/\d+ \d+:\d\d [صم]$/).waitFor({timeout:30000});await cp.screenshot({path:artifacts+'/case-papers-away.png'});
   }finally{on=false;await loop;helper.stop();helper.server.close();fs.rmSync(tmp,{recursive:true,force:true})}
   await local('save_case',{case:{...before,id:'tools-case-0',revision:await at()}});}
  await clerkCtx.close();}
