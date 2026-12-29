@@ -78,9 +78,13 @@ export default function DepartmentWorkspace({workspace,access}:{workspace:Depart
  const own:DeskPages|null=workspace==='files'?{here:filesTab,go:id=>setFilesTab(id as FilesTab),hide:remoteFiles?['setup']:[]}
   :workspace==='secretary'?{here:print?'print':'desk',go:id=>setPrint(id==='print'),counts:{print:{n:waiting,alert:true}}}:pages;
  useBack('page',desk?own?.here||null:null,id=>glide(()=>own?.go(id)));
+ // The bar is there before the workspace has loaded: a page pressed meanwhile is marked at once and opens when it can, never lost.
+ const [early,setEarly]=useState(''),reached=!!early&&!!pages&&barOf(workspace,pages).some(s=>s.home===early||s.items.some(i=>i.id===early));
+ useEffect(()=>{if(!reached)return;pages?.go(early);setEarly('')},[reached,early,pages]);
+ const goTo=(id:string)=>{setEarly(own?'':id);own?.go(id)};
  if(desk){const files=workspace==='files',state=(l:boolean,e:string)=>l&&!e?<DeskWaiting label="جارٍ تحميل السجلات…"/>:files?<section className="dk-cases dk-plain"><div className="dk-body case-window"><StatusMessage loading={l} error={e}/></div></section>:<div className="dk-wait"><StatusMessage loading={l} error={e}/></div>;
   return <DeskDress.Provider value><DeskFrame.Provider value={setPages}><div className="dk" dir="rtl">
-   <DeskBar label={'أقسام '+meta.name} here={own?.here||''} go={id=>own?.go(id)} sections={barOf(workspace,own)} account={<><AccountMenu/><TopbarClock short/></>} bell={<MailBell/>} tools={<><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/></>}/>
+   <DeskBar label={'أقسام '+meta.name} here={own?.here||early} go={goTo} sections={barOf(workspace,own)} account={<><AccountMenu/><TopbarClock short/></>} bell={<MailBell/>} tools={<><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/></>}/>
    <main className="main dk-page on-desk full"><div className={'workspace'+(files?'':' dk-work dk-body w-'+workspace)} onClick={files?undefined:openRow}><div className="fade-in">
     {!files&&!access.canEdit&&!loading&&!error&&<p className="notice dk-only">حسابك للقراءة فقط في هذه المساحة.</p>}
     {!files&&!loading&&!error&&workspace!=='hr'&&workspace!=='reception'&&access.caseScope!=='all'&&<p className="notice dk-only">تظهر هنا القضايا المحددة لحسابك فقط.</p>}

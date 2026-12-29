@@ -6,6 +6,7 @@ import {Toaster} from './ui/sonner';
 import {AssistantSlot,ChatSlot,PaperSlot,PrepSlot,TicketSlot} from './chat-slot';
 import {glide} from '@/lib/glide';
 import {useBack} from '@/lib/back';
+import {leaveDeskCase} from '@/lib/desk-case';
 import {type Permissions} from '@/lib/permissions';
 import {workspaceStorageKey} from '@/lib/departments';
 import {useLook} from '@/lib/use-look';
@@ -30,7 +31,10 @@ export default function WorkspaceHub({access,owner}:{access:Permissions;owner:bo
  const [selected,setSelected]=useState<HubId|null>(()=>{const saved=sessionStorage.getItem(workspaceStorageKey) as HubId;return allowed.includes(saved)?saved:only});
  // The workspace just left is the one open on the chooser.
  const [last,setLast]=useState<HubId|null>(null);
- function choose(id:HubId|null){glide(()=>{setSelected(id);if(id)setLast(id)},'space',{way:id?'next':'prev'});if(id)sessionStorage.setItem(workspaceStorageKey,id);else sessionStorage.removeItem(workspaceStorageKey);}
+ // An open case is left with its workspace: unsaved edits are asked about first, whichever way leads out (the logo, the account
+ // menu, Back, a page's own button to another workspace). `false` while it asks.
+ function choose(id:HubId|null){let left=false;leaveDeskCase(()=>{left=true;
+   glide(()=>{setSelected(id);if(id)setLast(id)},'space',{way:id?'next':'prev'});if(id)sessionStorage.setItem(workspaceStorageKey,id);else sessionStorage.removeItem(workspaceStorageKey)},'المغادرة دون حفظ');return left?undefined:false as const}
  // A record opened from chat or elsewhere is shown in the case workspace.
  useEffect(()=>{const on=()=>{if(pendingOpen()&&allowed.includes('legal')&&selected!=='legal')choose('legal')};addEventListener(OPEN_EVENT,on);return()=>removeEventListener(OPEN_EVENT,on)});
  // A page's own button to another workspace («فريق المكتب» from an empty team list, for example).

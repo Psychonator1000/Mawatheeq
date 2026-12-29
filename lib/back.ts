@@ -16,12 +16,15 @@ const now = () => ({ ...(history.state || {}), at: Object.fromEntries([...places
 const stamp = () => history.replaceState(now(), '');
 /** One press is one step: a page that settles on another by itself while it opens takes its place, not a step of its own. */
 let pressed = false;
-const press = () => { pressed = true; arriving = null; };
+/** The last step was to another place, by a press since which nothing else was pressed: a case that opens there by itself
+ * belongs to that press («فتح القضية» in a folder), so one step back is the folder again. */
+let carried = false;
+const press = () => { pressed = true; carried = false; arriving = null; };
 /** Where Back into another workspace is to land, until that workspace has opened. Nothing else reads an old entry: after a
  * reload or another person's sign-in the app's own memory says what opens. */
 let arriving: Record<string, string> | null = null;
 /** `by`: the opening that made this step; closing it takes back that step and no other. */
-const step = (by?: string) => { pressed = false; history.pushState({ ...now(), by }, ''); };
+const step = (by?: string) => { pressed = false; carried = !by; history.pushState({ ...now(), by }, ''); };
 const madeBy = () => (history.state as { by?: string } | null)?.by;
 
 let swiped = false;
@@ -29,7 +32,7 @@ let swiped = false;
 export const backShown = () => swiped;
 
 function onPop(e: PopStateEvent) {
-  pressed = false;
+  pressed = carried = false;
   const then = at();
   // A new address of the app's own (#…): it holds where everything else stands.
   if (!then) { stamp(); return; }
@@ -38,8 +41,8 @@ function onPop(e: PopStateEvent) {
   for (const [k, p] of [...places].sort(([a], [b]) => +(b === 'space') - +(a === 'space'))) {
     const to = then[k]; if (to === undefined || to === p.value) continue;
     // Not left yet (it asks about unsaved edits first): the step is put back, for the next Back.
-    if (p.go(to) === false) step(p.over ? k : undefined);
-    if (k === 'space') { arriving = then; break; }
+    if (p.go(to) === false) { step(p.over ? k : undefined); carried = false; if (k === 'space') break; }
+    else if (k === 'space') { arriving = then; break; }
   }
   swiped = false;
 }
@@ -51,16 +54,20 @@ export function useBack(key: string, value: string | null, go: (value: string) =
     const p = places.get(key);
     if (!p) {
       if (!places.size) { addEventListener('popstate', onPop); addEventListener('click', press, true); addEventListener('keydown', press, true); }
-      const was = arriving?.[key]; places.set(key, { value, go: v => last.current(v), over });
+      const was = arriving?.[key], place: Place = { value, go: v => last.current(v), over }; places.set(key, place);
       // Reached by Back from another workspace: the page it stood on.
-      if (was !== undefined && was !== value && !over) { arriving = null; last.current(was); } else stamp();
+      if (was !== undefined && was !== value && !over) { arriving = null; last.current(was); return; }
+      // Open from the start (the folder left open comes back with its page): what is under it is a step of its own, or Back
+      // would skip it. After the page's own step, which this same moment makes.
+      if (over && value && (pressed || carried)) queueMicrotask(() => { if (places.get(key) !== place || !place.value) return; const open = place.value; place.value = ''; stamp(); place.value = open; step(key); });
+      else stamp();
       return;
     }
     const before = p.value; if (before === value) return;
     p.value = value;
     if (at()?.[key] === value) return;
     if (!over) { if (pressed) step(); else stamp(); }
-    else if (!before) step(key);
+    else if (!before) { if (carried) stamp(); else step(key); }
     else if (value) stamp();
     else if (madeBy() === key && at()?.[key] === before) history.back();
     else stamp();

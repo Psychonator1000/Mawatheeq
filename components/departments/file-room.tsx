@@ -37,6 +37,7 @@ import {usePhone} from '@/lib/use-look';
 import {requestOpen} from '@/lib/open-record';
 import {DateField,Empty,api,saveBlob} from '../shared';
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from '../ui/dialog';
+import PlaceTag from '../place-tag';
 import {zipFileName} from '@/lib/zip-names';
 import {SCAN_KINDS,isSessionNote,officeName,splitOfficeName} from '@/lib/scan-names';
 import {hintKey,scanReading,useScanReading} from '@/lib/scan-reading';
@@ -907,7 +908,7 @@ function CaseFolder({folder,also=[],store,canRename,onRenamed,frame}:{folder:Fol
   return <FolderPane onBack={frame.onBack} line={frame.line} title={frame.title} sub={frame.sub} tabs={both?[tab('','الكل',files.length),tab('jasim',PLACE.jasim,files.length-wafis),tab('wafi',PLACE.wafi,wafis)]:undefined}
    acts={<>{frame.caseId&&<button type="button" className="dk-btn" onClick={()=>requestOpen({type:'case',id:frame.caseId!})}><Scale size={16} aria-hidden/>فتح القضية</button>}{fixB}{zipB}</>} view={at&&<FileView store={store} file={at} onClose={()=>setView('')} tools={canRename&&at.root==='cases'&&<button type="button" className="dk-ic" aria-label="إعادة تسمية" title="إعادة تسمية" disabled={!!busy} onClick={()=>rework(at)}><PencilLine size={16}/></button>}/>}>
    <FileRows label={'ملفات '+folder.name} empty="لا ملفات في هذا المجلد." rows={shown.map(x=>{const own=x.root==='cases',ok=!own||endsWithCode(x.name,folder.name,also);return {key:id(x),name:x.name,warn:!ok,on:id(x)===view,when:x.modified?formatDate(new Date(x.modified).toISOString().slice(0,10)):'—',onOpen:()=>setView(id(x)),
-    sub:[both?PLACE[placeOf(x)]:'',ok?'':'الاسم لا ينتهي بالكود',size(x.size)].filter(Boolean).join(' · '),edit:own&&editing?.name===x.name?nameForm(x):undefined,
+    sub:<>{both&&<><PlaceTag file={x}/> </>}{[ok?'':'الاسم لا ينتهي بالكود',size(x.size)].filter(Boolean).join(' · ')}</>,edit:own&&editing?.name===x.name?nameForm(x):undefined,
     tools:<>{canDownload()&&<button type="button" className="dk-ic" aria-label={'تنزيل '+x.name} title="تنزيل" onClick={()=>{saveFile(store,x).catch(e=>toast.error('تعذر تنزيل الملف: '+(e as Error).message))}}><Download size={15}/></button>}
      {canRename&&own&&<button type="button" className="dk-ic" aria-label={'إعادة تسمية '+x.name} title="إعادة تسمية" disabled={!!busy} onClick={()=>rework(x)}><PencilLine size={15}/></button>}</>}})}/></FolderPane>}
  return <div className="case-folder-open">
@@ -920,7 +921,7 @@ function CaseFolder({folder,also=[],store,canRename,onRenamed,frame}:{folder:Fol
      :<button type="button" className="text-link" onClick={()=>open(x)} title="فتح"><FileText size={14} aria-hidden/> <bdi>{x.name}</bdi></button>}</span>
     <span className="story-num">{x.modified?formatDate(new Date(x.modified).toISOString().slice(0,10)):'—'}</span>
     <span className="muted">{size(x.size)}</span>
-    <span className={'line-story'+(ok?'':' file-misnamed')}>{both&&<i className={'file-place '+placeOf(x)}>{PLACE[placeOf(x)]}</i>}{!own?'':ok?'الاسم ينتهي بالكود':'لا ينتهي بالكود'}</span>
+    <span className={'line-story'+(ok?'':' file-misnamed')}>{both&&<PlaceTag file={x}/>}{!own?'':ok?'الاسم ينتهي بالكود':'لا ينتهي بالكود'}</span>
     <span className="row-actions">
      <button type="button" className="icon-btn" aria-label={'فتح '+x.name} title="فتح" onClick={()=>open(x)}><ExternalLink size={15}/></button>
      {canDownload()&&<button type="button" className="icon-btn" aria-label={'تنزيل '+x.name} title="تنزيل" onClick={()=>{saveFile(store,x).catch(e=>toast.error('تعذر تنزيل الملف: '+(e as Error).message))}}><Download size={15}/></button>}

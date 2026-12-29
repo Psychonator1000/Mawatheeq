@@ -10,7 +10,8 @@ import {cachedAccess} from '@/lib/boot-cache';
 import {mayDownload} from '@/lib/view-map';
 import {floating,fileKey as key} from '@/lib/floating-files';
 import PdfPages from './pdf-pages';
-import {PLACE,placeOf,type CasePart,type Home} from '@/lib/case-folders';
+import {placeOf,type CasePart,type Home} from '@/lib/case-folders';
+import PlaceTag from './place-tag';
 
 type State={step:'looking'}|{step:'away';off?:boolean}|{step:'found';folders:string[];jasim:Reading;wafi:Reading;files:FileItem[]};
 type Reading='reading'|'read'|'missing';
@@ -153,7 +154,7 @@ export default function CaseShareFolder({caseId,code,wafi,autoNumber,caseNumber,
     {!files.length?<p className="muted case-files-empty"><FolderOpen size={18}/> {reading?'جارٍ قراءة مجلدات القضية…':state.folders.length?'مجلد القضية فارغ.':'لا توجد مستندات للقضية بعد.'}{writable&&!reading?' اسحب الملفات إلى هنا أو اضغط «إضافة مستندات».':''}</p>
     :!list.length?<p className="muted case-files-empty">لا توجد ملفات مطابقة.</p>
     :<ol>{list.map(x=>{const Icon=iconFor(x.name);return <li key={key(x)} className={shown&&key(shown.item)===key(x)?'on':''}>
-     <button type="button" className="case-file-open" onClick={()=>void open(x)} aria-label={'عرض '+x.name}><Icon size={15}/><span><bdi>{x.name}</bdi><small>{day(x.modified)}{day(x.modified)?' · ':''}{formatSize(x.size)}{both&&<> · <i className={'file-place '+placeOf(x)}>{PLACE[placeOf(x)]}</i></>}{many&&x.root==='cases'?<> · <bdi>{x.dir.join('/')}</bdi></>:null}</small></span></button>
+     <button type="button" className="case-file-open" onClick={()=>void open(x)} aria-label={'عرض '+x.name}><Icon size={15}/><span><bdi>{x.name}</bdi><small>{day(x.modified)}{day(x.modified)?' · ':''}{formatSize(x.size)}{both&&<> <PlaceTag file={x}/></>}{many&&x.root==='cases'?<> · <bdi>{x.dir.join('/')}</bdi></>:null}</small></span></button>
      <button type="button" className="icon-btn" title="فتح في نافذة عائمة" aria-label={'فتح في نافذة عائمة: '+x.name} onClick={()=>float(x)}><PictureInPicture2 size={14}/></button>
      {mayDownload(cachedAccess())&&<button type="button" className="icon-btn" title="تنزيل" aria-label={'تنزيل '+x.name} onClick={()=>void save(x)}><Download size={14}/></button>}
     </li>})}</ol>}

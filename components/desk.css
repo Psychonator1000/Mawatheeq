@@ -488,7 +488,10 @@
 :root:root:root:root .dk-body .case-docs .case-file-open>svg{width:17px;height:17px;margin:0;color:var(--dk-faint)}
 :root:root:root:root .dk-body .case-docs .on>.case-file-open>svg{color:var(--brand)}
 :root:root:root:root .dk-body .case-docs .case-file-open small{font-size:12.5px;font-weight:400;color:var(--dk-soft)}
-:root:root:root:root .dk-body .file-place{margin:0;padding:0;background:none;color:inherit;font-size:inherit;font-weight:500}
+:root:root:root:root .dk .file-place{--of:#1f6f6b;margin:0;margin-inline-end:4px;padding:0 8px;border-radius:6px;background:color-mix(in srgb,var(--of) 13%,var(--dk-page));color:var(--of);font-size:12px;font-weight:700;line-height:1.6}
+:root:root:root:root .dk .file-place.jasim{--of:var(--brand)}
+:root:root:root:root .dk .case-docs .file-place{margin-inline:4px 0}
+:root:root:root:root:is([data-mode=dark],[data-theme=noir]) .dk .file-place{color:color-mix(in srgb,var(--of) 45%,#fff);background:color-mix(in srgb,var(--of) 34%,var(--dk-page))}
 :root:root:root:root .dk-body .share-folder-drop{border-color:color-mix(in srgb,var(--brand) 55%,transparent);border-radius:10px;background:var(--dk-tint)}
 :root:root:root:root .dk-body .case-docs.over{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--brand) 40%,transparent)}
 :root:root:root:root .dk-body .case-docs .share-folder-view{height:auto;min-height:0;border:0;border-inline-start:1px solid var(--dk-line);background:var(--dk-page)}
