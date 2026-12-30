@@ -132,11 +132,13 @@ export function onThemeChange(hook: () => void) { themeStylesHook = hook; }
 export function applyAppearance(a: Appearance) {
   const root = document.documentElement;
   const view = resolveTheme(a);
-  // The new look has no moving background, patterns, pointer effects or drawn pointer; what was chosen for the look before
-  // is kept, and comes back with it (owner, 28 December 2026). The browser checks of the look before give theirs.
+  // Of the effects the new look has only the background and the pattern of its red bar (owner's boss, 30 December 2026: «he
+  // wants the animations back in the background», «same with the red bar»). `drift`: they follow the mouse; the pages stay
+  // calm. What else was chosen for the look before is kept, and comes back with it. The browser checks of it give theirs.
   const plain = ((window as unknown as { __mawatheeqLook?: string }).__mawatheeqLook || a.look) === 'desk', cursor = plain ? 'system' : a.cursor;
-  root.dataset.theme = view.theme; root.dataset.backdrop = plain ? 'none' : a.backdrop; root.dataset.motion = plain && a.motion === 'full' ? 'calm' : a.motion; root.dataset.text = a.text; root.dataset.font = a.font; root.dataset.density = a.density;
-  root.dataset.follower = plain ? 'off' : a.follower; root.dataset.cursor = cursor; root.dataset.pattern = plain ? 'none' : a.pattern;
+  root.dataset.look = plain ? 'desk' : 'classic'; root.toggleAttribute('data-drift', plain && a.motion === 'full');
+  root.dataset.theme = view.theme; root.dataset.backdrop = a.backdrop; root.dataset.motion = plain && a.motion === 'full' ? 'calm' : a.motion; root.dataset.text = a.text; root.dataset.font = a.font; root.dataset.density = a.density;
+  root.dataset.follower = plain ? 'off' : a.follower; root.dataset.cursor = cursor; root.dataset.pattern = a.pattern;
   if (liteMode(a)) root.dataset.perf = 'lite'; else delete root.dataset.perf;
   if (view.mode) root.dataset.mode = view.mode; else delete root.dataset.mode;
   themeStylesHook?.();

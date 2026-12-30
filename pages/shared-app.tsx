@@ -16,6 +16,7 @@ const Tickets = lazy(() => import('@/components/tickets'));
 const PapersInbox = lazy(() => import('@/components/papers-inbox'));
 const Assistant = lazy(() => import('@/components/assistant'));
 const MotionLayer = lazy(() => import('@/components/motion-layer'));
+const DeskBackdrop = lazy(() => import('@/components/desk/backdrop'));
 import ConnectionStatus from '@/components/connection-status';
 import DeviceBanner from '@/components/device-banner';
 import AnnouncementStrip from '@/components/announcement-strip';
@@ -177,8 +178,9 @@ export default function SharedApp() {
   // sign-in only once they have come, so an account never sees for a moment what it may not open.
   const rights = user ? known?.id === user.id ? known.access : cachedAccess() : null, staff = !!rights && rights.accountKind !== 'client';
   useEffect(() => { drawn.current = JSON.stringify(rights); });
+  const behind = <Suspense fallback={null}>{look==='classic'?<MotionLayer />:<DeskBackdrop />}</Suspense>;
   if (ready && user && !passwordForm) return <AccountContext.Provider value={{ username: user.username, busy, onChangePassword: () => { setChangingPassword(true); setMessage(''); setError(''); }, onLogout: () => void logout() }}>
-    {look==='classic'&&<Suspense fallback={null}><MotionLayer /></Suspense>}
+    {behind}
     <DeskDress.Provider value={look==='desk'}><Suspense fallback={null}>{staff&&!toolOff(rights,'chat')&&<Chat userId={user.id} />}{rights&&canSee(effectiveView(rights),'page:paper')&&<PaperFiles userId={user.id} />}{staff&&<PapersInbox userId={user.id} />}<Tickets userId={user.id} />{staff&&<Assistant />}</Suspense>{user.role==='owner'&&<OfficeWatch key={'office-'+user.id} />}</DeskDress.Provider>
     <ConnectionStatus />
     <DeviceBanner />
@@ -189,8 +191,8 @@ export default function SharedApp() {
   </AccountContext.Provider>;
 
   // Signed in, the session being confirmed: the app's own frame, not the sign-in page.
-  if (!ready && !error && look==='desk' && hasSession()) return <><ConnectionStatus /><DeskBoot label="جارٍ فتح مساحة العمل…"/></>;
-  return <>{look==='classic'&&<Suspense fallback={null}><MotionLayer /></Suspense>}<ConnectionStatus /><main className={'auth-page'+(look==='desk'?' dk dk-auth':'')} dir={look==='desk'?'rtl':undefined}><section className="auth-card">
+  if (!ready && !error && look==='desk' && hasSession()) return <>{behind}<ConnectionStatus /><DeskBoot label="جارٍ فتح مساحة العمل…"/></>;
+  return <>{behind}<ConnectionStatus /><main className={'auth-page'+(look==='desk'?' dk dk-auth':'')} dir={look==='desk'?'rtl':undefined}><section className="auth-card">
     <div className="auth-brand"><BrandLogo full/><h1 className="sr-only">مواثيق</h1><p>مساحة المكتب المشتركة للأحكام والتنفيذ والمستندات.</p></div>
     {!ready ? <p role="status">جارٍ فتح مساحة العمل…</p> : passwordForm ? <>
       <h2>تغيير كلمة المرور</h2><p>{passwordRequired ? 'عيّن كلمة مرور خاصة بك لفتح مساحة المكتب.' : 'تُسجّل الجلسات الأخرى خروجها عند تغيير كلمة المرور.'}</p>

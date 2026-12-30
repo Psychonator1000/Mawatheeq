@@ -8,4 +8,4 @@ export function DeskWaiting({label='جارٍ التحميل…'}:{label?:string}
  <div className="dk-w-head" aria-hidden>{times(2)}</div><div className="dk-w-strip" aria-hidden>{times(3)}</div><div className="dk-w-find" aria-hidden>{times(3)}</div><div className="dk-w-card" aria-hidden>{times(12)}</div></div>}
 
 /** The whole screen, waiting: the red bar in its place and the page beside it. */
-export function DeskBoot({label}:{label?:string}){return <div className="dk dk-booting" dir="rtl" data-loading=""><div className="dk-bar"><div className="dk-in"/></div><main className="dk-page full"><DeskWaiting label={label}/></main></div>}
+export function DeskBoot({label}:{label?:string}){return <div className="dk dk-booting" dir="rtl" data-loading=""><div className="dk-bar"><div className="dk-in"><span className="dk-calli" aria-hidden/></div></div><main className="dk-page full"><DeskWaiting label={label}/></main></div>}

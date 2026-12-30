@@ -6,25 +6,39 @@
  * from the theme's own.
  *
  * The page itself is a soft beige, and what is read or filled in lies on it as a white card (owner, 28 December 2026: «the
- * app is "too white"»): on the beige (`--dk-ground`) a field or a chosen tab is white, on a card it is beige again.
+ * app is "too white"»): on the beige (`--dk-ground`) a field or a chosen tab is white, on a card it is beige again. The
+ * beige is the screen's own, with the moving background on it (desk/backdrop.tsx): the pages have no ground, the cards do.
  */
 .dk,.dk-float,.dk-win,.dk-choose{
  --dk-bar:var(--sidebar);--dk-bar-ink:var(--sidebar-foreground);--dk-on:var(--sidebar-primary);--dk-on-ink:var(--sidebar-primary-foreground);
  --dk-page:#fff;--dk-ink:color-mix(in srgb,var(--foreground) 94%,#000);--dk-soft:color-mix(in srgb,var(--foreground) 76%,#fff);--dk-faint:color-mix(in srgb,var(--foreground) 66%,#fff);
- --dk-tint0:color-mix(in srgb,var(--background) 72%,#fff);--dk-tint:var(--dk-tint0);--dk-ground:color-mix(in srgb,var(--background) 74%,#fff);--dk-fr:0 0 #0000;--dk-here:var(--dk-page);--dk-ring:color-mix(in srgb,var(--border) 74%,#fff);--dk-line:color-mix(in srgb,var(--border) 78%,#fff);--dk-late:#a8323b;--dk-ok:#2f6b4f;--dk-pop:#fff;
+ --dk-tint0:color-mix(in srgb,var(--background) 72%,#fff);--dk-tint:var(--dk-tint0);--dk-ground:color-mix(in srgb,var(--background) 78%,var(--border));--dk-fr:0 0 #0000;--dk-here:var(--dk-page);--dk-ring:color-mix(in srgb,var(--border) 74%,#fff);--dk-line:color-mix(in srgb,var(--border) 78%,#fff);--dk-late:#a8323b;--dk-ok:#2f6b4f;--dk-wait:#8a6116;--dk-card:color-mix(in srgb,var(--background) 22%,#fff);--dk-in:color-mix(in srgb,var(--background) 46%,#fff);--dk-pop:#fff;
  --dk-ease:.22s cubic-bezier(.2,.8,.2,1)}
 .dk{position:relative;display:flex;height:calc((100dvh - var(--ann-h,0px))/var(--dk-zoom,1));width:100%;overflow:hidden;color:var(--foreground)}
 :root[data-text=large] .dk{--dk-zoom:1.1}
 :root[data-text=xlarge] .dk{--dk-zoom:1.22}
 :root[data-theme=sky] .dk{--dk-bar:#0b5c8f}
+@media screen{:root[data-look=desk] body{background:color-mix(in srgb,var(--background) 78%,var(--border))}:root[data-look=desk]:is([data-mode=dark],[data-theme=noir]) body{background:var(--background)}}
+/* the calligraphy, a shade clearer than in the look before: most of it lies under the cards */
+:root[data-look=desk]:not([data-mode=dark],[data-theme=noir]) .ambient-calli.far{opacity:.075}
+:root[data-look=desk]:not([data-mode=dark],[data-theme=noir]) .ambient-calli.near{opacity:.1}
 :root:is([data-mode=dark],[data-theme=noir]) :is(.dk,.dk-float,.dk-win,.dk-choose){--dk-page:var(--card);--dk-ink:var(--foreground);--dk-soft:color-mix(in srgb,var(--foreground) 74%,var(--card));--dk-faint:color-mix(in srgb,var(--foreground) 58%,var(--card));
- --dk-tint0:color-mix(in srgb,var(--foreground) 7%,var(--card));--dk-ground:var(--background);--dk-ring:color-mix(in srgb,var(--foreground) 13%,var(--card));--dk-line:color-mix(in srgb,var(--foreground) 13%,var(--card));--dk-late:#e08a90;--dk-ok:#8cc4a5;--dk-pop:color-mix(in srgb,var(--foreground) 4%,var(--card))}
+ --dk-tint0:color-mix(in srgb,var(--foreground) 7%,var(--card));--dk-ground:var(--background);--dk-ring:color-mix(in srgb,var(--foreground) 13%,var(--card));--dk-line:color-mix(in srgb,var(--foreground) 13%,var(--card));--dk-late:#e08a90;--dk-ok:#8cc4a5;--dk-wait:#e6c07a;--dk-card:color-mix(in srgb,var(--background) 22%,var(--card));--dk-in:color-mix(in srgb,var(--background) 46%,var(--card));--dk-pop:color-mix(in srgb,var(--foreground) 4%,var(--card))}
 :root:is([data-mode=dark],[data-theme=noir]) :is(.dk,.dk-win) input:is([type=checkbox],[type=radio]){color-scheme:dark}
 
 /* ── The red bar: 84px of icons that never move; pointing at it only adds room beside them for the names ── */
 .dk-bar{position:relative;z-index:44;flex:none;width:84px;font-size:12px;color:var(--dk-bar-ink)}
 .dk-in{isolation:isolate;position:absolute;inset:0 0 0 auto;width:84px;display:flex;flex-direction:column;overflow:hidden;padding:12px 0 7px;background:var(--dk-bar);transition:width var(--dk-ease)}
 .dk-bar:hover .dk-in,.dk-bar.wide .dk-in{width:248px}
+/* The pattern chosen for it, the office's calligraphy at first, faint in white (owner's boss, 30 December 2026: «same with
+   the red bar»). As wide as the open bar, so nothing of it moves when the bar widens; it shifts a little with the mouse. */
+.dk-calli{position:absolute;z-index:-1;inset:-20px -30px -20px auto;width:308px;pointer-events:none;contain:strict;opacity:.3;
+ background:var(--pat2,none) 0 0/var(--pat2-w,8px) var(--pat2-h,8px),var(--pat) 0 0/var(--pat-w) var(--pat-h);
+ translate:calc((var(--ax,.5) - .5)*-16px) calc((var(--ay,.5) - .5)*-16px);transition:translate 1.4s cubic-bezier(.16,1,.3,1);will-change:translate}
+:root[data-pattern=calligraphy] .dk-calli{opacity:.14;background:#fff;mask:url(./brand/calli-tall.webp) center/cover no-repeat luminance}
+:root[data-pattern=none] .dk-calli{display:none}
+:root:is(:not([data-drift]),[data-perf=lite]) .dk-calli{translate:none;transition:none}
+@media(prefers-reduced-motion:reduce){.dk-calli{translate:none;transition:none}}
 .dk-logo{flex:none;width:84px;height:44px;margin-bottom:5px;display:grid;place-items:center;color:var(--dk-on);--logo-accent:color-mix(in oklab,var(--dk-on) 62%,#d58f55)}
 .dk-logo svg{height:44px;width:auto;display:block}
 .dk-bar button.dk-logo{margin-bottom:5px;color:var(--dk-on);transition:opacity .15s}
@@ -80,7 +94,8 @@
 .dk-top{position:absolute;left:18px;top:14px;z-index:45;display:flex;gap:1px;padding:2px;border-radius:11px;background:var(--dk-page);box-shadow:0 0 0 1px var(--dk-ring)}
 .dk-top:empty{display:none}
 /* the same box in the same place where a workspace is chosen, the account beside it */
-.dk-choose{position:relative}
+:root:root:root:root .dk-choose{position:relative;background:none}
+:root:root .dk-choose .workspace-option:not(.open){background:none}
 .dk-choose .chooser-account{position:absolute;left:18px;top:14px;margin:0;display:flex;align-items:flex-start;gap:12px}
 .dk-choose .dk-top{position:relative;left:auto;top:auto;z-index:1}
 :root:root:root:root .dk-quiet .icon-btn{width:32px;height:32px;min-height:0;margin:0;padding:0;display:grid;place-items:center;border:0;border-radius:9px;background:none;box-shadow:none;position:relative;color:var(--dk-soft);transform:none}
@@ -105,15 +120,17 @@
 :root:root:root:root .dk .dk-page.on-desk{overflow:hidden}
 :root:root:root:root .dk .dk-page>.workspace{flex:1 1 auto}
 :root:root:root:root .dk .dk-page:not(.on-desk)>.workspace{flex:none;width:100%;margin-block:0}
-:root:root:root:root .dk .dk-page.full{background:var(--dk-ground);--dk-tint:var(--dk-page);--dk-fr:0 0 0 1px var(--dk-ring);--dk-here:var(--dk-ground)}
+:root:root:root:root .dk .dk-page.full{background:none;--dk-tint:var(--dk-page);--dk-fr:0 0 0 1px var(--dk-ring);--dk-here:var(--dk-ground)}
 :root:root:root:root .dk .dk-page.full>.workspace{flex:1 1 0;min-height:0;display:flex;flex-direction:column;padding:0;max-width:none;width:100%;margin:0;overflow:hidden}
 .dk-page.full .footer-note{display:none}
 :root:root:root:root .dk .dk-page.full>.workspace>.fade-in{flex:1 1 0;min-height:0;display:flex;flex-direction:column;animation:none}
-.dk-over{position:absolute;inset:0;z-index:40;background:var(--dk-ground)}
+.dk-over{position:absolute;inset:0;z-index:40}
+/* a case over another page: that page steps aside, as neither has a ground of its own */
+@media screen{.dk-over:not([hidden])~.workspace{visibility:hidden}}
 .dk-host{height:100%;min-height:0}
 
 /* ── «القضايا» ── */
-.dk-cases{position:relative;flex:1!important;min-height:0;min-width:0;display:grid;background:var(--dk-ground);font-size:14px;line-height:1.5;color:var(--dk-ink);
+.dk-cases{position:relative;flex:1!important;min-height:0;min-width:0;display:grid;font-size:14px;line-height:1.5;color:var(--dk-ink);
  grid-template:'head' auto 'side' auto 'chips' auto 'table' minmax(0,1fr) 'foot' auto/minmax(0,1fr)}
 .dk-cases :is(h1,h3,p,ul,ol,dl,dd){margin:0;padding:0}
 .dk-cases :is(ul,ol){list-style:none}
@@ -163,33 +180,45 @@
 .dk-chips .dk-note{display:block;padding:4px 0 8px;font-size:13px;color:var(--dk-soft)}
 :root:root:root .dk-chips .case-filters{margin:0;padding:0;border:0;background:none;box-shadow:none}
 /* the table */
-.dk-table{--dk-tint:var(--dk-tint0);--dk-fr:0 0 #0000;grid-area:table;min-height:0;margin:0 18px;overflow:auto;scrollbar-width:thin;border-radius:12px 12px 0 0;background:var(--dk-page);box-shadow:0 0 0 1px var(--dk-ring)}
-.dk-table table{width:100%;border-collapse:collapse}
-.dk-table th{position:sticky;top:0;z-index:2;height:36px;padding:0 14px;background:var(--dk-page);text-align:right;font-size:12.5px;font-weight:500;color:var(--dk-soft);white-space:nowrap;box-shadow:inset 0 -1px 0 var(--dk-line)}
+/* Each case in a box of its own, its judgment in a small one: green for us, red against; a colour beside it only for what
+   is missing and what ends soon (owner, 30 December 2026: «some inspiration from here», «not one for one but the idea»). */
+.dk-table{--dk-tint:var(--dk-tint0);--dk-fr:0 0 #0000;grid-area:table;min-height:0;margin:0 18px;padding:0 10px;overflow:auto;scrollbar-width:thin;border-radius:12px 12px 0 0;background:var(--dk-card);box-shadow:0 0 0 1px var(--dk-ring)}
+.dk-table table{width:100%;border-collapse:separate;border-spacing:0 5px}
+.dk-table th{position:sticky;top:0;z-index:2;height:32px;padding:0 11px;background:var(--dk-card);text-align:right;font-size:12.5px;font-weight:500;color:var(--dk-soft);white-space:nowrap}
 .dk-table th button{display:inline-flex;align-items:center;gap:4px;padding:0;border:0;background:none;color:inherit;font-size:12.5px;font-weight:500;cursor:pointer}
 .dk-table th button:hover,.dk-table th button.on{color:var(--brand)}
 .dk-table th button+button{margin-inline-start:12px}
-.dk-table td{height:51px;padding:0 14px;border-bottom:1px solid var(--dk-line);font-size:14px;line-height:1.4;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dk-table td{height:50px;padding:0 11px;border-block:1px solid var(--dk-line);background:var(--dk-page);font-size:14px;line-height:1.4;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dk-table td small{display:block;font-size:12.5px;color:var(--dk-soft)}
 .dk-table tbody tr{cursor:pointer}
-.dk-table tbody tr:hover{background:color-mix(in srgb,var(--dk-tint) 50%,var(--dk-page))}
-.dk-table tr.picked{background:var(--dk-tint)}
-.dk-table .dk-pick{width:46px;padding-inline:28px 0}
+.dk-table td:first-child{border-inline-start:1px solid var(--dk-line);border-start-start-radius:11px;border-end-start-radius:11px}
+.dk-table td:last-child{border-inline-end:1px solid var(--dk-line);border-start-end-radius:11px;border-end-end-radius:11px}
+.dk-table tbody tr:hover>td{background:color-mix(in srgb,var(--dk-tint) 50%,var(--dk-page))}
+.dk-table tr.picked>td{background:var(--dk-tint)}
+.dk-table .dk-pick{width:34px;padding-inline:14px 4px}
+.dk-ruled{display:grid;justify-items:center;align-content:center;min-width:104px;min-height:38px;padding:1px 12px;border:1px solid var(--dk-line);border-radius:9px;background:color-mix(in srgb,var(--background) 26%,var(--dk-page));line-height:1.3}
+.dk-ruled.good{border-color:color-mix(in srgb,var(--dk-ok) 26%,var(--dk-page));background:color-mix(in srgb,var(--dk-ok) 8%,var(--dk-page));color:var(--dk-ok)}
+.dk-ruled.bad{border-color:color-mix(in srgb,var(--dk-late) 28%,var(--dk-page));background:color-mix(in srgb,var(--dk-late) 7%,var(--dk-page))}
+.dk-table .dk-ruled small{font-size:12px}
+.dk-table .dk-ruled.good small{color:var(--dk-ok);font-weight:600}
+.dk-table .dk-ruled.bad small{color:var(--dk-late);font-weight:600}
+.dk-tag{display:inline-block;padding:3px 10px;border-radius:8px}
+.dk-tag.late{background:color-mix(in srgb,var(--dk-late) 8%,var(--dk-page));color:var(--dk-late)}
+.dk-tag.wait{background:color-mix(in srgb,#e0a53a 17%,var(--dk-page));color:var(--dk-wait)}
 .dk-table input[type=checkbox]{width:16px;height:16px;margin:0;display:block;accent-color:var(--brand);cursor:pointer}
-.dk-num button:first-child{padding:0;border:0;background:none;color:inherit;font-size:14px;font-weight:500;cursor:pointer}
-.dk-num>button:hover{color:var(--brand)}
+.dk-num button:first-child{padding:0;border:0;background:none;color:var(--brand);font-size:14px;font-weight:700;cursor:pointer}
+.dk-num>button:hover{text-decoration:underline;text-underline-offset:3px}
 .dk-num>button span{font-weight:400;color:var(--dk-soft)}
 .dk-num small{display:flex!important;align-items:center;gap:6px;height:18px}
 .dk-tools{display:inline-flex;gap:2px;opacity:0}
 .dk-table tr:hover .dk-tools,.dk-tools:focus-within{opacity:1}
 :root:root:root .dk-tools :is(button,a){width:20px;height:18px;min-height:0;padding:0;margin:0;display:grid;place-items:center;border:0;background:none;box-shadow:none;color:var(--dk-soft)}
 .dk-tools svg{width:13px;height:13px}
-.dk-party b{font-weight:500}
+.dk-party b{font-weight:600}
 .dk-party b>small{display:inline}
 .dk-party>span{display:block;width:max-content;max-width:300px}
 .dk-party>span>:is(b,small){display:block;overflow:hidden;text-overflow:ellipsis}
-.dk-table td.late,.dk-pane .late,.dk-list .late{color:var(--dk-late)!important}
-.dk-table small.good{color:var(--dk-ok)}
+.dk-pane .late,.dk-list .late{color:var(--dk-late)!important}
 .dk-law{max-width:150px;overflow:hidden;text-overflow:ellipsis}
 .dk-table .dk-brief{width:99%;max-width:0;min-width:120px;padding-inline-end:28px;overflow:hidden;text-overflow:ellipsis;color:var(--dk-soft);font-size:13px}
 .dk-foot{grid-area:foot;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:5px 28px;border-top:1px solid var(--dk-ring);font-size:13.5px;color:var(--dk-soft)}
@@ -251,7 +280,7 @@
 .dk-more-filters .text-link{margin-inline-start:auto}
 
 /* ── The open case ── */
-.dk-pane{height:100%;display:flex;flex-direction:column;position:relative;outline:0;background:var(--dk-ground);--dk-tint:var(--dk-page);color:var(--dk-ink);font-size:14px;line-height:1.5}
+.dk-pane{height:100%;display:flex;flex-direction:column;position:relative;outline:0;--dk-tint:var(--dk-page);color:var(--dk-ink);font-size:14px;line-height:1.5}
 .dk-pane :is(h1,h3){margin:0}
 .dk-head{flex:none;display:flex;align-items:center;gap:18px;padding:16px 28px 12px;position:relative;z-index:6}
 .dk-who{min-width:0;flex:0 1 auto;max-width:46%}
@@ -312,11 +341,11 @@
 .dk-save{flex:none;display:flex;align-items:center;gap:10px;padding:11px 28px;border-top:1px solid var(--dk-line)}
 .dk-save>span{margin-inline-start:auto;font-size:13px;color:var(--dk-soft)}
 /* a page still coming: its own shape, still and quiet, until it is there */
-.dk-waiting{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:12px;padding:14px var(--pad) 0;overflow:hidden;background:var(--dk-ground);animation:dk-wait-in .3s ease .12s both}
+.dk-waiting{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:12px;padding:14px var(--pad) 0;overflow:hidden;animation:dk-wait-in .3s ease .12s both}
 .dk-waiting div{flex:none;display:flex;gap:9px}
 .dk-waiting i{border-radius:11px;background:var(--dk-page);box-shadow:0 0 0 1px var(--dk-ring)}
 .dk-w-head{height:36px;align-items:center}.dk-waiting .dk-w-head i{height:20px;width:170px;box-shadow:none;background:color-mix(in srgb,var(--dk-soft) 20%,var(--dk-ground))}.dk-waiting .dk-w-head i+i{width:96px;opacity:.55}
-.dk-w-strip i{flex:1;height:61px}
+.dk-waiting .dk-w-strip i{flex:1;height:94px;border-radius:15px}.dk-waiting .dk-w-strip i+i{display:none}
 .dk-w-find i{width:150px;height:36px}.dk-w-find i:first-child{width:min(400px,46%)}
 .dk-waiting .dk-w-card{flex:1 1 0;min-height:0;flex-direction:column;gap:0;overflow:hidden;border-radius:12px 12px 0 0;background:var(--dk-page);box-shadow:0 0 0 1px var(--dk-ring)}
 .dk-waiting .dk-w-card i{flex:none;height:51px;border-radius:0;background:linear-gradient(var(--dk-tint0),var(--dk-tint0)) calc(100% - 18px) 50%/38% 13px no-repeat,linear-gradient(var(--dk-tint0),var(--dk-tint0)) 18px 50%/20% 13px no-repeat;box-shadow:0 1px 0 var(--dk-line)}
@@ -775,6 +804,8 @@
  .dk{flex-direction:column-reverse}
  .dk-bar,.dk-bar:hover{width:100%;height:auto}
  .dk-bar .dk-in,.dk-bar:hover .dk-in{display:none}
+ /* here a case slides over the list and lies on it */
+ .dk-pane,.dk-over{background:var(--dk-ground)}
  .dk-bar.menu .dk-in{display:flex;position:fixed;inset:0;width:100%;z-index:60;overflow:auto;padding:14px 0 18px}
  .dk-bar.menu .dk-logo{margin-bottom:8px}
  /* only the bell stays on top; the open menu has the rest, in the bar's own colours */
@@ -787,6 +818,7 @@
  .dk-choose .dk-top{left:auto;top:auto}
  .dk-bar .dk-close{display:grid;place-items:center;position:absolute;top:14px;left:12px;width:44px;height:44px}
  .dk-bar.menu .dk-secs{flex:none;overflow:visible}
+ .dk-bar.menu .dk-calli{inset:0;width:auto}
  .dk-bar.menu .dk-main{height:48px}
  .dk-bar.menu .dk-go>svg{transform:translateY(14px)}
  .dk-bar.menu .dk-nm{transform:translate(-33px,-16px) scale(1.25)}
@@ -927,7 +959,7 @@
 ::view-transition-group(dk-card),::view-transition-group(dk-find){overflow-clip-margin:2px}
 ::view-transition-old(dk-hi),::view-transition-new(dk-hi){left:0;right:auto}
 ::view-transition-new(dk-pane):only-child,::view-transition-new(dk-over):only-child,::view-transition-new(dk-info):only-child{animation:dk-come .34s cubic-bezier(.3,.7,.1,1) both}
-::view-transition-old(dk-pane):only-child,::view-transition-old(dk-over):only-child,::view-transition-old(dk-info):only-child{animation:dk-leave .3s cubic-bezier(.4,0,.8,1) both}
+::view-transition-old(dk-pane):only-child,::view-transition-old(dk-over):only-child,::view-transition-old(dk-info):only-child{animation:dk-leave .3s cubic-bezier(.4,0,.8,1) both,dk-gone .14s ease-out both} /* gone before the list's own head is read in its place: neither has a ground */
 /* a phone: the record slides over the list and back, and the list a little way with it */
 @media(max-width:900px){
  ::view-transition-group(dk-pane),::view-transition-group(dk-over){z-index:5}

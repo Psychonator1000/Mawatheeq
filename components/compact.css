@@ -651,7 +651,7 @@ details.books-reverse>summary{cursor:pointer;list-style:none}details.books-rever
 @property --vy{syntax:'<length>';inherits:false;initial-value:0px}
 /* Set on each window alone (pattern-field.ts) and handed to its own layer only, so moving the mouse restyles nothing inside it. */
 :root :is(.sec-agenda.panel,[data-sidebar=sidebar],.stat.featured,.ledger-balance,.payroll-totals>div,.ve-side)::before,:root :is(.btn.primary,.case-category.active)::after{--sx:inherit;--sy:inherit;--vx:inherit;--vy:inherit}
-:root[data-pattern=none] :is(.sec-agenda.panel,[data-sidebar=sidebar],.stat.featured,.ledger-balance,.payroll-totals>div)::before,:root[data-pattern=none] :is(.btn.primary,.case-category.active)::after{display:none}
+:root:is([data-pattern=none],[data-look=desk]) :is(.sec-agenda.panel,[data-sidebar=sidebar],.stat.featured,.ledger-balance,.payroll-totals>div)::before,:root:is([data-pattern=none],[data-look=desk]) :is(.btn.primary,.case-category.active)::after{display:none}
 /* The light pattern-field.ts draws on the lines lies over the still pattern. */
 .pattern-field{position:absolute;inset:0;z-index:-1;width:100%;height:100%;pointer-events:none;border-radius:inherit}
 :root :is(.sec-agenda.panel,[data-sidebar=sidebar],.stat.featured,.ledger-balance,.payroll-totals>div)::before{opacity:.34;-webkit-mask-image:radial-gradient(closest-side,#000,#0000),radial-gradient(closest-side,#000,#0000),linear-gradient(#0000004d,#0000004d);mask-image:radial-gradient(closest-side,#000,#0000),radial-gradient(closest-side,#000,#0000),linear-gradient(#0000004d,#0000004d);-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;

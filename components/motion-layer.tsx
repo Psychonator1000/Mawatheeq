@@ -1,8 +1,8 @@
 import {useEffect,useRef,useState,type CSSProperties} from 'react';
 import {ArrowUp} from 'lucide-react';
-import {motionAllowed,pointerEffectsOn,toggleSecretTheme,SECRET_WORDS,loadAppearance,saveAppearance,markSlow} from '@/lib/appearance';
-import {toast} from 'sonner';
-import {createBackdrop,createBursts,type FxState} from './motion-fx';
+import {motionAllowed,pointerEffectsOn,toggleSecretTheme,SECRET_WORDS} from '@/lib/appearance';
+import {Ambient,watchFrames} from './ambient';
+import {backdropMode,createBackdrop,createBursts,type FxState} from './motion-fx';
 import {createPatternSheet,PATTERNED} from './pattern-field';
 
 const RIPPLE='.btn,.icon-btn,.nav-button,.office-card,.stat,.workspace-option,.client-card,.person-card,.calendar-add,.account-menu-item,.notice-item,.choice,.my-work-item,.back-to-top,.text-link,.number-link,.legend-row,[role=tab],.att-cell,.chip-toggle,.rail-mark,.device-card,.ve-item';
@@ -36,7 +36,7 @@ export default function MotionLayer() {
   let scrollDir='down',lastScrollAt=0;
   let lastTop=scrollY,lastTime=performance.now(),velocity=0,velFrame=0,settle=0,lastTick=0;
   const fx:FxState={mode:'',motion:'',reduced:false,pointerX:-999,pointerY:-999,pointerOn:false,scrollV:0};
-  const state=()=>{const backdropMode=root.dataset.backdrop||'constellation',theme=root.dataset.theme;fx.mode=backdropMode==='none'||backdropMode==='calligraphy'?'none':theme==='sky'?'bubbles':theme==='rose'?'sakura':backdropMode==='petals'?'sakura':backdropMode;fx.motion=root.dataset.motion||'full';fx.reduced=reducedQuery.matches||root.dataset.perf==='lite';fx.pointerX=x;fx.pointerY=y;fx.pointerOn=pointerOn;fx.scrollV=velocity;return fx};
+  const state=()=>{fx.mode=backdropMode();fx.motion=root.dataset.motion||'full';fx.reduced=reducedQuery.matches||root.dataset.perf==='lite';fx.pointerX=x;fx.pointerY=y;fx.pointerOn=pointerOn;fx.scrollV=velocity;return fx};
   const backdrop=ambient.current?createBackdrop(ambient.current,state):null,bursts=burst.current?createBursts(burst.current):null;
   const unset=(...names:string[])=>(el:HTMLElement)=>names.forEach(n=>el.style.removeProperty(n));
   const trackTilt=tracker(unset('--tilt-x','--tilt-y')),trackMagnet=tracker(unset('--mag-x','--mag-y')),trackGlow=tracker(unset('--gx','--gy'));
@@ -174,44 +174,18 @@ export default function MotionLayer() {
   };
   addEventListener('keydown',onKey);
   const onAppearance=()=>{backdrop?.sync()};
-  // Automatic light mode: watch the first seconds of real use; if frames keep dropping, lighten the effects for good.
-  let perfFrame=0,perfStop=0;
-  if(loadAppearance().performance==='auto'&&root.dataset.perf!=='lite'&&!navigator.webdriver){
-   // Only frames seen while the page is visible and focused count: a covered or background window is throttled by the
-   // browser, and the first seconds are spent loading records, so neither says anything about the device.
-   let last=0,frames=0,slowFrames=0,windows=0,badWindows=0,windowStart=performance.now(),skipped=false;
-   const sample=(now:number)=>{
-    const watching=!document.hidden&&document.hasFocus();
-    if(!watching)skipped=true;
-    if(last&&watching){frames++;if(now-last>50)slowFrames++}
-    last=watching?now:0;
-    if(now-windowStart>=3000){
-     const fps=frames/((now-windowStart)/1000);if(!skipped&&frames>20&&(fps<30||slowFrames/frames>.25))badWindows++;
-     windows++;frames=0;slowFrames=0;windowStart=now;skipped=false;
-     if(badWindows>=3){markSlow('frames');saveAppearance(loadAppearance());toast.message('خُففت المؤثرات لتسريع التطبيق على هذا الجهاز.',{description:'يمكنك تغيير ذلك من «المظهر والحركة» ← الأداء.'});return}
-     if(windows>=6)return;
-    }
-    perfFrame=requestAnimationFrame(sample);
-   };
-   perfStop=window.setTimeout(()=>{perfFrame=requestAnimationFrame(sample)},6000);
-  }
-  // If the browser loses a drawing surface (a graphics reset, seen as the page flashing blank), go light for good.
-  // Chrome also drops drawing surfaces of tabs left in the background; only repeated losses while the page is in view count.
-  let visibleLosses=0;
-  const onContextLost=()=>{if(root.dataset.perf==='lite'||document.hidden||++visibleLosses<2)return;markSlow('graphics');saveAppearance(loadAppearance());toast.message('خُففت المؤثرات لأن بطاقة الرسوميات في هذا الجهاز لا تتحملها.',{description:'يمكنك تغيير ذلك من «المظهر والحركة» ← الأداء.'})};
-  const canvases=[ambient.current,burst.current].filter((c):c is HTMLCanvasElement=>!!c);
-  for(const c of canvases)c.addEventListener('contextlost',onContextLost);
+  const unwatch=watchFrames([ambient.current,burst.current]);
   onScrollFrame();scheduleMeasure();
   addEventListener('pointermove',onMove,{passive:true});addEventListener('pointerdown',onDown,{passive:true});addEventListener('pointerup',onUp,{passive:true});addEventListener('pointercancel',onUp,{passive:true});document.addEventListener('pointerleave',onLeave);
   addEventListener('scroll',onScroll,{passive:true});document.addEventListener('scroll',onInnerScroll,{capture:true,passive:true});addEventListener('resize',scheduleMeasure,{passive:true});addEventListener('mawatheeq-appearance',onAppearance);reducedQuery.addEventListener('change',onAppearance);
-  return()=>{sheet.destroy();for(const c of canvases)c.removeEventListener('contextlost',onContextLost);cancelAnimationFrame(perfFrame);clearTimeout(perfStop);cancelAnimationFrame(frame);cancelAnimationFrame(velFrame);cancelAnimationFrame(scrollFrame);clearTimeout(settle);clearTimeout(measureTimer);observer.disconnect();reveal.disconnect();rowObserver.disconnect();cancelAnimationFrame(spotFrame);clearTimeout(spotTimer);document.removeEventListener('animationend',onRevealEnd);document.removeEventListener('animationend',onRowRevealEnd);backdrop?.stop();bursts?.stop();
+  return()=>{sheet.destroy();unwatch();cancelAnimationFrame(frame);cancelAnimationFrame(velFrame);cancelAnimationFrame(scrollFrame);clearTimeout(settle);clearTimeout(measureTimer);observer.disconnect();reveal.disconnect();rowObserver.disconnect();cancelAnimationFrame(spotFrame);clearTimeout(spotTimer);document.removeEventListener('animationend',onRevealEnd);document.removeEventListener('animationend',onRowRevealEnd);backdrop?.stop();bursts?.stop();
    removeEventListener('pointermove',onMove);removeEventListener('pointerdown',onDown);removeEventListener('pointerup',onUp);removeEventListener('pointercancel',onUp);document.removeEventListener('pointerleave',onLeave);
    removeEventListener('keydown',onKey);clearTimeout(splashTimer);removeEventListener('scroll',onScroll);document.removeEventListener('scroll',onInnerScroll,{capture:true});removeEventListener('resize',scheduleMeasure);removeEventListener('mawatheeq-appearance',onAppearance);reducedQuery.removeEventListener('change',onAppearance);
    for(const a of ['data-scrolled','data-pointer'])root.removeAttribute(a)};
  },[]);
  const jump=(m:Mark)=>{const top=m.el.getBoundingClientRect().top+scrollY-96;scrollTo({top,behavior:motionAllowed()?'smooth':'auto'})};
  return <>
-  <div className="ambient" aria-hidden="true"><span className="ambient-blob one"/><span className="ambient-blob two"/><span className="ambient-blob three"/><span className="ambient-spot"/><span className="ambient-grain"/><span className="ambient-calli far"/><span className="ambient-calli near"/><span className="ambient-wave w1"/><span className="ambient-wave w2"/><span className="ambient-wave w3"/><canvas ref={ambient} className="ambient-canvas"/></div>
+  <Ambient canvas={ambient}/>
   <canvas ref={burst} className="burst-canvas" aria-hidden="true"/>
   {splash==='rose'&&<div className="egg-splash sakura-splash" aria-hidden="true">{Array.from({length:28},(_,i)=><i key={i} style={{'--i':i} as CSSProperties}/>)}<b>桜</b></div>}
   {splash==='sky'&&<div className="egg-splash aero-splash" aria-hidden="true">{Array.from({length:14},(_,i)=><i key={i} style={{'--i':i} as CSSProperties}/>)}<b>Aero</b></div>}

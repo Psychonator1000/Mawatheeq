@@ -30,7 +30,7 @@ body{transition:background-color .6s}
 @keyframes drift-one{to{transform:translate3d(8vw,6vh,0) scale(1.12) rotate(14deg)}}
 @keyframes drift-two{to{transform:translate3d(-10vw,-8vh,0) scale(.9) rotate(-12deg)}}
 @keyframes drift-three{to{transform:translate3d(6vw,-10vh,0) scale(1.18)}}
-:root[data-motion=full] .ambient-spot{opacity:.75}
+:root:is([data-motion=full],[data-drift]) .ambient-spot{opacity:.75}
 /* Spotlight: dotted grid with a cursor light. */
 :root[data-backdrop=spotlight] .ambient-blob{opacity:.22}
 /* The dots themselves are drawn on the canvas, giving way around the pointer (owner, 30 November 2026: «it should act like
@@ -87,9 +87,9 @@ body{transition:background-color .6s}
 }
 @keyframes scroll-reveal{from{opacity:0;translate:0 26px;scale:.985}to{opacity:1;translate:0 0;scale:1}}
 
-/* Calm: slower ambience, no pointer tracking or reveals. */
-:root[data-motion=calm] .ambient-blob{animation-duration:80s}
-:root[data-motion=calm] .ambient-blob,:root[data-motion=calm] .ambient-grain{translate:none}
+/* Calm: slower ambience, no pointer tracking or reveals (`data-drift`: calm pages over a background in full motion, the new look). */
+:root[data-motion=calm]:not([data-drift]) .ambient-blob{animation-duration:80s}
+:root[data-motion=calm]:not([data-drift]) :is(.ambient-blob,.ambient-grain){translate:none}
 /* Off, or reduced motion requested by the device: no movement anywhere. */
 :root[data-motion=off] *,:root[data-motion=off] *::before,:root[data-motion=off] *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 :root[data-motion=off] .ambient-blob,:root[data-motion=off] .ambient-grain,:root[data-motion=off] .ambient-spot{translate:none}
@@ -306,7 +306,7 @@ input[type=checkbox]:checked,input[type=radio]:checked{animation:check-pop .3s c
 :root[data-backdrop=calligraphy] .ambient-calli{display:block}
 :root[data-backdrop=calligraphy] .ambient>:is(.ambient-blob,.ambient-spot,.ambient-grain){display:none}
 :root[data-mode=dark][data-backdrop=calligraphy] .ambient-calli.far{opacity:.08}:root[data-mode=dark][data-backdrop=calligraphy] .ambient-calli.near{opacity:.1}
-:root:is([data-motion=off],[data-motion=calm],[data-perf=lite]) .ambient-calli{translate:none;transition:none}
+:root:is([data-motion=off],[data-motion=calm]:not([data-drift]),[data-perf=lite]) .ambient-calli{translate:none;transition:none}
 @media (prefers-reduced-motion:reduce){.ambient-calli{translate:none;transition:none}}
 /* «موجات» as wave bands, like its preview (owner, 18 November 2026: «it doesn't show the waves»): the blurred blobs it was
    made of read as a faint wash, and weak computers hid them altogether. Three soft bands in the theme's glow colours, each
@@ -320,5 +320,5 @@ input[type=checkbox]:checked,input[type=radio]:checked{animation:check-pop .3s c
 @keyframes wave-slide{to{translate:-100vw 0}}
 :root[data-backdrop=waves] .ambient-wave{display:block}
 :root[data-backdrop=waves] .ambient-blob{display:none}
-:root:is([data-motion=off],[data-motion=calm],[data-perf=lite]) .ambient-wave{animation:none}
+:root:is([data-motion=off],[data-motion=calm]:not([data-drift]),[data-perf=lite]) .ambient-wave{animation:none}
 @media (prefers-reduced-motion:reduce){.ambient-wave{animation:none}}

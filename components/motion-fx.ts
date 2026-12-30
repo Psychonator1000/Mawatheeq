@@ -22,6 +22,11 @@ const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] 
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
 /** Backdrop kinds drawn on the canvas (the others are pure CSS). */
 export const CANVAS_KINDS = ['constellation', 'web', 'fireflies', 'starfield', 'snow', 'ripples', 'bubbles', 'sakura', 'spotlight'];
+/** The backdrop drawn now: some themes have one of their own. */
+export function backdropMode() {
+  const { backdrop = 'constellation', theme } = document.documentElement.dataset;
+  return backdrop === 'none' || backdrop === 'calligraphy' ? 'none' : theme === 'sky' ? 'bubbles' : theme === 'rose' || backdrop === 'petals' ? 'sakura' : backdrop;
+}
 /** One cherry-blossom petal pointing up from the origin: rounded, with the notch at its tip. */
 function petal(ctx: CanvasRenderingContext2D, len: number, light: string, deep: string) {
   const g = ctx.createLinearGradient(0, 0, 0, -len);

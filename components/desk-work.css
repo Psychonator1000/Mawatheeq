@@ -13,26 +13,31 @@
 .dk{--top-room:calc(var(--top-w,0px) + 34px)}
 @media(max-width:900px){:root{--pad:16px;--top-room:calc(var(--top-w,0px) + 22px)}.dk{--top-room:calc(var(--top-w,0px) + 22px)}}
 /*
- * The numbers over a list (owner, 28 December 2026: «boss likes this older design … rather than this bland mess»): each kind
- * in a white box with its name on the line around it, the number over its word, the chosen one solid.
+ * The numbers over a list (owner, 28 December 2026: «boss likes this older design … rather than this bland mess»; 30
+ * December: «this section to be shaded as shown»): one soft raised card, in it each kind in a frame with its name on the
+ * line, and each number over its word in a small box of its own, the chosen one solid.
  */
 :is(.dk-work,.dk-cases,#dk){
- & :is(.sum-boxes,.dk-counts){display:flex;flex-wrap:wrap;align-items:stretch;gap:13px 9px;margin:0;padding:11px var(--pad) 10px;border:0;border-radius:0;background:none;box-shadow:none}
- & :is(div.sum-group,.dk-counts>span){position:relative;display:flex;flex:1 1 auto;gap:3px;min-width:0;max-width:100%;margin:0;padding:9px 6px 6px;border:1px solid color-mix(in srgb,var(--border) 92%,var(--brand));border-radius:11px;background:var(--dk-page);box-shadow:none}
- & :is(.sum-group-title,.dk-counts>span>i){position:absolute;top:-11px;inset-inline-start:13px;z-index:1;display:block;width:auto;margin:0;padding:0 6px;font-size:12px;line-height:19px;font-weight:700;font-style:normal;white-space:nowrap;color:var(--brand);background:linear-gradient(transparent 50%,var(--dk-page) 50%);transform:none}
+ & :is(.sum-boxes,.dk-counts){display:flex;flex-wrap:wrap;align-items:stretch;gap:14px 10px;margin:6px var(--pad) 10px;padding:16px 12px 10px;border:0;border-radius:15px;background:var(--dk-card);box-shadow:0 0 0 1px var(--dk-ring),0 6px 18px -12px rgb(70 30 20/.35)}
+ & :is(div.sum-group,.dk-counts>span){position:relative;display:flex;flex:1 1 auto;gap:6px;min-width:0;max-width:100%;margin:0;padding:11px 9px 8px;border:1px solid color-mix(in srgb,var(--brand) 26%,var(--border));border-radius:11px;background:var(--dk-in);box-shadow:none}
+ & :is(.sum-group-title,.dk-counts>span>i){position:absolute;top:-11px;inset-inline-start:13px;z-index:1;display:block;width:auto;margin:0;padding:0 6px;font-size:12px;line-height:19px;font-weight:700;font-style:normal;white-space:nowrap;color:var(--brand);background:linear-gradient(var(--dk-card) 52%,var(--dk-in) 52%);transform:none}
  & .sum-group-title svg{display:none}
- & .sum-group-items{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:3px;padding:0;margin:0}
- & :is(.sum-chip,.dk-counts button){flex:1 1 auto;display:grid;justify-items:center;align-content:center;gap:0;min-width:0;min-height:0;width:auto;height:auto;margin:0;padding:3px 6px;border:0;border-radius:7px;background:none;box-shadow:none;color:var(--dk-soft);font-size:12px;line-height:17px;text-align:center;transform:none}
+ & .sum-group-items{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;gap:6px;padding:0;margin:0}
+ & :is(.sum-chip,.dk-counts button){flex:1 1 auto;display:grid;justify-items:center;align-content:center;gap:0;min-width:0;min-height:0;width:auto;height:auto;margin:0;padding:3px 9px 4px;border:1px solid var(--border);border-radius:8px;background:color-mix(in srgb,var(--background) 14%,var(--dk-page));box-shadow:none;color:var(--dk-soft);font-size:12px;line-height:17px;text-align:center;transform:none}
  & :is(.sum-chip,.dk-counts button) b{font-size:15px;line-height:21px;font-weight:700;color:var(--dk-ink);font-variant-numeric:tabular-nums}
  & :is(.sum-chip,.dk-counts button) span{max-width:none;font-size:12px;line-height:17px;color:inherit;white-space:nowrap}
  & :is(.sum-chip.t-red,.dk-counts .late) b{color:var(--dk-late)}
  & .sum-chip.t-amber b{color:var(--dk-ink)}
  & :is(button.sum-chip,.dk-counts button){cursor:pointer}
- & :is(button.sum-chip,.dk-counts button):hover:not(:disabled){background:var(--dk-tint0);color:var(--brand)}
+ & :is(button.sum-chip,.dk-counts button):hover:not(:disabled){border-color:var(--brand);background:var(--dk-tint0);color:var(--brand)}
  & :is(button.sum-chip,.dk-counts button):disabled{opacity:.5;cursor:default}
- & :is(.sum-chip,.dk-counts button)[aria-pressed=true],& :is(.sum-chip,.dk-counts button)[aria-pressed=true]:hover{opacity:1;background:var(--brand);color:var(--primary-foreground)}
+ & :is(.sum-chip,.dk-counts button)[aria-pressed=true],& :is(.sum-chip,.dk-counts button)[aria-pressed=true]:hover{opacity:1;border-color:var(--brand);background:var(--brand);color:var(--primary-foreground)}
  & :is(.sum-chip,.dk-counts button)[aria-pressed=true] :is(b,span){color:inherit}
  & .sum-group.days{align-items:center;padding-inline:12px}
+ & :not(.sum-boxes)>div.sum-group{flex:none}
+ /* the five kinds of the cases list stay on one line on a laptop */
+ @media(min-width:901px) and (max-width:1640px){& .dk-counts{gap:14px 6px;padding:16px 9px 9px}& .dk-counts>span{gap:4px;padding:11px 6px 6px}& .dk-counts button{padding:3px 5px 4px}}
+ @media(min-width:901px) and (max-width:1340px){& .dk-counts{gap:14px 5px}& .dk-counts>span{gap:3px;padding-inline:5px}& .dk-counts button{padding-inline:3px}& .dk-counts button span{font-size:11.5px}}
 }
 :is(.dk-work,#dk){
  color:var(--dk-ink);font-size:14px;line-height:1.5;background:none;
@@ -176,7 +181,7 @@
  & .muted{color:var(--dk-soft)}
 
  /* ── The pages of the list, at the foot ── */
- & .pagination{position:sticky;bottom:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:42px;margin:auto 0 0;padding:4px var(--pad);border:0;border-top:1px solid var(--dk-line);border-radius:0;background:var(--dk-here);box-shadow:none;font-size:13.5px;color:var(--dk-soft)}
+ & .pagination{position:sticky;bottom:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:42px;margin:auto 0 0;padding:4px var(--pad);border:0;border-top:1px solid var(--dk-line);border-radius:0;background:linear-gradient(transparent,var(--dk-here) 9px);box-shadow:none;font-size:13.5px;color:var(--dk-soft)}
  & .page-controls{display:flex;align-items:center;gap:18px}
  & .page-buttons{display:flex;align-items:center;gap:2px}
  & .pagination .btn{height:30px;min-width:0;padding:0 8px;border:0;border-radius:7px;font-size:13.5px;font-weight:400;color:var(--dk-soft)}
@@ -450,7 +455,6 @@
  & .books-journal .btn.primary:not(:disabled){border-color:color-mix(in srgb,var(--brand) 30%,var(--dk-line));background:none;color:var(--brand);font-weight:500}
  & .books-report-actions{margin:0 0 8px}
  & .books-main .office-table :is(th,td):first-child,& .books-main :is(.story-row,.story-list>li.story-head){padding-inline:14px}
- & .books-main .sum-boxes{padding-inline:0}
  & .books-checklist{display:block;margin:10px 0 14px;padding:0;border-top:1px solid var(--dk-line);list-style:none}
  & .books-checklist li{min-height:44px;display:flex;align-items:center;gap:10px;margin:0;padding:6px 0;border:0;border-bottom:1px solid var(--dk-line);border-radius:0;background:none;font-size:14px}
  & .books-main .pagination{padding-inline:0}
@@ -463,7 +467,7 @@
  & .books-totals .net dd{color:var(--brand)}
  & :is(.books-totals .off dd,.department-metrics b.warn){color:var(--dk-late)}
  /* money in and out, each with its two parts */
- & .books-main .sum-boxes{padding:0 0 12px;gap:6px 40px}
+ & .books-main .sum-boxes{margin:10px 0 12px!important}
  & .pulse-tree{flex:0 1 auto;display:grid;grid-template-columns:auto auto;align-items:center;gap:0 22px;margin:0;padding:4px 0;border:0;border-radius:0;background:none;box-shadow:none}
  & .pulse-tree .pulse-root{padding:0;border:0;background:none;color:var(--dk-ink)}
  & .pulse-root :is(.pulse-title,small){font-size:12.5px;font-weight:400;color:var(--dk-soft)}

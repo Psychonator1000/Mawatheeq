@@ -404,7 +404,7 @@
 }
 
 /* ── Signing in: the office's mark on the red bar, grown to its full width, and the form on the white beside it ── */
-.dk-auth.auth-page.auth-page{position:relative;display:block;min-height:100dvh;height:auto;padding:0;overflow:auto;background:var(--dk-ground)}
+.dk-auth.auth-page.auth-page{position:relative;display:block;min-height:100dvh;height:auto;padding:0;overflow:auto;background:none}
 .dk-auth .auth-card.auth-card{box-sizing:border-box;width:auto;max-width:none;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;margin:0;padding:32px var(--pad);padding-inline-start:calc(38% + var(--pad));border:0;border-radius:0;background:none;box-shadow:none}
 .dk-auth .auth-card>*{width:100%;max-width:360px}
 .dk-auth .auth-brand.auth-brand{position:absolute;inset-block:0;inset-inline-start:0;box-sizing:border-box;width:38%;max-width:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;padding:40px var(--pad);background:var(--dk-bar);color:var(--dk-bar-ink)}

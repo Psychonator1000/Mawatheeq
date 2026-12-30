@@ -46,7 +46,7 @@ export default function DeskBar({label,sections,foot,here,go,bell,tools,account}
  // Reached with the keyboard, the bar widens as it does under the mouse.
  return <><nav className={'dk-bar'+(alone?' many':'')+(keys?' wide':'')+(menu?' menu':'')} aria-label={label} ref={bar}
   onFocus={e=>{if((e.target as HTMLElement).matches(':focus-visible'))setKeys(true)}} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setKeys(false)}} onKeyDown={e=>{if(e.key==='Escape'&&menu)setMenu(false)}}>
-  <div className="dk-in">{leave?<button type="button" className="dk-logo" aria-label="اختيار مساحة العمل" title="اختيار مساحة العمل" onClick={leave} dangerouslySetInnerHTML={{__html:MARK}}/>:<span className="dk-logo" role="img" aria-label="مواثيق" dangerouslySetInnerHTML={{__html:MARK}}/>}
+  <div className="dk-in"><span className="dk-calli" aria-hidden/>{leave?<button type="button" className="dk-logo" aria-label="اختيار مساحة العمل" title="اختيار مساحة العمل" onClick={leave} dangerouslySetInnerHTML={{__html:MARK}}/>:<span className="dk-logo" role="img" aria-label="مواثيق" dangerouslySetInnerHTML={{__html:MARK}}/>}
    <button type="button" className="dk-close" aria-label="إغلاق القائمة" onClick={()=>setMenu(false)}><X size={20}/></button>
    <div className="dk-secs">{sections.map(main)}</div>
    <div className="dk-low">{phone&&<div className="dk-quiet" onClick={()=>setMenu(false)}>{tools}</div>}

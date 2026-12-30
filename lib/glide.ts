@@ -197,7 +197,7 @@ const FROM: Record<Way, string> = { down: '0,90px', up: '0,-90px', next: '-120px
  */
 function arrive(way: Way, start: number, grown?: DOMRect) {
   const done = new Set<HTMLElement>(), page = first('.dk-page');
-  for (const box of [page, page?.firstElementChild as HTMLElement | null]) if (box && box.scrollHeight <= box.clientHeight) box.animate({ overflow: ['clip', 'clip'] }, Math.max(1, 480 - performance.now() + start));
+  for (const box of [page, first('.dk-page>.workspace')]) if (box && box.scrollHeight <= box.clientHeight) box.animate({ overflow: ['clip', 'clip'] }, Math.max(1, 480 - performance.now() + start));
   const bar = grown && first('.dk-bar'), r = bar?.getBoundingClientRect();
   if (bar && r) bar.animate({ transformOrigin: ['0 0', '0 0'], transform: [`translate(${grown.x - r.x}px,${grown.y - r.y}px) scale(${grown.width / r.width},${grown.height / r.height})`, 'none'] }, { duration: 420, delay: start - performance.now(), easing: 'cubic-bezier(.3,.7,.1,1)' });
   const tick = () => {

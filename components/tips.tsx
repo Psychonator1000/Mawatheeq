@@ -35,9 +35,9 @@ const TIPS:[string,string,string][]=[
  ['🎨','سمات مخفية','بعض السمات لا تظهر في القائمة. اكتب كلمتها السرية في أي مكان خارج خانات الكتابة، واكتبها مرة أخرى للعودة.'],
  ['🌸','ساكورا','سمة أزهار الكرز: بتلات تتساقط مع الريح وتتطاير عند الضغط. جرّب كتابة «sakura».'],
 ];
-// What only the look before has: its side menu, moving background and pointer (the new one is still: owner, 28 December 2026).
-const BEFORE=new Set(['Ctrl + B','Shift + T','شريط الأقسام الجانبي','جهاز بطيء؟','سمات مخفية','ساكورا']);
-const PLAIN:Record<string,string>={'فاتح أو داكن':'بدّل بين الوضع الفاتح والداكن لأي سمة من قائمة حسابك بنقرة واحدة، ومن «المظهر» اختر لون الواجهة.','حجم الخط والكثافة':'من «المظهر»: كبّر الخط أو اعرض صفوفاً أكثر.'};
+// What only the look before has: its side menu, its pointer and the hidden themes.
+const BEFORE=new Set(['Ctrl + B','Shift + T','شريط الأقسام الجانبي','سمات مخفية','ساكورا']);
+const PLAIN:Record<string,string>={'فاتح أو داكن':'بدّل بين الوضع الفاتح والداكن لأي سمة من قائمة حسابك بنقرة واحدة، ومن «المظهر والحركة» اختر لون الواجهة والخلفية المتحركة.'};
 /** The shortcuts that work in the look in use. */
 export const useShortcuts=()=>{const classic=useLook()==='classic';return classic?SHORTCUTS:SHORTCUTS.filter(([keys])=>!BEFORE.has(keys))};
 export default function TipsDialog({onClose}:{onClose:()=>void}){
