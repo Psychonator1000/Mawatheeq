@@ -128,6 +128,7 @@ export default function DayDesk(p:Props){
  const openCase=(id:string)=>{const c=p.records.find(x=>x.id===id);return c&&(()=>p.onOpen(c))};
  const pick=(v:string)=>{void report.flush();setWho(v);setReading('');setTurn(null)};
  const added=(part:'hearings'|'tasks',line:ReportLine)=>{if(self&&p.canReport)report.add(part,line)};
+ const toReport=(m:Mission)=>{if(m.date!==date)go(m.date);else added('hearings',{text:m.title,court:m.place,result:'',caseId:m.work!.caseId});toast.info('اكتب قرار الجلسة '+m.title+' في تقرير يومها.')};
  const people=p.members.filter(m=>m.enabled&&m.id!==p.user.id&&(!teamIds||teamIds.has(m.id))).sort((a,b)=>memberLabel(a).localeCompare(memberLabel(b),'ar'));
  const colleague=!self&&!team?list?.reports.find(r=>r.userId===who&&r.date===date):undefined;
  // The report open in front of whoever confirms it: the buttons stand where the writer's own «إرسال» does.
@@ -139,14 +140,14 @@ export default function DayDesk(p:Props){
    {p.canWork&&<AddTask date={date} members={p.members} assignee={team||self?p.user.id:who} reviewer={p.reviewer} onSaved={p.onWorkChanged}/>}</div>
   <div className="day-list">{self&&<MyBookings date={date}/>}{shown.length?<>{(()=>{
    // A backlog of overdue items folds into one line so the day's own work stays in view; «متأخرة» lists them all.
-   const lateRows=shown.filter(m=>m.state==='late'),fold=filter!=='late'&&lateRows.length>3,row=(m:Mission)=><MissionRow key={m.key} m={m} p={p} showWho={team} onDone={added}/>;
+   const lateRows=shown.filter(m=>m.state==='late'),fold=filter!=='late'&&lateRows.length>3,row=(m:Mission)=><MissionRow key={m.key} m={m} p={p} showWho={team} onDone={added} onReport={self&&p.canReport?toReport:undefined}/>;
    if(!fold)return shown.map(row);
    return <><button type="button" className="late-fold" aria-expanded={lateOpen} onClick={()=>setLateOpen(!lateOpen)}><ChevronLeft size={15} className={lateOpen?'open':''}/> <b>{lateRows.length}</b> متأخرة من الأيام السابقة <span className="muted">{lateOpen?'إخفاء':'عرض'}</span></button>
     {lateOpen&&lateRows.map(row)}{shown.filter(m=>m.state!=='late').map(row)}</>})()}</>
    :<p className="day-empty">{missions.length?'لا مهام بهذا التصنيف.':date===today?'لا جلسات ولا مهام لهذا اليوم.':'لا جلسات ولا مهام في هذا اليوم.'}</p>}
    {unnamed&&<p className="day-hint" role="note">الجلسات تُنسب إلى المحامي المسجل على القضية، ولا توجد قضية باسم «{memberLabel(me)}». ليظهر ما يخصك هنا، يضبط المسؤول «الاسم المعروض» لحسابك كما هو مكتوب في القضايا، أو يكلّفك بحضور الجلسة من «المهام والجلسات».</p>}</div>
  </section>;
- const rows=(list:Mission[],empty:string)=>list.length?list.map(m=><MissionRow key={m.key} m={m} p={p} showWho={team||mode==='posting'} onDone={added}/>):<p className="day-empty">{empty}</p>;
+ const rows=(list:Mission[],empty:string)=>list.length?list.map(m=><MissionRow key={m.key} m={m} p={p} showWho={team||mode==='posting'} onDone={added} onReport={self&&p.canReport?toReport:undefined}/>):<p className="day-empty">{empty}</p>;
  const postingCol=<section className="panel day-missions" aria-label="ترحيل الجلسات"><div className="day-col-head"><h2>ترحيل الجلسات</h2>
    <span className="tag">{posting.length} جلسة</span>{posting.some(m=>m.state==='done')&&<span className="tag green">{posting.filter(m=>m.state==='done').length} مرحّلة</span>}{posting.some(m=>m.state!=='done')&&<span className="tag amber">{posting.filter(m=>m.state!=='done').length} بانتظار الترحيل</span>}</div>
   <div className="day-list">{rows(posting,'لا جلسات في هذا اليوم.')}</div></section>;
@@ -220,16 +221,18 @@ export default function DayDesk(p:Props){
 }
 
 /** One mission and its single action. */
-function MissionRow({m,p,showWho,onShut,onDone}:{m:Mission;p:Props;showWho:boolean;/** Given where it was opened by pressing it: its form is open at once, and closing the form closes it. */onShut?:()=>void;onDone:(part:'hearings'|'tasks',l:ReportLine)=>void}){
+function MissionRow({m,p,showWho,onShut,onDone,onReport}:{m:Mission;/** Writes the result of a sitting in its day's report. */onReport?:(m:Mission)=>void;p:Props;showWho:boolean;/** Given where it was opened by pressing it: its form is open at once, and closing the form closes it. */onShut?:()=>void;onDone:(part:'hearings'|'tasks',l:ReportLine)=>void}){
  const [open,setOpen]=useState(!!onShut&&m.state!=='done'&&(m.kind==='hearing'?p.canPost:m.kind==='task'&&p.canWork)),Icon=ICONS[m.kind],held=useReportDesk().held,waits=m.kind==='hearing'&&m.state!=='done'&&held.some(h=>h.state==='waiting'&&h.caseId===m.c?.id&&h.date===m.date);
  const shut=()=>{setOpen(false);onShut?.()},go=m.c&&<button className="btn" onClick={()=>p.onOpen(m.c!)}><ArrowUpLeft size={15}/> فتح القضية</button>;
  const action=onShut&&(open||m.state==='done')?go:m.state==='done'?null:waits?<span className="tag amber">بانتظار الاعتماد</span>:m.kind==='hearing'&&p.canPost?<button className="btn primary" aria-expanded={open} onClick={()=>setOpen(!open)}>ترحيل</button>
+  // Their name is on it and the case is not theirs to open: its result goes in the day's report, which writes it into the case.
+  :m.kind==='hearing'&&!m.c&&m.work&&onReport?<button className="btn primary" onClick={()=>onReport(m)}>إلى التقرير</button>
   :m.kind==='task'&&p.canWork?<button className="btn primary" aria-expanded={open} onClick={()=>setOpen(!open)}><Check size={15}/> تم</button>
   :go;
  return <article className={'mission '+m.state}>
   <div className="mission-line"><span className={'mission-kind k-'+m.kind} title={MISSION_KINDS[m.kind]}><Icon size={14}/>{MISSION_KINDS[m.kind]}</span>
    <span className="mission-time mono">{m.state==='late'||m.kind==='deadline'?formatDate(m.date):m.time||''}</span>
-   <button type="button" className="mission-main" disabled={!m.c} onClick={()=>m.c&&p.onOpen(m.c)}><b>{m.title}</b><small>{m.sub}</small></button>
+   <button type="button" className="mission-main" disabled={!m.c} onClick={()=>m.c&&p.onOpen(m.c)}><b>{m.title}</b><small>{m.follows?'متابعة القرار · ':''}{m.sub}</small></button>
    <span className="mission-place">{m.place}{showWho&&m.who&&<small className={m.place?'after':undefined}>{m.who}</small>}</span>
    {m.state==='done'?<span className="mission-result" title={m.result}><Check size={14}/> {m.result||'تم'}</span>:action}{onShut&&m.state==='done'&&action}</div>
   {open&&m.kind==='hearing'&&m.c&&<PostForm c={m.c} date={m.date} p={p} onClose={shut} onPosted={(decision,next)=>onDone('hearings',{key:m.key,text:m.title,court:m.place,result:decision,next})}/>}
@@ -321,7 +324,7 @@ function useOwnReport(on:boolean,date:string,today:string,missions:Mission[],app
   set:(change:(p:DailyPayload)=>DailyPayload)=>setState(s=>({...s,payload:change(s.payload)})),
   save,flush:async()=>{if(cur.current.loading)return;const c=cleanReport(cur.current.payload);if(JSON.stringify(c)!==cur.current.saved&&reportCount(c))await save(false)},
   /** A line from a mission just done, saved at once so it is not lost. */
-  add:(part:'hearings'|'tasks',line:ReportLine)=>{const s=cur.current;if(s.payload[part].some(l=>l.key===line.key))return;const payload={...s.payload,[part]:[...s.payload[part],line]};setState(x=>({...x,payload}));cur.current={...s,payload};void save(false,payload)}};
+  add:(part:'hearings'|'tasks',line:ReportLine)=>{const s=cur.current;if(s.payload[part].some(l=>line.key?l.key===line.key:l.caseId===line.caseId))return;const payload={...s.payload,[part]:[...s.payload[part],line]};setState(x=>({...x,payload}));cur.current={...s,payload};void save(false,payload)}};
 }
 
 /**

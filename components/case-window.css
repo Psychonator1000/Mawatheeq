@@ -322,7 +322,7 @@
 /* The court levels across in one row in the case column, not stacked (owner, 8 December 2026: «text is even more
    shrunk»): the stack took about 160px, so the column scaled its text down to fit. Across, dot above the words. */
 @media(min-width:901px){
- :root:root:root:root .case-window .case-pin .progress-steps{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+ :root:root:root:root .case-window .case-pin .progress-steps{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
  :root:root:root:root .case-window .case-pin .progress-steps .step{flex-direction:column;align-items:center;text-align:center;gap:4px;padding:0}
  :root:root:root:root .case-window .case-pin .progress-steps .step-open{flex-direction:column;align-items:center}
  :root:root:root:root .case-window .case-pin .progress-steps .step:not(:last-child)::after{top:11px;bottom:auto;inset-inline-start:calc(50% + 16px);inset-inline-end:calc(-50% + 16px);width:auto;height:2px}

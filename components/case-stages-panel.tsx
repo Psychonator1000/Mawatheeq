@@ -5,6 +5,7 @@ import {ArrowUpLeft,Lock,RotateCcw,Scale,Undo2} from 'lucide-react';
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from '@/components/ui/dialog';
 import {type CaseRecord,formatDate,loggedJudgment,todayISO} from '@/lib/domain';
 import {LEVEL_TITLE,currentLevel,nextLevel,stagesOf,canUndoMove,remandReason,remandReasonsFor,remandedFrom,REMAND_RULE,type MoveDetails,type RemandDetails} from '@/lib/case-stages';
+import type {ExecutionMove} from '@/lib/execution-track';
 import {Field,DateField} from './shared';
 import {OfficeSelect} from './office-shared';
 import Needs from './needs';
@@ -27,6 +28,20 @@ export function MoveStageDialog({c,busy,onClose,onMove,onFinish}:{c:CaseRecord;b
   </div>{c.date?null:<p className="notice">لم يُسجل تاريخ حكم {LEVEL_TITLE[from]}. يمكنك النقل الآن، لكن يُفضل تسجيل الحكم أولاً ليبقى في سجل الدرجة.</p>}
   <Needs items={[!d.appealedBy&&'اختر «من طعن في الحكم؟»']}/>
   <div className="actions"><button type="submit" className="btn primary" disabled={busy||!d.appealedBy}>نقل إلى {LEVEL_TITLE[to]}</button>{onFinish&&(()=>{const ours=String(c.outcome||'').startsWith('لصالحنا');return <button type="button" className="btn" disabled={busy||!ours} title={ours?'إنهاء القضية لأن الحكم لصالحنا':'«حفظ القضية» يكون فقط إذا كان الحكم لصالحنا'} onClick={()=>onFinish(d)}>حفظ القضية</button>})()}<button type="button" className="btn" onClick={onClose}>إلغاء</button></div></fieldset></form>
+ </DialogContent></Dialog>;
+}
+
+/** «نقل إلى التنفيذ»: the case goes on the execution list from a date; its degree and its judgment stay as they are. */
+export function MoveToExecutionDialog({c,open,busy,onClose,onMove}:{c:CaseRecord;/** What is left of the appeal window, said before moving. */open?:string;busy:boolean;onClose:()=>void;onMove:(d:ExecutionMove)=>void}){
+ const [d,setD]=useState<ExecutionMove>({movedOn:todayISO(),note:''});
+ return <Dialog open onOpenChange={v=>{if(!v&&!busy)onClose()}}><DialogContent dir="rtl" className="office-dialog move-stage-dialog"><DialogHeader><DialogTitle>نقل القضية إلى التنفيذ</DialogTitle>
+  <DialogDescription>تدخل القضية قائمة التنفيذ من هذا التاريخ ويُكتب النقل في سجل إجراءاتها. تبقى في {LEVEL_TITLE[currentLevel(c)]} كما هي، ولا يتغير الحكم ولا نتيجته ولا الطعن.</DialogDescription></DialogHeader>
+  <form onSubmit={e=>{e.preventDefault();if(d.movedOn)onMove(d)}}><fieldset disabled={busy}><div className="form-grid">
+   <DateField label="تاريخ النقل" value={d.movedOn} onChange={v=>setD(x=>({...x,movedOn:v}))}/>
+   <Field label="ملاحظة النقل (اختياري)" value={d.note} onChange={v=>setD(x=>({...x,note:v}))} multiline wide/>
+  </div>{open&&<p className="notice">{open}</p>}
+  <Needs items={[!d.movedOn&&'اختر «تاريخ النقل»']}/>
+  <div className="actions"><button type="submit" className="btn primary" disabled={busy||!d.movedOn}>نقل إلى التنفيذ</button><button type="button" className="btn" onClick={onClose}>إلغاء</button></div></fieldset></form>
  </DialogContent></Dialog>;
 }
 

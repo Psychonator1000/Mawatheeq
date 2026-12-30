@@ -25,6 +25,9 @@ const rpc=async(name,args)=>(await db.query(`select public.${name}(${args.map((_
 const login=await rpc('mawatheeq_local_login',['ui_owner','Synthetic-password-123']);
 for(let i=0;i<30;i++)await rpc('mawatheeq_local_request',[login.token,'save_case',JSON.stringify({case:{id:'ui-case-'+i,code:'TEST-'+i,autoNumber:String(1000+i),client:'شركة اختبار الواجهة ذات الاسم الطويل جداً للتجربة',clientGroup:'شركة اختبار الواجهة',opponent:'خصم تجريبي رقم '+i,date:'2026-09-01',type:'حكم أول درجة',outcome:i%2?'لصالحنا':'ضدنا',ruling:'حكم تجريبي لا يمثل بيانات حقيقية',notificationDate:'2026-09-10',appealConfirmation:'لا يوجد',court:'محكمة تجريبية',procedures:[],revision:0}})]);
 for(let i=0;i<8;i++)await rpc('mawatheeq_office_request',[login.token,'save_work',JSON.stringify({item:{id:crypto.randomUUID(),revision:0,caseId:i%2?'ui-case-'+i:'',title:'عمل تجريبي بعنوان طويل نسبياً رقم '+i,kind:i%3?'task':'hearing',dueDate:new Date(Date.now()+(i-3)*86400000).toISOString().slice(0,10),dueTime:'09:'+String(10+i),assigneeId:login.user.id,priority:i%4?'normal':'urgent',status:'open',location:'محكمة تجريبية',notes:'',completionNote:''}})]).catch(()=>{});
+// A day of sittings for «توزيع الرول»: courts, floors and offices, and one before the experts.
+{const on=new Date(Date.now()+5*864e5).toISOString().slice(0,10);for(const [i,location,title,dueTime] of [[1,'الأحمدى · ت جزئى / 7 · قاعة 8 · الدور 1','جلسة · أول درجة',''],[3,'الأحمدى · ت م جزئى / 12 · قاعة 12 · الدور 2','جلسة · أول درجة',''],[5,'الرقعى · ت كلى / 26 · قاعة 51 · الدور 12','جلسة · أول درجة',''],[7,'إدارة الخبراء · خبراء الرقعى · قاعة 510 · الدور 3','جلسة خبراء · أول درجة','09:30']])
+ await rpc('mawatheeq_office_request',[login.token,'save_work',JSON.stringify({item:{id:crypto.randomUUID(),revision:0,caseId:'ui-case-'+i,title,kind:'hearing',dueDate:on,dueTime,assigneeId:'',priority:'normal',status:'open',location,notes:'الغرض: للاطلاع',completionNote:''}})]);}
 
 const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
 const classic=process.env.AUDIT_LOOK==='classic';if(classic)classicLook(browser);
@@ -104,7 +107,8 @@ try{
     if(await sec.locator('.dk-arr[aria-expanded=false]').count()){await page.locator('.dk-bar').hover();await sec.locator('.dk-arr').click()}
     const subs=sec.locator('.dk-subs button');for(let k=0;k<await subs.count();k++){const t=(await subs.nth(k).getAttribute('aria-label')||await subs.nth(k).innerText()).trim();await subs.nth(k).click();await settle();await audit(ws+' › '+name+' › '+t);
      if(await page.locator('.mailroom').count()){await page.getByRole('button',{name:'إغلاق البريد',exact:true}).click();await settle()}}}
-   if(ws==='القضايا'){await page.evaluate(()=>{location.hash='cases'});await page.mouse.move(400,880);await page.locator('.dk-table').getByRole('button',{name:/^فتح القضية/}).first().click();await settle();await audit('القضايا › قضية مفتوحة')}
+   if(ws==='القضايا'){await page.evaluate(()=>{location.hash='cases'});await page.mouse.move(400,880);await page.locator('.dk-table').getByRole('button',{name:/^فتح القضية/}).first().click();await settle();await audit('القضايا › قضية مفتوحة');
+    await page.keyboard.press('Escape');await page.locator('.dk-pane').waitFor({state:'detached'});await page.evaluate(()=>{location.hash='distribute'});await page.locator('.dist-desk .dist-code').first().waitFor();await settle();await audit('القضايا › توزيع الرول')}
   }else if(ws==='القضايا'){
    const navs=await page.locator('[data-sidebar=sidebar] .nav-button').allInnerTexts();
    for(const n of navs.map(x=>x.replace(/\s*\d+$/,'').trim()).filter(Boolean)){await page.locator('[data-sidebar=sidebar] .nav-button').filter({hasText:n}).first().click().catch(()=>{});await settle();await audit('القضايا › '+n);

@@ -1,5 +1,5 @@
 import type { CaseRecord, caseState } from './domain';
-import type { WorkItem } from './office';
+import { isOn, onlyFollows, type WorkItem } from './office.ts';
 import { reportsWaiting, type HeldSitting } from './report-waiting.ts';
 import { officeSince, type OfficeWatch } from './office-watch.ts';
 // Over: done, not done or cancelled (as «workClosed» in office.ts; kept here so this file loads on its own in tests).
@@ -31,20 +31,23 @@ export function buildNotices({ cases, stateOf, work, userId, today, showDeadline
       title: 'أشار إليك ' + (m.authorName || m.author), detail: text.length > 90 ? text.slice(0, 90) + '…' : text });
   }
   const active = cases.filter(c => !c.archived);
+  // A sitting whose result is in its case already is over, whether or not its line in the calendar was closed.
+  const inLog = (w: WorkItem) => w.kind === 'hearing' && w.dueDate <= today && !!w.caseId && !!cases.find(c => c.id === w.caseId)?.procedures?.some(p => p.date === w.dueDate && (p.kind === 'جلسة' || p.kind === 'جلسة خبراء'));
   if (showWork) {
     for (const w of work) {
-      if (w.assigneeId !== userId || workClosed(w.status) || !/^\d{4}-\d{2}-\d{2}$/.test(w.dueDate)) continue;
+      const what = w.kind !== 'hearing' ? 'مهمة' : onlyFollows(w, userId) ? 'متابعة قرار جلسة' : 'جلسة';
+      if (!isOn(w, userId) || workClosed(w.status) || w.posted || inLog(w) || !/^\d{4}-\d{2}-\d{2}$/.test(w.dueDate)) continue;
       // Ahead of the day: a reminder the chosen number of days before (one day when the task does not say).
       if (w.dueDate > today) {
         const left = daysUntil(today, w.dueDate), ahead = w.remindDays ?? 1;
         if (ahead > 0 && left <= ahead) notices.push({ id: 'remind-' + w.id, tone: 'info', view: 'work', workId: w.id, caseId: w.caseId || undefined,
-          title: (w.kind === 'hearing' ? 'جلسة' : 'مهمة') + (left === 1 ? ' غداً: ' : ' بعد ' + left + ' أيام: ') + w.title, detail: 'موعدها ' + w.dueDate + (w.dueTime ? ' · ' + w.dueTime : '') + (w.location ? ' · ' + w.location : '') });
+          title: what + (left === 1 ? ' غداً: ' : ' بعد ' + left + ' أيام: ') + w.title, detail: 'موعدها ' + w.dueDate + (w.dueTime ? ' · ' + w.dueTime : '') + (w.location ? ' · ' + w.location : '') });
         continue;
       }
       const overdue = w.dueDate < today;
       notices.push({
         id: 'work-' + w.id, tone: overdue || w.priority === 'urgent' ? 'danger' : 'warning', view: 'work', workId: w.id, caseId: w.caseId || undefined,
-        title: (w.kind === 'hearing' ? 'جلسة' : 'مهمة') + (overdue ? ' متأخرة: ' : ' اليوم: ') + w.title,
+        title: what + (overdue ? ' متأخرة: ' : ' اليوم: ') + w.title,
         detail: (overdue ? 'كان موعدها ' + w.dueDate : 'موعدها اليوم') + (w.dueTime ? ' · ' + w.dueTime : '') + (w.location ? ' · ' + w.location : ''),
       });
     }
@@ -68,7 +71,7 @@ export function buildNotices({ cases, stateOf, work, userId, today, showDeadline
 
 /** The signed-in user's open work, grouped for the overview. */
 export function myWork(work: WorkItem[], userId: string, today: string, horizon: string) {
-  const mine = work.filter(w => w.assigneeId === userId && !workClosed(w.status) && /^\d{4}-\d{2}-\d{2}$/.test(w.dueDate))
+  const mine = work.filter(w => isOn(w, userId) && !workClosed(w.status) && !w.posted && /^\d{4}-\d{2}-\d{2}$/.test(w.dueDate))
     .sort((a, b) => (a.dueDate + a.dueTime).localeCompare(b.dueDate + b.dueTime) || a.id.localeCompare(b.id));
   return { overdue: mine.filter(w => w.dueDate < today), today: mine.filter(w => w.dueDate === today), upcoming: mine.filter(w => w.dueDate > today && w.dueDate <= horizon) };
 }

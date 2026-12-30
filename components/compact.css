@@ -2808,3 +2808,19 @@ ol.consult-months{list-style:none;margin:0;padding:0;flex:1;display:grid;grid-te
 .consult-box ol.consult-months li{display:grid;grid-template-columns:none;grid-template-rows:auto 1fr auto;gap:2px;justify-items:center;font-size:12px}.consult-box .consult-months li i{height:100%;width:100%;max-width:24px;display:flex;align-items:flex-end}
 .consult-box .consult-months li u{width:100%;min-height:0;border-radius:4px 4px 0 0}.consult-box .consult-months li>span{font-size:10px;color:var(--muted-foreground);max-width:100%}.consult-months li.on>span{color:var(--foreground)!important;font-weight:700}
 @media (max-width:640px){.consult-quarters,.consult-boxes{grid-template-columns:1fr}}
+
+/* «توزيع الرول» in the look before the new one: the same table, in its own colours. */
+.dist-day{display:inline-flex;align-items:center;gap:4px;font-weight:600}.dist-day .field{margin:0}.dist-day .field>span:first-child:not(.date-picker-control){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+:root .to-distribute.btn{border-color:var(--brand);color:var(--brand);font-weight:700}
+.panel .dist table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13.5px}
+.panel .dist :is(th,td){padding:4px 8px;border-bottom:1px solid var(--border);text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.panel .dist th{height:34px;font-size:12.5px;font-weight:600}
+.panel .dist th:nth-child(-n+2){width:52px}.panel .dist th:nth-child(3){width:70px}.panel .dist th:nth-child(5){width:16%}.panel .dist th:nth-child(6){width:12%}.panel .dist th.dist-who{width:152px}
+.panel .dist .dist-n{text-align:center;font-weight:700}.panel .dist .dist-who{overflow:visible}
+.panel .dist .dist-code button{padding:0;border:0;background:none;font:inherit;font-weight:700;color:var(--brand);cursor:pointer}
+.panel .dist .dist-group>td{padding-top:10px;background:color-mix(in srgb,var(--brand) 4%,var(--card))}.panel .dist .dist-group b{color:var(--brand)}.panel .dist .dist-all{text-align:left}
+:root .panel .dist .filter-select-box input{min-height:30px;height:30px;padding-block:0;font-size:13.5px;text-overflow:ellipsis}
+.panel .dist .opt input:not(:focus){border-style:dashed;opacity:.65}:root .panel .dist .need input{border-color:#c65a5a;background:color-mix(in srgb,#a3361f 7%,var(--card))}:root .panel .dist .need input:not(:focus){color:#a3361f}:root .panel .dist .twice input{border-color:#e0a53a}
+.dist-sum .sum-chip:disabled{border-style:solid;opacity:1}.dist-empty{margin:0;padding:24px}
+@media(max-width:1000px){.panel .dist{overflow:auto}.panel .dist table{min-width:1000px}}
+:root .exec-undo{display:inline;margin-inline-start:8px;font-size:12.5px;font-weight:500}

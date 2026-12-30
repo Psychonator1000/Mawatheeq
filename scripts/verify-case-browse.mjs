@@ -356,4 +356,19 @@ console.log('Passed one code sequence, duplicate detection and code-first search
   assert.deepEqual(some.map(s => s.state), ['done', 'waiting', 'done', 'next', 'waiting', 'waiting', 'waiting'], 'a skipped step waits; the next is after the last done');
   assert.equal(executionSummary({ date: '2026-10-01', copyDate: '2026-11-01', announcementDate: '2026-11-20' }, '2026-12-07'), 'بداية الإعلان · منذ 17 يوم');
   assert.equal(executionSummary({ date: '2026-10-01', executionOpenDate: '2026-12-07' }, '2026-12-07'), 'فتح ملف التنفيذ');
+  // «نقل إلى التنفيذ»: the case goes on the execution list with a line in its log; its judgment, its degree and its appeal stay.
+  const { inExecutionSince, moveToExecution, undoExecution } = await import('../lib/execution-track.ts');
+  const { moveToNextLevel } = await import('../lib/case-stages.ts');
+  const judged = { id: 'x', client: 'موكل', opponent: 'خصم', type: 'حكم أول درجة', date: '2026-10-01', outcome: 'لصالحنا', appealRecorded: '', appealConfirmation: 'غير مؤكد', archived: false, procedures: [{ id: 'p0', date: '2026-10-01', text: 'حكم' }] };
+  const moved = moveToExecution(judged, { movedOn: '2026-12-30', note: ' بطلب الموكل ' }, 'm1');
+  assert.deepEqual(moved.procedures.at(-1), { id: 'm1', date: '2026-12-30', kind: 'تنفيذ', text: 'نقل القضية إلى التنفيذ · بطلب الموكل', listed: true });
+  assert.deepEqual([moved.executionFile, inExecutionSince(moved)], [true, '2026-12-30']);
+  for (const k of ['type', 'date', 'outcome', 'appealRecorded', 'appealConfirmation', 'stage', 'archived']) assert.equal(moved[k], judged[k], k + ' stays');
+  assert.equal(judged.procedures.length, 1, 'the case given is not touched');
+  assert.equal(inExecutionSince({ executionFile: true }), '', 'a file of the old register says nothing about when');
+  assert.equal(inExecutionSince({ executionOpenDate: '2026-05-01' }), '2026-05-01');
+  const back = undoExecution(moved, 'm2'); assert.deepEqual([back.executionFile, inExecutionSince(back), back.procedures.length], [false, '', 3], 'going back keeps both lines in the log');
+  assert.equal(undoExecution(moveToExecution({ ...judged, executionFile: true }, { movedOn: '2026-12-30', note: '' })).executionFile, true, 'a file already on the list stays on it');
+  const up = moveToNextLevel(moved, { caseNumber: '', autoNumber: '', court: '', appealedBy: 'الخصم', movedOn: '2026-12-31', note: '' });
+  assert.equal(inExecutionSince(up), '2026-12-30', 'an appeal after it leaves it in execution'); assert.equal(undoExecution(up).executionFile, false);
 }

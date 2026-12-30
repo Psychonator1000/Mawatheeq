@@ -26,6 +26,17 @@ export function attendsCourt(m?: Member) {
   if (rolesOf(m.permissions || {}).some(r => r === 'lawyer' || r === 'counsel')) return true;
   return m.role !== 'owner' && !!m.permissions?.lawyerNames?.length;
 }
+type OnSitting = Pick<WorkItem,'assigneeId'|'lawyerId'|'counselId'|'clerkId'>;
+/** Whether a task or a sitting is this person's: given to them, or their name was put on it on «توزيع الرول». */
+export const isOn = (w: OnSitting, id: string) => !!id && (w.assigneeId === id || w.lawyerId === id || w.counselId === id || w.clerkId === id);
+/** On it only to follow its decision, not to attend. */
+export const onlyFollows = (w: OnSitting, id: string) => !!id && w.clerkId === id && w.assigneeId !== id && w.lawyerId !== id && w.counselId !== id;
+/** «المكلف بالحضور» of a sitting: whoever the distribution named, else the person it was given to when that person goes to court. */
+export function attendant(w: OnSitting | undefined, members: Member[]) {
+  if (!w?.assigneeId) return '';
+  const m = members.find(x => x.id === w.assigneeId), named = w.assigneeId === w.lawyerId || w.assigneeId === w.counselId;
+  return named ? m?.displayName || m?.username || 'مكلف' : attendsCourt(m) ? m!.displayName || m!.username : '';
+}
 export type OfficeContext = { members:Member[]; canManage:boolean; user:LocalUser; permissions:Permissions; switchedBy?:string|null };
 // The office's administrative work is «مؤجل / منجز / غير منجز», with the reason when it was not done (owner's boss,
 // 7 December 2026: «الاعمال الادارية تصنف مؤجل / منجز - غير منجز مع اضافة سبب عدم الانجاز»).
@@ -37,6 +48,10 @@ export const workNoteLabel = (status: string) => status === 'not_done' ? 'سبب
 export const workNoteNeeded = (status: string) => status === 'done' || status === 'not_done';
 export const WORK_BUCKETS = {overdue:'متأخرة',today:'اليوم',upcoming:'قادمة',closed:'مغلقة',undated:'بلا تاريخ'};
 export type WorkItem = {id:string;revision:number;caseId:string;title:string;kind:'task'|'hearing';dueDate:string;dueTime:string;assigneeId:string;priority:'normal'|'urgent';status:keyof typeof WORK_STATUSES;location:string;notes:string;completionNote:string;createdBy?:string;updatedBy?:string;createdAt?:string;updatedAt?:string;completedAt?:string|null;
+ /** «توزيع الرول»: the lawyer and the adviser who attend the sitting and the administrator who follows its decision. Kept by the server as they were approved there; assigneeId is whoever attends. */
+ lawyerId?:string;counselId?:string;clerkId?:string;
+ /** Which case it is, for someone named on a sitting of a case that is not theirs to open. */
+ caseRef?:string;/** Then too: its result is in the case's log already. */posted?:boolean;
  /** Days before the due date its person is reminded (1 when not set; 0: no reminder). */
  remindDays?:number;
  /** The steps of the task; the share ticked is its progress. */

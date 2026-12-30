@@ -27,6 +27,9 @@
  &:is(.v-roll,.v-adminWork) .page-head .actions>.more-actions{order:1}
  &.v-roll .page-head .actions>.btn:nth-child(2),&.v-adminWork .page-head .actions>.btn:nth-child(3){order:2;margin-inline-start:6px;padding:0 14px;border-color:var(--dk-line);color:var(--dk-ink);font-weight:500}
  &:is(.v-roll,.v-adminWork) .page-head .actions>.btn.primary{order:3;margin-inline-start:4px}
+ &.v-roll .page-head .actions>.btn.to-distribute.to-distribute{order:2;margin-inline-start:6px;padding:0 14px;border-color:var(--brand);background:var(--dk-page);color:var(--brand);font-weight:700}
+ &.v-roll .page-head .actions>.btn.to-distribute:hover{background:var(--dk-tint)}
+ &.v-roll .page-head .actions:has(>.to-distribute)>.btn:nth-child(2){order:0;margin:0;padding:0 9px;border-color:transparent;color:var(--dk-soft);font-weight:400}
  & .list-desk>.panel{flex:1 1 0;min-height:0;display:flex;flex-direction:column;margin:0;padding:0;overflow:auto;scrollbar-width:thin}
  & .list-desk>.panel>*{flex:none;margin-inline:0}
  /* the panel's own note repeats the page's: its button moves up beside the page's name */
@@ -453,7 +456,7 @@
   & :is(.fade-in,.work-desk-body,.att-section,.list-desk,.ov-col,.books-main)>.panel:not(.work-desk){flex:none;height:auto;min-height:0;overflow:visible;border-inline:0}
   & .list-desk-panel>.table-wrap,& .table-wrap{flex:none;height:auto;max-height:none;overflow:auto hidden;-webkit-overflow-scrolling:touch}
   & .table-wrap>.relative{overflow:visible}
-  & table:not(.case-table,.day-cal table,.att-grid){min-width:760px}
+  & table:not(.case-table,.day-cal table,.att-grid,.dist table){min-width:760px}
   & .ledger-table td:first-child{min-width:150px}
   & :is(div,section):has(>table:not(.case-table)){overflow:auto hidden}
   & .work-desk-aside:not(:empty){border-bottom:1px solid var(--dk-line)}
@@ -816,3 +819,67 @@
 }
 /* a narrow page: the title is read whole, and the buttons beside it take a second line */
 @media(min-width:901px){:is(.dk-work,#dk):is(.workspace,#dk){& .page-head>:first-child:not(.actions){flex:1 0 auto;width:min-content;min-width:fit-content;max-width:100%}& .page-head>:first-child>:is(h1,.eyebrow){white-space:nowrap}& .page-head>:first-child>.subtitle{width:0;min-width:100%}& .page-head>.actions{flex:0 1 auto;min-width:0;max-width:100%;flex-wrap:wrap}}}
+
+/* «توزيع الرول»: the day's sittings under their courts, each with the three people it is given to. */
+:is(.dk-work,#dk):is(.w-cases,.w-team){
+ & .dist-day{display:flex;align-items:center;height:36px;padding:0 4px;border-radius:10px;background:var(--dk-page);box-shadow:0 0 0 1px var(--dk-ring);font-size:14px;font-weight:600;color:var(--dk-ink)}
+ & .dist-day>span{padding-inline-start:4px;white-space:nowrap}
+ & .dist-day .icon-btn{width:30px;height:32px;border:0;background:none;box-shadow:none}
+ & .dist-day .field{width:auto;height:34px;display:flex;align-items:center;margin:0}
+ & .dist-day .field>span:first-child:not(.date-picker-control){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ & .dist-day :is(.date-picker-control,.date-picker-button){width:auto;height:34px;min-height:0;padding:0 4px;border:0;background:none;box-shadow:none;font-size:14px;font-weight:600;color:var(--dk-ink)}
+ & .dist-day .date-picker-control>.icon-btn,& .dist-day .date-picker-button svg{display:none}
+ & .dist-day .date-picker-control:has(>.icon-btn) .date-picker-button.date-picker-button{padding-inline-end:4px}
+ & .page-head .actions>.dist-print.dist-print{border-color:transparent;background:none;color:var(--dk-soft);font-weight:400}
+ & .page-head .actions>.dist-print.dist-print:hover:not(:disabled){color:var(--brand)}
+ & .page-head .actions>.dist-print svg{display:block}
+ & .dist-sum.dist-sum .sum-chip{min-width:52px}
+ & .dist-sum .sum-chip.warm b{color:var(--dk-wait)}
+ & .dist-sum .sum-chip:disabled{opacity:1}& .dist-sum .sum-chip:disabled b{color:var(--dk-soft)}
+ & .dk-table.dist{flex:1 1 0;min-height:0;margin:0 var(--pad);padding-bottom:8px}
+ & .dist table{table-layout:fixed;border-collapse:separate;border-spacing:0 3px}
+ & .dist th{height:31px;padding:0 10px}
+ & .dist tbody td{height:37px;padding:0 10px;border:0;border-block:1px solid var(--dk-line);background:var(--dk-page);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ & .dist tbody td:first-child{border-inline-start:1px solid var(--dk-line);border-start-start-radius:10px;border-end-start-radius:10px}
+ & .dist tbody td:last-child{border-inline-end:1px solid var(--dk-line);border-start-end-radius:10px;border-end-end-radius:10px}
+ & .dist tbody tr{cursor:default}
+ & .dist tbody tr:hover>td{background:var(--dk-page)}
+ & .dist td small{display:inline;font-size:13px}
+ & .dist th:nth-child(1){width:54px}& .dist th:nth-child(2){width:58px}& .dist th:nth-child(3){width:74px}& .dist th:nth-child(5){width:16%}& .dist th:nth-child(6){width:12.5%}
+ & .dist .dist-n{text-align:center;font-weight:700}
+ & .dist th.dist-n{font-weight:500}
+ & .dist .dist-code button{padding:0;border:0;background:none;font:inherit;font-weight:700;color:var(--brand);cursor:pointer}
+ & .dist .dist-code button:hover{text-decoration:underline;text-underline-offset:3px}
+ & .dist .dist-party b{font-weight:700}& .dist .dist-where b{font-weight:700}
+ & .dist .dist-group.dist-group>td{height:33px;padding-top:2px;border:0;background:none;font-size:15px}
+ & .dist .dist-group b{color:var(--brand);font-weight:700}
+ & .dist .dist-group small{margin-inline-start:6px}
+ & .dist .dist-group .dist-all{text-align:left}
+ & .dist .dist-who{width:158px;padding-inline:5px;overflow:visible}
+ & .dist th.dist-who{padding-inline:17px 5px}
+ & .dist .filter-select-box{display:block;width:100%;height:auto;min-width:0;padding:0;border:0;background:none;box-shadow:none}
+ & .dist .filter-select-box>input{width:100%;height:29px;min-height:0;padding:0 10px 0 28px;line-height:29px;border:1px solid var(--border);border-radius:9px;background:var(--dk-page);box-shadow:none;font-size:14px;font-weight:600;color:var(--dk-ink);text-overflow:ellipsis;cursor:pointer}
+ & .dist .filter-select-box>input:hover:not(:disabled){border-color:color-mix(in srgb,var(--brand) 45%,var(--border))}
+ & .dist .filter-select-box>input:focus{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 12%,transparent)}
+ & .dist .filter-select-box.all>input,& .dist .filter-select-box>input[data-value=""]{font-weight:500}
+ & .dist .filter-select-box>input[data-value=""]{color:var(--dk-soft)}
+ & .dist .filter-select-box.opt>input:not(:focus){border-style:dashed;opacity:.62}
+ & .dist .filter-select-box.need>input{border-color:color-mix(in srgb,var(--dk-late) 45%,var(--dk-page));background:color-mix(in srgb,var(--dk-late) 7%,var(--dk-page));color:var(--dk-late)}
+ & .dist .filter-select-box.twice>input{border-color:#e0a53a}
+ & .dist .filter-select-chevron{inset-inline-end:10px;width:14px;height:14px}
+ & .dist-empty{margin:0;padding:26px var(--pad);color:var(--dk-soft);font-size:14px}
+ @media(min-width:901px) and (max-width:1360px){& .dist .dist-who{width:128px}& .dist th:nth-child(6){width:10%}}
+ @media(max-width:900px){
+  & .page-head:has(.dist-day)>.actions{gap:8px;margin:0}& .dist-day{flex:1 1 100%;justify-content:center}
+  & .dk-table.dist{flex:none;overflow:visible;padding-bottom:10px}
+  & .dist.dist.dist :is(table,tbody){display:block;width:100%;min-width:0}& .dist thead{display:none}
+  & .dist tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 8px;margin:0 0 8px;padding:10px;border:1px solid var(--dk-line);border-radius:12px;background:var(--dk-page)}
+  & .dist tbody td:is(td,:first-child,:last-child){display:block;height:auto;padding:0;border:0;white-space:normal;background:none}
+  & .dist .dist-n{text-align:start}& .dist :is(.dist-n,.dist-code)::before{content:attr(data-label) " ";font-size:12.5px;font-weight:400;color:var(--dk-soft)}
+  & .dist .dist-code{order:-1}& .dist .dist-party{grid-column:1/-1}& .dist .dist-where{grid-column:span 2}
+  & .dist .dist-who{width:auto;padding:0}
+  & .dist .dist-who::before{content:attr(data-label);display:block;margin-bottom:2px;font-size:12px;color:var(--dk-soft)}
+  & .dist .filter-select-box>input{height:40px;line-height:40px;padding-inline:8px 24px}
+  & .dist .dist-group.dist-group{padding:4px 2px 0;border:0;background:none}& .dist .dist-group.dist-group>td{height:auto}& .dist .dist-group>td:first-child{grid-column:1/-1}& .dist .dist-group .dist-all{display:none}
+ }
+}

@@ -292,7 +292,7 @@
 .dk-state .filter-select-chevron{width:12px;height:12px;inset-inline-end:5px!important;left:5px;right:auto}
 .dk-who h1{font-size:22px;line-height:1.35;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dk-who p{margin:0;line-height:1.5;color:var(--dk-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dk-steps{flex:0 1 372px;min-width:270px;display:flex;margin:0 auto 0 0;margin-inline-start:auto;padding:0;list-style:none}
+.dk-steps{flex:0 1 430px;min-width:310px;display:flex;margin:0 auto 0 0;margin-inline-start:auto;padding:0;list-style:none}
 .dk-steps li{flex:1;min-width:0;position:relative;display:grid;justify-items:center;text-align:center;font-size:12.5px;line-height:1.4}
 .dk-steps li>button{display:grid;justify-items:center;width:100%;padding:0;border:0;background:none;color:inherit;font-size:inherit;line-height:inherit;cursor:pointer}
 .dk-steps li:not(:last-child)::after{content:'';position:absolute;top:9px;right:calc(50% + 13px);left:calc(-50% + 13px);height:2px;background:var(--dk-line)}

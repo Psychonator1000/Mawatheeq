@@ -159,7 +159,7 @@ await search.getByText('TOOL-2 · شركة أدوات تجريبية').waitFor()
 await page.keyboard.press('Enter');
 await page.locator('.case-pin').getByText('خصم الأدوات 2').waitFor();
 // The case file keeps company, opponent, case number and progress pinned while the rest scrolls.
-{const pin=page.locator('.case-pin');assert.ok(await pin.getByText('2026/302').isVisible(),'case number in the pinned header');await pin.locator('.progress-steps .step').first().waitFor();assert.equal(await pin.locator('.progress-steps .step').count(),3);
+{const pin=page.locator('.case-pin');assert.ok(await pin.getByText('2026/302').isVisible(),'case number in the pinned header');await pin.locator('.progress-steps .step').first().waitFor();assert.equal(await pin.locator('.progress-steps .step').count(),4);
  await page.waitForTimeout(700);const before=await pin.boundingBox();
  await page.locator('.case-main').evaluate(e=>e.scrollTo(0,e.scrollHeight));await page.waitForTimeout(200);
  const box=await pin.boundingBox();assert.ok(before&&box&&Math.abs(box.y-before.y)<2,'the case essentials stay in place while the fields scroll');assert.ok(await pin.getByText('شركة أدوات تجريبية').isVisible());
@@ -340,6 +340,11 @@ assert.equal(saved.stage,'استئناف');assert.equal(saved.stages.length,1);a
 await lv.getByRole('tab',{name:/بيانات القضية/}).click();await lv.locator('.progress-steps .step.done').getByRole('button').click();
 assert.equal(await lv.getByRole('tab',{name:/درجات التقاضي/}).getAttribute('aria-selected'),'true','A finished level opens its record');
 await page.keyboard.press('Escape');await lv.waitFor({state:'hidden'});
+// «نقل إلى التنفيذ» in the look before: beside the move to the next degree, and execution is the fourth step.
+{await page.keyboard.press('Control+k');await page.getByRole('dialog',{name:'بحث سريع'}).getByRole('group',{name:'فُتحت مؤخراً'}).getByText(/TOOL-2/).click();const w=page.locator('[data-record-window]');await w.locator('.case-pin').getByText('TOOL-2',{exact:true}).waitFor();
+ await w.locator('.case-quick').getByRole('button',{name:'نقل إلى التنفيذ'}).click();const d=page.getByRole('dialog',{name:'نقل القضية إلى التنفيذ'});await d.getByText('لم يُسجل حكم في هذه الدرجة بعد.').waitFor();await d.getByRole('button',{name:'نقل إلى التنفيذ'}).click();await d.waitFor({state:'hidden'});
+ await w.locator('.progress-steps .step.done',{hasText:'التنفيذ'}).waitFor();assert.equal(await w.locator('.progress-steps .step').count(),4);assert.equal(await w.locator('.case-quick').getByRole('button',{name:'نقل إلى التنفيذ'}).count(),0);await page.screenshot({path:artifacts+'/case-execution.png'});
+ await page.keyboard.press('Escape');await w.waitFor({state:'hidden'});}
 // Sessions: an adjournment is logged in the case's level, closes today's hearing, schedules the next one (pinned and in the timeline), and the day's roll prints it.
 {await page.keyboard.press('Control+k');const qs=page.getByRole('dialog',{name:'بحث سريع'});await qs.getByRole('combobox').fill('TOOL-1');await qs.getByRole('option',{name:/TOOL-1/}).first().click();
  const sw=page.locator('[data-record-window]');await sw.locator('.case-pin').getByText('TOOL-1',{exact:true}).waitFor();

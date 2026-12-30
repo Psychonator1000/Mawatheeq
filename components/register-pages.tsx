@@ -7,7 +7,7 @@ import { type CaseRecord, type Procedure, ADMIN_STATUSES, caseCode, formatDate, 
 import { type ClientEntity, clientName, enrichCase } from '@/lib/clients';
 import { isSession } from '@/lib/sessions';
 import { EXPERTS, rollSittings, shiftDays } from '@/lib/case-desk';
-import { attendsCourt, type Member, type WorkItem } from '@/lib/office';
+import { attendant, type Member, type WorkItem } from '@/lib/office';
 import { judgmentRollHtml, printHtml } from '@/lib/print';
 import { sessionRow, sessionsRollHtml, sittingSeat } from '@/lib/sessions-roll';
 import { bySeat } from '@/lib/court-place';
@@ -90,9 +90,8 @@ export function SittingsRegister(p: Props) {
   const today = todayISO();
   const all = useMemo(() => rollSittings(p.records, p.work, today, '9999-12-31').map(s => {
     const w = p.work.find(x => x.caseId === s.c.id && x.kind === 'hearing' && x.dueDate === s.date && x.status !== 'cancelled');
-    const m = w?.assigneeId ? p.members.find(x => x.id === w.assigneeId) : undefined;
     const place = s.place ? [s.place.courthouse, s.place.floor && 'الدور ' + s.place.floor, s.place.room && 'مكتب ' + s.place.room].filter(Boolean).join(' · ') : '';
-    return { ...s, id: s.c.id + '|' + s.date + '|' + s.venue, staff: attendsCourt(m) ? m!.displayName || m!.username : '', place, lastText: s.last ? String(s.last.decision || s.last.text || '') : '' };
+    return { ...s, id: s.c.id + '|' + s.date + '|' + s.venue, staff: attendant(w, p.members), place, lastText: s.last ? String(s.last.decision || s.last.text || '') : '' };
   }), [p.records, p.work, p.members, today]);
   const [search, setSearch] = useState(''), [court, setCourt] = useState(''), [lawyer, setLawyer] = useState(''), [need, setNeed] = useState('');
   const [span, setSpan] = useState(''), [venue, setVenue] = useState(''), [attend, setAttend] = useState('');

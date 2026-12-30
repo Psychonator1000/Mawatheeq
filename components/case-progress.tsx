@@ -1,6 +1,7 @@
 import {Check} from 'lucide-react';
 import {type CaseRecord,type Rules,caseState,loggedJudgment,formatDate,elapsedDaysLabel} from '@/lib/domain';
 import {LEVELS,LEVEL_TYPE,LEVEL_LABEL,LEVEL_TITLE,currentLevel,remandedFrom,stagesOf,type CaseStage} from '@/lib/case-stages';
+import {inExecutionSince} from '@/lib/execution-track';
 import {Badge} from './shared';
 
 export type Step={label:string;value:string;note?:string;state:'done'|'current'|'next'|'todo'|'late';stage?:CaseStage};
@@ -22,6 +23,8 @@ export function progressOf(c:CaseRecord,rules:Rules,asOf:string){
   :i===level?{label:LEVEL_LABEL[l]+(back?' (مُعادة)':''),value:c.date?formatDate(c.date):st.awaiting?'بانتظار الحكم':'تاريخ الحكم غير مسجل',note:back&&!c.date?'أُعيدت من '+LEVEL_TITLE[back.level]:st.awaiting?undefined:deadline,state:late?'late':final?'done':'current'}
   :i===level+1&&appealed?{label:LEVEL_LABEL[l],value:'تم الطعن — انقل الملف',state:'next'}
   :{label:LEVEL_LABEL[l],value:'—',state:'todo'}});
+ // Execution stands after the three degrees, whichever of them the case is at («نقل إلى التنفيذ»).
+ const moved=inExecutionSince(c);steps.push({label:'التنفيذ',value:moved?formatDate(moved):'—',note:moved&&c.executionStage?String(c.executionStage):undefined,state:moved?'done':'todo'});
  return {st,other,deadline,appealed,steps};
 }
 /** Where the case stands at a glance: first instance → appeal → cassation, the appeal deadline, and the latest procedure. Closed levels open their record. */

@@ -5,7 +5,7 @@ import { titled } from './staff-accounts.ts';
 import { clientName } from './clients.ts';
 import { normalizeSearch } from './case-browse.ts';
 import { isFiled, isSessionEntry, lastSitting, nextSitting, shiftDays } from './case-desk.ts';
-import type { Member, WorkItem } from './office.ts';
+import { isOn, onlyFollows, type Member, type WorkItem } from './office.ts';
 import { printFooter, printPage } from './print.ts';
 
 export type MissionKind = 'hearing' | 'task' | 'deadline' | 'followup';
@@ -16,6 +16,8 @@ export type Mission = {
   state: 'open' | 'late' | 'done'; result: string; c?: CaseRecord; work?: WorkItem; who: string; /** The account of `who`, when it is one of the office's. */ whoId?: string;
   /** A posted sitting's decision and what follows it, for its line in the report. */
   decision?: string; next?: string;
+  /** The person's part in the sitting is following its decision («الإداري» on «توزيع الرول»), not attending it. */
+  follows?: boolean;
 };
 /** Whose missions are shown: the signed-in person, one colleague, or everyone the account can see. */
 export type Person = { id: string; username: string; displayName?: string } | 'all';
@@ -108,9 +110,9 @@ function ownerOf(work: WorkItem[], members: Member[], person: Person, ownCasesOn
   const all = person === 'all', who = (id?: string) => memberLabel(members.find(m => m.id === id));
   const attendee = new Map<string, WorkItem>();
   for (const w of work) if (w.kind === 'hearing' && w.caseId && w.status !== 'cancelled') attendee.set(w.caseId + '|' + w.dueDate, w);
-  return (c: CaseRecord, day: string): { mine: boolean; who: string; whoId?: string } => {
+  return (c: CaseRecord, day: string): { mine: boolean; who: string; whoId?: string; follows?: boolean } => {
     const w = attendee.get(c.id + '|' + day);
-    if (w) return { mine: all || w.assigneeId === (person as Exclude<Person, 'all'>).id, who: who(w.assigneeId), whoId: w.assigneeId };
+    if (w) return { mine: all || isOn(w, person.id), who: who(w.assigneeId), whoId: w.assigneeId, follows: !all && onlyFollows(w, person.id) };
     const named = members.find(m => namesPerson(String(c.lawyer || ''), m));
     if (person === 'all') return { mine: true, who: named ? memberLabel(named) : String(c.lawyer || ''), whoId: named?.id };
     return { mine: namesPerson(String(c.lawyer || ''), person) || (ownCasesOnly && person.id === viewerId && !named), who: memberLabel(person), whoId: person.id };
@@ -142,34 +144,40 @@ export function missionsFor({ records, work, members, rules, date, today, person
     const k = factsOf(c, rules, date, facts), next = k.next, last = k.last;
     if (next && next >= from && next <= date) {
       const o = caseOwner(c, next);
-      if (o.mine) out.push({ key: 'h:' + c.id + ':' + next, kind: 'hearing', date: next, time: String(last?.nextTime || attendee.get(c.id + '|' + next)?.dueTime || ''), title: ref(c), sub: parties(c), place: String(last?.court || c.court || ''), state: next < today ? 'late' : 'open', result: '', c, who: o.who, whoId: o.whoId });
+      if (o.mine) out.push({ key: 'h:' + c.id + ':' + next, kind: 'hearing', date: next, time: String(last?.nextTime || attendee.get(c.id + '|' + next)?.dueTime || ''), title: ref(c), sub: parties(c), place: String(last?.court || c.court || ''), state: next < today ? 'late' : 'open', result: '', c, who: o.who, whoId: o.whoId, follows: o.follows });
     }
     const posted = k.posted;
     if (posted) {
       const o = caseOwner(c, date);
       const decision = String(posted.text || posted.decision || ''), next = posted.followup ? 'الجلسة القادمة ' + formatDate(posted.followup) : '';
-      if (o.mine) out.push({ key: 'h:' + c.id + ':' + date, kind: 'hearing', date, time: '', title: ref(c), sub: parties(c), place: String(posted.court || c.court || ''), state: 'done', result: [decision, next].filter(Boolean).join(' · '), decision, next, c, who: o.who, whoId: o.whoId });
+      if (o.mine) out.push({ key: 'h:' + c.id + ':' + date, kind: 'hearing', date, time: '', title: ref(c), sub: parties(c), place: String(posted.court || c.court || ''), state: 'done', result: [decision, next].filter(Boolean).join(' · '), decision, next, c, who: o.who, whoId: o.whoId, follows: o.follows });
     }
     // Follow-ups set on a procedure other than a sitting (a sitting's own next date is its posting).
     for (const p of k.followups) {
       const o = caseOwner(c, date);
-      if (o.mine) out.push({ key: 'f:' + c.id + ':' + p.id, kind: 'followup', date, time: '', title: ref(c), sub: p.text || parties(c), place: '', state: 'open', result: '', c, who: o.who, whoId: o.whoId });
+      if (o.mine && !o.follows) out.push({ key: 'f:' + c.id + ':' + p.id, kind: 'followup', date, time: '', title: ref(c), sub: p.text || parties(c), place: '', state: 'open', result: '', c, who: o.who, whoId: o.whoId });
     }
     // Appeal deadlines: due within the warning days, or passed in the last week (still worth a look).
     const s = k.state;
     if ((s.alert === 'خلال خمسة أيام' || (s.alert === 'انتهت المهلة' && (s.remaining ?? -99) >= -7)) && s.due) {
       const o = caseOwner(c, date);
-      if (o.mine) out.push({ key: 'd:' + c.id, kind: 'deadline', date: String(s.due), time: '', title: ref(c), sub: parties(c), place: s.alert === 'انتهت المهلة' ? 'انتهت المهلة' : `يبقى ${s.remaining} يوم`, state: s.alert === 'انتهت المهلة' ? 'late' : 'open', result: '', c, who: o.who, whoId: o.whoId });
+      if (o.mine && !o.follows) out.push({ key: 'd:' + c.id, kind: 'deadline', date: String(s.due), time: '', title: ref(c), sub: parties(c), place: s.alert === 'انتهت المهلة' ? 'انتهت المهلة' : `يبقى ${s.remaining} يوم`, state: s.alert === 'انتهت المهلة' ? 'late' : 'open', result: '', c, who: o.who, whoId: o.whoId });
     }
   }
   const caseOf = new Map(records.map(c => [c.id, c]));
   for (const w of work) {
-    if (w.status === 'cancelled' || !(all || w.assigneeId === person.id)) continue;
+    if (w.status === 'cancelled' || !(all || isOn(w, person.id))) continue;
     // A sitting with its case at hand is already listed from the case.
     if (w.kind === 'hearing' && caseOf.has(w.caseId)) continue;
-    const done = w.status === 'done', day = w.dueDate;
+    const done = w.status === 'done' || !!w.posted, day = w.dueDate;
     if (done ? day !== date : !(day === date || (isToday && day >= from && day < date))) continue;
     const c = caseOf.get(w.caseId);
+    // Named on a sitting of a case that is not theirs to open: a sitting still, told by its code and parties.
+    if (w.kind === 'hearing' && w.caseRef) {
+      const [code, ...rest] = w.caseRef.split(' · ');
+      out.push({ key: 'h:' + w.caseId + ':' + day, kind: 'hearing', date: day, time: w.dueTime, title: code, sub: rest.join(' · '), place: w.location, state: done ? 'done' : day < today ? 'late' : 'open', result: w.completionNote || (w.posted ? 'سُجّلت في القضية' : ''), work: w, who: who(w.assigneeId), whoId: w.assigneeId, follows: !all && onlyFollows(w, person.id) });
+      continue;
+    }
     out.push({ key: 'w:' + w.id, kind: 'task', date: day, time: w.dueTime, title: w.title, sub: c ? ref(c) + ' · ' + parties(c) : w.notes, place: w.location, state: done ? 'done' : day < date ? 'late' : 'open', result: w.completionNote, c, work: w, who: who(w.assigneeId), whoId: w.assigneeId });
   }
   const rank = { late: 0, open: 1, done: 2 };
@@ -192,7 +200,7 @@ export function withDone(report: DailyPayload, missions: Mission[], held = false
   const add = (m: Mission): ReportLine => m.kind === 'hearing'
     ? { key: m.key, text: m.title, court: m.place, result: m.decision ?? m.result, next: m.next || '' }
     : { key: m.key, text: m.title, result: m.result };
-  const hearings = missions.filter(m => m.state === 'done' && m.kind === 'hearing' && !have.has(m.key) && !(m.c && written.has(m.c.id))).map(add);
+  const hearings = missions.filter(m => m.state === 'done' && m.kind === 'hearing' && !have.has(m.key) && !written.has(m.c?.id || m.work?.caseId)).map(add);
   const tasks = missions.filter(m => m.state === 'done' && m.kind === 'task' && !have.has(m.key)).map(add);
   if (!hearings.length && !tasks.length) return report;
   return { ...report, hearings: [...report.hearings, ...hearings], tasks: [...report.tasks, ...tasks] };
@@ -292,11 +300,11 @@ export function datesAhead({ records, work, members, rules, today, person, ownCa
     const s = caseState(c, rules, today), due = String(s.due || '');
     if (due && due >= from && due <= to && s.alert !== 'تم اتخاذ الإجراء' && s.alert !== 'ملف منتهي' && s.alert !== 'نهائي') {
       const o = owner(c, today);
-      if (o.mine) out.push({ key: 'd:' + c.id, kind: 'deadline', date: due, time: '', title: ref(c), sub: parties(c), place: due < today ? 'انتهت المهلة' : `يبقى ${s.remaining} يوم`, state: due < today ? 'late' : 'open', result: '', c, who: o.who, whoId: o.whoId });
+      if (o.mine && !o.follows) out.push({ key: 'd:' + c.id, kind: 'deadline', date: due, time: '', title: ref(c), sub: parties(c), place: due < today ? 'انتهت المهلة' : `يبقى ${s.remaining} يوم`, state: due < today ? 'late' : 'open', result: '', c, who: o.who, whoId: o.whoId });
     }
     for (const p of c.procedures || []) if (!isSessionEntry(p) && p.kind !== 'قيد الدعوى' && p.followup && p.followup >= from && p.followup <= to) {
       const o = owner(c, p.followup);
-      if (o.mine) out.push({ key: 'f:' + c.id + ':' + p.id, kind: 'followup', date: p.followup, time: '', title: ref(c), sub: p.text || parties(c), place: '', state: p.followup < today ? 'late' : 'open', result: '', c, who: o.who, whoId: o.whoId });
+      if (o.mine && !o.follows) out.push({ key: 'f:' + c.id + ':' + p.id, kind: 'followup', date: p.followup, time: '', title: ref(c), sub: p.text || parties(c), place: '', state: p.followup < today ? 'late' : 'open', result: '', c, who: o.who, whoId: o.whoId });
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
@@ -320,7 +328,8 @@ export function agendaBetween({ records, work, members, person, ownCasesOnly = f
   }
   for (const w of work) {
     if (w.status === 'cancelled' || !w.dueDate || w.dueDate < from || w.dueDate > to || (w.kind === 'hearing' && caseIds.has(w.caseId))) continue;
-    if (person !== 'all' && w.assigneeId !== person.id) continue;
+    if (person !== 'all' && !isOn(w, person.id)) continue;
+    if (w.kind === 'hearing' && w.caseRef) { const v = day(w.dueDate), done = w.status === 'done' || !!w.posted; v.hearings++; if (done) v.done++; v.items.push({ kind: 'hearing', title: w.caseRef.split(' · ')[0], done }); continue; }
     const v = day(w.dueDate); v.tasks++; if (w.status === 'done') v.done++; v.items.push({ kind: 'task', title: w.title, done: w.status === 'done' });
   }
   return days;

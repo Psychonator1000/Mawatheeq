@@ -75,14 +75,22 @@ function line(r: SessionRow, n: number, t: number): string {
     + `<td>${lines(r.said && `<b>${escape(r.said)}</b>`, small(r.time && 'الساعة ' + r.time), small(r.notes))}</td><td>${lines(r.lawyer ? escape(lawyerName(r.lawyer)) : r.staff ? '' : '—', small(!same && r.staff ? 'يحضر: ' + r.staff : ''))}</td>`
     + '<td class="w"></td><td class="w"></td></tr>';
 }
+// The day (or the person) stands over the columns, so a page that a long day runs on to says it as well.
+const WIDTH = COLUMNS.reduce((n, [, w]) => n + w, 0);
+const columns = (over: string, count: number) => `<colgroup>${COLUMNS.map(([, w]) => `<col style="width:${(w / WIDTH * 100).toFixed(2)}%">`).join('')}</colgroup><thead>${over ? `<tr><th class="day" colspan="${COLUMNS.length}">${escape(over)} (${count})</th></tr>` : ''}<tr class="names">${COLUMNS.map(([c]) => `<th>${c}</th>`).join('')}</tr></thead>`;
 /** The compact roll: a table for each day, numbered through. */
 export function sessionsRollHtml(title: string, scope: string, days: [string, SessionRow[]][], printedAt: string): string {
-  const total = days.reduce((n, [, l]) => n + l.length, 0), sum = COLUMNS.reduce((n, [, w]) => n + w, 0);
-  // The day stands over the columns, so a page that a long day runs on to says its day as well.
-  const head = (day: string, count: number) => `<colgroup>${COLUMNS.map(([, w]) => `<col style="width:${(w / sum * 100).toFixed(2)}%">`).join('')}</colgroup><thead>${day ? `<tr><th class="day" colspan="${COLUMNS.length}">${escape(day)} (${count})</th></tr>` : ''}<tr class="names">${COLUMNS.map(([c]) => `<th>${c}</th>`).join('')}</tr></thead>`;
+  const total = days.reduce((n, [, l]) => n + l.length, 0);
   let n = 0;
-  const body = days.map(([day, list]) => { const deep = shades(list.length); return `<table class="list cr">${head(day, list.length)}<tbody>${list.map((r, i) => line(r, ++n, deep[i])).join('')}</tbody></table>`; }).join('');
+  const body = days.map(([day, list]) => { const deep = shades(list.length); return `<table class="list cr">${columns(day, list.length)}<tbody>${list.map((r, i) => line(r, ++n, deep[i])).join('')}</tbody></table>`; }).join('');
   return printPage(title, `${STYLE}${total ? body : '<p>لا توجد سجلات.</p>'}${printFooter(printedAt)}`, true, rollHead(title, [scope, `${total} جلسة`].filter(Boolean).join(' · ')));
+}
+
+/** «طباعة رول كل شخص»: the day's sittings of each person on pages of their own, numbered from one. */
+export function personRollsHtml(date: string, people: { name: string; job: string; rows: SessionRow[] }[], printedAt: string): string {
+  const day = formatDate(date), table = ({ name, job, rows }: (typeof people)[number]) => { const deep = shades(rows.length);
+    return `<table class="list cr own">${columns(`${lawyerName(name)} · ${job}`, rows.length)}<tbody>${rows.map((r, i) => line(r, i + 1, deep[i])).join('')}</tbody></table>`; };
+  return printPage('رول الجلسات ' + day, `${STYLE}<style>.cr.own+.cr.own{break-before:page}</style>${people.length ? people.map(table).join('') : '<p>لا توجد سجلات.</p>'}${printFooter(printedAt)}`, true, rollHead('رول الجلسات', day));
 }
 
 /** The day's hearings roll («طباعة رول الجلسات» of the calendar), in the same shape and the same order. */
