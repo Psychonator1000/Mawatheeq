@@ -40,11 +40,10 @@ assert.ok(bySeat(seatOf('الأحمدى · ت جزئى / 7 · الدور الأ�
 
 const html = sessionsRollHtml('رول الجلسات', 'من إلى', [['05/01/2027', sorted.map(sessionRow)]], '28/12/2026'), text = html.slice(html.indexOf('<tbody><tr style')).replace(/<[^>]+>/g, '|').replace(/\u00a0/g, ' ');
 assert.ok(!html.includes('<خصم>') && html.includes('&lt;خصم&gt;'), 'Escaped'); assert.ok(html.includes('size:A4 landscape'));
-assert.deepEqual([...html.matchAll(/<th>([^<]+)<\/th>/g)].map(m => m[1]), ['م', 'الكود', 'الموكل / الخصم', 'المحكمة / الدائرة', 'الدور', 'المكتب', 'الرقم الآلي / القضية', 'الدرجة', 'الجلسة السابقة', 'المطلوب', 'المستشار / الحاضر', 'قرار الجلسة', 'القادمة']);
+assert.deepEqual([...html.matchAll(/<th>([^<]+)<\/th>/g)].map(m => m[1]), ['م', 'الكود', 'الموكل / الخصم', 'المحكمة / الدائرة', 'الدور', 'المكتب', 'الرقم الآلي / القضية', 'الدرجة', 'الجلسة السابقة', 'الجلسة القادمة', 'مسؤول الملف', 'قرار الجلسة', 'تاريخ التأجيل']);
 // What the office reads on the paper is all there; what it marked to take out is not (30 December 2026).
-for (const x of ['شركة 3', 'خصم&gt; 3', '(مدعي)', 'موضوع 3', 'الأحمدي', 'تجاري جزئي / 9', '263', '2026/3', 'أول درجة · تجاري', '01/12/2026', 'حجز للحكم', 'أ/ سالم', 'يحضر: منى', 'منطوق الحكم', 'الساعة 09:30', 'إدارة الخبراء']) assert.ok(text.includes(x), 'On the roll: ' + x);
-assert.equal((text.match(/منطوق الحكم/g) || []).length, 1, 'Only where a judgment is given');
-for (const x of ['حضور النطق بالحكم', 'تقديم المستندات المطلوبة', 'حضور أول جلسة', 'بيانات ناقصة', 'بانتظار']) assert.ok(!text.includes(x), 'Taken out of the roll: ' + x);
+for (const x of ['شركة 3', 'خصم&gt; 3', '(مدعي)', 'موضوع 3', 'الأحمدي', 'تجاري جزئي / 9', '263', '2026/3', 'أول درجة · تجاري', '01/12/2026', 'حجز للحكم', 'أ/ سالم', 'يحضر: منى', 'الساعة 09:30', 'إدارة الخبراء']) assert.ok(text.includes(x), 'On the roll: ' + x);
+for (const x of ['منطوق الحكم', 'حضور النطق بالحكم', 'تقديم المستندات المطلوبة', 'حضور أول جلسة', 'بيانات ناقصة', 'بانتظار']) assert.ok(!text.includes(x), 'Taken out of the roll: ' + x);
 {const w = { ...work[0], caseId: 'c1', location: '', notes: 'من رول الجلسات · الغرض: لورود التقرير' }, on = { caseId: 'c6', kind: 'hearing', dueDate: '2027-01-09', dueTime: '', status: 'open', location: 'الأحمدى · استئناف جزئى / 3 · الدور 1 · قاعة 3', notes: 'الغرض: اول جلسه استئناف منا', title: '' };
  const print = (from, staff) => sessionsRollHtml('رول الجلسات', '', [['', rollSittings(cases, [w, on], from, from).map(s => sessionRow({ ...s, staff }))]], '').split('<tbody><tr').pop().replace(/<[^>]+>/g, '|').replace(/\u00a0/g, ' ');
  assert.ok(print(day, ' سالم').includes('|لورود التقرير|'), 'The court\'s own words stay, on a sitting of the log too'); assert.ok(!print(day, ' سالم').includes('يحضر'), 'The lawyer is not named twice');
