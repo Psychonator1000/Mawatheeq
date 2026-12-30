@@ -20,7 +20,7 @@ export type TicketFile = { path: string; name: string; size: number; mime: strin
 export type TicketFull = Ticket & { context: TicketContext; thread: TicketNote[]; attachments: TicketFile[] };
 export type TicketSummary = { admin: boolean; unread: number; open: number; stamp: string | null };
 export type TicketList = { admin: boolean; tickets: Ticket[]; counts: Record<TicketStatus, number> };
-export type TicketContext = { page?: string; workspace?: string; screen?: string; browser?: string; error?: string; errorAt?: string; offline?: boolean };
+export type TicketContext = { page?: string; /** The page's name as the red bar or the side menu gives it. */ place?: string; workspace?: string; screen?: string; browser?: string; error?: string; errorAt?: string; offline?: boolean };
 
 export const TICKETS_EVENT = 'mawatheeq-tickets';
 export const changed = () => dispatchEvent(new Event(TICKETS_EVENT));
@@ -40,13 +40,17 @@ export function noteErrors() {
 }
 
 const browserName = () => { const u = navigator.userAgent; return /Edg\//.test(u) ? 'Edge' : /Firefox\//.test(u) ? 'Firefox' : /Chrome\//.test(u) ? 'Chrome' : /Safari\//.test(u) ? 'Safari' : 'متصفح آخر'; };
+/** The open page's name, read from the red bar (or the side menu of the look before): a page's name, never a client's. */
+const placeName = () => (document.querySelector('.dk-secs .dk-subs .cur b') || document.querySelector('.dk-secs .dk-go[aria-current=page] .dk-nm')
+  || document.querySelector('[data-sidebar=sidebar] .nav-button[data-active=true] span'))?.textContent?.trim().slice(0, 60) || '';
 /** Where the request is asked from; an error shown in the last ten minutes goes with it. */
 export function askedFrom(): TicketContext {
   const recent = lastError && Date.now() - lastError.at < 600000 ? lastError : null;
   let workspace = '';
   try { workspace = sessionStorage.getItem('mawatheeq.workspace.v1') || ''; } catch { /* private mode */ }
+  const place = placeName();
   return {
-    page: location.hash || '#', workspace, screen: `${innerWidth}×${innerHeight}`, browser: browserName(),
+    page: location.hash || '#', ...(place ? { place } : {}), workspace, screen: `${innerWidth}×${innerHeight}`, browser: browserName(),
     ...(recent ? { error: recent.text, errorAt: new Date(recent.at).toISOString() } : {}), ...(navigator.onLine ? {} : { offline: true }),
   };
 }
@@ -86,5 +90,5 @@ export async function openFile(f: TicketFile) {
 }
 export function ticketTime(iso: string) {
   const d = new Date(iso), sameDay = d.toDateString() === new Date().toDateString();
-  return new Intl.DateTimeFormat('ar-KW', sameDay ? { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kuwait' } : { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kuwait' }).format(d);
+  return new Intl.DateTimeFormat('ar-KW-u-nu-latn', sameDay ? { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kuwait' } : { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kuwait' }).format(d);
 }

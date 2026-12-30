@@ -629,35 +629,17 @@
 :root:root:root:root .dk-win.case-window>.detail-actions{padding:11px 24px;border-top:1px solid var(--dk-line);background:var(--dk-page);box-shadow:none}
 @media (max-width:900px){:root:root:root:root .dk-win.case-window{border-radius:0}:root:root:root:root .dk-win.case-window>.case-main{padding:18px 20px 24px}:root:root:root:root .dk-win.case-window .case-pin-top{padding-inline-end:40px}}
 :root:root:root:root .dk-win.case-window details{border-color:var(--dk-line);border-radius:10px;background:none}
-/* «الطلبات»: the list on the right between hairlines, the open request beside it. */
+/* «الطلبات»: the button's small panel; the window itself is a room like the mail (compact.css). */
 :root:root:root:root .dk-win .ticket-new{gap:9px;padding:11px 16px 13px}
-:root:root:root:root .dk-win .ticket-new>textarea,:root:root:root:root .dk-win .ticket-reply>textarea{min-height:64px;padding:9px 11px;border:1px solid var(--dk-line);border-radius:9px;background:none;box-shadow:none;font-size:14px;resize:none;field-sizing:content;max-height:240px}
-:root:root:root:root .dk-win :is(.ticket-new,.ticket-reply)>textarea:focus{border-color:var(--brand);outline:0}
+:root:root:root:root .dk-win .ticket-new>textarea{min-height:64px;padding:9px 11px;border:1px solid var(--dk-line);border-radius:9px;background:none;box-shadow:none;font-size:14px;resize:none;field-sizing:content;max-height:240px}
+:root:root:root:root .dk-win .ticket-new>textarea:focus{border-color:var(--brand);outline:0}
 :root:root:root:root .dk-win .ticket-mine{padding:8px 16px;border-color:var(--dk-line)}
-:root:root:root:root .dk-win.ticket-window{padding:18px 26px 20px;gap:14px}
-:root:root:root:root .dk-win .ticket-window-head{padding-inline:0 44px}
-:root:root:root:root .dk-win .ticket-window-head h2{font-size:19px}
-:root:root:root:root .dk-win .ticket-body{grid-template-columns:minmax(280px,360px) minmax(0,1fr);gap:0;margin-inline:-26px;border-top:1px solid var(--dk-line)}
-:root:root:root:root .dk-win .ticket-list{gap:0;padding:0;border-color:var(--dk-line)}
-:root:root:root:root .dk-win .ticket-filters{position:sticky;top:0;z-index:1;gap:2px;padding:9px 15px;border-bottom:1px solid var(--dk-line);background:var(--dk-page)}
-:root:root:root:root .dk-win.ticket-window .ticket-line{padding:11px 26px;border-radius:0;border-bottom:1px solid var(--dk-line)}
 :root:root:root:root .dk-win .ticket-mine .ticket-line{padding:8px 0;border-radius:0}
 :root:root:root:root .dk-win .ticket-line:hover{background:color-mix(in srgb,var(--dk-tint) 55%,transparent)}
-:root:root:root:root .dk-win .ticket-line.on{background:var(--dk-tint);box-shadow:inset -3px 0 0 var(--brand)}
 :root:root:root:root .dk-win .ticket-line-main b{font-size:14px;font-weight:500}
 :root:root:root:root .dk-win .ticket-line.unread .ticket-line-main b{font-weight:700}
 :root:root:root:root .dk-win .ticket-line-main small{font-size:12.5px;color:var(--dk-soft)}
-:root:root:root:root .dk-win .ticket-detail{padding:16px 26px 4px}
-:root:root:root:root .dk-win .ticket-empty{padding:14px 26px;color:var(--dk-soft)}
-:root:root:root:root .dk-win .ticket-detail>.ticket-empty{padding:0}
-:root:root:root:root .dk-win .ticket-full{gap:13px}
-:root:root:root:root .dk-win .ticket-full>header b{font-size:15px;color:var(--brand)}
-:root:root:root:root .dk-win .ticket-text{font-size:15px;line-height:1.8}
-:root:root:root:root .dk-win .ticket-facts{padding:11px 0;border-block:1px solid var(--dk-line);gap:4px 22px;font-size:12.5px}
-:root:root:root:root .dk-win .ticket-thread li{border-radius:9px;background:var(--dk-tint)}
-:root:root:root:root .dk-win .ticket-reply{gap:10px;padding-top:14px;border-color:var(--dk-line)}
-:root:root:root:root .dk-win .ticket-actions{gap:8px}
-:root:root:root:root .dk-win :is(.ticket-actions,.ticket-attach,.ticket-new-foot) .btn{min-height:34px;padding:0 13px;font-size:13px}
+:root:root:root:root .dk-win .ticket-new-foot .btn{min-height:34px;padding:0 13px;font-size:13px}
 /* The rolls and the statements: the choices on one quiet line, the count as words, the paper framed by a hairline. */
 :root:root:root:root .dk-win .roll-top{margin:0}
 :root:root:root:root .dk-win .roll-scope{gap:4px 20px}
@@ -685,12 +667,6 @@
 @media (max-width:900px){
  :root:root:root:root .dk-win:is([data-slot=dialog-content],[data-slot=alert-dialog-content]){padding:18px 18px 20px}
  :root:root:root:root .dk-win.quick-search{padding:8px 12px 10px}
- :root:root:root:root .dk-win.ticket-window{width:100%!important;max-width:none!important;padding:16px 18px}
- :root:root:root:root .dk-win .ticket-body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);margin-inline:-18px}
- :root:root:root:root .dk-win .ticket-list{max-height:36dvh;border-inline-end:0;border-bottom:1px solid var(--dk-line)}
- :root:root:root:root .dk-win.ticket-window .ticket-line{padding:11px 18px}
- :root:root:root:root .dk-win .ticket-filters{padding:8px;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
- :root:root:root:root .dk-win .ticket-detail{padding:14px 18px 4px}
  :root:root:root:root .dk-win .prep-form .field.wide{grid-column:1/-1}
 }
 

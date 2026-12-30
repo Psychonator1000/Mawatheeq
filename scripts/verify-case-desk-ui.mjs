@@ -398,7 +398,9 @@ await perf.click();await page.getByRole('tab',{name:'اليوم',selected:true})
     // The phone shows what is sent, and pressing it opens its page in the app that is open.
     const cdp=await ctx.newCDPSession(q);let regs=[];cdp.on('ServiceWorker.workerRegistrationUpdated',e=>{regs=e.registrations});await cdp.send('ServiceWorker.enable');for(let i=0;i<40&&!regs.length;i++)await q.waitForTimeout(100);
     await cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(base).origin,registrationId:regs[0].registrationId,data:JSON.stringify({title:'غداً 3 جلسات',body:'أولها 8:30 ص في الأحمدي، الدور 1، مكتب 8',view:'daily',tag:'tomorrow:x'})});
-    await q.waitForFunction(async()=>{const l=await (await navigator.serviceWorker.getRegistration()).getNotifications();return l.length===1&&l[0].title==='غداً 3 جلسات'&&l[0].body.startsWith('أولها 8:30 ص')&&/app-icon-192\.png$/.test(l[0].icon)});
+    // Asked for again until it is there: waitForFunction takes the promise of an async function for an answer and does not wait.
+    let told=[];for(let i=0;i<100&&!told.length;i++){told=await q.evaluate(async()=>(await (await navigator.serviceWorker.getRegistration()).getNotifications()).map(n=>({title:n.title,body:n.body,icon:n.icon})));if(!told.length)await q.waitForTimeout(100)}
+    assert.equal(told.length,1,'The alert shows on the phone');assert.equal(told[0].title,'غداً 3 جلسات');assert.ok(told[0].body.startsWith('أولها 8:30 ص'),told[0].body);assert.match(told[0].icon,/app-icon-192\.png$/);
     const worker=ctx.serviceWorkers()[0];await worker.evaluate(async()=>{const [n]=await self.registration.getNotifications();self.dispatchEvent(new NotificationEvent('notificationclick',{notification:n}))});await q.getByRole('heading',{name:'جلساتي اليوم'}).waitFor();
     // Opened by an alert while closed: its page at once, in its workspace.
     await q.goto(base+'?alert=daily#daily');await q.getByRole('heading',{name:'جلساتي اليوم'}).waitFor();assert.equal(new URL(q.url()).search,'');

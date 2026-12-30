@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
+import { askedWhere, ticketCounts, ticketRest, ticketStamp, ticketTitle, ticketWhen } from '../lib/ticket-words.ts';
 
 const db = new PGlite({ extensions: { pgcrypto } });
 await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
@@ -126,4 +127,13 @@ for (const table of ['tickets', 'ticket_notes', 'ticket_files', 'ticket_seen']) 
 // (owner, 19 November 2026: one stale save of a day's report kept the database at full load for hours).
 {const open=(await db.query("select p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname like 'mawatheeq\\_%' and pg_get_function_identity_arguments(p.oid) like '%p_action text%' and p.prosrc not like '%serialization_failure%' order by 1")).rows.map(r=>r.proname);
  assert.deepEqual(open, [], 'Entry points without the conflict guard: ' + open.join(', '));}
+// What the window says of a request (30 December 2026): its first sentence as the heading, the whole text under it only when there is more.
+{const long='الطابعة لا تطبع الحوافظ منذ الصباح. تظهر رسالة خطأ.';assert.deepEqual([ticketTitle(long),ticketRest(long)],['الطابعة لا تطبع الحوافظ منذ الصباح',long]);
+ assert.deepEqual([ticketTitle('أحتاج خانة لرقم السيارة.'),ticketRest('أحتاج خانة لرقم السيارة.')],['أحتاج خانة لرقم السيارة',''],'A short one is not written twice');
+ assert.equal(ticketTitle('نسخة 2.5 من الكشف\nمع الختم'),'نسخة 2.5 من الكشف');assert.ok(ticketTitle('كلمة '.repeat(60)).length<=91);assert.equal(ticketRest('كلمة '.repeat(60)),'كلمة '.repeat(60).trim());
+ assert.equal(ticketCounts({new:2,doing:1,done:0,declined:0}),'طلبان جديدان، وطلب واحد قيد العمل.');assert.equal(ticketCounts({new:0,doing:12,done:3,declined:1}),'12 طلباً قيد العمل. تم: 3 · مرفوض: 1.');assert.equal(ticketCounts({new:0,doing:0,done:0,declined:0}),'لا طلبات مفتوحة.');
+ assert.equal(askedWhere({place:'المستندات',page:'#documents'},'القضايا'),'من صفحة «المستندات» في القضايا');assert.equal(askedWhere({page:'#'},'المحاسبة'),'من مساحة المحاسبة');assert.equal(askedWhere({page:'#cases'},'الموارد البشرية'),'من مساحة الموارد البشرية','The address may be left from another workspace');assert.equal(askedWhere({}),'');
+ // The days are Kuwait's, whatever the computer's clock is set to.
+ const now=new Date('2026-12-31T06:00:00Z');assert.match(ticketStamp('2026-12-31T05:42:00Z',now),/^8:42/);assert.equal(ticketStamp('2026-12-30T21:30:00Z',now).startsWith('12:30'),true);assert.equal(ticketStamp('2026-12-30T20:30:00Z',now),'أمس');assert.equal(ticketStamp('2026-12-28T09:00:00Z',now),'28/12');assert.equal(ticketStamp('2025-12-28T09:00:00Z',now),'28/12/2025');
+ assert.match(ticketWhen('2026-12-31T05:42:00Z',now),/^اليوم 8:42/);assert.match(ticketWhen('2026-12-28T09:00:00Z',now),/^28\/12 12:00/);}
 console.log('Passed tickets: own requests only, the queue for the tickets power, status by the queue, replies, five checked attachments, switched sessions excluded, tables closed.');
