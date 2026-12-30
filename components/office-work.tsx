@@ -8,7 +8,7 @@ import {workLine,workPulse} from '@/lib/work-line';
 import {printHtml} from '@/lib/print';
 import {hearingRollHtml,sessionRow,type SessionRow} from '@/lib/sessions-roll';
 import {seatOf} from '@/lib/court-place';
-import {hearingVenue,requiredAction,sittingBefore} from '@/lib/case-desk';
+import {hearingVenue,purposeOf,requiredAction,sittingBefore} from '@/lib/case-desk';
 import {addDays,type CaseRecord,caseCode} from '@/lib/domain';
 import RecordWindow,{useListNav,type WindowNav,type Enter} from './record-window';
 import {Field,DateField,Empty} from './shared';
@@ -51,9 +51,9 @@ export default function OfficeWork({canModerate=false,items,context,records,onCh
  function printRoll(rollDate:string){const caseOf=(id:string)=>caseMap.get(id) as (CaseSummary&Partial<CaseRecord>)|undefined;
   const rows=items.filter(w=>w.kind==='hearing'&&w.dueDate===rollDate&&w.status!=='cancelled').map((w):SessionRow=>{
    const c=caseOf(w.caseId),m=context.members.find(m=>m.id===w.assigneeId),staff=m?.displayName||memberName(m)||'',venue=hearingVenue(w);
-   if(!c)return {code:'',client:w.title,opponent:'',seat:seatOf(w.location),required:w.title,notes:w.notes,time:w.dueTime,staff};
+   if(!c)return {code:'',client:w.title,opponent:'',seat:seatOf(w.location),required:w.title,said:w.title,notes:w.notes,time:w.dueTime,staff};
    const whole=Array.isArray(c.procedures),last=whole?sittingBefore(c as CaseRecord,rollDate):undefined;
-   return {...sessionRow({c:c as CaseRecord,court:'',venue,location:w.location,last,time:w.dueTime,required:whole?requiredAction(last):w.title,staff}),notes:[whole&&w.title,w.notes].filter(Boolean).join(' · ')}});
+   return {...sessionRow({c:c as CaseRecord,court:'',venue,location:w.location,last,time:w.dueTime,required:whole?requiredAction(last):w.title,said:whole?purposeOf(w.notes):w.title,staff}),notes:[whole&&w.title,w.notes.replace(/(^|\s*·\s*)الغرض:\s*[^·]+/,'')].filter(Boolean).join(' · ')}});
   if(!printHtml(hearingRollHtml(rollDate,rows,formatDate(todayISO()))))toast.error('تعذر فتح الطباعة.')}
  const add=(type:WorkItem['kind'],dueDate=today)=>setEditing({id:crypto.randomUUID(),revision:0,caseId:'',title:'',kind:type,dueDate,dueTime:'',assigneeId:context.user.id,priority:'normal',status:'open',location:'',notes:'',completionNote:'',remindDays:1,checklist:[]});
  const roll=<div className="roll-print"><DateField label="يوم رول الجلسات" value={rollDate} onChange={setRollDate}/><button type="button" className="btn" disabled={!rollDate} onClick={()=>printRoll(rollDate)}><Printer size={16}/> طباعة رول الجلسات ({items.filter(w=>w.kind==='hearing'&&w.dueDate===rollDate&&w.status!=='cancelled').length})</button></div>;

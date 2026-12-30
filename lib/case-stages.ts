@@ -42,6 +42,21 @@ export function nextLevel(c: CaseRecord): Level | null {
   const i = LEVELS.indexOf(currentLevel(c));
   return i < LEVELS.length - 1 ? LEVELS[i + 1] : null;
 }
+/** The degree an entry of the case stands in: a closed one's id, or '' for the one the case is at now. */
+export const placeOf = (c: CaseRecord, id: string) => stagesOf(c).find(x => (x.procedures || []).some(p => p.id === id))?.id || '';
+/**
+ * One entry changed (`p`), or removed (null), in whichever degree it stands, and set in another when `to` names it: a
+ * closed degree's id, or '' for the degree the case is at now.
+ */
+export function changeEntry(c: CaseRecord, id: string, p: Procedure | null, to = placeOf(c, id)): CaseRecord {
+  const from = placeOf(c, id), put = (list: Procedure[], here: string) => {
+    if (here !== from) return p && here === to ? [...list, p] : list;
+    return p && to === from ? list.map(x => x.id === id ? p : x) : list.filter(x => x.id !== id);
+  };
+  const next: CaseRecord = { ...c, procedures: put(c.procedures || [], '') };
+  if (stagesOf(c).length) next.stages = stagesOf(c).map(x => x.id === from || x.id === to ? { ...x, procedures: put(x.procedures || [], x.id) } : x);
+  return next;
+}
 /** Moved to a new level and still waiting for that level's judgment. */
 export const awaitingJudgment = (c: CaseRecord) => stagesOf(c).length > 0 && !c.date;
 

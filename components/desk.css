@@ -979,3 +979,6 @@
 @keyframes dk-under{to{transform:translateX(26%)}}
 @keyframes dk-come{from{opacity:0;transform:translateX(-72px)}}
 @keyframes dk-leave{to{opacity:0;transform:translateX(-36px)}}
+
+/* The sessions of each degree under its name. */
+:root:root:root:root:root:root .session-table .session-degree th{padding:16px 0 7px;border:0;border-bottom:1px solid color-mix(in srgb,var(--brand) 26%,var(--border));background:none;color:var(--brand);font-size:14px;font-weight:700;text-align:start}

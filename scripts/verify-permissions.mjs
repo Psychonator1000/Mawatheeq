@@ -296,6 +296,20 @@ assert.deepEqual((await office(admin.token,'account_history',{id:editor.user.id}
  await assert.rejects(()=>office(keeper.token,'export_page',{kind:'cases'}),/لحساب مالك التطبيق فقط/);
  assert.equal((await office(keeper.token,'context')).canManage,false);
  const rules=await local(admin.token,'rules');await local(keeper.token,'save_rules',{rules});assert.deepEqual(await local(admin.token,'rules'),rules,'The settings power saves office rules');
+ // The sittings of a degree the case has left: changed, moved and removed by whoever holds the power; nothing else of it (30 December 2026).
+ {const recorder=await ready('recorder'),S=(id,date,decision)=>({id,date,kind:'جلسة',venue:'المحكمة',decision,text:decision}),other={id:'st-n',date:'2026-02-03',kind:'حكم / إجراء',text:'أمر أداء'};
+  let c=await local(admin.token,'save_case',{case:{id:'closed-sittings',client:'عميل الدرجات',opponent:'خصم',code:'CLS-1',autoNumber:'771',date:'2026-01-01',type:'حكم أول درجة',outcome:'لصالحنا',caseNumber:'2026/71',procedures:[]}});
+  const stage={id:'st-1',level:'ابتدائي',caseNumber:'2026/71',autoNumber:'771',date:'2026-01-01',type:'حكم أول درجة',outcome:'لصالحنا',procedures:[S('st-a','2026-01-02','للاطلاع'),other,S('st-b','2026-11-08','تأجيل إداري')]};
+  c=await local(admin.token,'save_case',{case:{...c,stage:'استئناف',type:'حكم استئناف',date:'',stages:[stage]}});const kept=c.stages[0],put=(token,procedures,more={},now=c.procedures)=>local(token,'save_case',{case:{...c,procedures:now,stages:[{...kept,...more,procedures}]}});
+  const edited=[S('st-a','2026-01-02','للحكم'),other,kept.procedures[2]],shut=run=>assert.rejects(run,/مغلقة/);
+  await shut(()=>put(deputy.token,edited));
+  for(const [list,more] of [[edited,{outcome:'غير صالحنا'}],[[edited[0],{...other,text:'غيره'},edited[2]]],[[edited[0],edited[2]]],[[...edited,S('st-x','','للحكم')]],[[...edited,{...other,id:'st-y'}]]])await shut(()=>put(recorder.token,list,more));
+  await shut(()=>local(recorder.token,'save_case',{case:{...c,stages:[]}}));
+  const as=await office(admin.token,'switch_user',{id:(await id('recorder')).id});await shut(()=>put(as.token,edited));
+  c=await put(recorder.token,edited);assert.equal(c.stages[0].procedures[0].decision,'للحكم');assert.deepEqual([c.stages[0].closedAt,c.stages[0].closedBy],[kept.closedAt,kept.closedBy]);
+  // Moved to the degree it was held in, and one of that degree removed.
+  c=await put(recorder.token,edited.slice(0,2),{},[edited[2]]);assert.deepEqual([c.procedures.map(p=>p.id),c.stages[0].procedures.map(p=>p.id)],[['st-b'],['st-a','st-n']]);
+  c=await put(recorder.token,[other]);assert.deepEqual(c.stages[0].procedures,[other]);}
  // A switched session never carries admin powers, even the owner's switch into an admin.
  const sw=await office(admin.token,'switch_user',{id:d.id});await denied(()=>office(sw.token,'create_member',{username:'via_switch',password:pw}));
  assert.equal((await office(sw.token,'context')).canManage,false);

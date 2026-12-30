@@ -43,6 +43,11 @@ assert.equal(elapsedDaysLabel(null),'غير محدد');
   assert.equal(canUndoMove(up),true);assert.deepEqual(undoLastMove(up).procedures,with_.procedures);assert.equal(loggedAbove(up,loggedJudgment(up,at)),false);
   const set=enterLogged(up,up,loggedJudgment(up,at));assert.deepEqual([set.date,set.type,set.ruling,loggedJudgment(set,at)],['2026-04-20','حكم استئناف','رفض وتأييد',null]);
   const over=enterLogged(with_,{...with_,ruling:'قديم',outcome:'لصالحنا'},{...log,text:'للحكم'});assert.deepEqual([over.ruling,over.outcome,over.appealRecorded],['','غير محدد',''],'A newer judgment takes nothing of the old one');}
+ // A sitting is changed, removed, or set in another degree, wherever it stands; the rest of the case is as it was.
+ {const {placeOf,changeEntry}=await import('../lib/case-stages.ts'),P={id:'p1',date:'2026-01-02',text:'جلسة'},up={...moved,procedures:[{id:'n1',date:'2026-02-01',text:'أول جلسة'}]},at=x=>[x.procedures.map(p=>p.id+':'+p.text),x.stages[0].procedures.map(p=>p.id+':'+p.text)];
+  assert.deepEqual([placeOf(up,'p1'),placeOf(up,'n1')],['s1','']);assert.deepEqual(at(changeEntry(up,'p1',{...P,text:'للحكم'})),[['n1:أول جلسة'],['p1:للحكم']]);
+  assert.deepEqual(at(changeEntry(up,'p1',P,'')),[['n1:أول جلسة','p1:جلسة'],[]]);assert.deepEqual(at(changeEntry(up,'n1',up.procedures[0],'s1')),[[],['p1:جلسة','n1:أول جلسة']]);assert.deepEqual(at(changeEntry(up,'p1',null)),[['n1:أول جلسة'],[]]);
+  const {procedures,...rest}=changeEntry(up,'p1',null).stages[0],{procedures:_,...was}=up.stages[0];assert.deepEqual(rest,was);assert.equal(changeEntry(c,'p1',null).stages,c.stages,'A case of one degree gets no list of degrees');}
  const third=moveToNextLevel({...moved,date:'2026-05-01',outcome:'لصالحنا'},{caseNumber:'2026/9 تمييز',autoNumber:'333',court:'التمييز',appealedBy:'نحن',movedOn:'2026-05-10',note:'طعن'},'s2');
  assert.equal(currentLevel(third),'تمييز');assert.equal(stagesOf(third).length,2);assert.throws(()=>moveToNextLevel(third,{caseNumber:'',autoNumber:'',court:'',appealedBy:'',movedOn:'',note:''}));
  // Sent back to first instance (إعادة إلى أول درجة): three reasons, each with its reasoning; cassation-only reason not offered on appeal.
