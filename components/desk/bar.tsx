@@ -11,6 +11,7 @@ import {brandMarkSvg} from '@/lib/brand-mark';
 import {usePhone} from '@/lib/use-look';
 import {glide} from '@/lib/glide';
 import {slideIn} from '@/lib/grow';
+import {CLOSE_MENU} from './dress';
 import {AccountContext} from '../account-menu';
 
 export type BarItem={id:string;label:string;icon:ElementType;count?:number;alert?:boolean};
@@ -31,6 +32,8 @@ export default function DeskBar({label,sections,foot,here,go,bell,tools,account}
  useEffect(()=>{const el=top.current,host=el?.parentElement;if(!el||!host)return;const tell=()=>host.style.setProperty('--top-w',el.offsetWidth+'px'),watch=new ResizeObserver(tell);tell();watch.observe(el);return()=>watch.disconnect()},[]);
  const [open,setOpen]=useState<string[]>(readOpen),[keys,setKeys]=useState(false),[menu,setMenu]=useState(false);
  const bar=useRef<HTMLElement>(null);useLayoutEffect(()=>{if(menu)slideIn(bar.current?.querySelector<HTMLElement>('.dk-in'))},[menu]);
+ // A page opened over the others from the open menu takes the menu's place, with the bar at the screen's foot again.
+ useEffect(()=>{const on=()=>setMenu(false);addEventListener(CLOSE_MENU,on);return()=>removeEventListener(CLOSE_MENU,on)},[]);
  // With as many sections as the books have, unfolding one folds the others, so all of them stay in sight.
  const alone=sections.length>8;
  const fold=(key:string,shut:boolean)=>setOpen(o=>{const next=[...o.filter(k=>k!==key&&(shut||!alone||!sections.some(s=>s.key===k))),...(shut?[]:[key])];try{localStorage.setItem(OPEN,JSON.stringify(next))}catch{/* this visit only */}return next});

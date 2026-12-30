@@ -34,8 +34,9 @@ import { useLook } from '@/lib/use-look';
 import { userIdle } from '@/lib/live';
 import { usageMeter } from '@/lib/work-time';
 import { noteErrors } from '@/lib/tickets';
+import { keepAlertPage, keepAlerts, openedByAlert, restAlerts } from '@/lib/phone-alerts';
 // The last error shown is remembered from the start, so a request («الطلبات») can say what went wrong.
-if (typeof window !== 'undefined') noteErrors();
+if (typeof window !== 'undefined') { noteErrors(); openedByAlert(); }
 
 /** After leaving a staff account, the owner lands back on the staff list they switched from. */
 function backToStaffList() { sessionStorage.setItem(workspaceStorageKey, 'legal'); history.replaceState(null, '', '#settings'); }
@@ -83,6 +84,8 @@ export default function SharedApp() {
     document.addEventListener('visibilitychange', change); addEventListener('focus', change);
     return () => { setReportDesk(null); window.clearInterval(timer); window.clearInterval(check); document.removeEventListener('visibilitychange', change); removeEventListener('focus', change); };
   }, [userId]);
+  // A phone this person turned the alerts on for goes on telling them after they sign in again.
+  useEffect(() => { if (userId) void keepAlerts(userId).catch(() => undefined); }, [userId]);
   // The look of the app kept with the account (lib/appearance-sync.ts); not while the owner works inside a staff account.
   useEffect(() => {
     if (!userId || isSwitchedSession()) return;
@@ -129,7 +132,7 @@ export default function SharedApp() {
       const found = await signIn(username, password);
       rememberUser(found);
       offerPasskey();
-      sessionStorage.removeItem(workspaceStorageKey);
+      sessionStorage.removeItem(workspaceStorageKey); keepAlertPage();
       ++generation.current;
       setUser(found); setReady(true); setPassword('');
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'تعذر تسجيل الدخول.'); }
@@ -142,7 +145,7 @@ export default function SharedApp() {
     try {
       const found = await signInWithPasskey();
       rememberUser(found);
-      sessionStorage.removeItem(workspaceStorageKey);
+      sessionStorage.removeItem(workspaceStorageKey); keepAlertPage();
       ++generation.current;
       setUser(found); setReady(true); setPassword('');
     } catch (reason) { if (!(reason as { cancelled?: boolean })?.cancelled) setError(reason instanceof Error ? reason.message : 'تعذر الدخول بمفتاح المرور.'); }
@@ -166,7 +169,7 @@ export default function SharedApp() {
     setBusy(true);
     // Signing out of a staff account the owner switched into returns to the owner's own session.
     if (isSwitchedSession()) { backToStaffList(); try { await returnToOwner(); } finally { setBusy(false); } return; }
-    try { await signOut(); }
+    try { await restAlerts(); await signOut(); }
     catch { /* The local session is cleared even when the network is unavailable. */ }
     finally {
       ++generation.current;

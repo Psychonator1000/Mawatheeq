@@ -45,6 +45,7 @@
     "test:reception": "node scripts/verify-reception.mjs",
     "test:papers": "node scripts/verify-case-papers.mjs",
     "test:devices": "node scripts/verify-device-access.mjs",
+    "test:phone-alerts": "node --experimental-strip-types scripts/verify-phone-alerts.mjs",
     "test:court-day": "node --experimental-strip-types scripts/verify-court-day.mjs",
     "test:finance": "node --experimental-strip-types scripts/verify-finance.mjs && node scripts/verify-finance-db.mjs && node scripts/verify-contract-numbers.mjs"
   },

@@ -49,7 +49,7 @@ await page.route('https://office-fixture.supabase.co/**',async route=>{
  const req=route.request();const url=new URL(req.url());
  if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'}});
  const name=url.pathname.split('/').pop();const body=req.postDataJSON();calls.push({name,action:body?.p_action});
- if(!['mawatheeq_local_login','mawatheeq_case_file_request','mawatheeq_appearance_request','mawatheeq_ticket_request','mawatheeq_passkey_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_paper_request','mawatheeq_department_request','mawatheeq_finance_request','mawatheeq_daily_request','mawatheeq_reception_request','mawatheeq_night_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
+ if(!['mawatheeq_local_login','mawatheeq_push_request','mawatheeq_case_file_request','mawatheeq_appearance_request','mawatheeq_ticket_request','mawatheeq_passkey_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_paper_request','mawatheeq_department_request','mawatheeq_finance_request','mawatheeq_daily_request','mawatheeq_reception_request','mawatheeq_night_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
  const args=name==='mawatheeq_local_login'?[body.p_username,body.p_password]:[body.p_token,body.p_action,JSON.stringify(body.p_data||{})];
  try{await route.fulfill({json:await rpc(name,args)})}catch(e){await route.fulfill({status:400,json:{message:e.message,code:e.code||'P0001'}})}
 });
@@ -373,7 +373,39 @@ await perf.click();await page.getByRole('tab',{name:'اليوم',selected:true})
     await card('B').locator('.cd-who').click();await q.getByRole('tab',{name:/^الجلسات/}).first().click();await q.locator('.session-paper').waitFor();await q.goBack();await card('B').waitFor();
    }else{await shot('list');await card('A').getByRole('button',{name:'سجّل النتيجة'}).click();await sheet.waitFor();await fits('the sheet');await sheet.getByRole('button',{name:'صدور الحكم'}).click();await sheet.getByLabel('منطوق الحكم').fill('رفض الدعوى');await shot('sheet');await sheet.getByRole('button',{name:'حفظ في القضية'}).click();await sheet.waitFor({state:'detached'});await card('A').locator('.cd-done',{hasText:'صدور الحكم'}).waitFor();
     assert.match((await caseOf('court-A')).procedures[0].text,/رفض الدعوى/);}
-   await ctx.close();}}
+   await ctx.close();}
+  // «تنبيهات الهاتف»: turned on from the account menu, the kinds and their hours chosen, a sent alert shown by the phone and
+  // opening its page when pressed, silent while signed out and back with its person; an iPhone's browser says what it needs.
+  {const root=async(sql,args=[])=>{await db.exec('reset role');const r=(await db.query(sql,args)).rows;await db.exec('set role anon');return r},phones=()=>root('select name from mawatheeq_private.push_devices where user_id=$1',[me]);
+   await root(`update mawatheeq_private.push_office set keys='{"publicKey":"BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8","privateKey":{}}'`);
+   const UA={android:'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36',iphone:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'};
+   const signIn=async q=>{await q.getByLabel('اسم المستخدم',{exact:true}).fill('ui_court');await q.getByLabel('كلمة المرور',{exact:true}).fill('Synthetic-password-123');await q.getByRole('button',{name:'فتح مساحة العمل',exact:true}).click();await q.locator('.dk-strip').waitFor()};
+   const menu=async(q,name)=>{await q.locator('.dk-strip').getByRole('button',{name:'القائمة'}).click();await q.locator('.account-trigger:visible').click();await q.getByRole('button',{name,exact:true}).click()};
+   for(const kind of ['android','iphone']){
+    const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce',userAgent:UA[kind],permissions:['notifications']}),q=await ctx.newPage();await configurePage(q);
+    // The browser's own push service is not reached from here: what it would give a phone is made up, the rest is the real thing.
+    await q.addInitScript(()=>{window.__mawatheeqLook='desk';const keys={p256dh:'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',auth:'BTBZMqHH6r4Tts7J_aSIgg'},sub=k=>({endpoint:'https://fcm.googleapis.com/fcm/send/synthetic',options:{applicationServerKey:k},toJSON:()=>({keys}),unsubscribe:async()=>{localStorage.removeItem('t-sub');return true}});
+     PushManager.prototype.getSubscription=async()=>localStorage.getItem('t-sub')?sub(null):null;PushManager.prototype.subscribe=async x=>{localStorage.setItem('t-sub','1');return sub(x.applicationServerKey)}});
+    await q.goto(base);await signIn(q);await menu(q,'تنبيهات الهاتف');const box=q.locator('.pa'),turn=name=>box.getByRole('switch',{name}),on=async(name,v)=>q.waitForFunction(([n,v])=>[...document.querySelectorAll('.pa [role=switch]')].some(b=>document.getElementById(b.getAttribute('aria-labelledby'))?.textContent===n&&b.getAttribute('aria-checked')===v),[name,String(v)]);
+    await turn('جلسات الغد').waitFor();
+    if(kind==='iphone'){await box.getByText('على iPhone أضف مواثيق إلى الشاشة الرئيسية أولاً').waitFor();assert.equal(await turn('التنبيهات على هذا الهاتف').count(),0);await q.screenshot({path:artifacts+'/alerts-iphone.png'});await ctx.close();continue}
+    assert.ok(await turn('جلسات الغد').isDisabled(),'The kinds wait for the phone itself');await turn('التنبيهات على هذا الهاتف').click();await on('التنبيهات على هذا الهاتف',true);assert.deepEqual(await phones(),[{name:'Android · Chrome'}]);
+    await turn('مهلة طعن تقترب').click();await on('مهلة طعن تقترب',false);await box.getByLabel('وقت جلسات الغد').selectOption('20:00');await box.locator('.pa-time>span',{hasText:'8:00 م'}).waitFor();await box.getByRole('button',{name:'جرّب التنبيه'}).click();await q.getByText('أُرسل تنبيه تجربة إلى هذا الهاتف.').waitFor();
+    assert.deepEqual(await root("select c.tomorrow_at::text t,c.deadline d,(select count(*)::int from mawatheeq_private.push_box b where b.key like 'try:%') n from mawatheeq_private.push_choices c where c.user_id=$1",[me]),[{t:'20:00:00',d:false,n:1}]);
+    await q.screenshot({path:artifacts+'/alerts.png'});assert.ok(await q.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.querySelector('.pa').getBoundingClientRect().bottom<=document.querySelector('.dk-strip').getBoundingClientRect().top+1),'The red bar stays at the foot');
+    // The bar's buttons lead out of it, as from any page.
+    await q.locator('.dk-strip').getByRole('button',{name:'القضايا'}).click();await box.waitFor({state:'detached'});
+    // The phone shows what is sent, and pressing it opens its page in the app that is open.
+    const cdp=await ctx.newCDPSession(q);let regs=[];cdp.on('ServiceWorker.workerRegistrationUpdated',e=>{regs=e.registrations});await cdp.send('ServiceWorker.enable');for(let i=0;i<40&&!regs.length;i++)await q.waitForTimeout(100);
+    await cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(base).origin,registrationId:regs[0].registrationId,data:JSON.stringify({title:'غداً 3 جلسات',body:'أولها 8:30 ص في الأحمدي، الدور 1، مكتب 8',view:'daily',tag:'tomorrow:x'})});
+    await q.waitForFunction(async()=>{const l=await (await navigator.serviceWorker.getRegistration()).getNotifications();return l.length===1&&l[0].title==='غداً 3 جلسات'&&l[0].body.startsWith('أولها 8:30 ص')&&/app-icon-192\.png$/.test(l[0].icon)});
+    const worker=ctx.serviceWorkers()[0];await worker.evaluate(async()=>{const [n]=await self.registration.getNotifications();self.dispatchEvent(new NotificationEvent('notificationclick',{notification:n}))});await q.getByRole('heading',{name:'جلساتي اليوم'}).waitFor();
+    // Opened by an alert while closed: its page at once, in its workspace.
+    await q.goto(base+'?alert=daily#daily');await q.getByRole('heading',{name:'جلساتي اليوم'}).waitFor();assert.equal(new URL(q.url()).search,'');
+    await menu(q,'خروج');await q.getByLabel('كلمة المرور',{exact:true}).waitFor();assert.deepEqual(await phones(),[],'Signed out, the phone tells nothing');
+    await signIn(q);for(let i=0;i<50&&!(await phones()).length;i++)await q.waitForTimeout(100);assert.equal((await phones()).length,1,'Back with its person');
+    await menu(q,'تنبيهات الهاتف');await on('التنبيهات على هذا الهاتف',true);await turn('التنبيهات على هذا الهاتف').click();await on('التنبيهات على هذا الهاتف',false);assert.deepEqual(await phones(),[]);await q.goBack();await box.waitFor({state:'detached'});
+    await ctx.close();}}}
  assert.deepEqual(errors,[],'No page errors');
  console.log('Passed cases desk: posting a sitting, posting errors, stayed cases, roll, contracts, a consultation and filing a case under study.');
 }finally{await browser.close();await db.close()}

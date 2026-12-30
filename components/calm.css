@@ -372,3 +372,38 @@
 :root:root:root:root .cd .cd-who:disabled{opacity:1;cursor:default}
 .cd .day-sec-n:empty{display:none}
 @media(max-width:430px){:root .topbar:not(:is(#dk,.dk-work) *){gap:2px;padding-inline:10px}:root .topbar:not(:is(#dk,.dk-work) *) .top-left{gap:1px}}
+
+/* ── «تنبيهات الهاتف» (components/phone-alerts.tsx): a page of its own on a phone, a window on a computer ── */
+.pa-veil{z-index:60}
+:root:root:root:root .pa.pa{
+ --pa-card:var(--dk-page,var(--card));--pa-ink:var(--dk-ink,var(--foreground));--pa-soft:var(--dk-soft,var(--muted-foreground));--pa-line:var(--dk-line,var(--border));
+ position:fixed;z-index:61;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(520px,calc(100vw - 32px));max-height:calc(100dvh - 40px);overflow:auto;overscroll-behavior:contain;isolation:isolate;
+ display:grid;align-content:start;gap:12px;padding:20px 18px 22px;border:1px solid var(--pa-line);border-radius:18px;background:var(--dk-ground,var(--background));box-shadow:0 24px 70px rgb(40 14 22/.28);font-size:15px;line-height:1.6;color:var(--pa-ink);outline:0;animation:pa-in .26s cubic-bezier(.2,.8,.2,1) both;
+ &[data-state=closed]{animation:pa-in .16s ease-in reverse both}
+ & button{font-family:inherit}& :is(button,select):focus-visible{outline:2px solid color-mix(in srgb,var(--brand) 55%,transparent);outline-offset:2px}
+ & header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:0 2px 2px;padding:0;border:0}
+ & h2{margin:0;font-size:23px;line-height:1.4;font-weight:700;color:var(--pa-ink)}& header p{margin:2px 0 0;font-size:15px;color:var(--pa-soft)}
+ & .pa-close{flex:none;display:grid;place-items:center;width:42px;height:42px;min-height:0;padding:0;border:1px solid var(--pa-line);border-radius:12px;background:var(--pa-card);box-shadow:none;color:var(--brand)}
+ & .pa-card{min-width:0;margin:0;padding:2px 14px;border:1px solid var(--pa-line);border-radius:14px;background:var(--pa-card);box-shadow:none}
+ & .pa-row{display:flex;align-items:center;gap:12px;min-height:62px;padding:8px 0}& .pa-row+.pa-row{border-top:1px solid var(--pa-line)}& .pa-row>svg{flex:none;color:var(--pa-soft)}
+ & .pa-what{flex:1;min-width:0}& .pa-what b{display:block;font-size:16px;line-height:1.5;font-weight:700}& .pa-what small{display:block;font-size:13.5px;line-height:1.5;color:var(--pa-soft)}
+ & .pa-switch{flex:none;position:relative;width:50px;height:30px;min-height:0;padding:0;border:0;border-radius:15px;background:color-mix(in srgb,var(--pa-soft) 38%,var(--pa-card));box-shadow:none;transform:none;transition:background-color .2s}
+ & .pa-switch i{position:absolute;top:3px;inset-inline-start:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgb(0 0 0/.25);transition:translate .22s cubic-bezier(.2,.8,.2,1)}
+ & .pa-switch[aria-checked=true]{background:var(--brand)}& .pa-switch[aria-checked=true] i{translate:-20px 0}
+ & .pa-switch::after{content:'';position:absolute;inset:-9px -4px}
+ & .pa-off .pa-switch{opacity:.5}& .pa-off :is(.pa-what,.pa-time){opacity:.62}
+ & .pa-time{position:relative;flex:none;display:grid;place-items:center;min-width:66px;height:36px;margin:0;padding:0 10px;border:1px solid var(--pa-line);border-radius:10px;background:color-mix(in srgb,#b98a3e 4%,var(--pa-card));font-size:14.5px;font-weight:700;color:var(--pa-ink);white-space:nowrap}
+ & .pa-time select{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;opacity:0;font-size:16px;cursor:pointer}& .pa-time:focus-within{outline:2px solid color-mix(in srgb,var(--brand) 55%,transparent)}
+ & .pa-how{padding:14px}& .pa-how b{font-size:16px}& .pa-how p{margin:3px 0 0;color:var(--pa-soft)}& .pa-how ol{display:grid;gap:10px;margin:10px 0 0;padding:0;list-style:none}& .pa-how li{display:flex;align-items:flex-start;gap:10px;margin:0}& .pa-how li svg{flex:none;margin-top:3px;color:var(--brand)}
+ & .pa-note{margin:0 4px;font-size:14px;color:var(--pa-soft)}& .pa-error{margin:0;padding:9px 13px;border-radius:12px;background:color-mix(in srgb,#a8303d 11%,var(--pa-card));font-size:14.5px;font-weight:600;color:#a8303d}
+ & .pa-try{justify-self:center;min-height:40px;padding:0 14px;border:0;background:none;box-shadow:none;font-size:15px;font-weight:700;color:var(--brand)}
+ & .pa-stop{flex:none;min-height:36px;padding:0 12px;border:1px solid var(--pa-line);border-radius:10px;background:none;box-shadow:none;font-size:14px;font-weight:600;color:var(--brand)}
+ & button:disabled{cursor:default}
+}
+:root:is([data-mode=dark],[data-theme=noir]):root:root:root .pa .pa-error{color:#ec9aa1}
+@media(max-width:900px){
+ :root:root:root:root .pa.pa{inset:0;width:auto;max-width:none;max-height:none;transform:none;padding:12px 14px calc(22px + env(safe-area-inset-bottom,0px));border:0;border-radius:0;box-shadow:none;animation-name:pa-over}
+ :root:root:root:root .pa.pa.pa::before{display:block;content:'';position:fixed;z-index:-1;inset:0;pointer-events:none;opacity:.09;background:var(--foreground);mask:url(./brand/calli-tall.webp) center/cover no-repeat luminance}
+}
+@keyframes pa-in{from{opacity:0;scale:.96}}@keyframes pa-over{from{transform:translateY(24px);opacity:0}}
+@media(prefers-reduced-motion:reduce){:root:root:root:root .pa.pa,.pa.pa .pa-switch i{animation:none!important;transition:none!important}}
