@@ -4,7 +4,7 @@ import { caseCode, caseState, formatDate, type CaseRecord, type Rules } from './
 import { titled } from './staff-accounts.ts';
 import { clientName } from './clients.ts';
 import { normalizeSearch } from './case-browse.ts';
-import { isFiled, isSessionEntry, lastSitting, nextSitting, shiftDays } from './case-desk.ts';
+import { calendarOnly, hearingsByCase, isFiled, isSessionEntry, lastSitting, nextSitting, placeText, shiftDays } from './case-desk.ts';
 import { isOn, onlyFollows, type Member, type WorkItem } from './office.ts';
 import { printFooter, printPage } from './print.ts';
 
@@ -16,6 +16,8 @@ export type Mission = {
   state: 'open' | 'late' | 'done'; result: string; c?: CaseRecord; work?: WorkItem; who: string; /** The account of `who`, when it is one of the office's. */ whoId?: string;
   /** A posted sitting's decision and what follows it, for its line in the report. */
   decision?: string; next?: string;
+  /** The sitting stands in the office calendar alone (`work`): its place and hour come from there. */
+  booked?: boolean;
   /** The person's part in the sitting is following its decision («الإداري» on «توزيع الرول»), not attending it. */
   follows?: boolean;
 };
@@ -105,14 +107,14 @@ type Input = {
  * come in as late, so nothing slips. A sitting with someone assigned to attend belongs to that person; otherwise to the
  * lawyer named on the case.
  */
-/** Whose a case's sitting on `day` is: the colleague assigned to attend it, else the lawyer named on the case. */
+/** Whose a case's sitting on `day` is: the colleague assigned to attend it, else (nobody was) the lawyer named on the case. */
 function ownerOf(work: WorkItem[], members: Member[], person: Person, ownCasesOnly: boolean, viewerId: string) {
   const all = person === 'all', who = (id?: string) => memberLabel(members.find(m => m.id === id));
   const attendee = new Map<string, WorkItem>();
   for (const w of work) if (w.kind === 'hearing' && w.caseId && w.status !== 'cancelled') attendee.set(w.caseId + '|' + w.dueDate, w);
   return (c: CaseRecord, day: string): { mine: boolean; who: string; whoId?: string; follows?: boolean } => {
     const w = attendee.get(c.id + '|' + day);
-    if (w) return { mine: all || isOn(w, person.id), who: who(w.assigneeId), whoId: w.assigneeId, follows: !all && onlyFollows(w, person.id) };
+    if (w && (w.assigneeId || w.lawyerId || w.counselId || (!all && isOn(w, person.id)))) return { mine: all || isOn(w, person.id), who: who(w.assigneeId), whoId: w.assigneeId, follows: !all && onlyFollows(w, person.id) };
     const named = members.find(m => namesPerson(String(c.lawyer || ''), m));
     if (person === 'all') return { mine: true, who: named ? memberLabel(named) : String(c.lawyer || ''), whoId: named?.id };
     return { mine: namesPerson(String(c.lawyer || ''), person) || (ownCasesOnly && person.id === viewerId && !named), who: memberLabel(person), whoId: person.id };
@@ -164,6 +166,14 @@ export function missionsFor({ records, work, members, rules, date, today, person
       if (o.mine && !o.follows) out.push({ key: 'd:' + c.id, kind: 'deadline', date: String(s.due), time: '', title: ref(c), sub: parties(c), place: s.alert === 'انتهت المهلة' ? 'انتهت المهلة' : `يبقى ${s.remaining} يوم`, state: s.alert === 'انتهت المهلة' ? 'late' : 'open', result: '', c, who: o.who, whoId: o.whoId });
     }
   }
+  // Sittings the case's log does not expect, brought from the court's roll into the office calendar.
+  const booked = hearingsByCase(work);
+  for (const c of live) for (const w of calendarOnly(c, booked.get(c.id))) {
+    const day = w.dueDate, done = w.status === 'done' || w.status === 'not_done';
+    if (done ? day !== date : !(day === date || (isToday && day >= from && day < date))) continue;
+    const o = caseOwner(c, day), key = 'h:' + c.id + ':' + day;
+    if (o.mine) out.push({ key: out.some(m => m.key === key) ? key + ':2' : key, kind: 'hearing', date: day, time: w.dueTime || '', title: ref(c), sub: parties(c), place: placeText(w.location) || String(c.court || ''), state: done ? 'done' : day < today ? 'late' : 'open', result: done ? w.completionNote : '', c, work: w, booked: true, who: o.who, whoId: o.whoId, follows: o.follows });
+  }
   const caseOf = new Map(records.map(c => [c.id, c]));
   for (const w of work) {
     if (w.status === 'cancelled' || !(all || isOn(w, person.id))) continue;
@@ -175,7 +185,7 @@ export function missionsFor({ records, work, members, rules, date, today, person
     // Named on a sitting of a case that is not theirs to open: a sitting still, told by its code and parties.
     if (w.kind === 'hearing' && w.caseRef) {
       const [code, ...rest] = w.caseRef.split(' · ');
-      out.push({ key: 'h:' + w.caseId + ':' + day, kind: 'hearing', date: day, time: w.dueTime, title: code, sub: rest.join(' · '), place: w.location, state: done ? 'done' : day < today ? 'late' : 'open', result: w.completionNote || (w.posted ? 'سُجّلت في القضية' : ''), work: w, who: who(w.assigneeId), whoId: w.assigneeId, follows: !all && onlyFollows(w, person.id) });
+      out.push({ key: 'h:' + w.caseId + ':' + day, kind: 'hearing', date: day, time: w.dueTime, title: code, sub: rest.join(' · '), place: placeText(w.location), state: done ? 'done' : day < today ? 'late' : 'open', result: w.completionNote || (w.posted ? 'سُجّلت في القضية' : ''), work: w, who: who(w.assigneeId), whoId: w.assigneeId, follows: !all && onlyFollows(w, person.id) });
       continue;
     }
     out.push({ key: 'w:' + w.id, kind: 'task', date: day, time: w.dueTime, title: w.title, sub: c ? ref(c) + ' · ' + parties(c) : w.notes, place: w.location, state: done ? 'done' : day < date ? 'late' : 'open', result: w.completionNote, c, work: w, who: who(w.assigneeId), whoId: w.assigneeId });
@@ -318,13 +328,14 @@ export type AgendaDay = { hearings: number; tasks: number; done: number; items: 
 export function agendaBetween({ records, work, members, person, ownCasesOnly = false, viewerId = '' }: Range, from: string, to: string): Map<string, AgendaDay> {
   const owner = ownerOf(work, members, person, ownCasesOnly, viewerId), days = new Map<string, AgendaDay>();
   const day = (d: string) => { let v = days.get(d); if (!v) days.set(d, v = { hearings: 0, tasks: 0, done: 0, items: [] }); return v; };
-  const caseIds = new Set<string>();
+  const caseIds = new Set<string>(), booked = hearingsByCase(work);
   for (const c of records) {
     if (!isFiled(c) || c.archived) continue;
     caseIds.add(c.id);
     const next = nextSitting(c);
     if (next && next >= from && next <= to && owner(c, next).mine) { const v = day(next); v.hearings++; v.items.push({ kind: 'hearing', title: ref(c), done: false }); }
     for (const p of c.procedures || []) if (isSessionEntry(p) && p.date >= from && p.date <= to && owner(c, p.date).mine) { const v = day(p.date); v.hearings++; v.done++; v.items.push({ kind: 'hearing', title: ref(c), done: true }); }
+    for (const w of calendarOnly(c, booked.get(c.id))) if (w.dueDate >= from && w.dueDate <= to && owner(c, w.dueDate).mine) { const v = day(w.dueDate), done = w.status === 'done' || w.status === 'not_done'; v.hearings++; if (done) v.done++; v.items.push({ kind: 'hearing', title: ref(c), done }); }
   }
   for (const w of work) {
     if (w.status === 'cancelled' || !w.dueDate || w.dueDate < from || w.dueDate > to || (w.kind === 'hearing' && caseIds.has(w.caseId))) continue;

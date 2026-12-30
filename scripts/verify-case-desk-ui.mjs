@@ -314,6 +314,22 @@ await perf.click();await page.getByRole('tab',{name:'اليوم',selected:true})
    await again();await line.getByText(/تأجيل للاطلاع/).waitFor();await line.getByRole('button',{name:'اعتماد',exact:true}).click();await toast(q,/اعتُمدت الجلسة وسُجّلت في القضية/);await line.waitFor({state:'detached'});
    const got=(await log()).at(-1);assert.deepEqual([(await log()).length,got.date,got.decision,got.followup,got.recordedBy],[2,today,'تأجيل للاطلاع والرد',today,'ui_scoped']);}
   await rpc('mawatheeq_daily_request',[login.token,'set_confirmer',JSON.stringify({userId:idOf('ui_head'),on:false})]);await lead.ctx.close();await own.ctx.close();}
+ // A sitting the case's log does not expect, brought from the court's roll into the calendar: on the day's list with its
+ // place, posted from there or from «أخطاء الترحيل» with that place, and closed on the calendar by the same save.
+ {const office=(action,data)=>rpc('mawatheeq_office_request',[login.token,action,JSON.stringify(data)]),rolled=(n,dueDate,o={})=>office('save_work',{item:{id:`57000000-0000-4000-8000-00000000000${n}`,revision:0,caseId:'desk-roll',title:'جلسة',kind:'hearing',dueDate,dueTime:'',assigneeId:'',priority:'normal',status:'open',location:'الأحمدى · ت جزئى / 7 · قاعة 8 · الدور 1',notes:'الغرض: للاطلاع',completionNote:'',...o}});
+  await rpc('mawatheeq_local_request',[login.token,'save_case',JSON.stringify({case:{...(await caseOf('desk-due')),id:'desk-roll',code:'DESK-ROLL',autoNumber:'',caseNumber:'',court:'',lawyer:'',revision:0,procedures:[]}})]);
+  await rolled(1,today);await rolled(2,today,{title:'جلسة خبراء',dueTime:'09:30',location:'إدارة الخبراء · خبراء الرقعى · غرفة 510'});await rolled(3,day(-4));
+  const state=async()=>{await db.exec('reset role');const r=(await db.query("select id::text,payload->>'status' s from mawatheeq_private.work_items where payload->>'caseId'='desk-roll'")).rows;await db.exec('set role anon');return Object.fromEntries(r.map(w=>[w.id.slice(-1),w.s]))};
+  await page.setViewportSize({width:1440,height:1000});await page.reload();await nav('مهام اليوم والتقرير');
+  const team=page.getByLabel('تقرير من');if(await team.count()&&await team.inputValue()!=='team')await team.selectOption('team');
+  const court=page.locator('.mission:visible',{hasText:'ت جزئى / 7 · مكتب 8 · الدور 1'}).filter({hasText:'DESK-ROLL'}).and(page.locator('.mission:not(.late)')),experts=page.locator('.mission:visible',{hasText:'خبراء الرقعى'});
+  await court.waitFor();await experts.getByText('09:30').waitFor();await screen('calendar-sittings');
+  await court.getByRole('button',{name:'ترحيل',exact:true}).click();await court.getByLabel('قرار جلسة DESK-ROLL').selectOption('شطب الدعوى');await court.getByRole('button',{name:/حفظ في القضية/}).click();await page.getByText('رُحّلت جلسة DESK-ROLL').first().waitFor();
+  const got=(await caseOf('desk-roll')).procedures;assert.deepEqual([got.length,got[0].date,got[0].kind,got[0].court,got[0].decision],[1,today,'جلسة','ت جزئى / 7','شطب الدعوى']);assert.deepEqual(await state(),{1:'done',2:'open',3:'open'},'Its own row only');
+  await experts.getByRole('button',{name:'ترحيل',exact:true}).waitFor();
+  await nav('أخطاء الترحيل');const missed=page.locator('tr:visible',{hasText:'DESK-ROLL'});await missed.getByText(/ت جزئى \/ 7 · مكتب 8/).waitFor();await screen('calendar-missed');
+  await missed.getByLabel('قرار جلسة DESK-ROLL').selectOption('شطب الدعوى');await missed.getByRole('button',{name:'ترحيل'}).click();await missed.waitFor({state:'detached'});
+  assert.deepEqual((await caseOf('desk-roll')).procedures.map(p=>p.date).sort(),[day(-4),today].sort());assert.deepEqual(await state(),{1:'done',2:'open',3:'done'});}
  assert.deepEqual(errors,[],'No page errors');
  console.log('Passed cases desk: posting a sitting, posting errors, stayed cases, roll, contracts, a consultation and filing a case under study.');
 }finally{await browser.close();await db.close()}

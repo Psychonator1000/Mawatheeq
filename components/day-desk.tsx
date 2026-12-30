@@ -9,7 +9,7 @@ import {AlertDialog,AlertDialogAction,AlertDialogCancel,AlertDialogContent,Alert
 import {type CaseRecord,type Rules,caseCode,formatDate,todayISO} from '@/lib/domain';
 import {type ClientEntity,clientName,enrichCase} from '@/lib/clients';
 import {DECISIONS,EXPERT_DECISIONS,sessionProcedure,type Venue} from '@/lib/sessions';
-import {lastSitting,shiftDays} from '@/lib/case-desk';
+import {hearingCourt,hearingVenue,lastSitting,shiftDays} from '@/lib/case-desk';
 import {type Member,type WorkItem,monthGrid,shiftMonth} from '@/lib/office';
 import {dailyRequest,officeRequest} from '@/lib/local-auth';
 import {printHtml} from '@/lib/print';
@@ -235,13 +235,13 @@ function MissionRow({m,p,showWho,onShut,onDone,onReport}:{m:Mission;/** Writes t
    <button type="button" className="mission-main" disabled={!m.c} onClick={()=>m.c&&p.onOpen(m.c)}><b>{m.title}</b><small>{m.follows?'متابعة القرار · ':''}{m.sub}</small></button>
    <span className="mission-place">{m.place}{showWho&&m.who&&<small className={m.place?'after':undefined}>{m.who}</small>}</span>
    {m.state==='done'?<span className="mission-result" title={m.result}><Check size={14}/> {m.result||'تم'}</span>:action}{onShut&&m.state==='done'&&action}</div>
-  {open&&m.kind==='hearing'&&m.c&&<PostForm c={m.c} date={m.date} p={p} onClose={shut} onPosted={(decision,next)=>onDone('hearings',{key:m.key,text:m.title,court:m.place,result:decision,next})}/>}
+  {open&&m.kind==='hearing'&&m.c&&<PostForm c={m.c} date={m.date} booked={m.booked?m.work:undefined} p={p} onClose={shut} onPosted={(decision,next)=>onDone('hearings',{key:m.key,text:m.title,court:m.place,result:decision,next})}/>}
   {open&&m.kind==='task'&&m.work&&<DoneForm w={m.work} onClose={shut} onSaved={note=>{onDone('tasks',{key:m.key,text:m.title,result:note});p.onWorkChanged()}}/>}
  </article>;
 }
 
-function PostForm({c,date,p,onClose,onPosted}:{c:CaseRecord;date:string;p:Props;onClose:()=>void;onPosted:(decision:string,next:string)=>void}){
- const last=lastSitting(c),venue=(String(last?.venue||'المحكمة') as Venue),options=venue==='إدارة الخبراء'?EXPERT_DECISIONS:DECISIONS;
+function PostForm({c,date,booked,p,onClose,onPosted}:{c:CaseRecord;date:string;/** The sitting is in the office calendar alone: where it was held comes from there. */booked?:WorkItem;p:Props;onClose:()=>void;onPosted:(decision:string,next:string)=>void}){
+ const last=lastSitting(c),venue=(booked?hearingVenue(booked):String(last?.venue||'المحكمة')) as Venue,options=venue==='إدارة الخبراء'?EXPERT_DECISIONS:DECISIONS;
  const [decision,setDecision]=useState(''),[next,setNext]=useState(''),[time,setTime]=useState(String(last?.nextTime||'')),[details,setDetails]=useState(''),[busy,setBusy]=useState(false);
  const needsNext=!!decision&&options.find(d=>d.label===decision)?.next!=='none',ref=caseCode(c)||c.autoNumber||'';
  async function post(){
@@ -249,9 +249,9 @@ function PostForm({c,date,p,onClose,onPosted}:{c:CaseRecord;date:string;p:Props;
   if(needsNext&&!next){toast.error('أدخل موعد الجلسة التالية.');return}
   if(needsNext&&next<=date){toast.error('موعد الجلسة التالية يجب أن يكون بعد تاريخ الجلسة.');return}
   setBusy(true);
-  try{const proc=sessionProcedure({date,venue,court:String(last?.court||c.court||''),decision,details,nextDate:needsNext?next:'',nextTime:needsNext?time:'',recordedBy:p.printedBy});
+  try{const proc=sessionProcedure({date,venue,court:booked&&hearingCourt(booked)||String(last?.court||c.court||''),decision,details,nextDate:needsNext?next:'',nextTime:needsNext?time:'',recordedBy:p.printedBy});
    const d=await api('/api/cases',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({case:{...c,procedures:[...c.procedures,proc]}})});
-   p.onSaved(enrichCase(d.case,p.clients));onPosted([decision,details.trim()].filter(Boolean).join(' — '),needsNext?'الجلسة التالية '+formatDate(next):'');if(d.held?.length)toast.info(heldWords(d.held[0]),{duration:9000});else toast.success('رُحّلت جلسة '+ref);onClose()}
+   p.onSaved(enrichCase(d.case,p.clients));onPosted([decision,details.trim()].filter(Boolean).join(' — '),needsNext?'الجلسة التالية '+formatDate(next):'');if(d.held?.length)toast.info(heldWords(d.held[0]),{duration:9000});else{toast.success('رُحّلت جلسة '+ref);p.onWorkChanged()}onClose()}
   catch(e){toast.error((e as Error).message)}finally{setBusy(false)}
  }
  return <div className="mission-form"><SelectList aria-label={'قرار جلسة '+ref} value={decision} onChange={e=>setDecision(e.target.value)}><option value="">قرار الجلسة</option>{options.map(d=><option key={d.label}>{d.label}</option>)}</SelectList>

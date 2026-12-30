@@ -220,4 +220,24 @@ assert.equal((await direct("select count(*)::int n from public.mawatheeq_audit w
  await daily(owner.token,'set_confirmer',{userId:id(lead),on:false});assert.equal((await waits(lead)).length,1);await daily(lead.token,'return_sitting',{id:twin.id,note:'مكررة'});
  assert.equal((await post(writer,'hs-1',[sit('z',{date:await day(4)})])).heldSittings,undefined);
  await db.exec('reset role');for(const f of ['write_held(uuid,uuid)','hold_sitting(uuid,text,jsonb,jsonb)','save_case_held(uuid,jsonb)','put_work(jsonb,uuid,uuid)'])assert.equal((await db.query("select has_function_privilege('anon',$1,'execute') x",['mawatheeq_private.'+f])).rows[0].x,false,f);await db.exec('set role anon');}
+// The day's row in the office calendar closes with the sitting, whichever door its result came through.
+{await db.exec('set role anon');const day=async n=>(await db.query("select ((now() at time zone 'Asia/Kuwait')::date+$1::int)::text d",[n])).rows[0].d,d=await day(0),uid=n=>`54000000-0000-4000-8000-00000000000${n}`;
+ const row=(n,caseId,more={})=>office(owner.token,'save_work',{item:{id:uid(n),caseId,title:'جلسة',kind:'hearing',dueDate:d,dueTime:'',assigneeId:'',priority:'normal',status:'open',notes:'',location:'الأحمدى · ت جزئى / 7 · قاعة 8',completionNote:'',revision:0,...more}});
+ const kase=async id=>local(owner.token,'save_case',{case:{id,code:id.toUpperCase(),autoNumber:'77'+id.slice(-1),client:'Synthetic Client',clientGroup:'Synthetic Client',opponent:'Synthetic Opponent',date:'',procedures:[],revision:0}});
+ const read=async n=>{await db.exec('reset role');const w=(await db.query('select payload,completed_at from mawatheeq_private.work_items where id=$1',[uid(n)])).rows[0],log=(await db.query('select count(*)::int n from mawatheeq_private.work_changes where work_id=$1',[uid(n)])).rows[0].n;await db.exec('set role anon');return {...w.payload,at:!!w.completed_at,log}};
+ const held=(date,more={})=>({id:'p-'+Math.random(),date,kind:'جلسة',venue:'المحكمة',court:'ت جزئى / 7',decision:'تأجيل إداري',text:'تأجيل إداري',followup:'2099-01-05',nextTime:'',recordedBy:'x',...more});
+ // Posted from the day's list: a save of the case.
+ let c=await kase('cr-1');await row(1,'cr-1');c=await local(owner.token,'save_case',{case:{...c,procedures:[held(d)]}});
+ let w=await read(1);assert.deepEqual([w.status,w.completionNote,w.at,w.log],['done','تأجيل إداري',true,2]);
+ // Saved again with nothing new: the calendar is left alone, even one opened again by hand.
+ await office(owner.token,'save_work',{item:{...w,revision:2,status:'open',completionNote:''}});await local(owner.token,'save_case',{case:{...c,notes:'x'}});assert.equal((await read(1)).status,'open');
+ // Another day's row stays; so does the experts' one of the same day, until its own result.
+ await kase('cr-2').then(async k=>{await row(2,'cr-2');await row(3,'cr-2',{title:'جلسة خبراء',location:'إدارة الخبراء · خبراء الرقعى'});await row(4,'cr-2',{dueDate:await day(3)});
+  k=await local(owner.token,'save_case',{case:{...k,procedures:[held(d)]}});assert.deepEqual([(await read(2)).status,(await read(3)).status,(await read(4)).status],['done','open','open']);
+  await local(owner.token,'save_case',{case:{...k,procedures:[...k.procedures,held(d,{kind:'جلسة خبراء',venue:'إدارة الخبراء'})]}});assert.deepEqual([(await read(3)).status,(await read(4)).status],['done','open'])});
+ // Through a sent report.
+ await kase('cr-3');await row(5,'cr-3');const sent=await daily(owner.token,'mine',{date:d});
+ await daily(owner.token,'save',{date:d,revision:sent.report?.revision||0,submit:true,payload:{hearings:[{text:'CR-3',result:'حجز للحكم',next:'',caseId:'cr-3'}],admin:[],external:[],tasks:[],other:[],pending:[],notes:''}});
+ w=await read(5);assert.deepEqual([w.status,w.completionNote],['done','حجز للحكم']);
+ await db.exec('reset role');for(const f of ['close_day_row(text,jsonb,uuid,uuid)','save_case_closing(uuid,jsonb)'])assert.equal((await db.query("select has_function_privilege('anon',$1,'execute') x",['mawatheeq_private.'+f])).rows[0].x,false,f)}
 console.log('Passed daily reports: a lead who confirms her team\'s reports before they reach the cases (waiting, returned with a word, confirmed once) and the sittings they enter straight into a case, a report-only account sees no case, the lines of a sent report that name a case reach its log once each, a lawyer starts from the hearings assigned to them, each saves and submits its own report (stale copies refused, no future days); the owner and reviewers read everyone\'s reports and who is expected to report.');

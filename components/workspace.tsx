@@ -85,7 +85,7 @@ import {arCompare,code2Parts} from '@/lib/domain';
 import RollImport from './roll-import';
 import RegisterImport from './register-import';
 import {EXCEL_ACCEPT} from '@/lib/excel-files';
-import {DESK_PAGES,postingErrors,withoutContract,workflowOf,type DeskPage} from '@/lib/case-desk';
+import {DESK_PAGES,hearingsByCase,postingErrors,withoutContract,workflowOf,type DeskPage} from '@/lib/case-desk';
 import {listCases} from '@/lib/case-list';
 const CaseDesk=lazy(()=>import('./case-desk'));
 const RollDistribute=lazy(()=>import('./roll-distribute'));
@@ -337,7 +337,7 @@ export default function Workspace({access=sharedBackend?NO_ACCESS:FULL_ACCESS,ow
   if(n.mentionId){void commentRequest<{lastRead:number}>('mark_mentions_read',{lastId:n.mentionId}).then(r=>setMentions(m=>m&&{...m,lastRead:r.lastRead})).catch(()=>undefined);if(record)setSelectedTab('discussion')}
   if(n.workId&&allowed('work'))openWork(n.workId);else if(record)setSelected(record);else go(n.view)};
  const quickSections=[...NAV,...DESK_PAGES.map(([id,label])=>({id,label,icon:DESK_ICONS[id]})),{id:'settings',label:'الإعدادات والبيانات',icon:Settings}].filter(n=>allowed(n.id));
- const deskErrors=useMemo(()=>{const today=todayISO();return records.filter(c=>postingErrors(c,today).length).length},[records]);
+ const deskErrors=useMemo(()=>{const today=todayISO(),booked=hearingsByCase(office?.work||[]);return records.filter(c=>postingErrors(c,today,booked.get(c.id)).length).length},[records,office?.work]);
  const userId=office?.context.user.id||'',[shortcutsOpen,setShortcutsOpen]=useState(false);
  const recentIds=useMemo(()=>searchOpen&&userId?recentCaseIds(userId):[],[searchOpen,userId]);
  useEffect(()=>{const key=(e:KeyboardEvent)=>{const t=e.target as HTMLElement|null;if(e.ctrlKey||e.metaKey||t?.closest('input,textarea,select,[contenteditable=true],[role=dialog]'))return;

@@ -79,9 +79,7 @@ export default function CaseSessions({form,courts,c,canEdit,canSchedule,canManag
    // It waits for whoever confirms his reports: the day's row on the calendar is closed when it is confirmed.
    const waits=saved==='held';
    if(canSchedule){
-    // Close the hearing held on this date, and schedule the next one.
-    const held=waits?[]:work.filter(w=>w.caseId===c.id&&w.kind==='hearing'&&w.dueDate===s.date&&w.status!=='done'&&w.status!=='cancelled');
-    for(const w of held)await officeRequest('save_work',{item:{...w,status:'done',completionNote:proc.text}}).catch(()=>undefined);
+    // The day's own row on the calendar is closed by the save itself (`close_day_row`); the next one is scheduled here.
     if(proc.followup&&schedule){
      const next=nextVenue(s);
      try{await officeRequest('save_work',{item:{id:crypto.randomUUID(),revision:0,caseId:c.id,title:nextSessionTitle(s,level,c),kind:'hearing',dueDate:proc.followup,dueTime:proc.nextTime||'',assigneeId,priority:d?.next==='judgment'?'urgent':'normal',status:'open',location:next==='إدارة الخبراء'?'إدارة الخبراء':s.court,notes:'القرار السابق: '+proc.text,completionNote:''}});if(!waits)toast.success('سُجلت الجلسة وأُضيفت الجلسة التالية إلى المهام والجلسات')}

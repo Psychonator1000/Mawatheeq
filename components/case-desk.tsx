@@ -8,7 +8,7 @@ import {currentLevel,LEVEL_TITLE} from '@/lib/case-stages';
 const ClientSummary=lazy(()=>import('./client-summary'));
 import {type ClientEntity,clientName,enrichCase} from '@/lib/clients';
 import {DECISIONS,EXPERT_DECISIONS,isSession,sessionProcedure,type Venue} from '@/lib/sessions';
-import {type DeskPage,CONSULTATION_STATUSES,CONSULTATION_TYPES,POSTING_ERRORS,dueForPosting,forJudgment,judgmentsBetween,lastSitting,nextSitting,postingErrors,renewalDeadline,shiftDays,sittingsBetween,rollSittings,placeParts,venueMatches,EXPERTS,type SittingVenue,stayOf,withoutContract,workflowOf,type ConsultationStatus} from '@/lib/case-desk';
+import {type CalendarHearing,type DeskPage,CONSULTATION_STATUSES,CONSULTATION_TYPES,POSTING_ERRORS,dueForPosting,forJudgment,judgmentsBetween,lastSitting,nextSitting,postingErrors,hearingCourt,hearingVenue,hearingsByCase,placeText,renewalDeadline,shiftDays,sittingsBetween,rollSittings,placeParts,venueMatches,EXPERTS,type SittingVenue,stayOf,withoutContract,workflowOf,type ConsultationStatus} from '@/lib/case-desk';
 import {ROLL_BLANK,judgmentRollHtml,printHtml,rollCardsHtml} from '@/lib/print';
 import {sessionRow,sessionsRollHtml,sittingSeat,type SessionRow} from '@/lib/sessions-roll';
 import {Field,DateField,Empty,api,Choice} from './shared';
@@ -65,25 +65,25 @@ function DeskPageView(p:Props){
 }
 
 /** One sitting to post: the decision taken and, for adjournments, the next date. Saved into the case's sessions log. */
-function PostRow({c,date,p}:{c:CaseRecord;date:string;p:Props}){
- const last=lastSitting(c),venue=(String(last?.venue||'المحكمة') as Venue),list=venue==='إدارة الخبراء'?EXPERT_DECISIONS:DECISIONS;
+function PostRow({c,date,p,booked}:{c:CaseRecord;date:string;p:Props;/** The sitting is in the office calendar alone: where it was held comes from there. */booked?:CalendarHearing}){
+ const last=lastSitting(c),venue=(booked?hearingVenue(booked):String(last?.venue||'المحكمة')) as Venue,court=booked&&hearingCourt(booked)||String(last?.court||c.court||''),list=venue==='إدارة الخبراء'?EXPERT_DECISIONS:DECISIONS;
  const [decision,setDecision]=useState(''),[next,setNext]=useState(''),[time,setTime]=useState(String(last?.nextTime||'')),[details,setDetails]=useState(''),[busy,setBusy]=useState(false);
  const needsNext=list.find(d=>d.label===decision)?.next!=='none';
  async function post(){
   if(!decision){toast.error('اختر قرار الجلسة.');return}
   if(needsNext&&!next){toast.error('أدخل موعد الجلسة التالية.');return}
   if(needsNext&&next<=date){toast.error('موعد الجلسة التالية يجب أن يكون بعد تاريخ الجلسة.');return}
-  setBusy(true);try{const proc=sessionProcedure({date,venue,court:String(last?.court||c.court||''),decision,details,nextDate:needsNext?next:'',nextTime:needsNext?time:'',recordedBy:p.printedBy});
+  setBusy(true);try{const proc=sessionProcedure({date,venue,court,decision,details,nextDate:needsNext?next:'',nextTime:needsNext?time:'',recordedBy:p.printedBy});
    await saveSitting({...c,procedures:[...c.procedures,proc]},p,`رُحّلت جلسة ${ref(c)}`)}catch(e){toast.error((e as Error).message)}finally{setBusy(false)}
  }
- return <tr><td><CaseCell c={c} onOpen={p.onOpen}/></td><td>{String(last?.court||c.court||'—')}<small>{last?`آخر قرار: ${String(last.decision||last.text||'')}`:''}</small></td>
+ return <tr><td><CaseCell c={c} onOpen={p.onOpen}/></td><td>{booked?placeText(booked.location)||'—':court||'—'}<small>{last?`آخر قرار: ${String(last.decision||last.text||'')}`:''}</small></td>
   <td>{p.canEdit?<SelectList aria-label={'قرار جلسة '+ref(c)} value={decision} onChange={e=>setDecision(e.target.value)}><option value="">اختر القرار</option>{list.map(d=><option key={d.label}>{d.label}</option>)}</SelectList>:'—'}</td>
   <td>{p.canEdit&&needsNext&&decision?<div className="desk-next"><DateField label={'الجلسة التالية '+ref(c)} value={next} onChange={setNext}/><input type="time" aria-label={'ساعة الجلسة التالية '+ref(c)} value={time} onChange={e=>setTime(e.target.value)}/></div>:<span className="muted">{decision?'لا جلسة تالية':'—'}</span>}</td>
   <td>{p.canEdit&&<input aria-label={'تفاصيل القرار '+ref(c)} value={details} onChange={e=>setDetails(e.target.value)} placeholder="تفاصيل (اختياري)"/>}</td>
   <td>{p.canEdit&&<button type="button" className="btn primary" disabled={busy||!decision} onClick={()=>void post()}><Save size={15}/> ترحيل</button>}</td></tr>;
 }
-function PostTable({rows,p}:{rows:{c:CaseRecord;date:string}[];p:Props}){
- return <div className="table-wrap"><table className="office-table desk-table"><thead><tr><th>القضية</th><th>المحكمة</th><th>القرار</th><th>الجلسة التالية</th><th>تفاصيل</th><th/></tr></thead><tbody>{rows.map(r=><PostRow key={r.c.id+r.date} c={r.c} date={r.date} p={p}/>)}</tbody></table></div>;
+function PostTable({rows,p}:{rows:{c:CaseRecord;date:string;booked?:CalendarHearing}[];p:Props}){
+ return <div className="table-wrap"><table className="office-table desk-table"><thead><tr><th>القضية</th><th>المحكمة</th><th>القرار</th><th>الجلسة التالية</th><th>تفاصيل</th><th/></tr></thead><tbody>{rows.map(r=><PostRow key={r.c.id+r.date} c={r.c} date={r.date} booked={r.booked} p={p}/>)}</tbody></table></div>;
 }
 function Posting(p:Props){
  const [date,setDate]=useState(todayISO());
@@ -97,7 +97,7 @@ function Posting(p:Props){
 const ERRORS_PER_PAGE=15;
 function PostingErrors(p:Props){
  const today=todayISO();
- const rows=useMemo(()=>p.records.flatMap(c=>postingErrors(c,today).map(e=>({c,e}))).sort((a,b)=>a.e.date.localeCompare(b.e.date)),[p.records,today]);
+ const rows=useMemo(()=>{const booked=hearingsByCase(p.work);return p.records.flatMap(c=>postingErrors(c,today,booked.get(c.id)).map(e=>({c,e}))).sort((a,b)=>a.e.date.localeCompare(b.e.date))},[p.records,p.work,today]);
  const [kind,setKindRaw]=useState(''),[lawyer,setLawyerRaw]=useState(''),[age,setAgeRaw]=useState(''),[missedPage,setMissedPage]=useState(1),[fixPage,setFixPage]=useState(1);
  // A choice starts both lists from their first page.
  const setKind=(v:string)=>{setKindRaw(v);setMissedPage(1);setFixPage(1)},setLawyer=(v:string)=>{setLawyerRaw(v);setMissedPage(1);setFixPage(1)},setAge=(v:string)=>{setAgeRaw(v);setMissedPage(1);setFixPage(1)};
@@ -115,7 +115,7 @@ function PostingErrors(p:Props){
    <PulseTile title="المحامي" parts={lawyerParts(rows.map(r=>r.c),lawyer,setLawyer)}/>
   </PulseStrip>}
   {!shown.length?<Empty title={rows.length?'لا أخطاء بهذا التصنيف':'لا أخطاء في الترحيل'} text={rows.length?'اضغط التصنيف المختار مرة أخرى لإلغائه.':'كل الجلسات مرحّلة بمواعيد صحيحة.'}/>:<>
-   {!!missed.length&&<><h3 className="desk-sub">جلسات فائتة لم تُرحَّل ({missed.length})</h3><PostTable rows={missed.slice((missedAt-1)*ERRORS_PER_PAGE,missedAt*ERRORS_PER_PAGE).map(r=>({c:r.c,date:r.e.date}))} p={p}/>{missedPages>1&&<PageNavigation page={missedAt} pages={missedPages} total={missed.length} onChange={setMissedPage}/>}</>}
+   {!!missed.length&&<><h3 className="desk-sub">جلسات فائتة لم تُرحَّل ({missed.length})</h3><PostTable rows={missed.slice((missedAt-1)*ERRORS_PER_PAGE,missedAt*ERRORS_PER_PAGE).map(r=>({c:r.c,date:r.e.date,booked:r.e.booked}))} p={p}/>{missedPages>1&&<PageNavigation page={missedAt} pages={missedPages} total={missed.length} onChange={setMissedPage}/>}</>}
    {!!fixes.length&&<><h3 className="desk-sub">أخطاء تحتاج تصحيحاً في ملف القضية ({fixes.length})</h3><ul className="story-list fix-lines" aria-label="أخطاء تحتاج تصحيحاً">
     <li className="story-head" aria-hidden><span>القضية</span><span>الخطأ</span><span>التاريخ</span><span>باختصار</span><span/></li>
     {fixes.slice((fixAt-1)*ERRORS_PER_PAGE,fixAt*ERRORS_PER_PAGE).map(r=>{const n=daysBetween(r.e.date,today)??0;return <li key={r.c.id+r.e.kind}><div className={'story-row e-'+(n>30?'red':'amber')}><CaseLineCell c={r.c}/>

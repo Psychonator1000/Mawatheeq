@@ -164,3 +164,27 @@ assert.equal(matchLawyer('احمد ابواليزيد', ['ا/ احمد ابوا�
  assert.deepEqual(['all', 'none', 'sent', 'draft', 'late'].map(f => lines.filter(l => passesLine(l, f)).length), [6, 3, 1, 0, 1]);
  assert.equal(lineCaseId({ text: '', result: '', key: 'h:abc:2026-12-27' }), 'abc'); assert.equal(lineCaseId({ text: 'x', result: '' }), '');}
 console.log('Passed daily report: missions by person (named lawyer, assigned attendee, own cases), late and done states, filters, the report filling itself once, safe reading, text and print, team status, names shown with «أ/».');
+
+// A sitting that stands in the office calendar alone, brought from the court's roll, is a sitting of the day like any
+// other (30 December 2026: those who could open the case never saw it), once, and until the case or the calendar has its result.
+{const { calendarOnly, hearingCourt, placeText, postingErrors } = await import('../lib/case-desk.ts');
+ const roll = (id, caseId, dueDate, more = {}) => ({ id, revision: 1, caseId, title: 'جلسة', kind: 'hearing', dueDate, dueTime: '', assigneeId: 'u1', priority: 'normal', status: 'open', location: 'الأحمدى · ت جزئى / 7 · قاعة 8 · الدور 1', notes: 'الغرض: للاطلاع', completionNote: '', ...more });
+ const kase = (id, procedures, more = {}) => ({ ...base, id, code: id, lawyer: 'سارة', procedures, ...more });
+ const cases = [kase('bare', []), kase('ended', [sitting('2026-10-01', '')]), kase('later', [sitting('2026-10-01', '2026-11-20')]), kase('known', [sitting('2026-10-01', today)]), kase('told', [sitting('2026-10-01', '2026-10-20'), sitting(today, '2026-12-01')]),
+  kase('closed', [], { stages: [{ id: 's', level: 'ابتدائي', procedures: [sitting(today, '')] }] }), kase('judged', [], { date: today }), kase('free', []), kase('old', []), kase('done', []), kase('off', []), kase('put', [], { archived: true }), kase('study', [], { workflow: 'study' }), kase('both', [sitting('2026-10-01', today)])];
+ const jobs = [...cases.filter(c => !['free', 'old', 'done', 'off'].includes(c.id)).map(c => roll('r-' + c.id, c.id, today)), roll('r-free', 'free', today, { assigneeId: '' }), roll('r-old', 'old', '2026-11-04'), roll('r-done', 'done', today, { status: 'done', completionNote: 'تأجيل' }), roll('r-off', 'off', today, { status: 'cancelled' }),
+  roll('r-both', 'both', today, { title: 'جلسة خبراء', location: 'إدارة الخبراء · خبراء الرقعى · غرفة 510' })];
+ const at = (person, date = today) => missionsFor({ records: cases, work: jobs, members, date, today, person, viewerId: person.id || '' }).filter(m => m.kind === 'hearing');
+ const list = at(members[0]);
+ assert.deepEqual(list.map(m => [m.c.id, m.state]).sort(), [['bare', 'open'], ['both', 'open'], ['both', 'open'], ['closed', 'x'], ['done', 'done'], ['ended', 'open'], ['judged', 'x'], ['known', 'open'], ['later', 'open'], ['old', 'late'], ['told', 'done']].filter(x => x[1] !== 'x').sort(), 'Every sitting of the day once; one its case has a result for is not asked for again');
+ assert.equal(new Set(at('all').map(m => m.key)).size, at('all').length, 'Each has a key of its own');
+ const one = list.find(m => m.c.id === 'bare'); assert.deepEqual([one.place, one.booked, one.key], ['الأحمدى · ت جزئى / 7 · مكتب 8 · الدور 1', true, 'h:bare:' + today], 'Its place is the calendar\'s, the room called an office');
+ assert.equal(hearingCourt(jobs[0]), 'ت جزئى / 7'); assert.equal(hearingCourt(jobs.at(-1)), 'خبراء الرقعى · غرفة 510'); assert.equal(placeText('غرفة الخبير · القاعة 3'), 'مكتب الخبير · مكتب 3');
+ assert.deepEqual(at(members[1]).map(m => m.c.id), ['free'], 'Given to nobody: it is the case\'s own lawyer\'s, and a colleague\'s stays with the colleague');
+ assert.equal(at(members[0], '2026-11-10').length, 0);
+ assert.deepEqual(calendarOnly(cases[13], [jobs.at(-1), roll('r2', 'both', today)]).map(w => w.id), ['r-both'], 'The court\'s is the one the log expects; the experts\' stands by itself');
+ const month = agendaBetween({ records: cases, work: jobs, members, today, person: members[0], viewerId: 'u1' }, '2026-11-01', '2026-11-30'); assert.equal(month.get(today).hearings, list.filter(m => m.date === today).length); assert.equal(month.get('2026-11-04').hearings, 1);
+ assert.deepEqual(postingErrors(cases[8], today, [roll('r-old', 'old', '2026-11-04')]).map(e => [e.kind, e.date, e.booked.id]), [['notPosted', '2026-11-04', 'r-old']], 'Past with no result: among «أخطاء الترحيل»');
+ assert.deepEqual([postingErrors(cases[0], today, [jobs[0]]), postingErrors(cases[9], '2026-12-01', [roll('x', 'done', today, { status: 'done' })]), postingErrors(cases[8], today)], [[], [], []]);
+ const team = teamDay({ expected: [{ userId: 'u1', username: 'ahmad', displayName: 'أحمد علي' }], reports: [], date: today, today, records: cases, work: jobs, members })[0]; assert.deepEqual([team.hearings, team.late], [list.filter(m => m.date === today).length, 1]);
+}
