@@ -456,7 +456,7 @@
   & :is(.fade-in,.work-desk-body,.att-section,.list-desk,.ov-col,.books-main)>.panel:not(.work-desk){flex:none;height:auto;min-height:0;overflow:visible;border-inline:0}
   & .list-desk-panel>.table-wrap,& .table-wrap{flex:none;height:auto;max-height:none;overflow:auto hidden;-webkit-overflow-scrolling:touch}
   & .table-wrap>.relative{overflow:visible}
-  & table:not(.case-table,.day-cal table,.att-grid,.dist table,.wt-table){min-width:760px}
+  & table:not(.case-table,.day-cal table,.att-grid,.dist table,.chk table,.wt-table){min-width:760px}
   & .ledger-table td:first-child{min-width:150px}
   & :is(div,section):has(>table:not(.case-table)){overflow:auto hidden}
   & .work-desk-aside:not(:empty){border-bottom:1px solid var(--dk-line)}

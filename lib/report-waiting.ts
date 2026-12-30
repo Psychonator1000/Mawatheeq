@@ -3,18 +3,19 @@
 // Heard once a minute with the app's own «still here» (pages/shared-app.tsx) and from the reports page itself.
 import { useSyncExternalStore } from 'react';
 import { titled } from './staff-accounts.ts';
+import type { Mistake } from './sitting-checks.ts';
 
 /** A sitting entered straight into a case by someone whose reports are confirmed: it is in no case until it is confirmed. */
 export type HeldSitting = { id: string; caseId: string; userId: string; name: string; /** Who confirms it, or who returned it. */ to: string; state: 'waiting' | 'returned'; note: string;
   /** «جلسة», «جلسة خبراء», «قيد الدعوى», or «موعد»: a date put on the office's calendar only. */ kind: string; date: string; court: string; text: string; next: string; time: string; code: string; client: string; opponent: string };
 /** `sittings`: those waiting for this person to confirm; `held`: his own that wait or came back. */
-export type ReportDesk = { waiting: number; sittings: number; returned: string[]; held: HeldSitting[] };
-const NONE: ReportDesk = { waiting: 0, sittings: 0, returned: [], held: [] };
+export type ReportDesk = { waiting: number; sittings: number; returned: string[]; held: HeldSitting[]; /** Mistakes found in sittings this person entered, until read. */ checks: Mistake[] };
+const NONE: ReportDesk = { waiting: 0, sittings: 0, returned: [], held: [], checks: [] };
 let now = NONE;
 const heard = new Set<() => void>();
 export function setReportDesk(v: Partial<ReportDesk> | null | undefined) {
   const next = v ? { waiting: Number(v.waiting ?? now.waiting) || 0, sittings: Number(v.sittings ?? now.sittings) || 0,
-    returned: Array.isArray(v.returned) ? v.returned : now.returned, held: Array.isArray(v.held) ? v.held : now.held } : NONE;
+    returned: Array.isArray(v.returned) ? v.returned : now.returned, held: Array.isArray(v.held) ? v.held : now.held, checks: Array.isArray(v.checks) ? v.checks : now.checks } : NONE;
   if (JSON.stringify(next) === JSON.stringify(now)) return;
   now = next; for (const f of heard) f();
 }

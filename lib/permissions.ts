@@ -51,7 +51,7 @@ export function canOpen(access: Permissions, section: string, admin = false) {
   if (section === 'daily') return admin || access.sections.some(s => s === 'daily' || s === 'work' || s === 'cases' || s === 'deadlines') || readsAllReports(access.adminPowers || []);
   return section === 'help' || (section === 'settings' ? admin : access.sections.includes(section as Section));
 }
-export type AdminPower = 'staff' | 'reviews' | 'settings' | 'backup' | 'chat' | 'tickets' | 'records' | 'roll';
+export type AdminPower = 'staff' | 'reviews' | 'settings' | 'backup' | 'chat' | 'tickets' | 'records' | 'roll' | 'check';
 export const ADMIN_POWERS: Record<AdminPower, { label: string; hint: string }> = {
   staff: { label: 'إدارة الموظفين والصلاحيات', hint: 'إضافة الحسابات وتعديل صلاحياتها وكلمات مرورها، والدخول بحساباتهم، ومنح صلاحيات الإدارة التي يملكها.' },
   reviews: { label: 'الاعتماد وتصحيح الدرجات', hint: 'اعتماد مراجعات المصادر، وتصحيح درجات التقاضي المغلقة أو التراجع عن النقل.' },
@@ -60,6 +60,7 @@ export const ADMIN_POWERS: Record<AdminPower, { label: string; hint: string }> =
   chat: { label: 'مراجعة المحادثات والتعليقات', hint: 'قراءة كل محادثات الموظفين للمراجعة، وحذف التعليقات.' },
   tickets: { label: 'استقبال الطلبات', hint: 'رؤية كل طلبات الموظفين (البرنامج والأجهزة والمهام) والرد عليها وتغيير حالتها.' },
   records: { label: 'تعديل وحذف الجلسات والإجراءات', hint: 'تعديل الجلسات وبنود سجل الإجراءات المسجلة في القضايا أو حذفها. إضافة الجديد متاحة لكل من يعدّل القضية.' },
+  check: { label: 'مطابقة الجلسات', hint: 'مراجعة الجلسات بعد 3 أيام عمل، وتصحيح الخلل وتنبيه من سجّله، ورؤية خلل كل موظف.' },
   roll: { label: 'توزيع الرول', hint: 'توزيع جلسات اليوم على المحامين والمستشارين والإداريين، ورؤية التوزيع كاملاً.' },
 };
 export const ALL_POWERS = Object.keys(ADMIN_POWERS) as AdminPower[];
@@ -72,6 +73,8 @@ export const GRANTABLE_POWERS = (Object.keys(ADMIN_POWERS) as AdminPower[]).filt
 export function canManageRecords(powers: AdminPower[]) { return powers.includes('records'); }
 /** Hands out the day's sittings and sees who has which («ولا يظهر إلا للإدارة … أو من يكون لديه الصلاحية لذلك»). */
 export function canDistribute(powers: AdminPower[]) { return powers.includes('roll'); }
+/** Checks the sittings against the court, puts mistakes right and sees whose they were. */
+export function canCheck(powers: AdminPower[]) { return powers.includes('check'); }
 /** Admins who open the separate «فريق المكتب» page (accounts, roles and permissions). */
 export function canManageStaff(powers: AdminPower[]) { return powers.includes('staff'); }
 export const LEGAL_SECTIONS: Section[] = ['overview','cases','clients','deadlines','analytics','verification','work','conflicts','documents','daily'];

@@ -110,7 +110,7 @@ try{
     const subs=sec.locator('.dk-subs button');for(let k=0;k<await subs.count();k++){const t=(await subs.nth(k).getAttribute('aria-label')||await subs.nth(k).innerText()).trim();await subs.nth(k).click();await settle();await audit(ws+' › '+name+' › '+t);
      if(await page.locator('.mailroom').count()){await page.getByRole('button',{name:'إغلاق البريد',exact:true}).click();await settle()}}}
    if(ws==='القضايا'){await page.evaluate(()=>{location.hash='cases'});await page.mouse.move(400,880);await page.locator('.dk-table').getByRole('button',{name:/^فتح القضية/}).first().click();await settle();await audit('القضايا › قضية مفتوحة');
-    await page.keyboard.press('Escape');await page.locator('.dk-pane').waitFor({state:'detached'});await page.evaluate(()=>{location.hash='distribute'});await page.locator('.dist-desk .dist-code').first().waitFor();await settle();await audit('القضايا › توزيع الرول')}
+    await page.keyboard.press('Escape');await page.locator('.dk-pane').waitFor({state:'detached'});await page.evaluate(()=>{location.hash='distribute'});await page.locator('.dist-desk .dist-code').first().waitFor();await settle();await audit('القضايا › توزيع الرول');await page.evaluate(()=>{location.hash='check'});await page.locator('.chk-desk .chk').waitFor();await settle();await audit('القضايا › مطابقة الجلسات')}
   }else if(ws==='القضايا'){
    const navs=await page.locator('[data-sidebar=sidebar] .nav-button').allInnerTexts();
    for(const n of navs.map(x=>x.replace(/\s*\d+$/,'').trim()).filter(Boolean)){await page.locator('[data-sidebar=sidebar] .nav-button').filter({hasText:n}).first().click().catch(()=>{});await settle();await audit('القضايا › '+n);

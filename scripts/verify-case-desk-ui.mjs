@@ -113,7 +113,7 @@ try{
  await nav('ترحيل الجلسات');await page.locator('tr:visible',{hasText:'DESK-STUDY'}).waitFor();
 
  // «مهام اليوم والتقرير»: the owner sees the whole team's missions, posts a sitting from the list, and writes a report.
- await nav('مهام اليوم والتقرير');assert.equal(await page.locator('.nav-section',{hasText:'الجلسات والمواعيد'}).locator('xpath=following-sibling::*[1]').locator('.nav-button').count(),3,'One page for the day, plus posting errors and what is worth a look');
+ await nav('مهام اليوم والتقرير');assert.deepEqual((await page.locator('.nav-section',{hasText:'الجلسات والمواعيد'}).locator('xpath=following-sibling::*[1]').locator('.nav-button').allInnerTexts()).map(x=>x.replace(/\s*\d+$/,'').trim()),['مهام اليوم والتقرير','مطابقة الجلسات','أخطاء الترحيل','يستحق نظرة'],'One page for the day, checking the sittings (the owner has its right), posting errors and what is worth a look');
  const mission=code=>page.locator('.mission',{hasText:code});await mission('DESK-STUDY').waitFor();
  assert.match(await mission('DESK-MISSED').getAttribute('class'),/late/,'A sitting not posted is late');assert.match(await mission('DESK-DUE').getAttribute('class'),/done/,'A sitting posted today is done');
  await page.getByText('لا أحد مكلف بالتقرير اليومي').waitFor({state:'detached'}).catch(()=>{});await page.locator('.team-story',{hasText:'ui_reporter'}).waitFor();await screen('daily-team');

@@ -43,9 +43,9 @@ export function offered(people: RollPerson[], slot: Slot): RollPerson[] {
 
 const nameKey = (s: string) => lawyerKey(plainName(s));
 /** The one person a case's lawyer name stands for: the same name, or the only one it shortens. */
-export function personNamed(label: string, people: RollPerson[]): RollPerson | undefined {
+export function personNamed<P extends Pick<RollPerson, 'name' | 'lawyerNames'>>(label: string, people: P[]): P | undefined {
   const k = nameKey(label || ''); if (!k) return undefined;
-  const keys = (p: RollPerson) => [p.name, ...p.lawyerNames].map(nameKey).filter(Boolean), exact = people.filter(p => keys(p).includes(k));
+  const keys = (p: P) => [p.name, ...p.lawyerNames].map(nameKey).filter(Boolean), exact = people.filter(p => keys(p).includes(k));
   if (exact.length) return exact.length === 1 ? exact[0] : undefined;
   const near = people.filter(p => keys(p).some(x => x.startsWith(k + ' ') || k.startsWith(x + ' ')));
   return near.length === 1 ? near[0] : undefined;
