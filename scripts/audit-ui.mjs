@@ -20,6 +20,8 @@ create table storage.objects(id uuid primary key default gen_random_uuid(),bucke
 grant usage on schema storage to anon,authenticated,service_role;grant select,insert,update,delete on storage.objects to anon,authenticated;`);
 for(const file of fs.readdirSync('supabase/migrations').filter(f=>f.endsWith('.sql')).sort())await db.exec(fs.readFileSync('supabase/migrations/'+file,'utf8'));
 await db.query("insert into mawatheeq_private.accounts(username,password_hash,must_change_password,display_name) values ('ui_owner',extensions.crypt($1,extensions.gen_salt('bf',4)),false,'المسؤول')",['Synthetic-password-123']);
+// A few hours of work for «وقت العمل».
+await db.exec("insert into mawatheeq_private.work_spells(user_id,day,started_at,ended_at,seconds) select a.id,d.day,(d.day+time '08:20') at time zone 'Asia/Kuwait',(d.day+time '11:05') at time zone 'Asia/Kuwait',9300 from mawatheeq_private.accounts a,(select (clock_timestamp() at time zone 'Asia/Kuwait')::date-n as day from generate_series(0,9) n) d");
 await db.exec("insert into public.mawatheeq_members(user_id,role) select id,'owner' from mawatheeq_private.accounts;set role anon");
 const rpc=async(name,args)=>(await db.query(`select public.${name}(${args.map((_,i)=>'$'+(i+1)).join(',')}) result`,args)).rows[0].result;
 const login=await rpc('mawatheeq_local_login',['ui_owner','Synthetic-password-123']);

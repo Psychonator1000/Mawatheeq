@@ -187,6 +187,63 @@
 :root:root:root .staff-activity .activity-case{text-align:start;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 :root:root:root .staff-activity .activity-fields{color:var(--muted-foreground);font-size:13.5px}
 /* Narrow screens: the same pieces wrap onto their own lines with space between them, never run together. */
+/* «وقت العمل»: a week of everyone's time on the app; the more time in a day, the deeper its shade. Written once for both
+   looks and for phones: `#dk` only lends the weight to stand over the general rules for tables. */
+:is(#dk,.staff-activity) .wt-tools.wt-tools.wt-tools{
+ &>.dist-day{flex:none;min-width:0;height:36px;align-self:center}
+ &>.btn{flex:none;min-width:0;margin-inline-start:auto}
+}
+:is(#dk,.staff-activity) .wt.wt.wt.wt.wt{
+ --wt-bg:var(--dk-page,var(--card));--wt-soft:var(--dk-soft,var(--muted-foreground));--wt-gold:#b98a3e;--wt-here:color-mix(in srgb,var(--wt-gold) 9%,var(--wt-bg));
+ padding:0 10px 10px;
+ & .wt-table{width:100%;min-width:0;table-layout:fixed;border-collapse:separate;border-spacing:0 2px;margin:0;background:none}
+ & .wt-table :is(th,td){height:32px;padding:0 5px;border:0;background:none;box-shadow:none;text-align:center;vertical-align:middle;font-size:14px;line-height:1.4}
+ & .wt-table thead th{height:auto;padding:7px 5px 3px;font-size:13px;font-weight:500;line-height:1.55;color:var(--wt-soft)}
+ & .wt-table thead small{display:block;font-size:12px;font-weight:400}
+ & .wt-table .wt-who{width:21%;padding:0;text-align:start}& .wt-table thead .wt-who{padding-inline-start:14px}
+ & .wt-table .wt-now{width:16%}
+ & .wt-table .wt-sum{font-size:15.5px;font-weight:700;color:var(--brand);font-variant-numeric:tabular-nums}
+ & .row-open{display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:0 14px;border:0;background:none;font:inherit;text-align:start;cursor:pointer}
+ & .row-open b{min-width:0;font-size:14.5px;font-weight:600;line-height:1.7;color:var(--dk-ink,var(--foreground));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}& .row-open:hover b{color:var(--brand)}
+ & .row-open small{flex:0 1 auto;min-width:0;font-size:12.5px;font-weight:400;line-height:1.7;color:var(--wt-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ & .row-open svg{flex:none;margin-inline-start:auto;opacity:0;transition:rotate .2s,opacity .2s}& tr:hover .row-open svg,& .row-open:focus-visible svg,& tr.on .row-open svg{opacity:.6}& tr.on .row-open svg{rotate:180deg}
+ & .wt-day{display:flex;align-items:center;justify-content:center;gap:7px;height:30px;border-radius:8px;background:color-mix(in srgb,var(--brand) var(--wt,0%),var(--wt-bg));font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+ & .wt-day b{font-weight:600}& .wt-day small{font-size:12px;color:var(--wt-soft)}
+ & .wt-day.away{background:color-mix(in srgb,var(--wt-gold) 14%,var(--wt-bg))}& .wt-day.away b{font-weight:400;color:var(--wt-soft)}
+ & .wt-day.none{background:none;color:color-mix(in srgb,var(--wt-soft) 60%,transparent)}
+ & .wt-state{display:inline-flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap}& .wt-state i{flex:none;width:8px;height:8px;border-radius:50%;background:color-mix(in srgb,var(--wt-soft) 45%,transparent)}& .wt-state.on i{background:#3f8f5f}& .wt-state.idle i{background:#d3a23c}
+ & tr:is(.on,.wt-open)>:is(th,td){background:var(--wt-here)}
+ & tr.on>:first-child{border-start-start-radius:10px;box-shadow:inset -3px 0 0 var(--brand)}& tr.on>:last-child{border-start-end-radius:10px}
+ & tr.wt-open>td{height:auto;padding:0;border-radius:0 0 10px 10px;box-shadow:0 -2px 0 var(--wt-here)}
+ & .wt-hours{display:grid;grid-template-rows:1fr;animation:wt-open .26s cubic-bezier(.2,.8,.2,1)}& .wt-hours>div{min-height:0;overflow:hidden;padding-inline:18px}
+ & .wt-line{display:grid;grid-template-columns:108px minmax(0,1fr) 210px;align-items:center;gap:14px;min-height:24px;font-size:13px;text-align:start}& .wt-line>b{font-weight:600;white-space:nowrap}& .wt-line>span{color:var(--wt-soft);font-variant-numeric:tabular-nums}
+ & .wt-line.marks{min-height:18px}& .wt-line.marks>div{position:relative;height:16px;font-size:11.5px;color:var(--wt-soft)}& .wt-line.marks em{position:absolute;translate:50% 0;font-style:normal;line-height:16px;white-space:nowrap}
+ & .wt-track{position:relative;height:12px;border-radius:6px;background:color-mix(in srgb,var(--wt-gold) 20%,var(--wt-bg))}& .wt-track i{position:absolute;inset-block:0;min-width:3px;border-radius:4px}& .wt-track u{position:absolute;inset-block:-3px;width:5px;margin-inline-start:-2px;box-shadow:0 0 0 2px var(--wt-here)}
+ & :is(.wt-track,.wt-key) i{background:color-mix(in srgb,var(--brand) 86%,var(--wt-bg))}& :is(.wt-track,.wt-key) u{border-radius:3px;background:var(--wt-gold)}
+ & .wt-key{display:flex;gap:18px;margin:4px 0 10px;font-size:12.5px;color:var(--wt-soft)}& .wt-key span{display:inline-flex;align-items:center;gap:6px}& .wt-key i{width:18px;height:9px;border-radius:3px}& .wt-key u{width:5px;height:14px}
+ & .wt-without{margin:8px 14px 0;font-size:13.5px;line-height:1.9;color:var(--dk-ink,var(--foreground))}& .wt-without b{margin-inline-end:6px;font-weight:600}& .wt-without small{font-size:12.5px;color:var(--wt-soft)}& .wt-without span{white-space:nowrap}
+ & .wt-note{margin:8px 14px 4px;font-size:12.5px;line-height:1.8;color:var(--wt-soft)}
+}
+@keyframes wt-open{from{grid-template-rows:0fr}}@media(prefers-reduced-motion:reduce){.wt .wt-hours{animation:none!important}}
+@media(min-width:901px) and (max-width:1200px){:is(#dk,.staff-activity) .wt.wt.wt.wt.wt{& .wt-table .wt-now{width:19%}& .wt-day{gap:4px;font-size:13px}& .wt-day small{font-size:11.5px}}}
+/* a phone: each person a block, the name and the total over the days, each day a small box under its name */
+@media(max-width:900px){
+ :is(#dk,.staff-activity) .wt-tools.wt-tools.wt-tools.wt-tools{&>.dist-day{flex:1 1 100%;justify-content:space-between}&>.field{flex:1 1 0;min-width:0}}
+ :is(#dk,.staff-activity) .wt.wt.wt.wt.wt{
+  & :is(.wt-table,.wt-table>tbody){display:block}& .wt-table>thead{display:none}
+  & .wt-table>tbody>tr{display:grid;grid-template-columns:repeat(var(--wt-days),minmax(0,1fr));gap:4px;padding:8px 0;border-bottom:1px solid var(--dk-line,var(--border))}
+  & .wt-table>tbody>tr>:is(th,td){display:block;width:auto;height:auto;min-width:0;padding:0}
+  & .wt-table>tbody>tr>.wt-who{grid-column:1/-2;order:-2;width:auto}& .wt-table>tbody>tr>.wt-sum{order:-1;align-self:center;text-align:end;padding-inline-end:6px}
+  & .row-open{padding:0 6px}& .row-open svg{opacity:.45}
+  & .wt-table td[data-label]:not(.wt-sum)::before{content:attr(data-label);display:block;font-size:11.5px;line-height:1.7;color:var(--wt-soft);text-align:center}
+  & .wt-day{height:38px;flex-direction:column;gap:0;font-size:13.5px;line-height:1.3}& .wt-day small{font-size:11px;line-height:1.2}
+  & .wt-table>tbody>tr>.wt-now{grid-column:1/-1;width:auto;text-align:start;padding-inline:6px}
+  & .wt-table>tbody>tr.on{border-bottom:0;border-radius:10px 10px 0 0;background:var(--wt-here)}& .wt-table>tbody>tr.on>*{background:none}
+  & .wt-table>tbody>tr.wt-open{display:block;padding:0}& tr.wt-open>td{box-shadow:none}
+  & .wt-hours>div{padding-inline:12px}& .wt-line{grid-template-columns:minmax(0,1fr);gap:3px;padding-bottom:9px}& .wt-line.marks>:is(b,span){display:none}& .wt-line.marks{padding:0 0 2px}
+  & :is(.wt-without,.wt-note){margin-inline:6px}
+ }
+}
 @media(max-width:900px){:root:root:root .staff-activity .activity-list>li{display:flex;flex-wrap:wrap;gap:4px 14px}:root:root:root .staff-activity .activity-case,:root:root:root .staff-activity .activity-fields{flex-basis:100%;white-space:normal}}
 /* The case window's change log: the employee filter above it and the fields changed on each line. */
 .history-who{max-width:280px;margin:6px 0 10px}

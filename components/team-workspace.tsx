@@ -1,5 +1,5 @@
 import {Suspense,lazy,useEffect,useState} from 'react';
-import {ChartNoAxesColumn,FilePen,History,KeyRound,Network,Users} from 'lucide-react';
+import {ChartNoAxesColumn,Clock3,FilePen,History,KeyRound,Network,Users} from 'lucide-react';
 import AccountMenu from './account-menu';
 import MailBell from './mail/mail-bell';
 import {AssistantSlot,ChatSlot,PaperSlot,PrepSlot,TicketSlot} from './chat-slot';
@@ -29,7 +29,7 @@ import {ALL_POWERS,powersOf,type Permissions} from '@/lib/permissions';
 
 type Page='tree'|'list'|ActivityPage|'keys';
 const one=(id:Page,label:string,icon:BarSection['icon']):BarSection=>({key:id,label,icon,home:id,items:[{id,label,icon}]});
-const PAGES=[one('tree','الهيكل',Network),one('list','الموظفون',Users),one('cases','التعديلات',FilePen),one('team','الأداء',ChartNoAxesColumn),one('log','السجل',History),one('keys','المفاتيح',KeyRound)];
+const PAGES=[one('tree','الهيكل',Network),one('list','الموظفون',Users),one('cases','التعديلات',FilePen),one('team','الأداء',ChartNoAxesColumn),one('time','وقت العمل',Clock3),one('log','السجل',History),one('keys','المفاتيح',KeyRound)];
 
 /**
  * «فريق المكتب»: accounts, job roles, pages, cases and admin powers, on a page of its own for the owner and admins
@@ -66,7 +66,7 @@ export default function TeamWorkspace({access,owner}:{access:Permissions;owner:b
    <main className="main dk-page on-desk full"><div className="workspace dk-work dk-body w-team" onClick={openRow}><div className="fade-in">{notes}
     {context&&(here==='tree'||here==='list')&&<OfficeStaff context={context} records={records} powers={owner?ALL_POWERS:powersOf(access)} onChanged={refresh} page={here}/>}
     {here==='keys'&&<Suspense fallback={<p role="status">جارٍ التحميل…</p>}><ConnectionKeys/></Suspense>}
-    {context&&(here==='cases'||here==='team'||here==='log')&&<Suspense fallback={<p role="status">جارٍ التحميل…</p>}><StaffActivity key={here} page={here} owner={owner} work={work||[]} members={context.members} canPrint={access.canExport} printedBy={context.user.username} onOpenCase={id=>requestOpen({type:'case',id})}/></Suspense>}
+    {context&&(here==='cases'||here==='team'||here==='time'||here==='log')&&<Suspense fallback={<p role="status">جارٍ التحميل…</p>}><StaffActivity key={here} page={here} owner={owner} work={work||[]} members={context.members} canPrint={access.canExport} printedBy={context.user.username} onOpenCase={id=>requestOpen({type:'case',id})}/></Suspense>}
    </div></div></main><Toaster position="bottom-left" dir="rtl" theme="light"/></div></DeskDress.Provider>}
  return <main className="department-shell theme-team on-desk" dir="rtl"><header className="department-topbar"><div className="department-brand"><BrandLogo/><span>مواثيق <small>فريق المكتب</small></span></div><div className="actions"><MailBell/><PaperSlot/><AssistantSlot/><PrepSlot/><TicketSlot/><ChatSlot/><AccountMenu/></div></header>
   <div className="department-content desk-page">

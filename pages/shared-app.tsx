@@ -32,6 +32,7 @@ import { DeskDress } from '@/components/desk/dress';
 import { DeskBoot } from '@/components/desk/waiting';
 import { useLook } from '@/lib/use-look';
 import { userIdle } from '@/lib/live';
+import { usageMeter } from '@/lib/work-time';
 import { noteErrors } from '@/lib/tickets';
 // The last error shown is remembered from the start, so a request («الطلبات») can say what went wrong.
 if (typeof window !== 'undefined') noteErrors();
@@ -70,9 +71,12 @@ export default function SharedApp() {
   useEffect(() => {
     if (!userId || isSwitchedSession()) return;
     let last = '';
-    const ping = (force = false) => { const away = document.hidden || userIdle(); const now = String(away);
+    // «وقت العمل»: with it go the seconds the app was in front of the person and in use since the last time (lib/work-time.ts).
+    const isAway = () => document.hidden || userIdle(), meter = usageMeter(() => !isAway());
+    const ping = (force = false) => { meter.look(); const away = isAway(), now = String(away);
       // A change between at work and away is said at once; otherwise once a minute.
-      if (!force && now === last) return; last = now; void dailyRequest<Partial<ReportDesk>>('ping', { away }).then(setReportDesk, () => undefined); };
+      if (!force && now === last) return; last = now; const used = meter.take();
+      void dailyRequest<Partial<ReportDesk>>('ping', { away, used }).then(setReportDesk, () => meter.back(used)); };
     ping(true);
     const timer = window.setInterval(() => ping(true), 60000), check = window.setInterval(() => ping(), 15000);
     const change = () => ping();
