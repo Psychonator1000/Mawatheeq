@@ -282,3 +282,93 @@
 .work-files-empty{font-size:13px;margin:0}
 .work-row-progress{display:inline-flex;align-items:center;gap:6px;margin-inline-start:8px;font-size:12px;color:var(--muted-foreground)}
 .work-row-progress .work-progress{width:56px}
+
+/* ── «جلساتي اليوم» on a phone, and the sheet its results are recorded on (components/court-day.tsx) ── */
+:root:root:root:root :is(.cd,.cd-sheet){
+ --cd-card:var(--dk-page,var(--card));--cd-ink:var(--dk-ink,var(--foreground));--cd-soft:var(--dk-soft,var(--muted-foreground));--cd-line:var(--dk-line,var(--border));
+ --cd-warm:color-mix(in srgb,#b98a3e 15%,var(--cd-card));--cd-red:#a8303d;--cd-green:#2f7a4e;color:var(--cd-ink);
+ & button{font-family:inherit}& button:focus-visible{outline:2px solid color-mix(in srgb,var(--brand) 55%,transparent);outline-offset:2px}
+}
+:root:is([data-mode=dark],[data-theme=noir]):root:root:root :is(.cd,.cd-sheet){--cd-red:#ec9aa1;--cd-green:#7fc49a}
+:root:root:root:root .cd-page{display:block;height:auto;min-height:0;overflow:visible}
+:root:root:root:root .cd{
+ padding:12px 14px 18px;font-size:15px;line-height:1.6;
+ & h1{margin:0;padding-inline-end:var(--top-room,0px);font-size:23px;line-height:1.5;font-weight:700;color:var(--cd-ink)}
+ & .cd-head>div{display:flex;align-items:center;gap:8px;margin-bottom:9px}& .cd-head p{margin:0;font-size:14px;color:var(--cd-soft)}
+ & .cd-head span{display:flex;align-items:center;margin-inline-start:auto}
+ & .cd-head span button{display:grid;place-items:center;min-width:38px;height:34px;padding:0;border:0;border-radius:9px;background:none;box-shadow:none;color:var(--brand)}
+ & .cd-head span .back{padding:0 10px;font-size:14px;font-weight:600}
+ & .cd-late{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 13px;border:1px solid color-mix(in srgb,var(--cd-red) 26%,var(--cd-card));border-radius:12px;background:color-mix(in srgb,var(--cd-red) 7%,var(--cd-card));box-shadow:none;font-size:15px;font-weight:600;color:var(--cd-red);text-align:start}
+ & .cd-late svg{margin-inline-start:auto;transition:rotate .2s}& .cd-late[aria-expanded=true] svg{rotate:-90deg}
+ & .cd-lates{margin-top:7px;padding-bottom:3px;border-bottom:1px solid var(--cd-line)}
+ & .cd-court{display:flex;align-items:baseline;gap:8px;margin:10px 4px 4px;font-size:14.5px;line-height:1.6;font-weight:700;color:var(--brand)}& .cd-court small{font-size:13px;font-weight:400;color:var(--cd-soft)}
+ & .cd-card{margin-bottom:7px;padding:7px 13px 8px;border:1px solid var(--cd-line);border-radius:14px;background:var(--cd-card)}
+ & .cd-who{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;width:100%;min-height:0;padding:0;border:0;border-radius:6px;background:none;box-shadow:none;color:var(--cd-ink);text-align:start;font-size:14px;line-height:1.5}
+ & .cd-who b{font-size:16px;font-weight:700;overflow-wrap:anywhere}& .cd-who :is(i,time){justify-self:end}& .cd-who i{font-style:normal;font-size:13.5px;line-height:24px;color:var(--cd-soft)}
+ & .cd-who span{color:var(--cd-soft);overflow-wrap:anywhere}& .cd-who time{font-weight:600;white-space:nowrap}
+ & .cd-line{display:flex;align-items:center;gap:6px 9px;min-height:38px;margin-top:5px;font-size:14px;line-height:1.45}
+ & .cd-place{flex:none;max-width:62%;padding:0 9px;border-radius:7px;background:var(--cd-warm);font-size:13.5px;font-weight:600;line-height:25px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ & .cd-who .day{color:var(--cd-red)}
+ & .cd-line>b{flex:1 1 0;min-width:0;font-weight:600;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+ & .cd-go{flex:none;height:38px;min-height:0;margin-inline-start:auto;padding:0 16px;border:0;border-radius:10px;background:var(--brand);box-shadow:none;color:#fff;font-size:15px;font-weight:600;white-space:nowrap}
+ & .cd-done{display:flex;align-items:flex-start;gap:8px;margin:5px 0 0;padding-top:5px;border-top:1px solid var(--cd-line);font-size:14.5px;font-weight:600;color:var(--cd-green)}& .cd-done>svg{flex:none;margin-top:3px}
+ & .cd-done.waiting,& .cd-done.reported{color:color-mix(in srgb,#b98a3e 62%,var(--cd-ink))}& .cd-done span{flex:1;min-width:0;overflow-wrap:anywhere}
+ & .cd-done button{flex:none;display:grid;place-items:center;width:38px;height:30px;margin:-3px 0 -3px -6px;padding:0;border:0;border-radius:8px;background:none;box-shadow:none;color:var(--brand)}
+ & .cd-none{margin:14px 0 18px;padding:26px 12px;border:1px solid var(--cd-line);border-radius:14px;background:var(--cd-card);text-align:center;color:var(--cd-soft)}
+ & .cd-views{display:flex;flex-wrap:wrap;gap:7px;margin:14px 0}
+ & .cd-views button{display:flex;align-items:center;justify-content:center;gap:6px;flex:1 1 auto;min-height:40px;padding:0 12px;border:1px solid var(--cd-line);border-radius:10px;background:var(--cd-card);box-shadow:none;font-size:14px;font-weight:600;color:var(--brand)}
+ & .cd-views .hot{flex-basis:100%;border-color:color-mix(in srgb,#b98a3e 45%,var(--cd-card));background:var(--cd-warm)}& .cd-views small{font-size:13px;font-weight:400;color:var(--cd-ink)}
+ & .held-mine{margin:0 0 8px}
+}
+/* the tasks and the day's report under the list, on a card of their own */
+:root:root:root:root :is(#dk,.cd-page) .cd .day-path.day-path{
+ --dk-here:var(--cd-card);--pad:13px;height:auto;margin:0;padding:0;border:1px solid var(--cd-line);border-radius:14px;background:var(--cd-card);box-shadow:none;overflow:hidden;
+ & .day-path-body{padding:0 13px 10px;overflow:visible}& .day-list{padding:0}& .day-empty{padding:12px 0;min-height:0}
+ & .day-bar{display:flex;flex-wrap:wrap;gap:8px;padding:9px 13px;border-top:1px solid var(--cd-line);background:none}
+ & .day-bar>:not(.actions){flex:1 0 100%}& .day-bar>.actions{flex:1 0 100%;display:flex;flex-wrap:nowrap;margin:0;gap:4px}& .day-bar .icon-btn{flex:none;width:36px}& .day-bar .btn{flex:1 1 auto;min-width:0;justify-content:center;gap:5px;padding-inline:6px;font-size:14px;white-space:nowrap}
+}
+.cd-veil{position:fixed;inset:0;z-index:50;background:rgb(48 24 28/.42);animation:cd-dim .22s ease both}
+.cd-veil[data-state=closed]{animation:cd-dim .18s ease reverse both}
+:root:root:root:root .cd-sheet{
+ position:fixed;inset:auto 0 0;z-index:51;display:flex;flex-direction:column;width:100%;max-width:620px;max-height:94dvh;margin-inline:auto;padding:0;border:0;border-radius:22px 22px 0 0;background:var(--cd-card);box-shadow:0 -10px 40px rgb(60 20 30/.25);font-size:15px;line-height:1.6;outline:0;
+ animation:cd-up .34s cubic-bezier(.2,.8,.2,1) both;
+ &[data-state=closed]{animation:cd-up .2s ease-in reverse both}
+ & .cd-grab{flex:none;align-self:center;display:grid;place-items:center;width:120px;height:25px;min-height:0;padding:0;border:0;background:none;box-shadow:none;touch-action:none}
+ & .cd-grab::before{content:'';width:42px;height:5px;border-radius:3px;background:color-mix(in srgb,var(--cd-soft) 32%,var(--cd-card))}
+ & .cd-body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 16px 4px}
+ & .cd-name{margin:0;font-size:18.5px;line-height:1.5;font-weight:700;color:var(--cd-ink)}& .cd-name span{font-size:15px;font-weight:400;color:var(--cd-soft)}
+ & .cd-where{margin:0 0 6px;font-size:14px;color:var(--cd-soft)}
+ & h3{margin:13px 0 7px;font-size:14.5px;line-height:1.5;font-weight:700;color:var(--brand)}& h3 small{font-size:13px;font-weight:400;color:var(--cd-soft)}
+ & .cd-pick{display:grid;grid-template-columns:1fr 1fr;gap:8px}& .cd-pick.three{grid-template-columns:1fr 1fr 1fr}
+ & :is(.cd-pick,.cd-few) button{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:47px;padding:4px 8px;border:1px solid var(--cd-line);border-radius:12px;background:color-mix(in srgb,#b98a3e 4%,var(--cd-card));box-shadow:none;font-size:15px;font-weight:600;line-height:1.35;color:var(--cd-ink);text-align:center}
+ & .cd-pick small{font-size:12.5px;font-weight:400;color:var(--cd-soft)}
+ & :is(.cd-pick,.cd-few) .on{border-color:var(--brand);background:var(--brand);color:#fff}& .cd-pick .on small{color:#f2dcd9}
+ & .cd-few{display:flex;flex-wrap:wrap;gap:7px}& .cd-few button{min-height:38px;padding:4px 13px;font-size:14px;font-weight:500}
+ & .cd-others{display:grid;gap:8px;margin-top:9px}& .cd-link{justify-self:center;min-height:36px;padding:0 6px;border:0;background:none;box-shadow:none;font-size:14.5px;font-weight:600;color:var(--brand)}
+ & :is(textarea,input[type=time]){width:100%;min-height:44px;margin:0;padding:9px 12px;border:1px solid var(--cd-line);border-radius:12px;background:var(--cd-card);box-shadow:none;font-family:inherit;font-size:16px;line-height:1.5;color:var(--cd-ink);resize:none}
+ & .cd-more{display:flex;justify-content:center;align-items:center;gap:22px;margin-top:6px}& .cd-more>button:not(.compact-date){min-height:36px;padding:0 6px;border:0;background:none;box-shadow:none;font-size:14.5px;font-weight:600;color:var(--brand)}
+ & .compact-date{min-height:40px;padding:0 14px;border:1px solid var(--brand);border-radius:10px;background:none;font-size:15px;font-weight:600;color:var(--brand)}
+ & .cd-extra{display:grid;gap:8px;margin-top:6px}& .cd-extra label{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;margin:0;font-size:14.5px;font-weight:600}
+ & .cd-warn{margin:6px 0 0;font-size:14px;color:var(--cd-red);text-align:center}
+ & .cd-photos{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+ & .cd-photos>span{position:relative;width:46px;height:56px}& .cd-photos img{width:46px;height:56px;object-fit:cover;border:1px solid var(--cd-line);border-radius:7px}
+ & .cd-photos>span button{position:absolute;top:-7px;inset-inline-end:-7px;display:grid;place-items:center;width:24px;height:24px;min-height:0;padding:0;border:2px solid var(--cd-card);border-radius:50%;background:var(--brand);color:#fff}
+ & .cd-photos label{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;min-height:47px;margin:0;padding:0 14px;border:1px solid var(--cd-line);border-radius:12px;background:color-mix(in srgb,#b98a3e 4%,var(--cd-card));font-size:15px;font-weight:600;color:var(--brand);overflow:hidden}
+ & .cd-photos .wide{flex:1}& .cd-photos .from{font-size:14px;font-weight:500}
+ & .cd-photos label:focus-within{outline:2px solid color-mix(in srgb,var(--brand) 55%,transparent)}
+ & .cd-photos input{position:absolute;inset:0;width:100%;height:100%;opacity:0;padding:0;font-size:0}
+ & :is(.cd-note,.cd-kept){margin:12px 0 0;font-size:14px;color:var(--cd-soft)}& .cd-kept{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;color:var(--cd-green)}
+ & .cd-foot{flex:none;padding:10px 16px calc(14px + env(safe-area-inset-bottom,0px))}& .cd-foot small{display:block;margin:-4px 0 6px;font-size:13.5px;color:var(--cd-soft);text-align:center}
+ & .cd-save{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;height:52px;min-height:0;border:0;border-radius:13px;background:var(--brand);box-shadow:none;color:#fff;font-size:17px;font-weight:700}& .cd-save:disabled{opacity:.45}
+}
+@keyframes cd-up{from{transform:translateY(100%)}}@keyframes cd-dim{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){:root:root:root:root .cd-sheet,.cd-veil{animation:none!important}}
+/* the photo of a sitting's paper: beside its day in the sittings table, and on a line of its own above the case's papers */
+:root .session-table td:has(.session-paper){white-space:nowrap}
+:root .session-table .session-paper{width:28px;height:26px;margin-inline-start:4px;vertical-align:middle;color:var(--brand)}
+:root .share-folder-old.papers>span{display:flex;flex-wrap:wrap;gap:4px 6px}
+/* the look before keeps its own margin round the page, and its bar of icons fits a phone when the bell is there too */
+:root:root:root:root .cd-page:not(:is(#dk,.dk-work) *) .cd{padding:4px 0 12px}
+:root:root:root:root .cd .cd-who:disabled{opacity:1;cursor:default}
+.cd .day-sec-n:empty{display:none}
+@media(max-width:430px){:root .topbar:not(:is(#dk,.dk-work) *){gap:2px;padding-inline:10px}:root .topbar:not(:is(#dk,.dk-work) *) .top-left{gap:1px}}

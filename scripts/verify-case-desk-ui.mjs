@@ -49,7 +49,7 @@ await page.route('https://office-fixture.supabase.co/**',async route=>{
  const req=route.request();const url=new URL(req.url());
  if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'}});
  const name=url.pathname.split('/').pop();const body=req.postDataJSON();calls.push({name,action:body?.p_action});
- if(!['mawatheeq_local_login','mawatheeq_appearance_request','mawatheeq_ticket_request','mawatheeq_passkey_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_paper_request','mawatheeq_department_request','mawatheeq_finance_request','mawatheeq_daily_request','mawatheeq_reception_request','mawatheeq_night_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
+ if(!['mawatheeq_local_login','mawatheeq_case_file_request','mawatheeq_appearance_request','mawatheeq_ticket_request','mawatheeq_passkey_request','mawatheeq_local_request','mawatheeq_client_request','mawatheeq_office_request','mawatheeq_paper_request','mawatheeq_department_request','mawatheeq_finance_request','mawatheeq_daily_request','mawatheeq_reception_request','mawatheeq_night_request'].includes(name))return route.fulfill({status:400,json:{message:'Unexpected synthetic endpoint'}});
  const args=name==='mawatheeq_local_login'?[body.p_username,body.p_password]:[body.p_token,body.p_action,JSON.stringify(body.p_data||{})];
  try{await route.fulfill({json:await rpc(name,args)})}catch(e){await route.fulfill({status:400,json:{message:e.message,code:e.code||'P0001'}})}
 });
@@ -330,6 +330,50 @@ await perf.click();await page.getByRole('tab',{name:'اليوم',selected:true})
   await nav('أخطاء الترحيل');const missed=page.locator('tr:visible',{hasText:'DESK-ROLL'});await missed.getByText(/ت جزئى \/ 7 · مكتب 8/).waitFor();await screen('calendar-missed');
   await missed.getByLabel('قرار جلسة DESK-ROLL').selectOption('شطب الدعوى');await missed.getByRole('button',{name:'ترحيل'}).click();await missed.waitFor({state:'detached'});
   assert.deepEqual((await caseOf('desk-roll')).procedures.map(p=>p.date).sort(),[day(-4),today].sort());assert.deepEqual(await state(),{1:'done',2:'open',3:'done'});}
+ // «جلساتي اليوم» on a phone: the day's sittings by courthouse, the result and the paper's photo from the sheet at the foot,
+ // closed by the phone's back gesture, in both looks.
+ {const office=(action,data)=>rpc('mawatheeq_office_request',[login.token,action,JSON.stringify(data)]);
+  await office('create_member',{username:'ui_court',password:'Synthetic-password-123',displayName:'محام الهاتف',permissions:{sections:['cases','work','daily'],workspaces:['legal'],caseScope:'all',caseIds:[],canEdit:true,canExport:false,revision:0,jobRole:'lawyer',jobRoles:['lawyer']}});
+  const mine=async(sql,args=[])=>{await db.exec('reset role');const r=(await db.query(sql,args)).rows;await db.exec('set role anon');return r};
+  await mine("update mawatheeq_private.accounts set must_change_password=false where username='ui_court'");const me=(await mine("select id from mawatheeq_private.accounts where username='ui_court'"))[0].id;
+  const put=async(n,code,dueDate,location,o={})=>{await rpc('mawatheeq_local_request',[login.token,'save_case',JSON.stringify({case:{...(await caseOf('desk-due')),id:'court-'+code,code:'COURT-'+code,autoNumber:'',caseNumber:'',court:'',lawyer:'محام الهاتف',revision:0,procedures:[]}})]);
+   await office('save_work',{item:{id:`58000000-0000-4000-8000-00000000000${n}`,revision:0,caseId:'court-'+code,title:'جلسة',kind:'hearing',dueDate,dueTime:'',assigneeId:me,priority:'normal',status:'open',location,notes:'الغرض: للاطلاع',completionNote:'',...o}})};
+  await put(1,'A',today,'الأحمدى · ت جزئى / 7 · قاعة 8 · الدور 2');await put(2,'B',today,'الأحمدى · ت م جزئى / 12 · قاعة 12 · الدور 1');await put(3,'C',today,'إدارة الخبراء · خبراء الرقعى · قاعة 510 · الدور 3',{title:'جلسة خبراء',dueTime:'09:30'});await put(4,'D',day(-3),'حولى · ت كلى / 4 · قاعة 6 · الدور 5');
+  for(const look of ['desk','classic']){
+   const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'}),q=await ctx.newPage();await configurePage(q);await q.addInitScript(l=>{window.__mawatheeqLook=l},look);
+   const cors={'access-control-allow-origin':'*','access-control-allow-headers':'*'};let failed=false;
+   await q.route('**/functions/v1/local-files',async route=>{const b=route.request().postDataJSON();if(!b)return route.fulfill({status:204,headers:cors});if(!/^case_/.test(b.action||''))return route.fallback();const action=b.action.slice(5);
+    try{const r=await rpc('mawatheeq_case_file_request',[b.sessionToken,action,JSON.stringify(action==='upload'?{caseId:b.caseId,size:b.size,mime:b.mime}:{id:b.id})]);return route.fulfill({headers:cors,json:{path:r.path,token:'synthetic',url:'https://office-fixture.supabase.co/storage/v1/object/sign/x'}})}catch(e){return route.fulfill({headers:cors,json:{error:e.message}})}});
+   await q.route('**/storage/v1/object/**',async route=>{const r=route.request();if(r.method()==='OPTIONS')return route.fulfill({status:204,headers:{...cors,'access-control-allow-methods':'*'}});if(!failed){failed=true;return route.fulfill({status:500,headers:cors,json:{message:'synthetic'}})}const path=new URL(r.url()).pathname.split('/mawatheeq-case-files/')[1];if(path)await mine("insert into storage.objects(bucket_id,name) values('mawatheeq-case-files',$1)",[decodeURIComponent(path)]);return route.fulfill({headers:cors,json:{Key:path}})});
+   await q.goto(base);await q.getByLabel('اسم المستخدم',{exact:true}).fill('ui_court');await q.getByLabel('كلمة المرور',{exact:true}).fill('Synthetic-password-123');await q.getByRole('button',{name:'فتح مساحة العمل',exact:true}).click();
+   await q.waitForFunction(()=>!document.querySelector('input[type=password]'));await q.evaluate(()=>{location.hash='daily'});await q.getByRole('heading',{name:'جلساتي اليوم'}).waitFor();const card=c=>q.locator(`.cd-card[data-code="COURT-${c}"]`),sheet=q.locator('.cd-sheet'),shot=n=>q.screenshot({path:`${artifacts}/court-${look}-${n}.png`}),fits=async w=>assert.ok(await q.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&innerWidth===390),look+': '+w);
+   await card('A').waitFor();await fits('the list');
+   if(look==='desk'){
+    assert.deepEqual(await q.locator('.cd>.cd-card').evaluateAll(l=>l.map(x=>x.dataset.code)),['COURT-B','COURT-A','COURT-C'],'The floors go up, the experts last');assert.equal(await q.locator('.cd-court').count(),2);
+    await card('B').getByText('الدور 1 · مكتب 12').waitFor();await card('C').getByText('9:30 ص').waitFor();await q.locator('.cd-head',{hasText:'3 جلسات'}).waitFor();await shot('list');
+    // Opened, closed by going back, and nothing is saved before the decision and its date.
+    await card('B').getByRole('button',{name:'سجّل النتيجة'}).click();await sheet.waitFor();assert.ok(await sheet.locator('.cd-save').isDisabled());await q.goBack();await sheet.waitFor({state:'detached'});await card('B').waitFor();
+    await card('B').getByRole('button',{name:'سجّل النتيجة'}).click();await sheet.getByRole('button',{name:'تأجيل إداري'}).click();await sheet.getByRole('button',{name:'حفظ في القضية'}).click();await q.getByText('اختر موعد الجلسة القادمة').first().waitFor();
+    await sheet.getByRole('button',{name:/بعد 3 أسابيع/}).click();
+    const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
+    await sheet.getByLabel('تصوير الورقة').setInputFiles({name:'paper.png',mimeType:'image/png',buffer:pixel});await sheet.locator('.cd-photos img').waitFor();await shot('sheet');await fits('the sheet');
+    // The photo's first try fails: the result is in the case already, and only the photo is tried again.
+    await sheet.getByRole('button',{name:'حفظ في القضية'}).click();await q.getByText(/سُجّلت النتيجة، ولم تُحفظ الصورة/).waitFor();await sheet.getByText('سُجّلت النتيجة. بقيت صورة الورقة.').waitFor();await sheet.getByRole('button',{name:'حفظ الصورة'}).click();await sheet.waitFor({state:'detached'});
+    await card('B').locator('.cd-done',{hasText:'تأجيل إداري'}).waitFor();await q.locator('.cd-head',{hasText:'بقي 2'}).waitFor();
+    const got=(await caseOf('court-B')).procedures;assert.deepEqual([got.length,got[0].date,got[0].decision,got[0].followup,got[0].court],[1,today,'تأجيل إداري',day(21),'ت م جزئى / 12']);
+    assert.equal((await mine("select payload->>'status' s from mawatheeq_private.work_items where id='58000000-0000-4000-8000-000000000002'"))[0].s,'done','Its row on the calendar is closed');
+    assert.deepEqual((await mine("select title,category,doc_date::text d from mawatheeq_private.case_files where case_id='court-B'")),[{title:'ورقة جلسة '+today.split('-').reverse().join('-'),category:'محاضر الجلسات',d:today}],'The photo is with the case\'s papers');
+    // The experts have their own decisions; any other is written in one's own words.
+    await card('C').getByRole('button',{name:'سجّل النتيجة'}).click();await sheet.getByRole('button',{name:'حجزت للتقرير'}).waitFor();await sheet.getByRole('button',{name:'قرار آخر…'}).click();await sheet.getByLabel('اكتب القرار').fill('مناقشة الطرفين');await sheet.getByRole('button',{name:/بعد أسبوعين/}).click();await sheet.getByRole('button',{name:'حفظ في القضية'}).click();await sheet.waitFor({state:'detached'});await card('C').locator('.cd-done').waitFor();
+    const seen=(await caseOf('court-C')).procedures[0];assert.deepEqual([seen.kind,seen.followup],['جلسة خبراء',day(14)]);assert.match(seen.text,/مناقشة الطرفين/);
+    // An earlier one without a result, recorded from the strip above the list; it leaves the strip.
+    await q.locator('.cd-late',{hasText:'جلسة سابقة بلا نتيجة'}).click();await card('D').getByRole('button',{name:'سجّل النتيجة'}).click();await sheet.getByRole('button',{name:'قرار آخر…'}).click();await sheet.getByRole('button',{name:'أو اختر من باقي القرارات'}).click();await sheet.getByRole('button',{name:'شطب الدعوى'}).click();await sheet.getByRole('button',{name:'حفظ في القضية'}).click();await sheet.waitFor({state:'detached'});await q.locator('.cd-late').waitFor({state:'detached'});
+    assert.deepEqual((await caseOf('court-D')).procedures.map(p=>[p.date,p.decision]),[[day(-3),'شطب الدعوى']]);
+    // The photo is beside its sitting in the case, and going back returns to the list.
+    await card('B').locator('.cd-who').click();await q.getByRole('tab',{name:/^الجلسات/}).first().click();await q.locator('.session-paper').waitFor();await q.goBack();await card('B').waitFor();
+   }else{await shot('list');await card('A').getByRole('button',{name:'سجّل النتيجة'}).click();await sheet.waitFor();await fits('the sheet');await sheet.getByRole('button',{name:'صدور الحكم'}).click();await sheet.getByLabel('منطوق الحكم').fill('رفض الدعوى');await shot('sheet');await sheet.getByRole('button',{name:'حفظ في القضية'}).click();await sheet.waitFor({state:'detached'});await card('A').locator('.cd-done',{hasText:'صدور الحكم'}).waitFor();
+    assert.match((await caseOf('court-A')).procedures[0].text,/رفض الدعوى/);}
+   await ctx.close();}}
  assert.deepEqual(errors,[],'No page errors');
  console.log('Passed cases desk: posting a sitting, posting errors, stayed cases, roll, contracts, a consultation and filing a case under study.');
 }finally{await browser.close();await db.close()}

@@ -3,6 +3,7 @@ import {useEffect,useLayoutEffect,useMemo,useRef,useState,type PointerEvent,type
 import {Download,ExternalLink,FileImage,FileSpreadsheet,FileText,FolderOpen,HardDrive,LoaderCircle,PictureInPicture2,RefreshCw,Search,Upload,X} from 'lucide-react';
 import {toast} from 'sonner';
 import {caseFileRequest,fileRequest,filesRequest} from '@/lib/local-auth';
+import {PAPER_TITLE,isSittingPaper,openPaper} from '@/lib/sitting-papers';
 import {formatSize,guessCategory,type CaseFile} from '@/lib/case-files';
 import {normalizeSearch} from '@/lib/case-browse';
 import type {FileItem,Store} from '@/lib/file-room';
@@ -123,7 +124,7 @@ export default function CaseShareFolder({caseId,code,wafi,autoNumber,caseNumber,
   if(failed.length)toast.error('لم تُحفظ: '+failed.join('، '));
   setRound(r=>r+1);
  }
- async function moveOld(){
+ async function moveOld(old:CaseFile[]){
   if(!store?.write||moving||!target)return;
   const taken=new Set(files.filter(f=>f.root==='cases'&&f.dir.join('/')===target).map(f=>f.name.toLowerCase()));let ok=0;
   for(const f of old){setMoving(f.title||f.name);
@@ -137,6 +138,9 @@ export default function CaseShareFolder({caseId,code,wafi,autoNumber,caseNumber,
   setMoving('');if(ok)toast.success(`نُقل ${ok} من ${old.length} إلى «ملفات القضايا / ${target}»`);setRound(r=>r+1);
  }
 
+ // What a lawyer photographed in court stands apart from what the old upload area left behind.
+ const papers=old.filter(isSittingPaper),kept=old.filter(f=>!isSittingPaper(f));
+ const mover=(list:CaseFile[])=><button type="button" className="btn" disabled={!!moving} onClick={()=>void moveOld(list)}>{moving?<><LoaderCircle className="spin" size={15}/> <bdi>{moving}</bdi></>:'نقلها إلى مجلد القضية'}</button>;
  return <section className={'share-folder case-docs'+(dragging?' over':'')} aria-label="مستندات القضية على شبكة المكتب"
   onDragOver={writable?e=>{e.preventDefault();setDragging(true)}:undefined} onDragLeave={writable?e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setDragging(false)}:undefined}
   onDrop={writable?e=>{e.preventDefault();setDragging(false);if(e.dataTransfer.files.length)void add(e.dataTransfer.files)}:undefined}>
@@ -147,8 +151,10 @@ export default function CaseShareFolder({caseId,code,wafi,autoNumber,caseNumber,
     <input ref={picker} type="file" multiple hidden aria-label="اختيار ملفات للقضية" onChange={e=>{if(e.target.files)void add(e.target.files);e.target.value=''}}/></>}
    <button type="button" className="icon-btn" title="إعادة البحث" aria-label="إعادة البحث في مجلدات المكتب" disabled={state.step==='looking'||reading} onClick={()=>{setState({step:'looking'});setRound(r=>r+1)}}>{state.step==='looking'||reading?<LoaderCircle className="spin" size={15}/>:<RefreshCw size={15}/>}</button></header>
   {state.step==='away'&&<p className="muted share-folder-note">{state.office?'تصل مستندات القضية من جهاز في المكتب. أعد البحث عندما يعود.':'شغّل «برنامج الملفات» على جهاز المكتب، أو اسمح بمجلداته من صفحة «الملفات»، ثم أعد البحث.'}</p>}
-  {old.length>0&&<p className="share-folder-old" role="status"><b>{old.length} {old.length===1?'مستند قديم محفوظ':'مستندات قديمة محفوظة'} في قاعدة البيانات</b><span>تُنقل إلى مجلد القضية على الشبكة ثم تُحذف من قاعدة البيانات.</span>
-   {writable&&state.step==='found'?<button type="button" className="btn" disabled={!!moving} onClick={()=>void moveOld()}>{moving?<><LoaderCircle className="spin" size={15}/> <bdi>{moving}</bdi></>:'نقلها إلى مجلد القضية'}</button>:<small className="muted">يتم النقل من جهاز يصل إلى مجلدات المكتب.</small>}</p>}
+  {papers.length>0&&<p className="share-folder-old papers" role="status"><b>{papers.length===1?'صورة ورقة جلسة':'صور أوراق الجلسات'}</b>
+   <span>{papers.map(f=><button type="button" key={f.id} className="btn ghost" title={'فتح '+f.title} onClick={()=>void openPaper(f.id).catch(e=>toast.error((e as Error).message))}><FileImage size={15}/> {f.title.replace(PAPER_TITLE,'').trim().replace(/^(\d+)-(\d+)-(\d+)/,'$1/$2/$3')}</button>)}</span>{writable&&mover(papers)}</p>}
+  {kept.length>0&&<p className="share-folder-old" role="status"><b>{kept.length} {kept.length===1?'مستند قديم محفوظ':'مستندات قديمة محفوظة'} في قاعدة البيانات</b><span>تُنقل إلى مجلد القضية على الشبكة ثم تُحذف من قاعدة البيانات.</span>
+   {writable?mover(kept):<small className="muted">يتم النقل من جهاز يصل إلى مجلدات المكتب.</small>}</p>}
   {state.step==='found'&&<div className="share-folder-body">
    <section className="share-folder-list" aria-label="ملفات القضية">
     <label className="case-files-search"><Search size={15}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="ابحث في أسماء الملفات" aria-label="بحث في مستندات القضية"/></label>

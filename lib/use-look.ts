@@ -9,7 +9,8 @@ const now = (): Look => kept ??= (window as unknown as { __mawatheeqLook?: Look 
 /** The shape chosen for the app's pages in «المظهر والحركة»: the new one, or the one before it. */
 export const useLook = () => useSyncExternalStore(watch, now, () => 'desk' as const);
 
-const PHONE = '(max-width:900px)', ROOMY = '(min-width:1120px)';
+export const PHONE = '(max-width:900px)';
+const ROOMY = '(min-width:1120px)';
 const watching = (q: string) => (changed: () => void) => { const m = matchMedia(q); m.addEventListener('change', changed); return () => m.removeEventListener('change', changed); };
 const watchWidth = watching(PHONE), watchRoom = watching(ROOMY);
 /** A screen too narrow for the list and the case side by side: one of them at a time, and the red bar at its foot. */

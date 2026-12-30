@@ -7,16 +7,19 @@ import {openWorkspace} from '@/lib/open-record';
 import {toast} from 'sonner';
 import {AlertDialog,AlertDialogAction,AlertDialogCancel,AlertDialogContent,AlertDialogDescription,AlertDialogFooter,AlertDialogHeader,AlertDialogTitle} from './ui/alert-dialog';
 import {type CaseRecord,type Rules,caseCode,formatDate,todayISO} from '@/lib/domain';
-import {type ClientEntity,clientName,enrichCase} from '@/lib/clients';
-import {DECISIONS,EXPERT_DECISIONS,sessionProcedure,type Venue} from '@/lib/sessions';
-import {hearingCourt,hearingVenue,lastSitting,shiftDays} from '@/lib/case-desk';
+import {type ClientEntity,clientName} from '@/lib/clients';
+import {DECISIONS,EXPERT_DECISIONS} from '@/lib/sessions';
+import {hearingsByCase,lastSitting,shiftDays} from '@/lib/case-desk';
+import {courtCard,type CourtCard} from '@/lib/court-day';
 import {type Member,type WorkItem,monthGrid,shiftMonth} from '@/lib/office';
 import {dailyRequest,officeRequest} from '@/lib/local-auth';
 import {printHtml} from '@/lib/print';
 import {LINE_EXAMPLES,duplicateLines,reportGaps,splitDone,MISSION_FILTERS,MISSION_KINDS,REPORT_PARTS,STATUS_LABELS,cleanReport,emptyReport,memberLabel,missionsFor,namesPerson,performance,periods,performanceHtml,type PersonStats,daySummary,lineText,ORDINALS,NOTES,type ReportPart,datesAhead,DATES_FILTERS,passesDates,agendaBetween,type DatesFilter,type AgendaDay,passesFilter,readReport,lineCase,ref as caseRef,type LineField,reportCount,reportText,reportsHtml,teamDay,type TeamDayRow,withDone,
  CONFIRM_LABELS,lineStand,type WaitingReport,type DailyPayload,type Mission,type MissionFilter,type Person,type ReportLine,type StoredReport} from '@/lib/daily-report';
 import {MorningCard} from './night';
-import {DateField,api} from './shared';
+import {DateField} from './shared';
+import {postSitting,venueOfSitting} from './post-sitting';
+import CourtDay,{type Chosen} from './court-day';
 import {CompactDate} from './date-picker';
 import {FilterBox,SelectList} from './filter-select';
 import {normalizeSearch} from '@/lib/case-browse';
@@ -25,7 +28,7 @@ import {dropReturned,goingToCases,heldWords,reportsWaiting,setReportDesk,useRepo
 import {HeldMine,WaitingSitting} from './held-sittings';
 import {PART_SHORT,clock,lineCaseId,teamLines,weekday,type TeamLine} from '@/lib/team-day';
 import {OneAtATime,TeamTable,goingOf,settleReport,turnsOf,type Turn} from './team-day';
-import {useLook} from '@/lib/use-look';
+import {PHONE,useLook,usePhone} from '@/lib/use-look';
 import {courtChoices} from '@/lib/court-names';
 import {COURTS} from '@/lib/choices';
 
@@ -54,21 +57,22 @@ export default function DayDesk(p:Props){
  // The page is sized to the screen; where the screen draws the parts above it taller than expected (Windows fonts, a
  // notice), the bottom bar was cut off (owner, 18 November 2026). After drawing, any overflow is taken off its height.
  const fit=useRef<HTMLDivElement>(null);
- useLayoutEffect(()=>{const el=fit.current;if(!el)return;
+ const phone=usePhone();
+ useLayoutEffect(()=>{const el=fit.current;if(!el||phone)return;
   // The overflow is measured where it scrolls: the page's own scrolling area, or the window.
   let box:HTMLElement|null=el.parentElement;while(box&&!/auto|scroll/.test(getComputedStyle(box).overflowY))box=box.parentElement;
   const adjust=()=>{el.style.height='';const extra=Math.max(document.documentElement.scrollHeight-innerHeight,box?box.scrollHeight-box.clientHeight:0);
    if(extra>0)el.style.height=Math.max(380,el.getBoundingClientRect().height-extra)+'px'};
   adjust();let frame=0;const later=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(adjust)};
   addEventListener('resize',later);void document.fonts?.ready.then(later);const t=setTimeout(later,600);
-  return()=>{removeEventListener('resize',later);cancelAnimationFrame(frame);clearTimeout(t)}},[]);
+  return()=>{removeEventListener('resize',later);cancelAnimationFrame(frame);clearTimeout(t);el.style.height=''}},[phone]);
  // The new look tells the team's day as one table, and confirms one thing at a time; the look before keeps its own page.
  const fresh=useLook()==='desk';
  const today=todayISO(),[date,setDate]=useState(today),[who,setWho]=useState<string>(p.reviewer?'team':'me'),[filter,setFilter]=useState<MissionFilter>('all');
  // «الهيكل الوظيفي»: an account with people under it does its own day and also reads their reports and performance, and
  // those of everyone under them (the owner and admins read everyone's). The server sends a lead nobody else's report.
  const [scope,setScope]=useState<TeamInfo|null>(null);
- useEffect(()=>{if(p.reviewer)return;let on=true;dailyRequest<TeamInfo>('team').then(t=>{if(!on)return;setScope(t);if(t.leads)setWho(w=>w==='me'?'team':w)}).catch(()=>{});return()=>{on=false}},[p.reviewer]);
+ useEffect(()=>{if(p.reviewer)return;let on=true;dailyRequest<TeamInfo>('team').then(t=>{if(!on)return;setScope(t);if(t.leads&&!matchMedia(PHONE).matches)setWho(w=>w==='me'?'team':w)}).catch(()=>{});return()=>{on=false}},[p.reviewer]);
  const lead=!p.reviewer&&!!scope?.leads,reviewer=p.reviewer||lead;
  const teamIds=useMemo(()=>lead?new Set([...(scope?.below||[]),p.user.id]):null,[lead,scope,p.user.id]);
  const me=p.members.find(m=>m.id===p.user.id)||{...p.user,displayName:''},team=who==='team',self=who==='me'||who===p.user.id;
@@ -78,6 +82,9 @@ export default function DayDesk(p:Props){
   [p.missionsOn,p.records,p.work,p.members,p.rules,date,today,who,p.ownCasesOnly,p.user.id]);
  // A lead's team view lists the sittings and tasks of his team only.
  const missions=useMemo(()=>{if(!team||!teamIds)return everyMission;const names=new Set(p.members.filter(m=>teamIds.has(m.id)).map(m=>memberLabel(m)));return everyMission.filter(m=>names.has(m.who)||(fresh&&!m.who))},[everyMission,team,teamIds,p.members,fresh]);
+ // The phone's page tells the sittings as cards: each with its row of the office calendar, where its office is written.
+ const [sittingsHere,lateHere]=useMemo(()=>{if(!phone||!self)return [[],[]] as CourtCard[][];const booked=hearingsByCase(p.work),cards=missions.filter(m=>m.kind==='hearing').map(m=>courtCard(m,m.c&&booked.get(m.c.id)));
+  return [cards.filter(x=>x.m.state!=='late'||x.m.date===date),cards.filter(x=>x.m.state==='late'&&x.m.date!==date)]},[phone,self,missions,p.work,date]);
  // The cases of the day's hearings come first when a hearing is added to the report by hand.
  const dayCases=useMemo(()=>[...new Set(missions.filter(m=>m.kind==='hearing'&&m.c).map(m=>m.c!.id))],[missions]);
  const [lateOpen,setLateOpen]=useState(false),[mode,setMode]=useState<Mode>('day'),[datesFilter,setDatesFilter]=useState<DatesFilter>('all');
@@ -110,6 +117,7 @@ export default function DayDesk(p:Props){
  const unnamed=useMemo(()=>p.missionsOn&&self&&!p.ownCasesOnly&&!p.records.some(c=>namesPerson(String(c.lawyer||''),me)),
   // eslint-disable-next-line react-hooks/exhaustive-deps -- me follows the members list
   [p.missionsOn,self,p.ownCasesOnly,p.records,p.members]);
+ const unnamedWords=`الجلسات تُنسب إلى المحامي المسجل على القضية، ولا توجد قضية باسم «${memberLabel(me)}». ليظهر ما يخصك هنا، يضبط المسؤول «الاسم المعروض» لحسابك كما هو مكتوب في القضايا، أو يكلّفك بحضور الجلسة من «المهام والجلسات».`;
  const shown=missions.filter(m=>passesFilter(m,filter));
  const approver=scope?.approver?.name?titled(scope.approver.name):'',report=useOwnReport(p.canReport&&self,date,today,missions,approver);
  const [list,setList]=useState<(TeamList&{waiting?:WaitingReport[];sittings?:HeldSitting[]})|null>(null),[reading,setReading]=useState(''),[turn,setTurn]=useState<{start:string;only?:Turn}|null>(null),[entered,setEntered]=useState<{of:CaseRecord[];keys:ReadonlySet<string>}>({of:[],keys:new Set()});
@@ -145,7 +153,7 @@ export default function DayDesk(p:Props){
    return <><button type="button" className="late-fold" aria-expanded={lateOpen} onClick={()=>setLateOpen(!lateOpen)}><ChevronLeft size={15} className={lateOpen?'open':''}/> <b>{lateRows.length}</b> متأخرة من الأيام السابقة <span className="muted">{lateOpen?'إخفاء':'عرض'}</span></button>
     {lateOpen&&lateRows.map(row)}{shown.filter(m=>m.state!=='late').map(row)}</>})()}</>
    :<p className="day-empty">{missions.length?'لا مهام بهذا التصنيف.':date===today?'لا جلسات ولا مهام لهذا اليوم.':'لا جلسات ولا مهام في هذا اليوم.'}</p>}
-   {unnamed&&<p className="day-hint" role="note">الجلسات تُنسب إلى المحامي المسجل على القضية، ولا توجد قضية باسم «{memberLabel(me)}». ليظهر ما يخصك هنا، يضبط المسؤول «الاسم المعروض» لحسابك كما هو مكتوب في القضايا، أو يكلّفك بحضور الجلسة من «المهام والجلسات».</p>}</div>
+   {unnamed&&<p className="day-hint" role="note">{unnamedWords}</p>}</div>
  </section>;
  const rows=(list:Mission[],empty:string)=>list.length?list.map(m=><MissionRow key={m.key} m={m} p={p} showWho={team||mode==='posting'} onDone={added} onReport={self&&p.canReport?toReport:undefined}/>):<p className="day-empty">{empty}</p>;
  const postingCol=<section className="panel day-missions" aria-label="ترحيل الجلسات"><div className="day-col-head"><h2>ترحيل الجلسات</h2>
@@ -206,9 +214,34 @@ export default function DayDesk(p:Props){
   {mode==='day'&&!self&&!team&&reviewer&&<button type="button" className="btn day-purpose-act" onClick={()=>pick('team')}><ChevronRight size={15}/> رجوع إلى الفريق</button>}</p>;
  // The team's table says its own hint in its head: one line above it, the day's name beside the day.
  const slim=mode==='day'&&team&&fresh,sub=mode==='perf'?'أداء الفريق':mode==='calendar'?monthName(date):mode==='dates'?'المواعيد القادمة والفائتة':`${weekday(date)} ${formatDate(date)} · ${mode==='posting'?'ترحيل جلسات المكتب':team?'الفريق':self?(p.missionsOn?'قائمتك وتقريرك':'تقريرك'):name}`;
+ const modes=((p.missionsOn?[['day','اليوم'],...(p.canPost?[['posting','ترحيل الجلسات']]:[]),['dates','المواعيد'],['calendar','التقويم'],...(reviewer?[['perf','الأداء']]:[])]:[['day','اليوم'],['calendar','تقويمي']])) as [Mode,string][];
+ // On a phone one's own day is the court's page: the sittings first, everything else of the day under them.
+ if(phone&&mode==='day'&&self&&p.missionsOn){
+  const others=missions.filter(m=>m.kind!=='hearing'),left=turns.length?reportsWaiting(waiting.length,sittings.length):'';
+  const written=(x:CourtCard)=>x.m.c||x.m.date!==date?undefined:report.payload.hearings.find(l=>lineCase(l)===x.m.work?.caseId&&!!(l.result||'').trim());
+  const save=async(x:CourtCard,r:Chosen)=>{const m=x.m,said=[r.decision==='أخرى'&&r.details?'':r.decision,r.details].filter(Boolean).join(' — ');
+   if(!m.c){report.add('hearings',{text:m.title,court:m.place,caseId:m.work!.caseId,result:said,nextDate:r.next},true);toast.success('كُتبت في تقريرك');return}
+   const d=await postSitting({c:m.c,date:m.date,booked:m.booked?m.work:undefined,...r,by:p.printedBy},p.clients);
+   p.onSaved(d.saved);added('hearings',{key:m.key,text:m.title,court:m.place,result:[r.decision,r.details].filter(Boolean).join(' — '),next:r.next?'الجلسة التالية '+formatDate(r.next):''});
+   if(d.held)toast.info(heldWords(d.held),{duration:9000});else{toast.success('سُجّلت جلسة '+x.code);p.onWorkChanged()}};
+  return <div className="day-desk cd-page" ref={fit}>
+   <CourtDay date={date} today={today} cards={sittingsHere} late={lateHere} onDay={go} onOpen={p.onOpen} onSave={save} onItsDay={x=>go(x.m.date)}
+    goesTo={x=>x.m.c?p.canPost?'case':'':x.m.work&&p.canReport?'report':''}
+    standing={x=>desk.held.some(h=>h.state==='waiting'&&h.caseId===x.m.c?.id&&h.date===x.m.date)?{state:'waiting',text:'أُرسلت، بانتظار الاعتماد'}:written(x)?{state:'reported',text:'في تقريرك: '+written(x)!.result}:undefined}
+    notes={<HeldMine rows={desk.held} named/>}>
+    <nav className="cd-views" aria-label="صفحات أخرى">{reviewer&&<button type="button" className={left?'hot':''} onClick={()=>pick('team')}><UsersRound size={16}/>{lead?'فريقي':'الفريق'}{left&&<small>{left}</small>}</button>}{modes.filter(([k])=>k!=='day').map(([k,l])=><button type="button" key={k} title={TAB_HINTS[k]} onClick={()=>glide(()=>{void report.flush();setMode(k)})}>{l}</button>)}</nav>
+    <section className="panel day-path" aria-label={p.canReport?'مهامي وتقريري':'مهامي'}><div className="day-path-body">
+     <section className="day-sec day-missions" aria-label="المهام والمواعيد"><div className="day-sec-head"><h2>مهامي ومواعيدي</h2>{p.canWork&&<AddTask date={date} members={p.members} assignee={p.user.id} reviewer={p.reviewer} onSaved={p.onWorkChanged}/>}</div>
+      <div className="day-list"><MyBookings date={date}/>{rows(others,'لا مهام ولا مواعيد في هذا اليوم.')}</div>
+      {unnamed&&<p className="day-hint" role="note">{unnamedWords}</p>}</section>
+     {date===today&&<MorningCard wordsOnly onOpen={()=>{}}/>}
+     {p.canReport&&<ReportEditor r={report} date={date} today={today} n="" others records={p.records} first={dayCases}/>}</div>
+     {p.canReport&&<ReportBar r={report} date={date} today={today} name={memberLabel(me)} printedBy={p.printedBy} to={approver||(scope?.lead?.name?titled(scope.lead.name):'')}/>}</section>
+   </CourtDay></div>;
+ }
  return <div className="day-desk" ref={fit}>
   <div className={'page-head day-head'+(slim?' slim':'')}><h1>مهام اليوم والتقرير</h1>{!slim&&<p className="subtitle" title={sub}>{sub}</p>}
-   {<div className="day-modes" role="tablist" aria-label="العرض">{((p.missionsOn?[['day','اليوم'],...(p.canPost?[['posting','ترحيل الجلسات']]:[]),['dates','المواعيد'],['calendar','التقويم'],...(reviewer?[['perf','الأداء']]:[])]:[['day','اليوم'],['calendar','تقويمي']]) as [Mode,string][]).map(([k,l])=><button key={k} role="tab" aria-selected={mode===k} title={TAB_HINTS[k]} className={'work-chip'+(mode===k?' on':'')} onClick={()=>{void report.flush();setMode(k)}}>{l}</button>)}</div>}
+   <div className="day-modes" role="tablist" aria-label="العرض">{modes.map(([k,l])=><button key={k} role="tab" aria-selected={mode===k} title={TAB_HINTS[k]} className={'work-chip'+(mode===k?' on':'')} onClick={()=>{void report.flush();setMode(k)}}>{l}</button>)}</div>
    <div className={'day-controls'+(reviewer?'':' solo')}>{slim&&<span className="day-name">{weekday(date)}</span>}
     {(mode==='day'||mode==='posting')&&<div className="day-nav" role="group" aria-label="اليوم">{date!==today&&<button className="btn day-back" aria-label="العودة لليوم" title="العودة لليوم" onClick={()=>go(today)}><CalendarCheck size={15}/><span>العودة لليوم</span></button>}<button className="icon-btn" aria-label="اليوم السابق" onClick={()=>go(shiftDays(date,-1))}><ChevronRight size={16}/></button>
      <DateField label="اختر يوماً" value={date} onChange={v=>v&&go(v)}/><button className="icon-btn" aria-label="اليوم التالي" onClick={()=>go(shiftDays(date,1))}><ChevronLeft size={16}/></button></div>}
@@ -241,7 +274,7 @@ function MissionRow({m,p,showWho,onShut,onDone,onReport}:{m:Mission;/** Writes t
 }
 
 function PostForm({c,date,booked,p,onClose,onPosted}:{c:CaseRecord;date:string;/** The sitting is in the office calendar alone: where it was held comes from there. */booked?:WorkItem;p:Props;onClose:()=>void;onPosted:(decision:string,next:string)=>void}){
- const last=lastSitting(c),venue=(booked?hearingVenue(booked):String(last?.venue||'المحكمة')) as Venue,options=venue==='إدارة الخبراء'?EXPERT_DECISIONS:DECISIONS;
+ const last=lastSitting(c),venue=venueOfSitting(c,booked),options=venue==='إدارة الخبراء'?EXPERT_DECISIONS:DECISIONS;
  const [decision,setDecision]=useState(''),[next,setNext]=useState(''),[time,setTime]=useState(String(last?.nextTime||'')),[details,setDetails]=useState(''),[busy,setBusy]=useState(false);
  const needsNext=!!decision&&options.find(d=>d.label===decision)?.next!=='none',ref=caseCode(c)||c.autoNumber||'';
  async function post(){
@@ -249,9 +282,8 @@ function PostForm({c,date,booked,p,onClose,onPosted}:{c:CaseRecord;date:string;/
   if(needsNext&&!next){toast.error('أدخل موعد الجلسة التالية.');return}
   if(needsNext&&next<=date){toast.error('موعد الجلسة التالية يجب أن يكون بعد تاريخ الجلسة.');return}
   setBusy(true);
-  try{const proc=sessionProcedure({date,venue,court:booked&&hearingCourt(booked)||String(last?.court||c.court||''),decision,details,nextDate:needsNext?next:'',nextTime:needsNext?time:'',recordedBy:p.printedBy});
-   const d=await api('/api/cases',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({case:{...c,procedures:[...c.procedures,proc]}})});
-   p.onSaved(enrichCase(d.case,p.clients));onPosted([decision,details.trim()].filter(Boolean).join(' — '),needsNext?'الجلسة التالية '+formatDate(next):'');if(d.held?.length)toast.info(heldWords(d.held[0]),{duration:9000});else{toast.success('رُحّلت جلسة '+ref);p.onWorkChanged()}onClose()}
+  try{const d=await postSitting({c,date,booked,decision,details,next:needsNext?next:'',time,by:p.printedBy},p.clients);
+   p.onSaved(d.saved);onPosted([decision,details.trim()].filter(Boolean).join(' — '),needsNext?'الجلسة التالية '+formatDate(next):'');if(d.held)toast.info(heldWords(d.held),{duration:9000});else{toast.success('رُحّلت جلسة '+ref);p.onWorkChanged()}onClose()}
   catch(e){toast.error((e as Error).message)}finally{setBusy(false)}
  }
  return <div className="mission-form"><SelectList aria-label={'قرار جلسة '+ref} value={decision} onChange={e=>setDecision(e.target.value)}><option value="">قرار الجلسة</option>{options.map(d=><option key={d.label}>{d.label}</option>)}</SelectList>
@@ -324,7 +356,7 @@ function useOwnReport(on:boolean,date:string,today:string,missions:Mission[],app
   set:(change:(p:DailyPayload)=>DailyPayload)=>setState(s=>({...s,payload:change(s.payload)})),
   save,flush:async()=>{if(cur.current.loading)return;const c=cleanReport(cur.current.payload);if(JSON.stringify(c)!==cur.current.saved&&reportCount(c))await save(false)},
   /** A line from a mission just done, saved at once so it is not lost. */
-  add:(part:'hearings'|'tasks',line:ReportLine)=>{const s=cur.current;if(s.payload[part].some(l=>line.key?l.key===line.key:l.caseId===line.caseId))return;const payload={...s.payload,[part]:[...s.payload[part],line]};setState(x=>({...x,payload}));cur.current={...s,payload};void save(false,payload)}};
+  add:(part:'hearings'|'tasks',line:ReportLine,/** In place of the one written for the same case before. */over=false)=>{const s=cur.current,same=(l:ReportLine)=>line.key?l.key===line.key:l.caseId===line.caseId,had=s.payload[part].some(same);if(had&&!over)return;const payload={...s.payload,[part]:had?s.payload[part].map(l=>same(l)?{...l,...line}:l):[...s.payload[part],line]};setState(x=>({...x,payload}));cur.current={...s,payload};void save(false,payload)}};
 }
 
 /**

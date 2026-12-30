@@ -1,8 +1,8 @@
 'use client';
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {suggestions} from '@/lib/choices';
 import CircuitField from './circuit-field';
-import {CalendarDays,CalendarPlus,Gavel,Pencil,Scale,Trash2} from 'lucide-react';
+import {CalendarDays,CalendarPlus,Gavel,Image as ImageIcon,Pencil,Scale,Trash2} from 'lucide-react';
 import {AlertDialog,AlertDialogAction,AlertDialogCancel,AlertDialogContent,AlertDialogDescription,AlertDialogFooter,AlertDialogHeader,AlertDialogTitle} from '@/components/ui/alert-dialog';
 import {toast} from 'sonner';
 import {type CaseRecord,type Procedure,formatDate,todayISO} from '@/lib/domain';
@@ -10,6 +10,8 @@ import {DECISIONS,EXPERT_DECISIONS,VENUES,decisionOf,isSession,nextSessionTitle,
 import {firstSittingDate} from '@/lib/first-sitting';
 import {LEVEL_TITLE,currentLevel,placeOf,stagesOf} from '@/lib/case-stages';
 import {officeRequest} from '@/lib/local-auth';
+import {openPaper,sittingPapers} from '@/lib/sitting-papers';
+import type {CaseFile} from '@/lib/case-files';
 import type {WorkItem} from '@/lib/office';
 import {Field,DateField,Choice} from './shared';
 import {FilterBox} from './filter-select';
@@ -19,10 +21,10 @@ import {HeldMine,type Saved} from './held-sittings';
 
 export type SessionGroup={id:string;title:string;sessions:Procedure[]};
 /** The sessions, newest first; those of each degree under its name once the case has been through more than one. */
-export function SessionTable({groups,onEdit,onDelete,editingId}:{groups:SessionGroup[];onEdit?:(p:Procedure)=>void;onDelete?:(p:Procedure)=>void;editingId?:string}){
+export function SessionTable({groups,papers=[],onEdit,onDelete,editingId}:{groups:SessionGroup[];/** Photos of the sittings' papers, each shown beside its day. */papers?:CaseFile[];onEdit?:(p:Procedure)=>void;onDelete?:(p:Procedure)=>void;editingId?:string}){
  if(!groups.some(g=>g.sessions.length))return <p className="muted">لا توجد جلسات مسجلة في هذه الدرجة بعد.</p>;
  return <div className="table-wrap"><table className="office-table session-table"><thead><tr><th>تاريخ الجلسة</th><th>الجهة</th><th>الدائرة والقاعة / الخبير</th><th>القرار</th><th>الجلسة التالية</th><th>سجّلها</th>{onEdit&&<th><span className="sr-only">إجراءات</span></th>}</tr></thead>
-  {groups.map(g=><tbody key={g.id}>{groups.length>1&&<tr className="session-degree"><th colSpan={onEdit?7:6} scope="rowgroup">{g.title} ({g.sessions.length})</th></tr>}{!g.sessions.length&&<tr><td colSpan={onEdit?7:6} className="muted">لا توجد جلسات مسجلة في هذه الدرجة بعد.</td></tr>}{[...g.sessions].sort((a,b)=>b.date.localeCompare(a.date)).map(s=><tr key={s.id} className={s.id===editingId?'editing':''}><td className="mono">{formatDate(s.date)}</td><td>{s.kind==='جلسة خبراء'?'إدارة الخبراء':s.venue==='جلسة تحقيق'||s.venue==='شئون'?s.venue:'المحكمة'}</td><td>{[s.court,s.committee?'لجنة ثلاثية: '+[s.expert,s.expert2,s.expert3].filter(Boolean).join('، '):s.expert&&'الخبير '+s.expert,s.expertFloor&&'الدور '+s.expertFloor,s.expertOffice&&'مكتب '+s.expertOffice].filter(Boolean).join(' · ')||'—'}</td><td><b>{s.decision||s.text}</b>{s.decision&&s.text!==s.decision&&<small>{s.text.replace(s.decision+' — ','')}</small>}</td><td className="mono">{s.followup?formatDate(s.followup)+(s.nextTime?' '+s.nextTime:''):'—'}</td><td>{s.recordedBy||s.lawyer||'—'}</td>
+  {groups.map(g=><tbody key={g.id}>{groups.length>1&&<tr className="session-degree"><th colSpan={onEdit?7:6} scope="rowgroup">{g.title} ({g.sessions.length})</th></tr>}{!g.sessions.length&&<tr><td colSpan={onEdit?7:6} className="muted">لا توجد جلسات مسجلة في هذه الدرجة بعد.</td></tr>}{[...g.sessions].sort((a,b)=>b.date.localeCompare(a.date)).map(s=><tr key={s.id} className={s.id===editingId?'editing':''}><td className="mono">{formatDate(s.date)}{papers.filter(f=>f.docDate===s.date).map(f=><button key={f.id} type="button" className="icon-btn session-paper" title={'صورة '+f.title} aria-label={'فتح '+f.title} onClick={()=>void openPaper(f.id).catch(e=>toast.error((e as Error).message))}><ImageIcon size={15}/></button>)}</td><td>{s.kind==='جلسة خبراء'?'إدارة الخبراء':s.venue==='جلسة تحقيق'||s.venue==='شئون'?s.venue:'المحكمة'}</td><td>{[s.court,s.committee?'لجنة ثلاثية: '+[s.expert,s.expert2,s.expert3].filter(Boolean).join('، '):s.expert&&'الخبير '+s.expert,s.expertFloor&&'الدور '+s.expertFloor,s.expertOffice&&'مكتب '+s.expertOffice].filter(Boolean).join(' · ')||'—'}</td><td><b>{s.decision||s.text}</b>{s.decision&&s.text!==s.decision&&<small>{s.text.replace(s.decision+' — ','')}</small>}</td><td className="mono">{s.followup?formatDate(s.followup)+(s.nextTime?' '+s.nextTime:''):'—'}</td><td>{s.recordedBy||s.lawyer||'—'}</td>
    {onEdit&&<td className="row-actions"><button type="button" className="icon-btn" title="تعديل الجلسة" aria-label={'تعديل جلسة '+formatDate(s.date)} onClick={()=>onEdit(s)}><Pencil size={15}/></button>
     {onDelete&&<button type="button" className="icon-btn danger" title="حذف الجلسة" aria-label={'حذف جلسة '+formatDate(s.date)} onClick={()=>onDelete(s)}><Trash2 size={15}/></button>}</td>}</tr>)}</tbody>)}</table></div>;
 }
@@ -93,6 +95,8 @@ export default function CaseSessions({form,courts,c,canEdit,canSchedule,canManag
    setS({...blank(),date:proc.followup&&proc.followup<=todayISO()?proc.followup:todayISO(),venue:nextVenue(s),court:s.court,...(nextVenue(s)===s.venue?{expert:s.expert,expertFloor:s.expertFloor,expertOffice:s.expertOffice,committee:s.committee,expert2:s.expert2,expert3:s.expert3}:{})});
   }finally{setSaving(false)}
  }
+ const [papers,setPapers]=useState<CaseFile[]>([]);
+ useEffect(()=>{let live=true;sittingPapers(c.id).then(r=>{if(live)setPapers(r)}).catch(()=>undefined);return()=>{live=false}},[c.id,c.procedures?.length]);
  const options=(s.venue==='إدارة الخبراء'?EXPERT_DECISIONS:DECISIONS).map(x=>x.label);
  return <div className="case-sessions">
   {canEdit&&<form className="session-form" hidden={!!form&&!form.open&&!editing} onSubmit={e=>{e.preventDefault();void record()}}><h3 className="section-title">{editing?<><Pencil size={17}/> تعديل جلسة {formatDate(editing.date)} · {degrees.find(d=>d[0]===placeOf(c,editing.id))?.[1]}</>:<><Gavel size={17}/> تسجيل جلسة · {level}</>}</h3>
@@ -118,7 +122,7 @@ export default function CaseSessions({form,courts,c,canEdit,canSchedule,canManag
     {editing&&<button type="button" className="btn" onClick={stopEdit}>إلغاء التعديل</button>}{form&&!editing&&<button type="button" className="btn" onClick={()=>form.set(false)}>إلغاء</button>}</div></fieldset></form>}
   <HeldMine rows={own}/>
   <section className="session-list-box"><h3 className="section-title"><CalendarDays size={17}/> {closed.length?'جلسات القضية':'جلسات '+level} ({count})</h3>
-  <SessionTable groups={groups} editingId={editing?.id} onEdit={manage?startEdit:undefined} onDelete={manage?p=>{setCancelNext(true);setRemoving(p)}:undefined}/></section>
+  <SessionTable groups={groups} papers={papers} editingId={editing?.id} onEdit={manage?startEdit:undefined} onDelete={manage?p=>{setCancelNext(true);setRemoving(p)}:undefined}/></section>
   <AlertDialog open={!!removing} onOpenChange={o=>{if(!o&&!saving)setRemoving(null)}}><AlertDialogContent dir="rtl"><AlertDialogHeader><AlertDialogTitle>حذف جلسة {removing&&formatDate(removing.date)}؟</AlertDialogTitle>
    <AlertDialogDescription>تُحذف الجلسة وقرارها «{removing?.decision||removing?.text}» من ملف القضية. لا يمكن التراجع عن الحذف.</AlertDialogDescription></AlertDialogHeader>
    {removing&&canSchedule&&scheduledBy(removing)&&<label className="checkbox-line"><input type="checkbox" checked={cancelNext} onChange={e=>setCancelNext(e.target.checked)}/> ألغِ الجلسة التالية ({formatDate(removing.followup||'')}) التي جدولتها في «المهام والجلسات»</label>}

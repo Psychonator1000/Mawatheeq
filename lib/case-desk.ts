@@ -109,6 +109,8 @@ export function requiredAction(p?: Procedure) {
 export const forJudgment = (required: string) => required.startsWith('حضور النطق');
 // The old register wrote «الخبراء» for the experts' office: one place under one name, or the experts' roll misses it.
 const venueName = (p?: Procedure) => p?.kind === 'جلسة خبراء' || /خبراء/.test(String(p?.venue || '')) ? EXPERTS : String(p?.venue || 'المحكمة');
+/** Where a sitting that is being recorded is held: at the experts when the one before it was, or sent the case there; `held`: `p` is that sitting itself. */
+export const sittingVenue = (p?: Procedure, held = false) => !held && /^إحالة إلى إدارة الخبراء/.test(String(p?.decision || '')) ? EXPERTS : venueName(p);
 /** Sittings from `from` to `to` (inclusive), by date then court: the sessions roll and its follow-up. */
 export function sittingsBetween(records: CaseRecord[], from: string, to: string): Sitting[] {
   return records.filter(live).flatMap(c => {
