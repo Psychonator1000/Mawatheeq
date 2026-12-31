@@ -2819,6 +2819,7 @@ ol.consult-months{list-style:none;margin:0;padding:0;flex:1;display:grid;grid-te
 .panel .dist th{height:34px;font-size:12.5px;font-weight:600}
 .panel .dist th:nth-child(-n+2){width:52px}.panel .dist th:nth-child(3){width:70px}.panel .dist th:nth-child(5){width:16%}.panel .dist th:nth-child(6){width:12%}.panel .dist th.dist-who{width:152px}
 .panel .dist .dist-n{text-align:center;font-weight:700}.panel .dist .dist-who{overflow:visible}
+.panel .dist .dist-far{display:block;height:30px;line-height:30px;color:var(--muted-foreground);padding:0 11px}.dist-desk.part .panel .dist th.dist-who:last-child:nth-child(7){width:210px}
 .panel .dist .dist-code button{padding:0;border:0;background:none;font:inherit;font-weight:700;color:var(--brand);cursor:pointer}
 .panel .dist .dist-group>td{padding-top:10px;background:color-mix(in srgb,var(--brand) 4%,var(--card))}.panel .dist .dist-group b{color:var(--brand)}.panel .dist .dist-all{text-align:left}
 :root .panel .dist .filter-select-box input{min-height:30px;height:30px;padding-block:0;font-size:13.5px;text-overflow:ellipsis}

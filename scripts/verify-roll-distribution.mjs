@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
-import { byPerson, distribution, groupsOf, missing, NOBODY, offered, personNamed, shared, shortNames, slotsOf, tally, toSave, twoPlaces, unsaved, wanted, whereOf } from '../lib/roll-distribution.ts';
+import { byPerson, distribution, groupsOf, isFar, missing, NOBODY, offered, personNamed, shared, shortNames, slotsOf, tally, toSave, twoPlaces, unsaved, wanted, whereOf } from '../lib/roll-distribution.ts';
 import { isOn, onlyFollows } from '../lib/office.ts';
 import { missionsFor } from '../lib/daily-report.ts';
 import { DEFAULT_RULES } from '../lib/domain.ts';
@@ -102,6 +102,45 @@ await office(giver, 'roll_save', { date: day, rows: [line('c-1', h1, w.revision,
 const history = await office(giver, 'work_history', { id: h1 }); assert.equal(history[0].actor, 'giver', 'Every change says who made it');
 console.log('roll distribution: the server');
 
+// A lead gives the sittings to the people under them alone (the owner, 31 December 2026): their columns, their names, every
+// sitting of the day by what a roll says of it, and nothing of anyone else but that the place is taken.
+const roles = r => ({ jobRole: r, jobRoles: [r] });
+const headLaw = await member('head_law', { ...roles('lawyer'), lawyerNames: ['سالم فهد'] }), young = await member('young', roles('lawyer')), trainee = await member('trainee', roles('traineeLawyer')), headAdv = await member('head_adv', { ...roles('counsel'), canEdit: false }), adv2 = await member('adv2', { accountKind: 'counsel' }), alone = await member('alone', roles('lawyer')), keeper = await member('keeper', roles('archivist')), headKeep = await member('head_keep', roles('archivist'));
+await db.exec('reset role');
+for (const [who, boss] of [[young, headLaw], [trainee, headLaw], [adv2, headAdv], [keeper, headKeep]]) await db.query('insert into mawatheeq_private.team_lines(user_id,manager_id) values($1,$2)', [who.id, boss.id]);
+await db.query("update mawatheeq_private.accounts set display_name='ناصر علي' where id=$1", [young.id]); await db.exec('set role anon');
+const leads = async p => (await rpc('mawatheeq_local_request', [p.token, 'access', '{}'])).leadsRoll;
+assert.deepEqual([await leads(headLaw), await leads(headAdv), await leads(alone), await leads(young), await leads(headKeep)], [true, true, undefined, undefined, undefined], 'Whoever has people of the roll under them is told so');
+for (const p of [alone, young, headKeep]) await denied(() => office(p, 'roll_days', span));
+await save({ id: 'c-4', code: '7004', autoNumber: '270007004', lawyer: 'ناصر علي', notes: 'سر', procedures: [{ id: 'p4', date: before, kind: 'جلسة', text: 'تأجيل للإعلان — كلام داخلي', followup: day, recordedBy: 'x' }, { id: 'n4', date: before, kind: 'ملاحظة', text: 'داخلي' }] });
+const h5 = '55555555-5555-4555-8555-555555555555', h6 = '66666666-6666-4666-8666-666666666666', h7 = '77777777-7777-4777-8777-777777777777';
+for (const [i, id, over] of [[5, h5, {}], [6, h6, { title: 'جلسة خبراء · أول درجة · 7006', location: 'إدارة الخبراء · خبراء الرقعى', assigneeId: adviser.id }], [7, h7, {}]]) { await save({ id: 'c-' + i, code: '700' + i, autoNumber: '27000700' + i, lawyer: 'زميل آخر' }); await office(owner, 'save_work', { item: booked(id, 'c-' + i, over) }); }
+await db.exec('reset role'); await db.query("update mawatheeq_private.work_items set payload=payload||jsonb_build_object('assigneeId',$2::text) where id=$1", [h5, alone.id]); await db.query("update mawatheeq_private.member_access set permissions=permissions||'{\"jobRole\":\"lawyer\",\"jobRoles\":[\"lawyer\"]}' where user_id=any($1::uuid[])", [[lawyer.id]]); await db.query("update mawatheeq_private.member_access set permissions=permissions||'{\"jobRole\":\"counsel\",\"jobRoles\":[\"counsel\"]}' where user_id=$1", [adviser.id]); await db.exec('set role anon');
+const all = await office(giver, 'roll_days', span); assert.deepEqual([all.slots, all.mayEdit, all.cases], [undefined, true, []]); assert.equal((await office(reader, 'roll_days', span)).mayEdit, false); assert.deepEqual(all.people.find(p => p.id === adv2.id).jobs, ['counsel'], 'An adviser\'s account without a job is an adviser');
+const sees = async p => { const d = await office(p, 'roll_days', span); return { ...d, by: Object.fromEntries(d.hearings.map(h => [h.caseId, h])) }; };
+let law = await sees(headLaw); const adv = await sees(headAdv);
+assert.deepEqual([law.slots, law.mayEdit, law.people.map(p => p.id).sort()], [['lawyer'], true, [headLaw.id, young.id, trainee.id].sort()], 'Their lawyers and themself, in the lawyers\' column'); assert.deepEqual([adv.slots, adv.mayEdit, adv.people.map(p => p.id).sort()], [['counsel'], true, [headAdv.id, adv2.id].sort()]);
+for (const d of [law, adv]) for (const p of [lawyer, adviser, clerk, alone, giver]) assert.ok(!JSON.stringify(d).includes(p.id), 'Nobody else\'s name is sent');
+assert.deepEqual([law.by['c-2'].counselId, law.by['c-2'].clerkId, law.by['c-2'].assigneeId, law.by['c-5'].assigneeId, law.by['c-5'].lawyerId], ['*', '*', '*counsel', '*lawyer', undefined]);
+const told = Object.fromEntries(law.cases.map(c => [c.id, c])); assert.deepEqual(Object.keys(told).sort(), ['c-1', 'c-2', 'c-3', 'c-4', 'c-5', 'c-6', 'c-7']);
+assert.deepEqual([told['c-4'].code, told['c-4'].lawyer, told['c-5'].lawyer, told['c-4'].notes, told['c-4'].procedures.map(p => [p.id, p.decision, p.text])], ['7004', 'ناصر علي', '', undefined, [['p4', 'تأجيل للإعلان', '']]], 'What a roll says, and the file\'s lawyer when it is one of theirs');
+assert.ok(!JSON.stringify(law.cases).includes('داخلي')); assert.equal((await rpc('mawatheeq_local_request', [headLaw.token, 'cases_page', '{}'])).length, 0, 'The page does not open the file');
+const own1 = (caseId, workId, revision, names, over = {}) => ({ caseId, workId, revision, title: 'جلسة', dueTime: '', location: '', lead: 'lawyer', ...names, ...over }), put = (p, ...rows) => office(p, 'roll_save', { date: day, rows });
+const rev = async id => (await sees(giver)).hearings.find(h => h.id === id).revision;
+assert.deepEqual(await put(headLaw, own1('c-4', '', 0, { lawyerId: young.id }), own1('c-7', h7, 1, { lawyerId: headLaw.id })), { saved: 2 }, 'Theirs to give, on a file that is not theirs too');
+await denied(() => put(headLaw, own1('c-7', h7, 2, { lawyerId: alone.id }))); await denied(() => put(headLaw, own1('c-7', h7, 2, { lawyerId: lawyer.id }))); await denied(() => put(headLaw, own1('c-7', h7, 2, { clerkId: young.id }))); await denied(() => put(headLaw, own1('c-7', h7, 2, { counselId: young.id }))); await denied(() => put(alone, own1('c-7', h7, 2, { lawyerId: alone.id })));
+await assert.rejects(() => put(headLaw, own1('c-5', h5, 1, { lawyerId: young.id })), e => e.code === 'PT409' && /7005/.test(e.message), 'Somebody else\'s sitting is not taken'); await assert.rejects(() => put(headLaw, own1('c-3', after['c-3'].id, after['c-3'].revision, { lawyerId: young.id })), e => e.code === 'PT409');
+let full = await sees(giver); assert.deepEqual([full.by['c-7'].lawyerId, full.by['c-7'].assigneeId, full.by['c-7'].counselId, full.by['c-7'].clerkId], [headLaw.id, headLaw.id, undefined, undefined], 'The columns that are not theirs stay to be given'); assert.equal(full.by['c-4'].assigneeId, young.id);
+await put(headLaw, own1('c-6', h6, 1, { lawyerId: trainee.id }, { lead: 'counsel' })); full = await sees(giver); assert.deepEqual([full.by['c-6'].lawyerId, full.by['c-6'].assigneeId], [trainee.id, adviser.id], 'The adviser who had the experts\' sitting still attends it');
+assert.deepEqual(await put(headAdv, own1('c-7', h7, await rev(h7), { counselId: adv2.id })), { saved: 1 }); full = await sees(giver); assert.deepEqual([full.by['c-7'].lawyerId, full.by['c-7'].counselId, full.by['c-7'].assigneeId], [headLaw.id, adv2.id, headLaw.id], 'Each lead keeps the other\'s');
+await put(headLaw, own1('c-7', h7, await rev(h7), { lawyerId: '' })); full = await sees(giver); assert.deepEqual([full.by['c-7'].lawyerId, full.by['c-7'].assigneeId], ['', adv2.id]);
+await office(giver, 'roll_save', { date: day, rows: [line('c-7', h7, await rev(h7), { lawyerId: alone.id, clerkId: clerk.id })] }); law = await sees(headLaw); assert.deepEqual([law.by['c-7'].lawyerId, law.by['c-7'].clerkId], ['*', '*'], 'Whoever gives everyone still may');
+// Allowed the rest by the owner: «توزيع الرول» on the lead's account opens every column and everyone, and still saves.
+await db.exec('reset role'); await db.query(`update mawatheeq_private.member_access set permissions=permissions||'{"adminPowers":["roll"]}' where user_id=any($1::uuid[])`, [[headLaw.id, headAdv.id]]); await db.exec('set role anon');
+law = await sees(headLaw); assert.deepEqual([law.slots, law.mayEdit, law.by['c-7'].lawyerId, law.by['c-7'].clerkId], [undefined, true, alone.id, clerk.id]); assert.ok(law.people.some(p => p.id === adviser.id)); assert.equal((await sees(headAdv)).mayEdit, true);
+assert.deepEqual(await office(headAdv, 'roll_save', { date: day, rows: [line('c-7', h7, await rev(h7), { lawyerId: lawyer.id, clerkId: clerk.id })] }), { saved: 1 });
+console.log('roll distribution: a lead and their own people');
+
 // ── The page's own arrangement ──
 const people = [
   { id: 'L1', name: 'أ/ سعود ناصر', jobs: ['lawyer'], lawyerNames: [] }, { id: 'L2', name: 'منى عادل', jobs: ['traineeLawyer'], lawyerNames: [] }, { id: 'C1', name: 'فيصل كامل', jobs: ['counsel'], lawyerNames: ['فيصل'] },
@@ -128,6 +167,13 @@ assert.deepEqual([missing(at('C').names), missing(at('E').names)], [true, false]
 const two = twoPlaces(rows, names); assert.deepEqual([[...two.people], [...two.at]], [['C1'], [at('E').id + '|counsel']], 'In two experts\' offices on one day; the administrator is not asked to attend');
 assert.equal(tally(rows, names, 'counsel').get('C1'), 2); assert.equal(shared([at('A'), at('C')], names, 'lawyer'), 'L1'); assert.equal(shared([at('A'), at('B')], names, 'lawyer'), null);
 assert.equal(unsaved(at('E'), at('E').names), false); assert.equal(unsaved(at('C'), NOBODY), false, 'Nothing chosen is nothing to save');
+// A lead's page: places somebody else has stay, what they gave in their own column leaves the others to be suggested.
+{ const mine = [people[0], people[1]], part = [sit('A', day, 'الأحمدى · ت جزئى / 7', { assigneeId: '*lawyer' }), sit('B', day, 'الرقعى · ت كلى / 35', { lawyerId: 'L2', counselId: '*', clerkId: '*', assigneeId: 'L2' }), sit('C', day, 'حولى · ت / 1', { assigneeId: '*counsel' }), sit('D', day, 'إدارة الخبراء · خبراء الرقعى', { title: 'جلسة خبراء', assigneeId: '*counsel' })], of = distribution(cases, part, day, mine), on = id => of.find(r => r.s.c.id === id), n = new Map(of.map(r => [r.id, r.names]));
+  assert.deepEqual([on('A').names, on('B').names.lawyer, on('C').names, on('D').names], [{ lawyer: '*', counsel: '', clerk: '' }, 'L2', NOBODY, { lawyer: '', counsel: '*', clerk: '' }]); assert.ok(isFar('*') && isFar('*lawyer') && !isFar('L1') && !isFar('')); assert.equal(missing(on('A').names), false);
+  assert.deepEqual(toSave(of, n, ['lawyer']), [], 'Nothing of theirs to keep'); assert.equal(twoPlaces(of, n).people.size, 0); assert.equal(shared(of, n, 'lawyer'), 'L2'); n.set(on('C').id, { ...NOBODY, lawyer: 'L1' });
+  const [one] = toSave(of, n, ['lawyer']); assert.deepEqual([one.caseId, one.lawyerId, 'counselId' in one, 'clerkId' in one], ['C', 'L1', false, false], 'Only their own column is sent');
+  assert.deepEqual(offered(people, 'lawyer', true).map(p => p.id), ['L1', 'L2']);
+  const some = distribution(cases, [hearings[0], sit('D', day, 'إدارة الخبراء · خبراء الرقعى', { title: 'جلسة خبراء', lawyerId: 'L1', assigneeId: 'L1' })], day, people).find(r => r.s.c.id === 'D'); assert.deepEqual([some.names, some.stored], [{ lawyer: 'L1', counsel: 'C1', clerk: '' }, { lawyer: 'L1' }], 'What a lead gave is kept and the rest is suggested'); assert.equal(unsaved(some, some.names), true); }
 const out = toSave(rows, names); assert.deepEqual(out.map(r => r.caseId).sort(), ['A', 'B', 'D']); assert.deepEqual([out.find(r => r.caseId === 'D').lead, out.find(r => r.caseId === 'D').counselId], ['counsel', 'C1']);
 const each = byPerson(rows, names, people); assert.deepEqual(each.map(x => [x.person.id, x.rows.length]), [['L1', 1], ['L2', 1], ['C1', 2], ['S1', 2]]);
 const html = personRollsHtml(day, each.map(x => ({ name: x.person.name, job: 'محامٍ', rows: x.rows.map(r => sessionRow(r.s)) })), '30/12/2026');

@@ -867,6 +867,9 @@
  & .dist .filter-select-box.need>input{border-color:color-mix(in srgb,var(--dk-late) 45%,var(--dk-page));background:color-mix(in srgb,var(--dk-late) 7%,var(--dk-page));color:var(--dk-late)}
  & .dist .filter-select-box.twice>input{border-color:#e0a53a}
  & .dist .filter-select-chevron{inset-inline-end:10px;width:14px;height:14px}
+ /* A place somebody else's people have, on a lead's page, and the one column of theirs with room for the whole name. */
+ & .dist .dist-far{display:block;height:29px;padding:0 11px;line-height:29px;font-size:13.5px;color:var(--dk-soft);overflow:hidden;text-overflow:ellipsis}
+ & .part .dist .dist-who:last-child:nth-child(7),& .part .dist .dist-group>.dist-who:last-child:nth-child(3){width:220px}
  & .dist-empty{margin:0;padding:26px var(--pad);color:var(--dk-soft);font-size:14px}
  @media(min-width:901px) and (max-width:1360px){& .dist .dist-who{width:128px}& .dist th:nth-child(6){width:10%}}
  @media(max-width:900px){
@@ -879,7 +882,8 @@
   & .dist .dist-code{order:-1}& .dist .dist-party{grid-column:1/-1}& .dist .dist-where{grid-column:span 2}
   & .dist .dist-who{width:auto;padding:0}
   & .dist .dist-who::before{content:attr(data-label);display:block;margin-bottom:2px;font-size:12px;color:var(--dk-soft)}
-  & .dist .filter-select-box>input{height:40px;line-height:40px;padding-inline:8px 24px}
+  & .dist .filter-select-box>input{height:40px;line-height:40px;padding-inline:8px 24px}& .dist .dist-far{height:40px;line-height:40px;padding-inline:8px}
+  & .part .dist .dist-who.dist-who:last-child:not(:nth-child(8),:nth-child(9)){grid-column:1/-1;width:auto}
   & .dist .dist-group.dist-group{padding:4px 2px 0;border:0;background:none}& .dist .dist-group.dist-group>td{height:auto}& .dist .dist-group>td:first-child{grid-column:1/-1}& .dist .dist-group .dist-all{display:none}
  }
 }

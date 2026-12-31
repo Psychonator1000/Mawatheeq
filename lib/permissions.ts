@@ -33,6 +33,8 @@ export type Permissions = {
   jobRoles?: JobRole[];
   /** Delegated admin powers. The original owner holds all of them; staff hold only those granted. */
   adminPowers?: AdminPower[];
+  /** Told by the server: people with a place on the roll are under this account in the office's chart. */
+  leadsRoll?: boolean;
   /** What the account sees inside the pages it opens, down to each case field (see lib/view-map.ts). */
   view?: import('./view-map').ViewSettings;
   /** Staff, lawyer, counsel or the client's own account. */
@@ -61,7 +63,7 @@ export const ADMIN_POWERS: Record<AdminPower, { label: string; hint: string }> =
   tickets: { label: 'استقبال الطلبات', hint: 'رؤية كل طلبات الموظفين (البرنامج والأجهزة والمهام) والرد عليها وتغيير حالتها.' },
   records: { label: 'تعديل وحذف الجلسات والإجراءات', hint: 'تعديل الجلسات وبنود سجل الإجراءات المسجلة في القضايا أو حذفها. إضافة الجديد متاحة لكل من يعدّل القضية.' },
   check: { label: 'مطابقة الجلسات', hint: 'مراجعة الجلسات بعد 3 أيام عمل، وتصحيح الخلل وتنبيه من سجّله، ورؤية خلل كل موظف.' },
-  roll: { label: 'توزيع الرول', hint: 'توزيع جلسات اليوم على المحامين والمستشارين والإداريين، ورؤية التوزيع كاملاً.' },
+  roll: { label: 'توزيع الرول', hint: 'توزيع جلسات اليوم على كل المحامين والمستشارين والإداريين، ورؤية التوزيع كاملاً. من تحته موظفون في هيكل المكتب يوزع على فريقه وحده دون هذه الصلاحية.' },
 };
 export const ALL_POWERS = Object.keys(ADMIN_POWERS) as AdminPower[];
 export function powersOf(access: Pick<Permissions, 'adminPowers'>, owner = false): AdminPower[] { return owner ? ALL_POWERS : access.adminPowers || []; }
@@ -71,8 +73,8 @@ export function isAdmin(powers: AdminPower[]) { return powers.some(p => p === 's
 export const GRANTABLE_POWERS = (Object.keys(ADMIN_POWERS) as AdminPower[]).filter(p => p !== 'backup');
 /** May change or remove sessions and procedure-log entries already recorded in a case. */
 export function canManageRecords(powers: AdminPower[]) { return powers.includes('records'); }
-/** Hands out the day's sittings and sees who has which («ولا يظهر إلا للإدارة … أو من يكون لديه الصلاحية لذلك»). */
-export function canDistribute(powers: AdminPower[]) { return powers.includes('roll'); }
+/** Hands out the day's sittings: to everyone with the power («ولا يظهر إلا للإدارة … أو من يكون لديه الصلاحية لذلك»), and to the people under them alone for a lead. */
+export function canDistribute(powers: AdminPower[], leads = false) { return leads || powers.includes('roll'); }
 /** Checks the sittings against the court, puts mistakes right and sees whose they were. */
 export function canCheck(powers: AdminPower[]) { return powers.includes('check'); }
 /** Admins who open the separate «فريق المكتب» page (accounts, roles and permissions). */
