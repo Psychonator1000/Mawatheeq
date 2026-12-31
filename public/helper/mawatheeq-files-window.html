@@ -51,6 +51,7 @@ code{direction:ltr;unicode-bidi:isolate;font:12.5px Consolas,monospace;backgroun
   <h2>البرنامج</h2>
   <p class="muted" id="about"></p>
   <div class="actions"><button id="update">البحث عن تحديث</button><button id="restart">إعادة التشغيل</button><button id="stop" class="danger">إيقاف البرنامج</button></div>
+  <div class="actions" id="early-row" hidden><button id="early">تشغيله قبل الدخول إلى ويندوز</button><span class="muted" id="early-state"></span></div>
   <p id="msg" role="status"></p>
  </section>
  <section class="log" aria-labelledby="h-log"><h2 id="h-log">آخر ما فعله البرنامج</h2><ul id="lines"></ul></section>
@@ -83,6 +84,8 @@ function show(s){
  $('unlink').disabled=!b.on;
  const where=document.createElement('code');where.textContent=s.home||'';
  $('about').replaceChildren('مجلده: ',where,s.started?' · يعمل منذ '+new Date(s.started).toLocaleString('ar-KW'):'');
+ $('early-row').hidden=!s.early;$('early').hidden=!!s.boot;
+ $('early-state').textContent=s.boot?'يبدأ مع الجهاز، قبل الدخول إلى ويندوز.':s.early==='on'?'مفعّل، لكنه بدأ هذه المرة بعد الدخول. إن تغيّرت كلمة مرور ويندوز فأعد الخطوة.':'بعد إعادة تشغيل الجهاز ينتظر حتى يدخل أحد إلى ويندوز.';
  drawFolders(s);
 }
 async function tick(){
@@ -97,6 +100,7 @@ $('update').onclick=async()=>{try{say('جارٍ البحث…');const u=await ca
  if(!u.newer){say('البرنامج محدّث (الإصدار '+u.current+').','ok');return}
  if(!confirm('يوجد إصدار أحدث ('+u.latest+'). تحديث الآن؟ يتوقف البرنامج ثوانٍ ثم يعود.'))return;
  await call('POST','/update');say('حُدّث. يعود البرنامج خلال ثوانٍ…','ok');setTimeout(()=>location.reload(),8000)}catch(e){say(e.message,'bad')}};
+$('early').onclick=async()=>{if(!confirm('يسأل ويندوز عن إذن المسؤول، ثم عن كلمة مرور هذا الحساب مرة واحدة (كلمة المرور نفسها، لا رمز PIN). يحفظها ويندوز وحده. متابعة؟'))return;try{await call('POST','/early');say('أكمل الخطوة في نافذة ويندوز التي تفتح الآن.','ok')}catch(e){say(e.message,'bad')}};
 $('restart').onclick=async()=>{try{await call('POST','/restart');say('يعود البرنامج خلال ثوانٍ…','ok');setTimeout(()=>location.reload(),7000)}catch(e){say(e.message,'bad')}};
 $('stop').onclick=async()=>{if(!confirm('إيقاف البرنامج؟ لن تصل الفروع إلى الملفات حتى تفتحه من جديد من اختصاره.'))return;try{await call('POST','/stop');say('أُوقف. افتحه من جديد من اختصار «مواثيق - الملفات».','ok')}catch(e){say(e.message,'bad')}};
 tick();setInterval(tick,3000);

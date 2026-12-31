@@ -11,7 +11,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { createFilesServer, keptStopped, LIMITS, PROGRAM_FILES, STOPPED } from '../public/helper/mawatheeq-files.mjs';
-import { keepArgs, KEEP, launcherVbs, openWindowVbs, RUNNER, runnerCmd, TASK, taskXml } from '../public/helper/setup-mawatheeq-files.mjs';
+import { BOOT, bootXml, earlyVbs, keepArgs, KEEP, launcherVbs, openWindowVbs, RUNNER, runnerCmd, TASK, taskXml } from '../public/helper/setup-mawatheeq-files.mjs';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mawatheeq-alive-')), sleep = ms => new Promise(r => setTimeout(r, ms));
 const until = async (f, what, ms = 20000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(25)) { const v = await f(); if (v) return v; } assert.fail('Never: ' + what); };
@@ -76,13 +76,36 @@ assert.ok(LIMITS.look * LIMITS.looks > LIMITS.check + 2 * LIMITS.call + 60_000, 
   const hand = (fs.writeFileSync(flag, ''), start(false)); await until(up, 'started by hand'); assert.ok(!fs.existsSync(flag)); await post('restart'); await hand.end;
 }
 
+{ // A copy that opens none of its folders gives its place to one that does; one whose folders open is never moved.
+  const home = path.join(tmp, 'places'); fs.mkdirSync(home); for (const f of PROGRAM_FILES) fs.copyFileSync(path.join('public/helper', f), path.join(home, f));
+  const probe = http.createServer(); await new Promise(r => probe.listen(0, '127.0.0.1', r)); const port = probe.address().port; await new Promise(r => probe.close(r));
+  const own = (name, dir) => { const p = path.join(tmp, name + '.json'); fs.writeFileSync(p, JSON.stringify({ roots: { inbox: dir } })); return p; };
+  const start = (config, more = {}) => { const c = spawn(process.execPath, [path.join(home, 'mawatheeq-files.mjs')], { env: { ...process.env, MAWATHEEQ_FILES_PORT: String(port), MAWATHEEQ_FILES_LOG: path.join(home, 'log'), MAWATHEEQ_FILES_CONFIG: config, ...more } }); c.end = new Promise(r => c.on('close', r)); return c; };
+  const blind = own('blind', path.join(tmp, 'not there')), sees = own('sees', inbox), opens = () => status(port).then(s => s.roots.inbox.ok, () => null);
+  const early = start(blind, { MAWATHEEQ_FILES_BOOT: '1' }); await until(async () => await opens() === false, 'started before the sign-in'); const s = await status(port); assert.deepEqual([s.boot, s.early], [true, 'on']);
+  assert.equal(await start(blind).end, 3, 'No better off: it stops'); assert.equal(await opens(), false);
+  const after = start(sees); assert.equal(await early.end, 3, 'Its place given, and its runner ends'); await until(opens, 'the folders open'); assert.equal((await status(port)).boot, false);
+  assert.equal(await start(sees, { MAWATHEEQ_FILES_BOOT: '1' }).end, 3); assert.equal(await start(blind).end, 3); assert.equal(await opens(), true, 'Left where it is');
+  const ask = (what, origin) => fetch(`http://127.0.0.1:${port}/${what}`, { method: 'POST', headers: { Origin: origin } }).then(r => r.status), self = 'http://127.0.0.1:' + port;
+  assert.equal(await ask('yield', self), 409); assert.equal(await ask('yield', 'https://app.mawatheeq.net'), 403); assert.equal(await ask('early', 'https://app.mawatheeq.net'), 403, 'Asked for from its own window only'); assert.equal(await ask('early', self), 409, 'Only where it is installed on Windows'); assert.equal(await opens(), true);
+  after.kill(); await after.end;
+  // Asked for from its window: the administrator's window opens, and nothing else changes here.
+  let asked = 0; const p = createFilesServer({ configPath: sees, port: 0, bridgeLoop: false, askEarly: () => { asked++; } }), at = await p.listen(); p.early('off'); assert.equal((await status(at)).early, 'off');
+  assert.equal((await fetch(`http://127.0.0.1:${at}/early`, { method: 'POST', headers: { Origin: 'http://127.0.0.1:' + at } })).status, 200); assert.equal(asked, 1); p.stop(); p.server.close(); p.server.closeAllConnections();
+}
+
 { // What Windows is given: a runner with no shared log, the task that looks every five minutes, the shortcut.
   const run = runnerCmd('C:\\Mawatheeq\\Files\\node\\node.exe'); assert.ok(!run.includes('>>'), 'A log opened by the runner is locked for the next copy'); assert.match(run, /set "MAWATHEEQ_FILES_LOG=C:\\Mawatheeq\\Files\\mawatheeq-files\.log"\r\n/);
   assert.match(run, /:loop\r\n"C:\\Mawatheeq\\Files\\node\\node\.exe" mawatheeq-files\.mjs\r\nif %errorlevel%==3 exit \/b 0\r\ntimeout \/t 5 \/nobreak >nul\r\ngoto loop/); assert.notEqual(RUNNER, 'run-mawatheeq-files.cmd', 'The runner still open from before is never written over');
   const vbs = 'C:\\Mawatheeq\\Files\\start-hidden.vbs', a = keepArgs(vbs); assert.equal(a.join(' '), `/create /tn ${KEEP} /sc minute /mo 5 /tr wscript.exe //B //Nologo ${vbs} /f`); assert.notEqual(KEEP, TASK); assert.ok(!/ru|rp/.test(a.filter(x => /^\/r/.test(x)).join()), 'No account or password');
   const x = taskXml({ user: 'PC\\A', launcher: vbs, every: 5 }); assert.match(x, /<TimeTrigger><Repetition><Interval>PT5M<\/Interval><StopAtDurationEnd>false<\/StopAtDurationEnd><\/Repetition><StartBoundary>/, 'Every five minutes, without end'); assert.ok(!/LogonTrigger|Password/.test(x)); assert.match(x, /<DisallowStartIfOnBatteries>false</); assert.match(x, /<MultipleInstancesPolicy>IgnoreNew</);
+  // Before a sign-in: as the account that opens the folders, its password asked by Windows and kept by Windows alone.
+  const b = bootXml({ user: 'PC\\A & Co', runner: 'C:\\Mawatheeq\\Files\\' + RUNNER }); assert.match(b, /<BootTrigger><Enabled>true<\/Enabled><\/BootTrigger><TimeTrigger><Repetition><Interval>PT5M</); assert.match(b, /<UserId>PC\\A &amp; Co<\/UserId><LogonType>Password<\/LogonType><RunLevel>LeastPrivilege</); assert.ok(!/LogonTrigger|InteractiveToken|wscript/.test(b));
+  assert.match(b, /<Command>cmd\.exe<\/Command><Arguments>\/d \/c &quot;set MAWATHEEQ_FILES_BOOT=1&amp;&amp;C:\\Mawatheeq\\Files\\run-mawatheeq-files-2\.cmd&quot;<\/Arguments>/); assert.ok(![KEEP, TASK].includes(BOOT));
+  const set = fs.readFileSync('public/helper/setup-mawatheeq-files.mjs', 'utf8'); assert.match(set, /'\/ru', user, '\/rp', '\*', '\/f'\], \{ stdio: 'inherit' \}/, 'Windows itself asks for the password'); assert.equal((set.match(/'\/rp'/g) || []).length, 1);
+  assert.match(earlyVbs('C:\\n.exe'), /ShellExecute "C:\\n\.exe", """C:\\Mawatheeq\\Files\\setup-mawatheeq-files\.mjs"" early", "C:\\Mawatheeq\\Files", "runas", 1/);
   const o = openWindowVbs(vbs); assert.ok(o.indexOf('DeleteFile "C:\\Mawatheeq\\Files\\stopped"') > 0 && o.indexOf('DeleteFile') < o.indexOf('start-hidden')); assert.match(launcherVbs('C:\\r.cmd'), /, 0, False/);
 }
 site.close(); site.closeAllConnections(); fs.rmSync(tmp, { recursive: true, force: true });
-console.log('Passed files program coming back: a server or a folder that never answers is given up in its time and tried again, what was asked meanwhile is answered with why, a stuck round starts it again, a second copy stops without a word, «إيقاف» kept for half a day or until Windows starts, and a task every five minutes beside the one at sign-in.');
+console.log('Passed files program coming back: a server or a folder that never answers is given up in its time and tried again, what was asked meanwhile is answered with why, a stuck round starts it again, a second copy stops without a word, «إيقاف» kept for half a day or until Windows starts, a copy that opens no folder gives its place to one that does, a task every five minutes beside the one at sign-in, and one before any sign-in whose password Windows alone asks for and keeps.');
 process.exit(0);

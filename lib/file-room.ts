@@ -269,7 +269,7 @@ export const helperBase = () => given().__mawatheeqFilesHelper || 'http://127.0.
  *  from my webapp»): it fetches Node.js and the program, starts it with Windows and opens its own window. */
 export const HELPER_SETUP = 'helper/mawatheeq-files-setup.cmd';
 /** The version that download installs (kept equal to the program's own `VERSION` by verify-remote-files). */
-export const HELPER_VERSION = '1.9.0';
+export const HELPER_VERSION = '1.9.1';
 /** What the download button says from another branch: where it is to be installed, and whether that computer's is older. */
 export function helperAdvice(bridge: Pick<Bridge, 'name' | 'version'>) {
   const v = String(bridge.version || ''), where = `ثبّته على «${bridge.name}» نفسه، لا على هذا الجهاز.`;

@@ -25,7 +25,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = '1.9.0';
+export const VERSION = '1.9.1';
 /** A piece of an answer sent to the server, and the largest file sent to another branch. */
 export const CHUNK = 768 * 1024, MAX_REMOTE_FILE = 50 * 1024 * 1024;
 /** The most moves, copies and renames one question from afar may carry (as the server allows). */
@@ -71,10 +71,12 @@ async function together(items, n, job) {
 export const parts = p => String(p || '').split('/').filter(x => x !== '').map(safePart);
 
 export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = DEFAULT_ORIGINS, log: say = () => {}, fetchImpl = globalThis.fetch, bridgeLoop = true,
-  site = DEFAULT_SITE, home = path.dirname(fileURLToPath(import.meta.url)), exit = code => process.exit(code), limits: given = {} } = {}) {
+  site = DEFAULT_SITE, home = path.dirname(fileURLToPath(import.meta.url)), exit = code => process.exit(code), limits: given = {}, boot = false, askEarly = null } = {}) {
   const limits = { ...LIMITS, ...given };
   // What it did lately, for its own window (owner, 16 December 2026: «turn it into an app with a ui»).
   const recent = [], started = Date.now();
+  // Whether it starts before anyone signs in to Windows: «on», «off», or '' where that is not for this copy to say.
+  let early = boot ? 'on' : '';
   const log = m => { recent.push({ at: Date.now(), text: String(m) }); if (recent.length > 300) recent.shift(); say(m); };
   let config = { roots: {} };
   try { config = { roots: {}, ...JSON.parse(fs.readFileSync(configPath, 'utf8')) }; } catch { /* First run: no folders yet. */ }
@@ -107,7 +109,7 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
   async function status() {
     const roots = {}, ok = await Promise.all(ROOT_KEYS.map(k => there(config.roots[k])));
     ROOT_KEYS.forEach((k, i) => { roots[k] = { path: config.roots[k] || '', ok: ok[i] }; });
-    return { app: 'mawatheeq-files', version: VERSION, home, started, roots, bridge: { on: !!config.bridge?.key, id: config.bridge?.id || '', state: bridge.state, error: bridge.error, name: bridge.name } };
+    return { app: 'mawatheeq-files', version: VERSION, home, started, boot, early, roots, bridge: { on: !!config.bridge?.key, id: config.bridge?.id || '', state: bridge.state, error: bridge.error, name: bridge.name } };
   }
   async function list(key, rel) {
     const dir = await inside(key, rel), found = (await fsp.readdir(dir, { withFileTypes: true })).filter(e => e.isFile() || e.isDirectory());
@@ -443,7 +445,7 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
     }
     if (origin ? !(cors['Access-Control-Allow-Origin'] || own) : !(req.method === 'GET' && (url.pathname === '/status' || (ownRead && (url.pathname === '/log' || url.pathname === '/update'))))) { res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }).end('مرفوض'); return; }
     // Updating, restarting and stopping: from its own window only.
-    if (['/update', '/restart', '/stop', '/link'].includes(url.pathname) && req.method === 'POST' && !own) { res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }).end('مرفوض'); return; }
+    if (['/update', '/restart', '/stop', '/link', '/early', '/yield'].includes(url.pathname) && req.method === 'POST' && !own) { res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }).end('مرفوض'); return; }
     const json = (code, data) => { res.writeHead(code, { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(data)); };
     try {
       if (req.method === 'GET' && url.pathname === '/status') return json(200, await status());
@@ -454,6 +456,10 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
       if (req.method === 'POST' && url.pathname === '/restart') { log('يبدأ البرنامج من جديد.'); return json(200, later(0)); }
       // Code 3 ends the loop that starts it again; the shortcut starts it next time.
       if (req.method === 'POST' && url.pathname === '/stop') { log('أُوقف البرنامج من نافذته.'); try { fs.writeFileSync(path.join(home, STOPPED), ''); } catch { /* Started again within minutes, then. */ } return json(200, later(3)); }
+      // Its start before anyone signs in: asked for here, given by an administrator in a window of Windows' own.
+      if (req.method === 'POST' && url.pathname === '/early') { if (!askEarly || boot) return json(409, { error: boot ? 'يعمل من قبل الدخول إلى ويندوز.' : 'هذا للبرنامج المثبّت على ويندوز.' }); askEarly(); log('طُلب التشغيل قبل الدخول إلى ويندوز.'); return json(200, { ok: true }); }
+      // A copy that opens none of its folders gives its place to one that does (scripts/verify-files-alive.mjs).
+      if (req.method === 'POST' && url.pathname === '/yield') { if (Object.values((await status()).roots).some(r => r.ok)) return json(409, { error: 'المجلدات متاحة هنا.' }); log('ترك مكانه لنسخة تصل إلى المجلدات.'); return json(200, later(3)); }
       if (req.method === 'PUT' && url.pathname === '/roots') return json(200, await setRoots(await readBody(req)));
       if (req.method === 'PUT' && url.pathname === '/bridge') return json(200, await setBridge(await readBody(req)));
       if (req.method === 'GET' && url.pathname === '/list') return json(200, await list(url.searchParams.get('root'), parts(url.searchParams.get('path'))));
@@ -475,7 +481,7 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
       return json(code, { error: e.code === 'ENOENT' ? 'الملف أو المجلد غير موجود.' : e.code === 'EACCES' || e.code === 'EPERM' ? 'لا يملك هذا الجهاز إذن الوصول إلى هذا المسار.' : e.message });
     }
   });
-  return { server, tick, settle: () => Promise.all([...answering]), note: log, stop: () => { stopped = true; clearTimeout(timer); timer = null; clearInterval(watch); watch = null; },
+  return { server, tick, settle: () => Promise.all([...answering]), note: log, early: v => { if (!boot) early = v; }, opens: async () => Object.values((await status()).roots).some(r => r.ok), stop: () => { stopped = true; clearTimeout(timer); timer = null; clearInterval(watch); watch = null; },
     listen: () => new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', () => { startBridge(); resolve(server.address().port); }); }) };
 }
 
@@ -484,7 +490,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   const port = Number(process.env.MAWATHEEQ_FILES_PORT) || DEFAULT_PORT;
   const configPath = process.env.MAWATHEEQ_FILES_CONFIG || path.join(here, 'mawatheeq-files.json');
   // Started with no window (by Windows), it keeps its own log, which two copies may open at once.
-  const file = process.env.MAWATHEEQ_FILES_LOG || '', hidden = !!file;
+  const file = process.env.MAWATHEEQ_FILES_LOG || '', hidden = !!file, boot = !!process.env.MAWATHEEQ_FILES_BOOT;
   const stamp = () => new Date().toLocaleString('en-GB'), log = m => {
     const line = `[${stamp()}] ${m}`;
     if (file) try { fs.appendFileSync(file, line + '\r\n'); return; } catch { /* Not writable by this account. */ }
@@ -493,16 +499,27 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   if (hidden && keptStopped(here)) process.exit(3);
   try { fs.rmSync(path.join(here, STOPPED), { force: true }); } catch { /* Not this account's to remove. */ }
   for (const e of ['uncaughtException', 'unhandledRejection']) process.on(e, x => { log('توقف البرنامج: ' + (x?.stack || x)); process.exit(1); });
-  const program = createFilesServer({ configPath, port, log });
-  program.listen().then(async p => {
+  // Installed for good: its start-up is seen to by the set-up beside it.
+  const setup = process.platform === 'win32' ? await import('./setup-mawatheeq-files.mjs').then(m => m.keepStarting && here.toLowerCase() === m.HOME.toLowerCase() ? m : null, () => null) : null;
+  const program = createFilesServer({ configPath, port, log, boot, askEarly: setup?.askEarly || null });
+  /** The place taken by a copy that opens none of the folders this one does (another account's, or one started before
+   * anyone signed in that Windows does not let into the network): asked for, and taken once it is free. */
+  const place = async () => {
+    try { return await program.listen(); } catch (e) {
+      if (e.code !== 'EADDRINUSE' || !hidden) throw e;
+      const self = 'http://127.0.0.1:' + port, ask = (what, method = 'GET') => fetch(self + what, { method, headers: { Origin: self }, signal: AbortSignal.timeout(15_000) }).then(r => r.ok ? r.json() : null, () => null);
+      const other = await ask('/status');
+      if (!other?.roots || Object.values(other.roots).some(r => r.ok) || !await program.opens() || !await ask('/yield', 'POST')) throw e;
+      for (let i = 0; ; i++) { await new Promise(r => setTimeout(r, 500)); try { return await program.listen(); } catch (x) { if (i >= 20) throw x; } }
+    }
+  };
+  place().then(async p => {
     try { if (file && fs.statSync(file).size > 2_000_000) fs.writeFileSync(file, fs.readFileSync(file).subarray(-500_000)); } catch { /* Kept as it is. */ }
     log(`برنامج الملفات لمواثيق ${VERSION} يعمل. افتح صفحة «الملفات» في مواثيق من هذا الجهاز. (http://127.0.0.1:${p})`);
     if (!hidden) log('لا تغلق هذه النافذة أثناء العمل على الملفات.');
     try { program.note(`يعمل هذا الجهاز منذ ${Math.round(os.uptime() / 60)} دقيقة، بحساب ${os.userInfo().username}.`); } catch { /* Not known. */ }
-    // Installed for good: it sees to its own start-up each time it starts, so an update brings that up to date as well.
-    if (process.platform === 'win32') {
-      const setup = await import('./setup-mawatheeq-files.mjs').catch(() => null);
-      if (setup?.keepStarting && here.toLowerCase() === setup.HOME.toLowerCase()) try { program.note(setup.keepStarting()); } catch (e) { program.note('التشغيل التلقائي: ' + e.message); }
-    }
+    // It sees to its own start-up each time it starts, so an update brings that up to date as well.
+    if (boot) program.note('بدأ قبل الدخول إلى ويندوز.');
+    else if (setup) { program.early(setup.isEarly() ? 'on' : 'off'); try { program.note(setup.keepStarting()); } catch (e) { program.note('التشغيل التلقائي: ' + e.message); } }
   }, e => { if (e.code === 'EADDRINUSE') { if (!hidden) console.error('برنامج الملفات يعمل بالفعل على هذا الجهاز.'); process.exit(3); } log(e.message); process.exit(1); });
 }

@@ -11,6 +11,9 @@
 //   node setup-mawatheeq-files.mjs configure   asks for the four folders and the connection code made in Mawatheeq
 //                                              (Files > the setup steps > «إنشاء رمز ربط») and hands them to the
 //                                              program running on this PC;
+//   node setup-mawatheeq-files.mjs early       has Windows start it before anyone signs in: an administrator's window,
+//                                              where Windows itself asks for the password of the account that opens the
+//                                              folders, once (owner, 31 December 2026: «Start before sign-in»);
 //   node setup-mawatheeq-files.mjs uninstall   stops it starting with Windows, and stops it now.
 //
 // It only talks to the program on this PC (127.0.0.1) and reads the site's public settings (the server's address).
@@ -24,6 +27,8 @@ export const TASK = 'Mawatheeq Files';
 /** The task that looks every few minutes whether the program runs (owner, 31 December 2026: after a restart of the PC, or
  * when it was closed, nothing started it again for a whole day). */
 export const KEEP = 'Mawatheeq Files keep', EVERY = 5;
+/** The task that starts it with Windows, before anyone signs in, and looks after it then. */
+export const BOOT = 'Mawatheeq Files boot';
 export const HOME = 'C:\\Mawatheeq\\Files';
 /** The runner's file. A batch file is read from the disk line by line while it runs, so a changed runner gets a new name. */
 export const RUNNER = 'run-mawatheeq-files-2.cmd';
@@ -63,6 +68,21 @@ export function taskXml({ user, launcher, home = HOME, admin = false, every = 0 
 </Task>
 `;
 }
+
+/**
+ * Started with Windows, signed in or not, as the account that opens the folders: Windows keeps its password (asked by
+ * Windows itself; nothing here sees it), without which the network folders do not open before a sign-in. Looked at every
+ * few minutes too: a computer brought back from its fast start-up does not count as started. The runner itself is the
+ * task, so Windows knows while it runs; nothing shows, as there is no desktop there.
+ */
+export function bootXml({ user, runner, home = HOME, every = EVERY }) {
+  const again = `<Repetition><Interval>PT${every}M</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition><StartBoundary>2026-01-01T00:00:00</StartBoundary>`;
+  return taskXml({ user, launcher: runner, home }).replace(/<Triggers>.*<\/Triggers>/, () => `<Triggers><BootTrigger><Enabled>true</Enabled></BootTrigger><TimeTrigger>${again}<Enabled>true</Enabled></TimeTrigger></Triggers>`)
+    .replace('<LogonType>InteractiveToken</LogonType>', '<LogonType>Password</LogonType>')
+    .replace(/<Command>.*<\/Arguments>/, () => `<Command>cmd.exe</Command><Arguments>${xml(`/d /c "set MAWATHEEQ_FILES_BOOT=1&&${runner}"`)}</Arguments>`);
+}
+/** An administrator's window for that step, opened from the program's own (Windows asks first). */
+export const earlyVbs = (node, home = HOME) => `CreateObject("Shell.Application").ShellExecute "${node}", """${home}\\setup-mawatheeq-files.mjs"" early", "${home}", "runas", 1\r\n`;
 
 /** The shortcut's name on the desktop and in the Start menu (owner, 16 December 2026: «an app with a ui»). */
 export const SHORTCUT = 'مواثيق - الملفات';
@@ -140,10 +160,10 @@ export function cleanPath(typed, drives = {}) {
 }
 
 // ---- Talking to the program on this PC ----
-function local(method, pathname, body) {
+function local(method, pathname, body, origin = ORIGIN) {
   return new Promise((resolve, reject) => {
     const data = body === undefined ? null : Buffer.from(JSON.stringify(body), 'utf8');
-    const req = http.request({ host: '127.0.0.1', port: PORT, method, path: pathname, timeout: 15000, headers: { Origin: ORIGIN, ...(data ? { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': data.length } : {}) } }, res => {
+    const req = http.request({ host: '127.0.0.1', port: PORT, method, path: pathname, timeout: 15000, headers: { Origin: origin, ...(data ? { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': data.length } : {}) } }, res => {
       const chunks = []; res.on('data', c => chunks.push(c)); res.on('end', () => {
         let out = {}; try { out = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { /* not JSON */ }
         if (res.statusCode >= 400) reject(Object.assign(new Error(out.error || 'HTTP ' + res.statusCode), { status: res.statusCode })); else resolve(out);
@@ -282,9 +302,53 @@ function startUp(launcher) {
 }
 /** Called by the program itself each time it starts from its folder: its start-up put right, and what that is, in a line. */
 export function keepStarting() {
-  const how = startUp(files().launcher);
+  const how = startUp(files().launcher); put(path.join(HOME, 'account.txt'), Buffer.from(account(), 'utf8').toString('latin1'));
   const ways = [(how.task || how.startup) && 'عند الدخول إلى ويندوز', how.keep && `كل ${EVERY} دقائق إن توقف`].filter(Boolean);
   return ways.length ? 'التشغيل التلقائي: ' + ways.join('، و') + '.' : 'التشغيل التلقائي: لم يقبله ويندوز على هذا الجهاز.';
+}
+
+const earlyFile = () => path.join(HOME, 'early.txt');
+export const isEarly = () => fs.existsSync(earlyFile());
+/** From its window: the administrator's window opens (Windows asks for its consent first). */
+export function askEarly() {
+  const vbs = path.join(HOME, 'early.vbs'); put(vbs, earlyVbs(process.execPath));
+  spawn('wscript.exe', [vbs], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+}
+async function early() {
+  if (process.platform !== 'win32') { console.log('This sets up Windows only.'); return 1; }
+  const done = async code => { await ask('\nPress Enter to close this window. '); return code; };
+  if (!isAdmin()) { console.log('This step needs an administrator of this PC. Open it again from the Mawatheeq Files window and choose Yes when Windows asks.'); return done(1); }
+  let user = ''; try { user = fs.readFileSync(path.join(HOME, 'account.txt'), 'utf8').trim(); } catch { /* Not started since the update. */ }
+  if (!user) user = account();
+  const { runner } = files(), file = path.join(HOME, 'boot.xml'), self = 'http://127.0.0.1:' + PORT;
+  console.log(`Mawatheeq Files will start with Windows, before anyone signs in, as the account ${user}.\n`);
+  console.log('Windows now asks for the password of that account: the password itself, not the PIN. Nothing shows while you type.');
+  console.log('Only Windows keeps it. If that password is changed one day, do this step again.\n');
+  fs.writeFileSync(file, Buffer.from('\ufeff' + bootXml({ user, runner }), 'utf16le'));
+  let taken = false;
+  for (let i = 0; i < 3 && !taken; i++) {
+    if (i) console.log('\nWindows did not take it. Try the password once more, or close this window to leave everything as it was.\n');
+    taken = run('schtasks', ['/create', '/tn', BOOT, '/xml', file, '/ru', user, '/rp', '*', '/f'], { stdio: 'inherit' }).status === 0;
+  }
+  fs.rmSync(file, { force: true });
+  if (!taken) { console.log('\nNothing was changed: it still starts when someone signs in.'); return done(1); }
+  // Tried at once, in place of the copy running now: do the folders open that way?
+  console.log('\nTrying it now, about half a minute...');
+  const leave = async () => { await local('POST', '/stop', {}, self).catch(() => {}); await sleep(2000); fs.rmSync(path.join(HOME, 'stopped'), { force: true }); };
+  const was = await status().catch(() => null); if (was) await leave();
+  run('schtasks', ['/run', '/tn', BOOT]);
+  let now = null; for (let i = 0; i < 40 && !now?.boot; i++) { await sleep(1000); now = await status().catch(() => null); }
+  const lost = Object.keys(LABELS).filter(k => was?.roots?.[k]?.ok && !now?.roots?.[k]?.ok);
+  if (now?.boot && !lost.length) {
+    fs.writeFileSync(earlyFile(), ''); console.log('\nDone. The folders open, and Mawatheeq Files now starts with Windows, before anyone signs in.'); return done(0);
+  }
+  if (now?.boot) console.log('\nWindows does not open these folders before a sign-in: ' + lost.map(k => LABELS[k]).join(', '));
+  else { console.log('\nWindows took the password but did not start it. What Windows says:'); run('schtasks', ['/query', '/tn', BOOT, '/v', '/fo', 'LIST'], { stdio: 'inherit' }); }
+  run('schtasks', ['/end', '/tn', BOOT]); run('schtasks', ['/delete', '/tn', BOOT, '/f']); fs.rmSync(earlyFile(), { force: true });
+  if (now) await leave();
+  run('schtasks', ['/run', '/tn', KEEP]);
+  console.log('\nThis was undone: it starts when someone signs in, as before. Send a picture of this window to the office.');
+  return done(1);
 }
 
 async function configure() {
@@ -324,8 +388,9 @@ async function configure() {
 
 async function uninstall() {
   if (process.platform !== 'win32') { console.log('This removes the Windows set-up only.'); return 1; }
-  const kept = [startupFile(), everyonesFile()], had = taskExists() || taskExists(KEEP) || kept.some(f => fs.existsSync(f));
-  for (const t of [KEEP, TASK]) if (taskExists(t)) { run('schtasks', ['/end', '/tn', t]); run('schtasks', ['/delete', '/tn', t, '/f']); }
+  const kept = [startupFile(), everyonesFile()], had = taskExists() || taskExists(KEEP) || taskExists(BOOT) || kept.some(f => fs.existsSync(f));
+  for (const t of [BOOT, KEEP, TASK]) if (taskExists(t)) { run('schtasks', ['/end', '/tn', t]); run('schtasks', ['/delete', '/tn', t, '/f']); }
+  fs.rmSync(earlyFile(), { force: true });
   for (const f of kept) try { fs.rmSync(f, { force: true }); } catch { console.log('Not removed (an administrator has to): ' + f); }
   // Its shortcuts too.
   const maker = path.join(HOME, 'shortcuts-remove.vbs');
@@ -339,7 +404,7 @@ async function uninstall() {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
-  const step = { install, configure, uninstall }[process.argv[2]];
-  if (!step) { console.log('Use: node setup-mawatheeq-files.mjs install | configure | uninstall'); process.exit(1); }
+  const step = { install, configure, early, uninstall }[process.argv[2]];
+  if (!step) { console.log('Use: node setup-mawatheeq-files.mjs install | configure | early | uninstall'); process.exit(1); }
   step().then(code => process.exit(code), e => { console.log('Stopped: ' + (e?.message || e)); process.exit(1); });
 }
