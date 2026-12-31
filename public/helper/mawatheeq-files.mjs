@@ -20,11 +20,12 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION = '1.8.1';
+export const VERSION = '1.9.0';
 /** A piece of an answer sent to the server, and the largest file sent to another branch. */
 export const CHUNK = 768 * 1024, MAX_REMOTE_FILE = 50 * 1024 * 1024;
 /** The most moves, copies and renames one question from afar may carry (as the server allows). */
@@ -35,6 +36,18 @@ const KEPT_DIR = 'مواثيق';
 const DEFAULT_PORT = 47821;
 /** Mawatheeq's own site: its settings, and the program's newer versions for «تحديث». */
 const DEFAULT_SITE = 'https://app.mawatheeq.net';
+/** How long anything may take before it is given up (owner, 31 December 2026: «whenever the pc … shuts down then up again, it
+ * doesn't connect automatically back to the files»; a question left on a dead connection had held it five minutes): a
+ * word with the server, a piece of a file, whether a folder is there, and one answer. `looks`: how many times in a row
+ * (every `look`) its work may be found not moving before it starts again. */
+export const LIMITS = { call: 30_000, piece: 120_000, check: 8_000, answer: 300_000, look: 30_000, looks: 6 };
+/** Left by «إيقاف» in its own folder, so the start-up that looks after it lets it be: until Windows starts again, its
+ * shortcut is opened, or half a day has passed. */
+export const STOPPED = 'stopped';
+export function keptStopped(home, now = Date.now(), up = os.uptime()) {
+  try { const at = fs.statSync(path.join(home, STOPPED)).mtimeMs; return at > now - up * 1000 && at > now - 12 * 3600_000; } catch { return false; }
+}
+const soon = (p, ms, otherwise) => { let t; return Promise.race([p, new Promise(r => { t = setTimeout(() => r(otherwise), ms); })]).finally(() => clearTimeout(t)); };
 /** The program's files, all kept in its own folder and brought up to date together. */
 export const PROGRAM_FILES = ['mawatheeq-files.mjs', 'setup-mawatheeq-files.mjs', 'mawatheeq-files-window.html'];
 // The office's site on Cloudflare (owner, 17 November 2026) and, until it is retired, its first address on GitHub.
@@ -58,7 +71,8 @@ async function together(items, n, job) {
 export const parts = p => String(p || '').split('/').filter(x => x !== '').map(safePart);
 
 export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = DEFAULT_ORIGINS, log: say = () => {}, fetchImpl = globalThis.fetch, bridgeLoop = true,
-  site = DEFAULT_SITE, home = path.dirname(fileURLToPath(import.meta.url)), exit = code => process.exit(code) } = {}) {
+  site = DEFAULT_SITE, home = path.dirname(fileURLToPath(import.meta.url)), exit = code => process.exit(code), limits: given = {} } = {}) {
+  const limits = { ...LIMITS, ...given };
   // What it did lately, for its own window (owner, 16 December 2026: «turn it into an app with a ui»).
   const recent = [], started = Date.now();
   const log = m => { recent.push({ at: Date.now(), text: String(m) }); if (recent.length > 300) recent.shift(); say(m); };
@@ -82,12 +96,17 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
     if (r.startsWith('..') || path.isAbsolute(r)) throw Object.assign(new Error('المسار خارج المجلد.'), { status: 403 });
     return realTarget;
   }
+  /** Whether a folder is there now. One whose computer does not answer counts as not there after a moment, and is not
+   * asked about again until it does: each question left waiting holds one of the few hands that also read the files. */
+  const asked = new Map();
+  function there(dir) {
+    if (!dir) return false;
+    if (!asked.has(dir)) asked.set(dir, fsp.stat(dir).then(s => s.isDirectory(), () => false).finally(() => asked.delete(dir)));
+    return soon(asked.get(dir), limits.check, false);
+  }
   async function status() {
-    const roots = {};
-    for (const k of ROOT_KEYS) {
-      const p = config.roots[k];
-      roots[k] = { path: p || '', ok: !!p && await fsp.stat(p).then(s => s.isDirectory(), () => false) };
-    }
+    const roots = {}, ok = await Promise.all(ROOT_KEYS.map(k => there(config.roots[k])));
+    ROOT_KEYS.forEach((k, i) => { roots[k] = { path: config.roots[k] || '', ok: ok[i] }; });
     return { app: 'mawatheeq-files', version: VERSION, home, started, roots, bridge: { on: !!config.bridge?.key, id: config.bridge?.id || '', state: bridge.state, error: bridge.error, name: bridge.name } };
   }
   async function list(key, rel) {
@@ -216,7 +235,8 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
     const b = config.bridge;
     const r = await fetchImpl(`${b.url}/rest/v1/rpc/mawatheeq_files_bridge`, { method: 'POST',
       headers: { apikey: b.apikey, Authorization: 'Bearer ' + b.apikey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_key: b.key, p_action: action, p_data: { version: VERSION, ...data } }) });
+      body: JSON.stringify({ p_key: b.key, p_action: action, p_data: { version: VERSION, ...data } }),
+      signal: AbortSignal.timeout(action === 'chunk' || action === 'upload' ? limits.piece : limits.call) });
     const text = await r.text(); let body = null;
     try { body = text ? JSON.parse(text) : null; } catch { /* Not JSON. */ }
     if (!r.ok) throw Object.assign(new Error(body?.message || 'تعذر الاتصال بالخادم (' + r.status + ').'), { code: body?.code });
@@ -314,27 +334,36 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
   const MAX_AT_ONCE = 8;
   async function tick() {
     if (!config.bridge?.key) { bridge.state = 'off'; return 5000; }
-    if (answering.size >= MAX_AT_ONCE) return 300;
     try {
       if (Date.now() - bridge.hello > 60000) {
         const s = await status(), roots = {};
         for (const k of ROOT_KEYS) roots[k] = { label: s.roots[k].path ? path.win32.basename(s.roots[k].path) || s.roots[k].path : '', ok: s.roots[k].ok };
         bridge.name = (await call('hello', { roots }))?.name || ''; bridge.hello = Date.now();
       }
+      if (answering.size >= MAX_AT_ONCE) return 300;
       const r = await call('next');
       if (bridge.state !== 'on') log('متصل بالخادم: يمكن فتح الملفات من الفروع.');
       bridge.state = 'on'; bridge.error = '';
-      for (const q of r?.requests || []) { const p = answer(q).finally(() => answering.delete(p)); answering.add(p); }
+      for (const q of r?.requests || []) { const p = soon(answer(q), limits.answer, 'late').then(async late => { if (late) await call('fail', { id: q.id, error: 'لم يصل رد من مجلد المكتب.' }).catch(() => {}); }).finally(() => answering.delete(p)); answering.add(p); }
       return answering.size || r?.requests?.length ? 300 : r?.busy ? 1000 : 4000;
     } catch (e) {
-      if (bridge.error !== e.message) log('الوصول من الفروع: ' + e.message);
-      bridge.state = e.code === '28000' ? 'revoked' : 'error'; bridge.error = e.message;
+      const why = e.name === 'TimeoutError' || e.name === 'AbortError' ? 'لا رد من الخادم. تُعاد المحاولة.' : e.cause ? `تعذر الوصول إلى الخادم (${e.cause.code || e.cause.message || e.message}). تُعاد المحاولة.` : e.message;
+      if (bridge.error !== why) log('الوصول من الفروع: ' + why);
+      bridge.state = e.code === '28000' ? 'revoked' : 'error'; bridge.error = why;
       return e.code === '28000' ? 60000 : 10000;
     }
   }
+  // Its work is looked at from beside it: a round that never ends (whatever holds it) starts the program again.
+  let rounds = 0, seen = -1, still = 0, watch = null;
+  function look() {
+    if (!timer || stopped || !config.bridge?.key) { still = 0; return; }
+    if (rounds !== seen) { seen = rounds; still = 0; return; }
+    if (++still >= limits.looks) { still = 0; log('توقف العمل مع الخادم. يبدأ البرنامج من جديد.'); exit(1); }
+  }
   function startBridge() {
     if (!bridgeLoop || timer || stopped || !config.bridge?.key || typeof fetchImpl !== 'function') return;
-    const loop = async () => { const wait = await tick(); if (stopped || !config.bridge?.key) { timer = null; return; } timer = setTimeout(loop, wait); timer.unref?.(); };
+    if (!watch) { watch = setInterval(look, limits.look); watch.unref?.(); }
+    const loop = async () => { const wait = await tick(); rounds++; if (stopped || !config.bridge?.key) { timer = null; return; } timer = setTimeout(loop, wait); timer.unref?.(); };
     timer = setTimeout(loop, 0); timer.unref?.();
   }
   /** Turned on (or off, with no key) from the app on this computer: the server's address, its public key, this computer's own key. */
@@ -424,7 +453,7 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
       if (req.method === 'POST' && url.pathname === '/link') return json(200, await linkWithCode(await readBody(req)));
       if (req.method === 'POST' && url.pathname === '/restart') { log('يبدأ البرنامج من جديد.'); return json(200, later(0)); }
       // Code 3 ends the loop that starts it again; the shortcut starts it next time.
-      if (req.method === 'POST' && url.pathname === '/stop') { log('أُوقف البرنامج من نافذته.'); return json(200, later(3)); }
+      if (req.method === 'POST' && url.pathname === '/stop') { log('أُوقف البرنامج من نافذته.'); try { fs.writeFileSync(path.join(home, STOPPED), ''); } catch { /* Started again within minutes, then. */ } return json(200, later(3)); }
       if (req.method === 'PUT' && url.pathname === '/roots') return json(200, await setRoots(await readBody(req)));
       if (req.method === 'PUT' && url.pathname === '/bridge') return json(200, await setBridge(await readBody(req)));
       if (req.method === 'GET' && url.pathname === '/list') return json(200, await list(url.searchParams.get('root'), parts(url.searchParams.get('path'))));
@@ -446,7 +475,7 @@ export function createFilesServer({ configPath, port = DEFAULT_PORT, origins = D
       return json(code, { error: e.code === 'ENOENT' ? 'الملف أو المجلد غير موجود.' : e.code === 'EACCES' || e.code === 'EPERM' ? 'لا يملك هذا الجهاز إذن الوصول إلى هذا المسار.' : e.message });
     }
   });
-  return { server, tick, settle: () => Promise.all([...answering]), stop: () => { stopped = true; clearTimeout(timer); timer = null; },
+  return { server, tick, settle: () => Promise.all([...answering]), note: log, stop: () => { stopped = true; clearTimeout(timer); timer = null; clearInterval(watch); watch = null; },
     listen: () => new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', () => { startBridge(); resolve(server.address().port); }); }) };
 }
 
@@ -454,9 +483,26 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   const here = path.dirname(fileURLToPath(import.meta.url));
   const port = Number(process.env.MAWATHEEQ_FILES_PORT) || DEFAULT_PORT;
   const configPath = process.env.MAWATHEEQ_FILES_CONFIG || path.join(here, 'mawatheeq-files.json');
-  const stamp = () => new Date().toLocaleString('en-GB'), log = m => console.log(`[${stamp()}] ${m}`);
-  createFilesServer({ configPath, port, log }).listen().then(p => {
+  // Started with no window (by Windows), it keeps its own log, which two copies may open at once.
+  const file = process.env.MAWATHEEQ_FILES_LOG || '', hidden = !!file;
+  const stamp = () => new Date().toLocaleString('en-GB'), log = m => {
+    const line = `[${stamp()}] ${m}`;
+    if (file) try { fs.appendFileSync(file, line + '\r\n'); return; } catch { /* Not writable by this account. */ }
+    console.log(line);
+  };
+  if (hidden && keptStopped(here)) process.exit(3);
+  try { fs.rmSync(path.join(here, STOPPED), { force: true }); } catch { /* Not this account's to remove. */ }
+  for (const e of ['uncaughtException', 'unhandledRejection']) process.on(e, x => { log('توقف البرنامج: ' + (x?.stack || x)); process.exit(1); });
+  const program = createFilesServer({ configPath, port, log });
+  program.listen().then(async p => {
+    try { if (file && fs.statSync(file).size > 2_000_000) fs.writeFileSync(file, fs.readFileSync(file).subarray(-500_000)); } catch { /* Kept as it is. */ }
     log(`برنامج الملفات لمواثيق ${VERSION} يعمل. افتح صفحة «الملفات» في مواثيق من هذا الجهاز. (http://127.0.0.1:${p})`);
-    log('لا تغلق هذه النافذة أثناء العمل على الملفات.');
-  }, e => { if (e.code === 'EADDRINUSE') { console.error('برنامج الملفات يعمل بالفعل على هذا الجهاز.'); process.exit(3); } console.error(e.message); process.exit(1); });
+    if (!hidden) log('لا تغلق هذه النافذة أثناء العمل على الملفات.');
+    try { program.note(`يعمل هذا الجهاز منذ ${Math.round(os.uptime() / 60)} دقيقة، بحساب ${os.userInfo().username}.`); } catch { /* Not known. */ }
+    // Installed for good: it sees to its own start-up each time it starts, so an update brings that up to date as well.
+    if (process.platform === 'win32') {
+      const setup = await import('./setup-mawatheeq-files.mjs').catch(() => null);
+      if (setup?.keepStarting && here.toLowerCase() === setup.HOME.toLowerCase()) try { program.note(setup.keepStarting()); } catch (e) { program.note('التشغيل التلقائي: ' + e.message); }
+    }
+  }, e => { if (e.code === 'EADDRINUSE') { if (!hidden) console.error('برنامج الملفات يعمل بالفعل على هذا الجهاز.'); process.exit(3); } log(e.message); process.exit(1); });
 }

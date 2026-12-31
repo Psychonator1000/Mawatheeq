@@ -4,7 +4,8 @@
 // install-mawatheeq-files.bat, configure-mawatheeq-files.bat and uninstall-mawatheeq-files.bat next to this file.
 //
 //   node setup-mawatheeq-files.mjs install     puts mawatheeq-files.mjs in C:\Mawatheeq\Files and has Windows start it,
-//                                              hidden, whenever this Windows account signs in; asks nothing (owner,
+//                                              hidden, whenever this Windows account signs in, and again within five
+//                                              minutes whenever it is found not running; asks nothing (owner,
 //                                              2 December 2026: «don't make me type the username and password of the
 //                                              pc»), needs no administrator, then goes straight on to the folders;
 //   node setup-mawatheeq-files.mjs configure   asks for the four folders and the connection code made in Mawatheeq
@@ -20,7 +21,12 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 export const TASK = 'Mawatheeq Files';
+/** The task that looks every few minutes whether the program runs (owner, 31 December 2026: after a restart of the PC, or
+ * when it was closed, nothing started it again for a whole day). */
+export const KEEP = 'Mawatheeq Files keep', EVERY = 5;
 export const HOME = 'C:\\Mawatheeq\\Files';
+/** The runner's file. A batch file is read from the disk line by line while it runs, so a changed runner gets a new name. */
+export const RUNNER = 'run-mawatheeq-files-2.cmd';
 export const LABELS = { inbox: 'Inbox from the scanner (الوارد)', daily: 'Daily scans (المسح اليومي)', cases: 'Case files (ملفات القضايا)', orders: 'Payment orders (أوامر الأداء)' };
 export const CODE = /^([0-9a-f-]{36})\.([a-f0-9]{64})$/;
 const ORIGIN = 'https://app.mawatheeq.net';
@@ -33,11 +39,12 @@ const xml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(
  * The scheduled task, as Windows Task Scheduler reads it: started whenever this account signs in, as that account (so
  * it opens the network folders the way the person does, with no password kept anywhere), with no window: the launcher
  * runs the program hidden. No time limit (schtasks alone would stop it after three days); started again if it fails.
- * `admin` asks for the highest rights the account has, which only an administrator may register.
+ * `admin` asks for the highest rights the account has, which only an administrator may register. With `every`, the task
+ * that looks after it instead: every so many minutes while the account is signed in, on batteries too.
  */
-export function taskXml({ user, launcher, home = HOME, admin = false }) {
-  const trigger = `<LogonTrigger><Enabled>true</Enabled><UserId>${xml(user)}</UserId></LogonTrigger>`;
-  const args = `"${launcher}"`;
+export function taskXml({ user, launcher, home = HOME, admin = false, every = 0 }) {
+  const trigger = every ? `<TimeTrigger><Repetition><Interval>PT${every}M</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition><StartBoundary>2026-01-01T00:00:00</StartBoundary><Enabled>true</Enabled></TimeTrigger>` : `<LogonTrigger><Enabled>true</Enabled><UserId>${xml(user)}</UserId></LogonTrigger>`;
+  const args = (every ? '//B //Nologo ' : '') + `"${launcher}"`;
   return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo><Description>Mawatheeq Files: the office folders for Mawatheeq, also from the other branches.</Description></RegistrationInfo>
@@ -63,8 +70,12 @@ export const SHORTCUT = 'مواثيق - الملفات';
  * Opening its window: starts the program if it is not running (a copy already running makes the new one stop at once),
  * then opens its page as an app window in Edge, which every Windows 10 and 11 has; failing that, in the usual browser.
  */
-export const openWindowVbs = (launcher, port = PORT) => [
+export const openWindowVbs = (launcher, port = PORT, home = HOME) => [
   'Set sh = CreateObject("WScript.Shell")',
+  // Stopped from its window before: opening it here means it is wanted again.
+  'On Error Resume Next',
+  `CreateObject("Scripting.FileSystemObject").DeleteFile "${home}\\stopped", True`,
+  'On Error GoTo 0',
   `sh.Run "wscript.exe ""${launcher}""", 0, False`,
   'WScript.Sleep 1500',
   'On Error Resume Next',
@@ -89,8 +100,14 @@ const writeVbsUnicode = (file, text) => fs.writeFileSync(file, Buffer.concat([Bu
 
 /** The launcher: runs the runner with no window at all (0), and does not wait for it. */
 export const launcherVbs = (runner) => `CreateObject("WScript.Shell").Run """${runner}""", 0, False\r\n`;
-/** The runner: starts the program, and again after 5 seconds whenever it stops (code 3: another copy already runs). */
-export const runnerCmd = (node, home = HOME) => ['@echo off', `cd /d "${home}"`, ':loop', `"${node}" mawatheeq-files.mjs >> "${home}\\mawatheeq-files.log" 2>&1`, 'if %errorlevel%==3 exit /b 0', 'timeout /t 5 /nobreak >nul', 'goto loop', ''].join('\r\n');
+/**
+ * The runner: starts the program, and again after 5 seconds whenever it stops (code 3: another copy already runs, or it
+ * was stopped from its window). The program writes its own log: a log opened here with «>>» is locked for every other
+ * copy, which then could not start. More hands for the files, so a folder that does not answer leaves some free.
+ */
+export const runnerCmd = (node, home = HOME) => ['@echo off', `cd /d "${home}"`, `set "MAWATHEEQ_FILES_LOG=${home}\\mawatheeq-files.log"`, 'set UV_THREADPOOL_SIZE=16', ':loop', `"${node}" mawatheeq-files.mjs`, 'if %errorlevel%==3 exit /b 0', 'timeout /t 5 /nobreak >nul', 'goto loop', ''].join('\r\n');
+/** The looking-after task as schtasks takes it by itself, where Windows does not take it written out: this account, no password, no window; one more copy stops by itself. */
+export const keepArgs = (launcher, every = EVERY) => ['/create', '/tn', KEEP, '/sc', 'minute', '/mo', String(every), '/tr', `wscript.exe //B //Nologo ${launcher}`, '/f'];
 
 /**
  * Mapped drives, so «Z:\Scans» can be given as the network path the program (started with Windows) sees. From the
@@ -161,7 +178,7 @@ function ask(question) {
 // ---- Windows ----
 const run = (cmd, args, opts = {}) => spawnSync(cmd, args, { encoding: 'utf8', windowsHide: true, ...opts });
 const isAdmin = () => run('net', ['session']).status === 0;
-const taskExists = () => run('schtasks', ['/query', '/tn', TASK]).status === 0;
+const taskExists = (name = TASK) => run('schtasks', ['/query', '/tn', name]).status === 0;
 /** The process listening on the program's port, if any. */
 function listener() {
   const out = run('netstat', ['-ano', '-p', 'tcp']).stdout || '';
@@ -207,29 +224,15 @@ async function install() {
     // Its window (from 1.8), when it came with it.
     if (fs.existsSync(path.join(here, 'mawatheeq-files-window.html'))) fs.copyFileSync(path.join(here, 'mawatheeq-files-window.html'), path.join(HOME, 'mawatheeq-files-window.html'));
   }
-  const runner = path.join(HOME, 'run-mawatheeq-files.cmd'), launcher = path.join(HOME, 'start-hidden.vbs');
-  fs.writeFileSync(runner, runnerCmd(process.execPath), 'ascii');
-  fs.writeFileSync(launcher, launcherVbs(runner), 'ascii');
+  const { launcher, opener } = files();
   // Its window, from a shortcut on the desktop and in the Start menu.
-  const opener = path.join(HOME, 'open-window.vbs'), maker = path.join(HOME, 'shortcuts.vbs');
-  fs.writeFileSync(opener, openWindowVbs(launcher), 'ascii');
+  const maker = path.join(HOME, 'shortcuts.vbs');
   writeVbsUnicode(maker, shortcutsVbs(opener));
   const made = run('wscript.exe', ['//B', '//Nologo', maker]).status === 0;
   fs.rmSync(maker, { force: true });
 
-  // The account signed in now: the one that opens the office folders. Nothing to type.
-  const user = process.env.USERDOMAIN && process.env.USERNAME ? process.env.USERDOMAIN + '\\' + process.env.USERNAME : process.env.USERNAME || '';
-  const file = path.join(HOME, 'task.xml'), admin = isAdmin();
-  fs.writeFileSync(file, Buffer.from('\ufeff' + taskXml({ user, launcher, admin }), 'utf16le'));
-  const r = run('schtasks', ['/create', '/tn', TASK, '/xml', file, '/f']);
-  fs.rmSync(file, { force: true });
-  // Where Windows will not take a task, the Startup folder does the same: started hidden at every sign-in.
-  let how = 'task';
-  if (r.status !== 0) {
-    fs.mkdirSync(startupDir(), { recursive: true });
-    fs.copyFileSync(launcher, startupFile());
-    how = 'startup';
-  } else fs.rmSync(startupFile(), { force: true });
+  fs.rmSync(path.join(HOME, 'stopped'), { force: true });
+  const how = startUp(launcher), user = account();
   console.log('Stopping any copy running so far...');
   await stopRunning();
   spawn('wscript.exe', [launcher], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
@@ -239,7 +242,9 @@ async function install() {
   for (let i = 0; i < 20 && !s; i++) { await sleep(1000); s = await status().catch(() => null); }
   console.log('');
   if (!s) { console.log('Installed, but the program has not answered yet. Look at ' + HOME + '\\mawatheeq-files.log, or sign out and in again, then run configure-mawatheeq-files.bat.'); return 1; }
-  console.log(`Done. Mawatheeq Files ${s.version} now starts by itself, with no window, whenever ${user} signs in to this PC${how === 'startup' ? ' (from the Startup folder)' : ''}, and starts again if it stops.\n`);
+  console.log(`Done. Mawatheeq Files ${s.version} now starts by itself, with no window, whenever ${how.everyone ? 'anyone' : user} signs in to this PC, and starts again if it stops${how.keep ? ` (looked at every ${EVERY} minutes)` : ''}.`);
+  console.log('After the PC restarts, someone has to sign in to Windows before the folders can be opened from the other branches.\n');
+  if (!how.task && !how.keep) console.log('Windows did not take a scheduled task here; it starts from the Startup folder only.\n');
   if (made) console.log(`Its window opens from the shortcut "${SHORTCUT}" on the desktop and in the Start menu.\n`);
   // From the one-file setup: the folders and the link are set in its window, which opens now.
   if (process.argv.includes('--window')) { spawn('wscript.exe', [opener], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); console.log('Its window is opening now. This black window can be closed.'); return 0; }
@@ -247,8 +252,40 @@ async function install() {
   if (Object.values(s.roots || {}).some(x => x?.path)) { console.log('Its folders are kept as they were. To change them, double-click configure-mawatheeq-files.bat.'); return 0; }
   return configure();
 }
-const startupDir = () => path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup');
-const startupFile = () => path.join(startupDir(), 'Mawatheeq Files.vbs');
+const startupFile = () => path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'Mawatheeq Files.vbs');
+/** The Startup folder of every account on this PC; only an administrator may put a file there. */
+const everyonesFile = () => path.join(process.env.ProgramData || 'C:\\ProgramData', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'StartUp', 'Mawatheeq Files.vbs');
+/** The account signed in now: the one that opens the office folders. Nothing to type. */
+const account = () => process.env.USERDOMAIN && process.env.USERNAME ? process.env.USERDOMAIN + '\\' + process.env.USERNAME : process.env.USERNAME || '';
+const put = (file, text) => { let now = null; try { now = fs.readFileSync(file, 'latin1'); } catch { /* Not there yet. */ } if (now !== text) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text, 'latin1'); } return true; };
+/** What starts it, in its own folder; a file already as it should be is left alone. */
+function files() {
+  const runner = path.join(HOME, RUNNER), launcher = path.join(HOME, 'start-hidden.vbs'), opener = path.join(HOME, 'open-window.vbs');
+  put(runner, runnerCmd(process.execPath)); put(launcher, launcherVbs(runner)); put(opener, openWindowVbs(launcher));
+  return { runner, launcher, opener };
+}
+/**
+ * Every way Windows has of starting it for this account, each on its own, so one that is refused or fails leaves the
+ * others: a task at sign-in, a task every few minutes, and the Startup folder (everyone's too, for an administrator).
+ * They may all start it at once: the first one in runs, the others stop by themselves.
+ */
+function startUp(launcher) {
+  const admin = isAdmin(), file = path.join(HOME, 'task.xml'), tried = f => { try { return f(); } catch { return false; } };
+  const written = (name, every) => tried(() => {
+    fs.writeFileSync(file, Buffer.from('\ufeff' + taskXml({ user: account(), launcher, admin, every }), 'utf16le'));
+    return run('schtasks', ['/create', '/tn', name, '/xml', file, '/f']).status === 0;
+  });
+  const task = written(TASK, 0), keep = written(KEEP, EVERY) || tried(() => run('schtasks', keepArgs(launcher)).status === 0);
+  tried(() => fs.rmSync(file, { force: true }));
+  return { task, keep,
+    startup: tried(() => put(startupFile(), launcherVbs(path.join(HOME, RUNNER)))), everyone: admin && tried(() => put(everyonesFile(), launcherVbs(path.join(HOME, RUNNER)))) };
+}
+/** Called by the program itself each time it starts from its folder: its start-up put right, and what that is, in a line. */
+export function keepStarting() {
+  const how = startUp(files().launcher);
+  const ways = [(how.task || how.startup) && 'عند الدخول إلى ويندوز', how.keep && `كل ${EVERY} دقائق إن توقف`].filter(Boolean);
+  return ways.length ? 'التشغيل التلقائي: ' + ways.join('، و') + '.' : 'التشغيل التلقائي: لم يقبله ويندوز على هذا الجهاز.';
+}
 
 async function configure() {
   let s = await status().catch(() => null);
@@ -287,9 +324,9 @@ async function configure() {
 
 async function uninstall() {
   if (process.platform !== 'win32') { console.log('This removes the Windows set-up only.'); return 1; }
-  const had = taskExists() || fs.existsSync(startupFile());
-  if (taskExists()) { run('schtasks', ['/end', '/tn', TASK]); run('schtasks', ['/delete', '/tn', TASK, '/f']); }
-  fs.rmSync(startupFile(), { force: true });
+  const kept = [startupFile(), everyonesFile()], had = taskExists() || taskExists(KEEP) || kept.some(f => fs.existsSync(f));
+  for (const t of [KEEP, TASK]) if (taskExists(t)) { run('schtasks', ['/end', '/tn', t]); run('schtasks', ['/delete', '/tn', t, '/f']); }
+  for (const f of kept) try { fs.rmSync(f, { force: true }); } catch { console.log('Not removed (an administrator has to): ' + f); }
   // Its shortcuts too.
   const maker = path.join(HOME, 'shortcuts-remove.vbs');
   try { writeVbsUnicode(maker, shortcutsVbs('', HOME, true)); run('wscript.exe', ['//B', '//Nologo', maker]); } catch { /* Not there. */ }

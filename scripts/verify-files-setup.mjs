@@ -90,7 +90,7 @@ assert.match(boot, /<Arguments>&quot;C:\\Mawatheeq\\Files\\start-hidden.vbs&quot
   assert.deepEqual(await go(['1.6.1', '1.6.1', '1.8.1']), { end: 'updated', asked: 1, killed: 2 });
 }
 const runner = runnerCmd('C:\\Program Files\\nodejs\\node.exe');
-assert.match(runner, /"C:\\Program Files\\nodejs\\node.exe" mawatheeq-files.mjs >> "C:\\Mawatheeq\\Files\\mawatheeq-files.log" 2>&1/);
+assert.match(runner, /\r\n"C:\\Program Files\\nodejs\\node.exe" mawatheeq-files.mjs\r\n/, 'its log is its own to write (scripts/verify-files-alive.mjs)');
 assert.match(runner, /if %errorlevel%==3 exit \/b 0/); assert.ok(runner.includes('\r\n'));
 // The batch files start Node only: nothing of PowerShell is left in the set-up.
 for (const f of ['install', 'configure', 'uninstall']) {
